@@ -1,55 +1,44 @@
 # Member 3 — Progress and TODO Tracker
 
-Updated: 2026-11-24 (Asia/Colombo)
+Updated: 2026-11-30 (Asia/Colombo)
 Repository: https://github.com/isuru6106/GigzLK
 
 ## Current assessment
 
-**28/100 weighted implementation points evidenced; 26/100 merged.**
+**29/100 weighted implementation points evidenced; 29/100 merged.**
 
-This is a planning estimate against the full project handbook, not an
-official grade or a production-readiness score. The handbook does not
-prescribe weights. This rubric provides a consistent tracking baseline.
-
-Evidence comes from shared code, test results and merge confirmations.
-The repository has not been independently audited. Unverified work
-receives no credit until checked; this does not prove it is absent.
-
-Source: GigZLK Full Project & Team Engineering Handbook v1.0:
-- Payments and financial controls: pages 7–8.
-- Scheduling, attendance and emergency replacement: pages 8–9.
-- Chat and moderation: pages 9–10.
-- Reviews and reputation: pages 10–11.
-- Member responsibilities: pages 18 and 23–24.
-- Roadmap: page 19.
-- Definition of Done: page 20.
-
-Member 1 leads frontend implementation. Member 4 leads shared platform
-infrastructure. Member 3 still owns domain integration, security, tests,
-service packaging and operational readiness.
+The Notification delivery worker, cancellation, retention cleanup and
+local runner have been merged. The internal API foundation is tested
+on its feature branch but does not yet implement live service authentication.
+No additional points are awarded for that partial milestone.
 
 ## Weighted baseline
 
-| Area | Available | Implemented/tested | Merged |
-|---|---:|---:|---:|
-| Payment lifecycle and financial operations | 30 | 12 | 12 |
-| Commission calculation | 5 | 5 | 5 |
-| Ledger and financial audit | 10 | 6 | 6 |
-| Notifications | 10 | 4 | 2 |
-| Chat and files | 10 | 0 | 0 |
-| Scheduling and work completion | 8 | 0 | 0 |
-| Attendance | 7 | 0 | 0 |
-| Emergency replacement | 5 | 0 | 0 |
-| Reviews and reputation | 5 | 0 | 0 |
-| Disputes | 5 | 0 | 0 |
-| Shared delivery and integration readiness | 5 | 1 | 1 |
-| **Total** | **100** | **28** | **26** |
+This is a planning estimate, not an official grade or production-readiness
+score. The handbook does not prescribe these weights.
 
-Checked items identify evidenced implementation milestones.
-They do not imply the full integrated feature meets the handbook's
-Definition of Done.
+| Area                                       | Available | Implemented/tested | Merged |
+| ------------------------------------------ | --------: | -----------------: | -----: |
+| Payment lifecycle and financial operations |        30 |                 12 |     12 |
+| Commission calculation                     |         5 |                  5 |      5 |
+| Ledger and financial audit                 |        10 |                  6 |      6 |
+| Notifications                              |        10 |                  5 |      5 |
+| Chat and files                             |        10 |                  0 |      0 |
+| Scheduling and work completion             |         8 |                  0 |      0 |
+| Attendance                                 |         7 |                  0 |      0 |
+| Emergency replacement                      |         5 |                  0 |      0 |
+| Reviews and reputation                     |         5 |                  0 |      0 |
+| Disputes - transferred to Member 4         |         5 |                  0 |      0 |
+| Shared delivery and integration readiness  |         5 |                  1 |      1 |
+| **Total**                                  |   **100** |             **29** | **29** |
 
-Partial tasks remain unchecked. Points are awarded once per task.
+The original 100-point baseline is retained for historical comparison.
+Dispute ownership has transferred to Member 4; this transfer earns no
+completion points. This score is not a recalculated percentage of
+Member 3's revised personal workload.
+
+Partial milestones remain unchecked until their stated requirements
+are implemented and tested.
 
 ## Payment lifecycle and financial operations — 12/30
 
@@ -82,31 +71,40 @@ Frontend consumption and integrated delivery are assessed separately.
 - [ ] (1) End-to-end job, publisher, worker and transaction audit linkage through reviewed contracts.
 - [ ] (1) Authorized admin financial decisions, audit queries and reconciliation/reporting.
 
-## Notifications — 4/10
+## Notifications - 5/10
 
 - [x] (2, merged) Service scaffold, liveness, PostgreSQL migration, request validation, encrypted payloads, keyed fingerprints and durable acceptance tests.
-- [x] (2, tested branch) Local simulator, exclusive claims, delivery worker, bounded retries, uncertain delivery, crash recovery, cancellation and payload deletion tests.
-- [ ] (1) Finish and test retention cleanup; connect maintenance execution; complete regression checks and worker PR review/merge.
+- [x] (2, merged) Local simulator, exclusive claims, delivery worker, bounded retries, uncertain delivery, crash recovery, cancellation and payload deletion tests.
+- [x] (1, merged) Retention cleanup, maintenance execution, dispatch checks, local runner, regression checks and worker PR merge.
 - [ ] (1) Authenticated internal acceptance, status, by-request lookup and cancellation routes with operation scopes, safe errors and no-store.
 - [ ] (1) Configuration, separate encryption/fingerprint keys, rotation, local runner and setup documentation.
 - [ ] (1) Reviewed Auth integration, verification-page URL agreement and real email delivery or explicitly approved simulator scope.
 - [ ] (1) Kafka consumers for marketplace, payment and operations notifications with deduplication and failure handling.
 - [ ] (1) Authorized in-app notifications and read state; push where supported and agreed.
 
-Current branch: `feat/member3-notification-delivery-worker`.
+Current branch: `feat/member3-notification-internal-api`.
 
-Latest confirmed results:
-- 7 acceptance PostgreSQL integration tests pass.
-- 14 delivery PostgreSQL integration tests pass.
-- 10 worker unit tests pass.
-- ESLint passes for the latest tested changes.
+Latest confirmed evidence:
 
-Retention cleanup and maintenance execution are tested. The local runner
-starts and stops successfully. Regression results: 79 unit tests,
-1 HTTP test and 25 PostgreSQL integration tests pass.
+- Delivery worker and retention work merged; subsequently pulled main at `1b17505`.
+- 8 acceptance PostgreSQL integration tests pass, including caller isolation.
+- 18 delivery PostgreSQL integration tests passed at the worker milestone.
+- 14 worker unit tests passed at the worker milestone.
+- 26 internal configuration tests pass.
+- 4 default-denial authentication unit tests pass.
+- 23 HTTP tests pass across 3 suites.
 
-Worker PR review/merge, production configuration, key-ring loading and
-live integrations remain pending.
+The internal API foundation includes submission, status lookup,
+request-ID lookup and cancellation routes. Successful HTTP behavior uses
+a synthetic authentication replacement in tests.
+
+Tests using the actual module confirm that routes are absent when disabled
+and that its default authentication implementation denies access without
+accessing notification storage.
+
+Live service credential verification, permissions, audience validation
+and replay protection remain pending. Production key-ring configuration,
+operational rotation and live integrations remain incomplete.
 
 ## Chat and files — 0/10
 
@@ -234,12 +232,12 @@ Apply the handbook's full checklist before calling an integrated feature Done:
 
 ## Evidence and change log
 
-| Date | Milestone | State |
-|---|---|---|
-| 2026-11-23 | Payment outbox, CI, ledger protection, approval commands, payout simulator and demo | User-confirmed merges; add historical PR links |
-| 2026-11-23 | Notification storage foundation | Merged; subsequent main shown at `3b4be87` |
-| 2026-11-24 | 7 acceptance PG tests, 14 delivery PG tests and 10 worker unit tests passing | Acceptance merged; delivery/worker on feature branch |
-| 2026-11-24 | Handbook-based weighted baseline established | 28 implementation points; 26 merged points |
+| Date       | Milestone                                                                           | State                                                |
+| ---------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 2026-11-23 | Payment outbox, CI, ledger protection, approval commands, payout simulator and demo | User-confirmed merges; add historical PR links       |
+| 2026-11-23 | Notification storage foundation                                                     | Merged; subsequent main shown at `3b4be87`           |
+| 2026-11-24 | 7 acceptance PG tests, 14 delivery PG tests and 10 worker unit tests passing        | Acceptance merged; delivery/worker on feature branch |
+| 2026-11-24 | Handbook-based weighted baseline established                                        | 28 implementation points; 26 merged points           |
 
 Earlier informal overall completion estimates are superseded by this
 explicit rubric. The handbook alone cannot establish an exact objective

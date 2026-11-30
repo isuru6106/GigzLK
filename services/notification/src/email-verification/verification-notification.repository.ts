@@ -135,6 +135,33 @@ export class VerificationNotificationRepository {
     throw new Error('Verification notification could not be accepted');
   }
 
+  async findById(callerId: string, notificationId: string) {
+    const notification = await this.database.verificationNotification.findFirst(
+      {
+        where: {
+          id: notificationId,
+          callerId,
+        },
+      },
+    );
+
+    return notification ? this.toResponse(notification) : null;
+  }
+
+  async findByRequestId(callerId: string, requestId: string) {
+    const notification =
+      await this.database.verificationNotification.findUnique({
+        where: {
+          callerId_requestId: {
+            callerId,
+            requestId,
+          },
+        },
+      });
+
+    return notification ? this.toResponse(notification) : null;
+  }
+
   private toResponse(notification: {
     id: string;
     requestId: string;
