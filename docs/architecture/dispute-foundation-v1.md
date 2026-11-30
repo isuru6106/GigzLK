@@ -288,3 +288,39 @@ Member 2 reviews identity, assignment context and domain permissions.
 Member 3 reviews Operations, Payment and Notification boundaries.
 
 No live integration is approved by this document.
+
+## 15. Cross-member review status
+
+Review recorded: 30 November 2026.
+Tracking Issue: #98.
+
+Member 1 supports the ownership split, separation of case decisions from
+financial execution, and the event/version direction from the frontend side.
+Detailed frontend document acceptance remains pending review.
+
+Member 3 supports isolated foundation development with labelled test doubles.
+Payment retains financial authority and concurrency control.
+Independently owned Payment hold records remain an integration blocker.
+
+Members 1 and 3 support exactly one atomically stored case event per committed
+mutation that increments the case version. This is not exactly-once delivery.
+Publication retries preserve the original event identity, version and payload.
+
+Internal consumers enforcing contiguous versions need the complete case stream.
+Participant feeds must not expose restricted events to fill version gaps;
+browsers recover through an authorized state reload.
+
+Detailed review records are maintained in:
+
+- ../api/disputes-v1.md
+- ../api/dispute-payment-coordination-v1.md
+- ../events/dispute-events-v1.md
+
+Member 2's identity, assignment-context and authorization dependencies remain
+unresolved in this review record. No Member 2 acceptance is inferred.
+
+Stack pins, lifecycle/product decisions, event-vocabulary coverage,
+bootstrap/replay behavior and integration tests remain pending.
+
+Financial dispatch, Notification delivery, evidence uploads and live
+integration remain disabled. Issue #98 remains open.

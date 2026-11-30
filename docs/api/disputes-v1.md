@@ -267,3 +267,62 @@ Do not include case descriptions, responses, evidence or signed URLs in events.
 - Rate limits, request-size limits and operational recovery.
 
 This proposal does not approve live integration or enable financial actions.
+
+## 12. Frontend review record
+
+Review recorded: 30 November 2026.
+Tracking Issue: #98.
+
+Member 1 supports the ownership split and separation of case decisions
+from confirmed financial execution.
+
+The initial acknowledgement was based on the supplied summary.
+Detailed document-level contract acceptance remains pending review.
+No completed frontend implementation is established by this record.
+
+### Proposed screens and disclosure
+
+- Participant case lists, creation, details/history and permitted responses.
+- Separate administrator review and decision screens.
+- Explicit participant and administrator response-field allowlists.
+- Internal notes and restricted evidence excluded from participant responses.
+- Backend-provided action permissions, with authorization enforced by Dispute.
+- Loading, empty, validation, forbidden, unavailable and concurrent-update states.
+
+Displayed action permissions guide the UI only.
+The backend must reauthorize every submitted action.
+
+### Proposed financial wording
+
+- Decision recorded - payment action pending.
+- Payment action processing.
+- Payment status unavailable.
+- Payment outcome unconfirmed - checking status.
+- Refund confirmed, only after Payment confirms that specific outcome.
+- Funds released, only after Payment confirms that specific outcome.
+
+Use pending wording only when a financial action is actually required
+and has a corresponding tracked operation.
+Disabled integration must be shown as unavailable, not processing.
+
+An uncertain response must not appear as a confirmed failure or invite
+a duplicate financial action. Recovery retrieves the existing operation's
+status under the reviewed contract.
+
+Case decisions and financial execution remain separately displayed.
+
+### Browser updates
+
+Browsers receive authorized API/WebSocket data through the reviewed BFF flow.
+Duplicate or older updates must not overwrite newer displayed state.
+A detected version gap triggers an authorized state reload.
+Restricted internal events must not be exposed to fill participant-feed gaps.
+
+### Remaining agreement
+
+Action permissions, disclosure fields, lifecycle/status mappings, evidence
+access and financial-operation recovery remain subject to detailed review.
+
+Synthetic screens may proceed with explicit labels.
+Financial dispatch, Notification delivery, evidence uploads and live
+integration remain disconnected.
