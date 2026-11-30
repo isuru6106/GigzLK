@@ -259,4 +259,30 @@ describe('Verification notification repository with PostgreSQL', () => {
     expect(retry.created).toBe(false);
     expect(retry.notification).toEqual(original.notification);
   });
+  it('scopes status lookups to the owning caller', async () => {
+    const input = request();
+
+    const accepted = await repository.accept(callerId, input, input.requestId);
+
+    const notificationId = accepted.notification.notificationId;
+    const otherCaller = `other-${randomUUID()}`;
+
+    expect(await repository.findById(callerId, notificationId)).toEqual(
+      accepted.notification,
+    );
+
+    expect(await repository.findByRequestId(callerId, input.requestId)).toEqual(
+      accepted.notification,
+    );
+
+    expect(await repository.findById(otherCaller, notificationId)).toBeNull();
+
+    expect(
+      await repository.findByRequestId(otherCaller, input.requestId),
+    ).toBeNull();
+
+    expect(await repository.findById(callerId, randomUUID())).toBeNull();
+
+    expect(await repository.findByRequestId(callerId, randomUUID())).toBeNull();
+  });
 });
