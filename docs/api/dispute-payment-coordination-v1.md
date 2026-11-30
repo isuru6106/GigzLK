@@ -290,3 +290,64 @@ Member 1:
 - Wording that distinguishes case status from financial execution.
 
 No live financial integration is approved by this proposal.
+
+## 14. Member 3 review record
+
+Review recorded: 30 November 2026.
+Tracking Issue: #98.
+
+Member 3 supports proceeding with the isolated Dispute foundation using
+clearly labelled test doubles.
+
+This supports the proposed direction. It does not establish implemented
+or enabled financial or Notification integration.
+
+### Supported Payment boundaries
+
+- Payment retains financial authority, execution and concurrency control.
+- A Dispute decision does not automatically execute a refund or release.
+- Initial coordination covers placing and removing a specific dispute hold.
+- Removing a hold does not itself authorize release.
+- Financial requests require durable caller-scoped operation identities
+  and immutable request bindings.
+- Authorized status lookup reconciles lost responses using the same
+  operation identity.
+- Hold placement and release require shared Payment-side concurrency controls.
+- If release commits first, a later hold must not claim funds were frozen.
+
+### Confirmed integration blocker
+
+Member 3 confirmed that Payment currently uses a boolean holdActive field.
+
+Independently owned hold records must be implemented before supporting
+Dispute integration. Removing one dispute hold must not clear another
+restriction.
+
+This work belongs to Member 3 / Payment.
+This review does not establish that the required hold records exist.
+
+### Notification boundary
+
+Member 3 supports minimal Dispute events and durable consumer deduplication.
+
+The email-verification endpoint cannot deliver dispute notifications.
+A separate consumer and authorized recipient-resolution contract remain
+required.
+
+Payment and Notification remain NestJS/TypeScript services.
+Member 3 is starting Operations in Spring Boot/Java.
+
+Member 3 retains the Payment/Notification side of Dispute integration
+and will coordinate interfaces with Members 2 and 4.
+
+### Outstanding work
+
+- Implement independently owned Payment holds.
+- Finalize authority, binding, lookup and reconciliation contracts.
+- Implement and test hold/release concurrency.
+- Implement the separate Notification consumer.
+- Agree current recipient and disclosure resolution.
+- Verify integration before enabling dispatch or delivery.
+
+Financial dispatch and Notification delivery remain disabled.
+Evidence uploads and live integration also remain disabled.

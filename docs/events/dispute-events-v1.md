@@ -83,8 +83,21 @@ A response that answers a request may also move the case back to review.
 DISPUTE_RESPONSE_ADDED describes that committed mutation; do not require
 a second review-started event for the same mutation.
 
-Propose at most one event from this vocabulary per case mutation.
-The aggregate version identifies that mutation.
+For every committed case mutation that increments the case aggregate
+version, store exactly one case event atomically in the same database
+transaction. The aggregate version identifies that mutation.
+
+Rejected requests, reads and identical idempotent retries do not increment
+the case version or create another event.
+
+Publication retries reuse the original event ID, version and payload.
+
+Financial reconciliation and outbox publication bookkeeping remain separate
+from case versioning. If reconciliation also causes a genuine case mutation,
+that mutation follows the same atomic version/event rule.
+
+Members 1 and 3 support this direction. Event-vocabulary coverage and
+implementation verification remain pending.
 
 A decision event does not mean a refund or release occurred.
 A withdrawal/closure event does not mean a financial hold was removed.
@@ -181,8 +194,14 @@ Replay after expiry requires an explicit recovery procedure.
 
 Do not assume ordering across topics.
 
-The proposed stream emits one event for each successful case mutation.
-Final implementation must verify that this invariant holds.
+The complete case-event stream must contain exactly one event for each
+committed mutation that increments the case version.
+
+Consumers enforcing contiguous versions must receive the complete stream,
+including events that do not generate a user notification.
+
+Implementation must verify event-vocabulary coverage for every case mutation.
+Atomic event creation does not establish exactly-once Kafka delivery.
 
 Consumers requiring sequential processing track the last accepted version
 per aggregate and detect gaps.
@@ -263,3 +282,41 @@ Member 2 must review identity, contact and disclosure dependencies.
 Member 1 must review approved user-facing wording and navigation.
 
 This proposal enables no notifications or live integration.
+
+## 14. Cross-member review record
+
+Review recorded: 30 November 2026.
+Tracking Issue: #98.
+
+Member 3 supports the atomic case-version/event invariant and retains
+ownership of the Notification consumer side of integration.
+
+Member 1 supports the invariant from the frontend perspective.
+Detailed frontend contract acceptance remains pending review.
+
+Both confirmations support the direction, not implemented integration.
+
+### Browser and disclosure boundary
+
+Browsers receive authorized API/WebSocket data through the reviewed BFF flow.
+Do not expose the complete internal case-event stream to participant feeds.
+
+Duplicate or older updates must not overwrite newer displayed state.
+A detected version gap triggers an authorized state reload.
+Restricted events must not be disclosed merely to fill a participant-feed gap.
+
+Receiving an internal event does not authorize participant disclosure.
+Notification must resolve current recipients and permissions.
+
+Case decisions and Payment execution remain separately displayed.
+
+### Remaining work
+
+- Verify event-vocabulary coverage for all case-version mutations.
+- Define bootstrap, retention, replay and version-gap recovery.
+- Implement and test outbox publication and duplicate-safe consumption.
+- Agree recipient-resolution and disclosure interfaces.
+- Verify authorized browser update and reload behavior.
+
+Financial dispatch, Notification delivery, evidence uploads and live
+integration remain disabled. Isolated development may use labelled test doubles.
