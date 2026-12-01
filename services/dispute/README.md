@@ -343,3 +343,59 @@ Active-case uniqueness remains pending domain agreement.
 Outbox envelope construction, publication workers, Notification delivery
 and financial dispatch are not implemented.
 Hosted verification of V2 remains pending.
+
+## Internal case mutations
+
+DisputeCaseRepository implements two internal persistence operations:
+
+- Open a case at version 1 with matching history and an opened event.
+- Start review from OPEN using the expected version, producing the next
+  case version, history record and review-started event.
+
+Case, history and event writes share one database transaction.
+
+Starting review checks case ID, expected version and OPEN status in one
+SQL update. Missing cases, stale versions and unsupported lifecycle
+conditions produce an internal mutation conflict.
+
+External references are preserved without trimming or case normalization.
+Reason-code vocabulary and external identifier limits remain subject to
+contract review.
+
+The repository is available only under the persistence profile.
+It does not authenticate callers or establish assignment membership,
+administrator authority or opening eligibility.
+
+Durable request idempotency is not implemented. An identical retry is not
+guaranteed to return the original result. No HTTP mutation routes call
+this repository.
+
+Eight repository integration tests passed locally:
+
+- Opening preserves references and commits matching records.
+- Starting review commits the next version and matching event.
+- Stale versions leave state unchanged.
+- Repeated review is rejected by the lifecycle condition.
+- Missing cases produce no records.
+- Simulated event-write failure rolls back opening and history.
+- Simulated event-write failure rolls back review and history.
+- Two concurrent review attempts commit exactly one review mutation.
+
+Failure-injection tests use a labelled JDBC test double for the event
+insert while retaining the real PostgreSQL transaction.
+
+Latest local regression evidence, 1 December 2026:
+
+- 20 HTTP security tests passed.
+- 20 database integration tests passed.
+- No failures, errors or skipped tests.
+
+Combined database test command:
+
+    .\mvnw.cmd -B -ntp "-Dtest=DisputePersistenceIT,DisputeCasePersistenceIT,DisputeCaseRepositoryIT" test
+
+Hosted CI verification of the repository milestone remains pending.
+
+Business HTTP routes, authorization integration, durable idempotency,
+event publication, financial dispatch, Notification delivery and evidence
+uploads remain pending.
