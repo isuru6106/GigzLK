@@ -242,3 +242,26 @@ Apply the handbook's full checklist before calling an integrated feature Done:
 Earlier informal overall completion estimates are superseded by this
 explicit rubric. The handbook alone cannot establish an exact objective
 percentage.
+
+
+## Operations foundation update - 2026-12-01
+
+Branch: feat/member3-operations-foundation.
+
+Locally verified:
+
+- Java 21, Spring Boot 4.1.3 and Maven Wrapper using Maven 3.10.2.
+- Application startup and executable JAR packaging.
+- Minimal public GET liveness/readiness probes.
+- All other requests denied; live authentication is not implemented.
+- Seven tests passed with no failures or errors.
+
+README and GitHub Actions workflow added.
+Hosted Operations CI execution and PR review/merge remain pending.
+
+Scheduling, attendance, work completion, emergency replacement,
+PostgreSQL persistence and cross-service integration remain unimplemented.
+No additional weighted completion points are awarded for scaffolding.
+
+Notification CI previously passed and merged, as confirmed by the owner.
+Its live authentication and delivery integrations remain pending.
