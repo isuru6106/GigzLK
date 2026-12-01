@@ -305,3 +305,41 @@ runs the integration tests and SQL permission checks, and removes the database.
 - [Events](../../docs/events/dispute-events-v1.md)
 
 Proposed contracts and review records do not establish implemented integration.
+
+## Case persistence foundation: V2
+
+V2 adds case, history and minimal outbox tables for the isolated opening
+and start-review persistence foundation.
+
+Deferred foreign keys require the current case version to have history
+and require each history record to have its matching outbox event.
+A unique constraint prevents multiple events for the same case version.
+
+Runtime grants permit case insertion and updates to status, version and
+updated_at. History and event records permit SELECT and INSERT only.
+
+Six additional database integration tests passed locally:
+
+- Complete case/history/event transaction commits.
+- Explicit rollback leaves no records.
+- A case without history cannot commit.
+- History without its event cannot commit.
+- Mismatched history/event identities cannot commit.
+- A second event for the same case version is rejected.
+
+Run both integration classes:
+
+    .\mvnw.cmd -B -ntp "-Dtest=DisputePersistenceIT,DisputeCasePersistenceIT" test
+
+The combined integration suite contains 12 tests.
+The separate HTTP security suite contains 20 tests.
+
+These are database-level checks. Application-level lifecycle enforcement,
+version checks, idempotency and authorization remain pending.
+
+The schema currently supports OPEN and UNDER_REVIEW only.
+Active-case uniqueness remains pending domain agreement.
+
+Outbox envelope construction, publication workers, Notification delivery
+and financial dispatch are not implemented.
+Hosted verification of V2 remains pending.
