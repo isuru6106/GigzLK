@@ -103,7 +103,8 @@ jobs:
             -e DISPUTE_MIGRATION_USERNAME \
             -e DISPUTE_MIGRATION_PASSWORD \
             gigzlk-dispute:persistence-tests \
-            ./mvnw -B -ntp -Dtest=DisputePersistenceIT test
+            ./mvnw -B -ntp \
+              -Dtest=DisputePersistenceIT,DisputeCasePersistenceIT test
 
           docker cp \
             services/dispute/scripts/test/verify-runtime-permissions.sql \
