@@ -1,0 +1,113 @@
+name: Dispute service CI
+
+on:
+  pull_request:
+    paths:
+      - "services/dispute/**"
+      - ".github/workflows/dispute-service.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/dispute/**"
+      - ".github/workflows/dispute-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build container and run tests
+        run: docker build --progress=plain -t gigzlk-dispute:ci ./services/dispute
+
+      - name: Smoke-test isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          container_name="gigzlk-dispute-ci"
+
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              docker logs --tail 100 "$container_name" || true
+            fi
+            docker rm -f "$container_name" >/dev/null 2>&1 || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+
+          docker run -d \
+            --name "$container_name" \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p "127.0.0.1::8080" \
+            gigzlk-dispute:ci
+
+          mapping="$(docker port "$container_name" 8080/tcp)"
+          base_url="http://${mapping}"
+          ready=false
+
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error \
+              --connect-timeout 2 --max-time 3 \
+              "$base_url/actuator/health/readiness" \
+              >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            echo "Container did not become ready."
+            exit 1
+          fi
+
+          for probe in liveness readiness; do
+            body="$(curl --fail --silent --show-error \
+              --connect-timeout 2 --max-time 5 \
+              "$base_url/actuator/health/$probe")"
+
+            if [ "$body" != '{"status":"UP"}' ]; then
+              echo "Unexpected $probe response."
+              exit 1
+            fi
+
+            echo "PASS: $probe returns minimal UP status."
+          done
+
+          status="$(curl --silent --show-error \
+            --connect-timeout 2 --max-time 5 \
+            --output /dev/null --write-out '%{http_code}' \
+            "$base_url/api/v1/disputes")"
+
+          if [ "$status" != "403" ]; then
+            echo "Expected Dispute path HTTP 403; received $status."
+            exit 1
+          fi
+
+          echo "PASS: Dispute API path returns 403."
+
+          runtime_uid="$(docker exec "$container_name" id -u)"
+          runtime_gid="$(docker exec "$container_name" id -g)"
+
+          if [ "$runtime_uid" != "10001" ] || [ "$runtime_gid" != "10001" ]; then
+            echo "Unexpected runtime identity."
+            exit 1
+          fi
+
+          echo "PASS: Runtime UID/GID is 10001."
+          echo "Container smoke checks passed."

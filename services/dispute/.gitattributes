@@ -1,0 +1,6 @@
+mvnw text eol=lf
+mvnw.cmd text eol=crlf
+*.java text eol=lf
+*.properties text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
