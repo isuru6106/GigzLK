@@ -1,0 +1,123 @@
+name: Dispute persistence CI
+
+on:
+  pull_request:
+    paths:
+      - "services/dispute/**"
+      - ".github/workflows/dispute-persistence.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/dispute/**"
+      - ".github/workflows/dispute-persistence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build test image and run scaffold tests
+        run: |
+          docker build --progress=plain \
+            --target build \
+            -t gigzlk-dispute:persistence-tests \
+            ./services/dispute
+
+      - name: Verify persistence against a fresh database
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          compose_file="services/dispute/compose.persistence-test.yaml"
+
+          export DISPUTE_TEST_DB_PASSWORD
+          export DISPUTE_MIGRATION_PASSWORD
+          export DISPUTE_DB_PASSWORD
+
+          DISPUTE_TEST_DB_PASSWORD="$(openssl rand -hex 32)"
+          DISPUTE_MIGRATION_PASSWORD="$(openssl rand -hex 32)"
+          DISPUTE_DB_PASSWORD="$(openssl rand -hex 32)"
+
+          echo "::add-mask::$DISPUTE_TEST_DB_PASSWORD"
+          echo "::add-mask::$DISPUTE_MIGRATION_PASSWORD"
+          echo "::add-mask::$DISPUTE_DB_PASSWORD"
+
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              docker compose -f "$compose_file" logs --tail 100 || true
+            fi
+            docker compose -f "$compose_file" down --volumes \
+              >/dev/null 2>&1 || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+
+          docker compose -f "$compose_file" \
+            up -d --wait --wait-timeout 90
+
+          container_id="$(docker compose -f "$compose_file" ps -q postgres)"
+          test -n "$container_id"
+
+          docker cp \
+            services/dispute/scripts/test/bootstrap-database.sql \
+            "$container_id:/tmp/dispute-bootstrap.sql"
+
+          docker exec \
+            -e DISPUTE_MIGRATION_PASSWORD \
+            -e DISPUTE_DB_PASSWORD \
+            "$container_id" \
+            psql -X -v ON_ERROR_STOP=1 \
+            -U dispute_test_admin \
+            -d gigzlk_dispute_test \
+            -f /tmp/dispute-bootstrap.sql
+
+          mapping="$(docker compose -f "$compose_file" port postgres 5432)"
+
+          if [[ ! "$mapping" =~ ^127\.0\.0\.1:([0-9]+)$ ]]; then
+            echo "Unexpected test database address."
+            exit 1
+          fi
+
+          export DISPUTE_DB_URL
+          DISPUTE_DB_URL="jdbc:postgresql://127.0.0.1:${BASH_REMATCH[1]}/gigzlk_dispute_test"
+
+          export DISPUTE_DB_USERNAME=dispute_runtime
+          export DISPUTE_MIGRATION_USERNAME=dispute_migrator
+
+          docker run --rm --network host \
+            -e DISPUTE_DB_URL \
+            -e DISPUTE_DB_USERNAME \
+            -e DISPUTE_DB_PASSWORD \
+            -e DISPUTE_MIGRATION_USERNAME \
+            -e DISPUTE_MIGRATION_PASSWORD \
+            gigzlk-dispute:persistence-tests \
+            ./mvnw -B -ntp -Dtest=DisputePersistenceIT test
+
+          docker cp \
+            services/dispute/scripts/test/verify-runtime-permissions.sql \
+            "$container_id:/tmp/dispute-runtime-permissions.sql"
+
+          export PGPASSWORD="$DISPUTE_DB_PASSWORD"
+
+          docker exec \
+            -e PGPASSWORD \
+            "$container_id" \
+            psql -X -w -v ON_ERROR_STOP=1 \
+            -h 127.0.0.1 \
+            -U dispute_runtime \
+            -d gigzlk_dispute_test \
+            -f /tmp/dispute-runtime-permissions.sql
+
+          echo "Persistence integration and permission checks passed."
