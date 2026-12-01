@@ -265,3 +265,25 @@ No additional weighted completion points are awarded for scaffolding.
 
 Notification CI previously passed and merged, as confirmed by the owner.
 Its live authentication and delivery integrations remain pending.
+
+## Operations persistence update — 2026-12-01
+
+Branch: `feat/member3-operations-persistence`.
+
+Implemented and locally tested:
+
+- PostgreSQL connection and dedicated test configuration.
+- Flyway V1 migration for schedule storage.
+- JPA schedule entity and repository.
+- Schedule insert/read verification.
+- Database rejection of invalid work intervals.
+- Optimistic locking that rejects stale updates.
+
+The Operations CI workflow now includes temporary PostgreSQL.
+Hosted CI verification and PR merge remain pending.
+
+This is isolated persistence using synthetic assignment references.
+Assignment authorization, business APIs, scheduling conflict detection,
+attendance, work completion and emergency replacement remain incomplete.
+
+No additional weighted completion points are awarded at this milestone.

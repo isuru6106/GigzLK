@@ -20,6 +20,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: gigzlk_operations_test
+          POSTGRES_USER: gigzlk_operations
+          POSTGRES_PASSWORD: operations_ci_test_only
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U gigzlk_operations -d gigzlk_operations_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      OPERATIONS_TEST_DB_PASSWORD: operations_ci_test_only
+
     defaults:
       run:
         working-directory: services/operations
