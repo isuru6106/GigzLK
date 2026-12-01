@@ -1,7 +1,7 @@
 # GigZLK Dispute service
 
-Status: isolated scaffold, locally tested.
 Owner: Member 4.
+Status: isolated scaffold and database foundation, locally tested.
 Tracking issue: https://github.com/isuru6106/GigzLK/issues/98
 
 ## Technology
@@ -9,75 +9,233 @@ Tracking issue: https://github.com/isuru6106/GigzLK/issues/98
 - Java 21.
 - Spring Boot 4.1.3.
 - Spring Security.
+- JDBC and the PostgreSQL driver.
+- Flyway migrations.
 - Maven 3.10.2 through Maven Wrapper.
 
-Spring Boot starts and configures the HTTP service.
-Spring Security currently denies every request except the two GET health probes.
-Maven Wrapper provides the pinned build tool.
+Spring Boot configures the HTTP service.
+Spring Security denies every request except the two GET health probes.
+JDBC provides database connections and transactions.
+Flyway applies versioned SQL migrations and validates migration history.
 
-## Current scope
+## Implemented scope
 
-Implemented:
-
-- Application startup.
-- Minimal liveness and readiness probes.
+- Application startup and minimal health probes.
 - Denial of all other HTTP requests.
-- Stateless security configuration without generated login credentials.
-- Container build and non-root runtime.
+- Stateless security without generated login credentials.
+- Non-root container runtime.
+- Database-free scaffold profile.
+- Explicit persistence profile.
+- Temporary isolated PostgreSQL test environment.
+- Separate migration and runtime database roles.
+- V1 schema-permission migration.
+- HTTP security and database permission tests.
+- Scaffold and persistence CI workflow definitions.
 
-Not implemented:
+## Pending functionality
 
-- Dispute cases, responses, decisions or persistence.
+- Case tables, responses, decisions and case history.
+- Application transaction and concurrency handling.
+- Idempotency and transactional outbox implementation.
 - Authentication and assignment-membership integration.
-- Financial dispatch or Payment integration.
+- Financial dispatch and Payment integration.
 - Notification delivery.
 - Evidence uploads.
-- Browser, BFF or WebSocket integration.
+- Browser, BFF and WebSocket integration.
+- Shared deployment and production database provisioning.
 
-Readiness indicates scaffold startup only. It does not establish readiness
-to handle real disputes or contact dependent services.
+This foundation does not implement the Dispute MVP.
 
-## Local verification
+## Profiles
+
+### scaffold
+
+The default profile is scaffold.
+
+It excludes JDBC DataSource and Flyway auto-configuration.
+No database credentials are needed.
+
+Readiness indicates scaffold startup only.
+
+### persistence
+
+Activate explicitly with the persistence profile.
+
+Required environment variables:
+
+- DISPUTE_DB_URL
+- DISPUTE_DB_USERNAME
+- DISPUTE_DB_PASSWORD
+- DISPUTE_MIGRATION_USERNAME
+- DISPUTE_MIGRATION_PASSWORD
+
+The runtime DataSource uses the application credentials.
+Flyway uses separate migration credentials.
+
+Persistence readiness includes database connectivity.
+It does not establish readiness of external integrations.
+
+Do not activate scaffold and persistence together.
+
+## Database ownership
+
+Dispute owns its schema and migrations.
+No cross-service database access is implemented.
+
+The isolated test bootstrap creates:
+
+- dispute_migrator: owns the dispute schema.
+- dispute_runtime: has schema USAGE without schema CREATE permission.
+
+Application-table permissions will be granted explicitly in later migrations.
+The runtime role has no access to Flyway history.
+
+The test administrator is used only to provision the isolated test database.
+It must not be used as the application's runtime account.
+
+## Migrations
+
+Migration location:
+
+src/main/resources/db/migration
+
+V1__initialize_dispute_schema.sql verifies schema ownership and establishes
+schema permissions. It does not create application tables.
+
+Flyway maintains dispute.flyway_schema_history.
+
+Applied migrations must not be edited.
+Introduce subsequent schema changes through new versioned migrations.
+
+Automatic baseline and Flyway clean are disabled.
+The schema must exist before persistence startup.
+
+## HTTP security tests
 
 From this directory, with JDK 21 selected:
 
 ```powershell
-.\mvnw.cmd -B -ntp clean verify
+.\mvnw.cmd -B -ntp clean test
 ```
 
-On Linux:
+The ordinary test suite contains 20 HTTP security tests.
 
-```sh
-./mvnw -B -ntp clean verify
+DisputePersistenceIT is invoked separately and is not included in the
+ordinary test command.
+
+On Linux, use ./mvnw instead of .\mvnw.cmd.
+The checksum-pinned Wrapper distribution requires unzip.
+
+## Isolated test database
+
+The Compose file is:
+
+compose.persistence-test.yaml
+
+Set DISPUTE_TEST_DB_PASSWORD in the terminal environment before starting:
+
+```powershell
+docker compose -f .\compose.persistence-test.yaml up -d --wait
+docker compose -f .\compose.persistence-test.yaml port postgres 5432
 ```
 
-The generated Wrapper uses a pinned ZIP distribution and checksum.
-Linux environments need unzip to use that distribution consistently.
+The host port is assigned dynamically and bound to loopback.
 
-The HTTP security suite contains 20 tests covering health responses,
-denied paths, denied methods and unsupported credentials.
+Database: gigzlk_dispute_test.
+Bootstrap administrator: dispute_test_admin.
 
-## Run locally
+The database uses temporary storage. Its contents are disposable and may
+be lost when the container stops. Never store real case data in it.
+
+The bootstrap file is:
+
+scripts/test/bootstrap-database.sql
+
+Execute it once against a fresh isolated database using the test administrator.
+It requires DISPUTE_MIGRATION_PASSWORD and DISPUTE_DB_PASSWORD in the psql
+process environment.
+
+The bootstrap refuses an unexpected database or existing Dispute roles.
+Do not regenerate passwords after provisioning without explicitly updating
+the corresponding database roles.
+
+## Persistence integration tests
+
+Keep generated credentials available in the terminal environment.
+
+Set DISPUTE_DB_URL using the current mapped PostgreSQL port:
+
+jdbc:postgresql://127.0.0.1:<mapped-port>/gigzlk_dispute_test
+
+Set DISPUTE_DB_USERNAME to dispute_runtime and
+DISPUTE_MIGRATION_USERNAME to dispute_migrator.
+
+After bootstrapping the database:
+
+```powershell
+.\mvnw.cmd -B -ntp "-Dtest=DisputePersistenceIT" test
+```
+
+The six tests verify:
+
+- Restricted runtime identity.
+- Denial of runtime table creation.
+- Denial of migration-history reads.
+- Denial of migration-history updates.
+- Denial of switching to the migration role.
+- Successful V1 migration history.
+
+The tests start the real application on a random HTTP port.
+Flyway runs through application startup.
+
+Run only against the isolated test database.
+Use synthetic data only.
+
+Additional SQL permission checks are available in:
+
+scripts/test/verify-runtime-permissions.sql
+
+Execute that file as dispute_runtime using a TCP connection.
+It checks privileges and denied operations, then rolls back.
+
+## Running locally
+
+Default scaffold:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-Default address: 127.0.0.1
-Default port: 8080
+Persistence, with all required credentials configured:
 
-GET endpoints:
+```powershell
+.\mvnw.cmd spring-boot:run `
+    "-Dspring-boot.run.profiles=persistence" `
+    "-Dspring-boot.run.arguments=--server.port=0"
+```
+
+The persistence example requests an available HTTP port.
+Read the assigned port from the startup log.
+
+Press Ctrl+C to stop the service.
+
+## Health endpoints
+
+Default bind address: 127.0.0.1.
+Default HTTP port: 8080.
+
+Allowed GET endpoints:
 
 - /actuator/health/liveness
 - /actuator/health/readiness
 
-Both return HTTP 200 with:
+Healthy responses contain:
 
 ```json
 {"status":"UP"}
 ```
 
-All other requests are denied with HTTP 403.
+All other requests return HTTP 403.
 This is temporary scaffold behavior, not the final authentication contract.
 
 ## Container
@@ -88,52 +246,55 @@ Build from the repository root:
 docker build -t gigzlk-dispute:scaffold ./services/dispute
 ```
 
-The build runs clean verify, including the security tests.
+The build runs the ordinary HTTP security tests.
+It does not run the separate persistence integration tests.
 
-Example local run using a randomly assigned loopback host port:
+The runtime container uses UID/GID 10001.
+It binds internally to 0.0.0.0:8080.
 
-```powershell
-docker run --rm --name gigzlk-dispute-local `
-    --read-only `
-    --tmpfs /tmp:rw,noexec,nosuid,size=128m `
-    --cap-drop ALL `
-    --security-opt no-new-privileges `
-    -p "127.0.0.1::8080" `
-    gigzlk-dispute:scaffold
-```
+The default container uses the database-free scaffold profile.
+Persistence requires explicit profile activation and database configuration.
 
-In another terminal, inspect the assigned port:
+Local scaffold smoke checks passed with a read-only root filesystem,
+temporary /tmp storage, dropped capabilities and no-new-privileges.
 
-```powershell
-docker port gigzlk-dispute-local 8080/tcp
-```
-
-The container binds internally to 0.0.0.0:8080 and runs as UID/GID 10001.
-The example publishes the service only on the host loopback interface.
-
-## Security boundary
+## Security boundaries
 
 No authentication mechanism or business endpoints are enabled.
 
 CSRF protection is disabled for this deny-all scaffold.
-Review and configure CSRF protection before enabling cookie-authenticated
-mutation endpoints.
+Review CSRF protection before enabling cookie-authenticated mutations.
 
 Forwarded headers are not trusted.
 Health details and internal error information are not exposed.
 
+Database-role checks do not establish application-level authorization.
+Current assignment membership and administrator authority require reviewed
+interfaces and server-side enforcement.
+
+Financial dispatch, Notification delivery and evidence uploads remain disabled.
+
 ## Verification evidence
 
-Local verification completed on 1 December 2026:
+Local verification recorded on 1 December 2026:
 
-- Windows Maven build and 20 HTTP security tests passed.
-- Linux container build and the same 20 tests passed.
-- Container liveness and readiness returned minimal UP responses.
-- The Dispute API path returned HTTP 403.
-- Runtime identity was UID/GID 10001.
-- Smoke checks passed with a read-only root filesystem.
+- 20 HTTP security tests passed.
+- Scaffold container build and smoke checks passed.
+- V1 applied successfully to the isolated PostgreSQL database.
+- A subsequent persistence startup validated V1 without reapplying it.
+- Four SQL permission checks passed.
+- Six Java persistence integration tests passed.
 
-Hosted Dispute CI and live deployment remain pending.
+Hosted persistence CI remains pending.
+Merged code, local tests, hosted CI and live integration are separate evidence.
+
+## CI workflows
+
+- .github/workflows/dispute-service.yml
+- .github/workflows/dispute-persistence.yml
+
+The persistence workflow creates a fresh temporary database, provisions roles,
+runs the integration tests and SQL permission checks, and removes the database.
 
 ## Proposed contracts
 
@@ -143,5 +304,4 @@ Hosted Dispute CI and live deployment remain pending.
 - [Payment coordination](../../docs/api/dispute-payment-coordination-v1.md)
 - [Events](../../docs/events/dispute-events-v1.md)
 
-These documents contain proposed behavior and recorded review boundaries.
-Their presence does not establish implemented integration.
+Proposed contracts and review records do not establish implemented integration.
