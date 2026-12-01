@@ -1,0 +1,42 @@
+name: Operations service CI
+
+on:
+  pull_request:
+    paths:
+      - "services/operations/**"
+      - ".github/workflows/operations-service.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/operations/**"
+      - ".github/workflows/operations-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: services/operations
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/operations/pom.xml
+
+      - name: Build and run tests
+        run: bash ./mvnw --batch-mode --no-transfer-progress clean verify
