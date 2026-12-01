@@ -1,0 +1,85 @@
+# Operations Persistence Foundation v1
+
+Status: DRAFT — isolated implementation proposal.
+Owner: Member 3.
+Reviewers: Members 1, 2 and 4.
+
+## Scope
+
+Operations owns scheduling, attendance, work-completion records
+and emergency-replacement coordination.
+
+This first persistence milestone covers schedule storage only.
+It does not enable public business endpoints or live integration.
+
+Payment retains financial calculations, holds and execution.
+Dispute implementation belongs to Member 4.
+
+## Initial schedule model
+
+Each schedule record represents one planned work interval
+for an externally owned assignment.
+
+Proposed fields:
+
+- id: Operations-owned UUID.
+- assignmentId: opaque external assignment reference.
+- startsAt: planned start instant.
+- endsAt: planned end instant.
+- timeZone: IANA time-zone identifier used for display.
+- status: SCHEDULED or CANCELLED.
+- version: non-negative integer for concurrent-update protection.
+- createdAt: creation instant.
+- updatedAt: last modification instant.
+
+An assignment may have multiple schedule intervals.
+Assignment references must not be assumed to be UUIDs until
+Member 2 confirms the identifier contract.
+
+## Storage rules
+
+- Store instants using PostgreSQL timestamp with time zone.
+- Require endsAt to be later than startsAt.
+- Require non-empty, bounded assignment references.
+- Validate IANA time-zone identifiers in application code.
+- Preserve cancelled records.
+- Use version checks to prevent lost updates.
+- Do not create cross-service database foreign keys.
+
+## Integration boundaries
+
+An assignment reference stored locally does not prove that the
+assignment exists or that a caller may access it.
+
+Live creation and updates require authoritative assignment context,
+participant authorization and lifecycle validation.
+
+Until those contracts are implemented, persistence tests use
+explicitly synthetic assignment references.
+
+No schedule operation authorizes payment release or establishes
+work completion.
+
+## Decisions pending review
+
+- Member 2: assignment identifiers, lifecycle, participant resolution
+  and authorization contracts.
+- Member 1: schedule display, time-zone presentation and user actions.
+- Member 3 with Member 2: overlapping intervals, rescheduling,
+  cancellation and assignment-change handling.
+- Member 4: deployment configuration and service trust integration.
+
+Overlapping intervals are not prevented by this initial schema.
+Worker-level conflict detection requires authoritative worker binding
+and a reviewed concurrency strategy.
+
+## Verification planned
+
+- Flyway migration succeeds on the dedicated test database.
+- Valid schedules can be stored and retrieved.
+- Invalid intervals are rejected by database constraints.
+- Stale concurrent updates are rejected.
+- Existing health and access-denial tests continue to pass.
+- GitHub Actions runs verification with PostgreSQL.
+
+This proposal does not establish implemented persistence or integration.
