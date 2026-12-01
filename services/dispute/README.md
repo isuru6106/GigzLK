@@ -399,3 +399,78 @@ Hosted CI verification of the repository milestone remains pending.
 Business HTTP routes, authorization integration, durable idempotency,
 event publication, financial dispatch, Notification delivery and evidence
 uploads remain pending.
+
+## Durable internal mutation idempotency: V3
+
+V3 adds committed request bindings and mutation results.
+
+DisputeIdempotentMutations wraps opening and start-review operations in
+one transaction containing the case mutation, history, event and saved
+idempotency result.
+
+The scoped identity consists of caller scope, operation and UUID key.
+UUID keys are an internal choice, not a finalized HTTP contract.
+
+Behavior:
+
+- Identical requests under the same scoped key return the original result.
+- Changed target, actor or payload under that key produces a conflict.
+- Different callers and operations have independent key scopes.
+- Concurrent identical requests coordinate through a transaction-scoped
+  PostgreSQL advisory lock.
+- Failed mutations or saved-result writes leave no successful result.
+- Review retries use their original expected version.
+
+Version 1 fingerprints use SHA-256 over length-prefixed UTF-8 fields.
+Text is preserved without trimming or Unicode normalization.
+Malformed Unicode is rejected.
+
+Correlation IDs are tracing metadata and do not change request identity.
+Replays preserve the original event identity and stored event metadata.
+
+Fingerprints are neither encryption nor authorization.
+Do not log request fingerprints, raw case content or saved results.
+
+The component requires its own transaction boundary and rejects an
+existing ambient transaction. The underlying repository joins the
+component's transaction.
+
+Lock waiting is bounded to five seconds. A timeout does not establish
+that another request failed. Recovery must preserve the same scoped key.
+
+Runtime permissions allow SELECT and INSERT on idempotency records.
+No automatic expiry, deletion or retention policy is implemented.
+
+Authentication, trusted caller-scope derivation, authorization and
+reauthorization before replay remain pending. No business HTTP routes
+expose these operations.
+
+Local verification on 1 December 2026:
+
+- V2-to-V3 migration completed successfully.
+- 12 fingerprint tests passed.
+- 10 idempotency integration tests passed.
+- Combined ordinary suite: 32 tests passed.
+- Combined database integration suite: 30 tests passed.
+- No failures, errors or skipped tests.
+
+Integration coverage includes durable replay across component instances,
+changed-request conflicts, caller/operation scoping, concurrent identical
+requests, rollback after simulated saved-result failure and absence of
+saved success for rejected mutations.
+
+The saved-result failure test uses a labelled JDBC test double while
+retaining the real PostgreSQL transaction.
+
+Current commands:
+
+    .\mvnw.cmd -B -ntp test
+
+    .\mvnw.cmd -B -ntp "-Dtest=DisputePersistenceIT,DisputeCasePersistenceIT,DisputeCaseRepositoryIT,DisputeIdempotencyIT" test
+
+This section supersedes earlier statements that internal durable
+idempotency is unimplemented. Hosted verification of this milestone
+remains pending.
+
+Financial dispatch, Notification delivery, evidence uploads and live
+integration remain disabled.
