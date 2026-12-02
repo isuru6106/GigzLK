@@ -110,7 +110,7 @@ public class WorkSchedule {
 
     status = Status.CANCELLED;
     updatedAt = now;
-}
+    }
 
     public UUID getId() {
         return id;
