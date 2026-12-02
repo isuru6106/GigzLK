@@ -474,3 +474,42 @@ remains pending.
 
 Financial dispatch, Notification delivery, evidence uploads and live
 integration remain disabled.
+
+## Internal authorization application boundary
+
+DisputeCaseApplicationService now wraps internal case-opening and
+start-review operations.
+
+It obtains actor identity and caller scope through DisputeAuthorization,
+checks authorization before invoking idempotent persistence on every
+attempt, and checks current disclosure permission for the actual returned
+case before returning a new or saved result.
+
+The persistence-profile adapter always reports unavailable.
+Accepting authorization adapters are isolated test doubles.
+Business HTTP routes remain denied.
+
+The lower-level repository and idempotency service remain persistence
+primitives without authorization enforcement.
+
+Result authorization occurs after the database transaction completes.
+A disclosure denial or dependency failure does not undo an already
+committed mutation. Recovery must reuse the original operation key.
+
+The initial authorization check precedes database lock acquisition.
+Authorization changes during lock waits or mutation execution are not
+atomically fenced. Freshness, revocation and commit-time race handling
+remain unresolved live-integration requirements.
+
+Latest local regression: 54 ordinary tests and 39 PostgreSQL integration
+tests passed, with no failures, errors or skipped tests.
+Runtime JAR packaging also succeeded. Hosted CI evidence remains pending.
+
+The explicit database test selection now includes
+DisputeAuthorizationIT alongside the four existing integration classes.
+
+Review draft: ../../docs/api/dispute-authorization-v1.md
+
+No live identity/session, assignment-context or Admin MFA adapter is
+implemented. Financial dispatch, Notification delivery, evidence uploads
+and live integration remain disabled.
