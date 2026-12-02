@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const { DatabaseService } = require('../dist/database.service.js');
 const {
   AuthAdmissionCleanupService,
@@ -11,6 +11,9 @@ const {
 const database = new DatabaseService();
 const cleanup = new AuthAdmissionCleanupService(database);
 const reconciliation = new AuthAdmissionReconciliationService(database);
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 
 const epoch = randomUUID();
 const accountId = randomUUID();
@@ -25,14 +28,14 @@ async function createNamespace(closedAt) {
   namespaceIds.push(id);
 
   const hour =
-    BigInt(Math.floor(closedAt.getTime() / 3_600_000)) - 1n;
+    BigInt(Math.floor(closedAt.getTime() / HOUR_MS)) - 1n;
 
   await database.client.authAdmissionNamespace.create({
     data: {
       id,
       epoch,
       hour,
-      openedAt: new Date(closedAt.getTime() - 3_600_000),
+      openedAt: new Date(closedAt.getTime() - HOUR_MS),
       closedAt,
     },
   });
@@ -49,9 +52,7 @@ async function createReservation(namespaceId, pending = false) {
       audience: 'MARKETPLACE',
       operation: '/internal/v1/auth/login',
       contextBinding: randomUUID(),
-      authorizationHash:
-        randomUUID().replaceAll('-', '') +
-        randomUUID().replaceAll('-', ''),
+      authorizationHash: randomBytes(32).toString('hex'),
       state: pending ? 'RESERVED' : 'CANCELLED',
       createdAt: fixtureTime,
       authorizationExpiresAt: new Date(
@@ -61,7 +62,7 @@ async function createReservation(namespaceId, pending = false) {
         fixtureTime.getTime() + 5 * 60_000,
       ),
       recoveryExpiresAt: new Date(
-        fixtureTime.getTime() + 24 * 60 * 60_000,
+        fixtureTime.getTime() + DAY_MS,
       ),
       cancelledAt: pending ? null : fixtureTime,
       reconciliationPending: pending,
@@ -78,7 +79,7 @@ async function exists(id) {
 }
 
 // Wait for every operation before propagating failure.
-// This prevents fixture cleanup racing an unfinished transaction.
+// Fixture removal must not race an unfinished transaction.
 async function runConcurrent(operations) {
   const results = await Promise.allSettled(
     operations.map((operation) =>
@@ -111,9 +112,13 @@ async function main() {
       SELECT clock_timestamp() AS "now"
     `;
 
-    const now = clocks[0].now;
-    const hour = BigInt(Math.floor(now.getTime() / 3_600_000));
-    fixtureTime = new Date(now.getTime() - 96 * 60 * 60_000);
+    const now = clocks[0]?.now;
+
+    assert.ok(now instanceof Date);
+    assert.ok(Number.isFinite(now.getTime()));
+
+    const hour = BigInt(Math.floor(now.getTime() / HOUR_MS));
+    fixtureTime = new Date(now.getTime() - 4 * DAY_MS);
 
     await database.client.authAdmissionControl.create({
       data: {
@@ -138,11 +143,11 @@ async function main() {
     });
 
     const oldNamespace = await createNamespace(
-      new Date(now.getTime() - 72 * 60 * 60_000),
+      new Date(now.getTime() - 72 * HOUR_MS),
     );
 
     const recentNamespace = await createNamespace(
-      new Date(now.getTime() - 47 * 60 * 60_000),
+      new Date(now.getTime() - 47 * HOUR_MS),
     );
 
     const eligible = await createReservation(oldNamespace);
@@ -178,11 +183,112 @@ async function main() {
           authenticatedAt: fixtureTime,
           createdAt: fixtureTime,
           expiresAt: new Date(
-            fixtureTime.getTime() + 7 * 24 * 60 * 60_000,
+            fixtureTime.getTime() + 7 * DAY_MS,
           ),
           revokedAt: fixtureTime,
         },
       });
+
+    // Synthetic persisted acknowledgement.
+    // Recovery has ended, but the acknowledged session remains valid.
+    // This tests maintenance, not acknowledgement-service validation.
+    const acknowledged = await createReservation(
+      oldNamespace,
+      true,
+    );
+
+    const acknowledgedAttempt =
+      await database.client.authLoginAttempt.create({
+        data: {
+          reservationId: acknowledged.id,
+          callerIssuer,
+          audience: 'MARKETPLACE',
+          contextBinding: acknowledged.contextBinding,
+          state: 'COMMITTED',
+          admittedAt: fixtureTime,
+          issuanceExpiresAt: acknowledged.issuanceExpiresAt,
+          recoveryExpiresAt: acknowledged.recoveryExpiresAt,
+        },
+      });
+
+    const acknowledgedSession =
+      await database.client.authSession.create({
+        data: {
+          accountId,
+          audience: 'MARKETPLACE',
+          loginAttemptId: acknowledgedAttempt.id,
+          authenticatedAt: fixtureTime,
+          createdAt: fixtureTime,
+          expiresAt: new Date(
+            fixtureTime.getTime() + 7 * DAY_MS,
+          ),
+        },
+      });
+
+    const acknowledgedAt = new Date(
+      fixtureTime.getTime() + 60_000,
+    );
+    const activationId = randomBytes(32).toString('hex');
+
+    await database.client.authAdmissionReservation.update({
+      where: { id: acknowledged.id },
+      data: {
+        state: 'CONSUMED',
+        consumedAt: fixtureTime,
+        activationId,
+        activationAcknowledgedAt: acknowledgedAt,
+        activationSessionId: acknowledgedSession.id,
+        activationSessionExpiresAt: acknowledgedSession.expiresAt,
+        activationConfirmationUntil: new Date(
+          acknowledgedSession.expiresAt.getTime() + DAY_MS,
+        ),
+        reconciliationPending: true,
+      },
+    });
+
+    // Synthetic acknowledgement history with no remaining session
+    // or attempt association. Its confirmation window is still open.
+    // This isolates the acknowledgement-specific cleanup protection.
+    const historicalAcknowledgement =
+      await createReservation(oldNamespace);
+
+    const historicalSessionId = randomUUID();
+    const historicalActivationId =
+      randomBytes(32).toString('hex');
+
+    const historicalSessionExpiresAt = new Date(
+      now.getTime() - HOUR_MS,
+    );
+
+    const historicalConfirmationUntil = new Date(
+      historicalSessionExpiresAt.getTime() + DAY_MS,
+    );
+
+    await database.client.authAdmissionReservation.update({
+      where: { id: historicalAcknowledgement.id },
+      data: {
+        consumedAt: fixtureTime,
+        cancelledAt: new Date(
+          fixtureTime.getTime() + 2 * 60_000,
+        ),
+        activationId: historicalActivationId,
+        activationAcknowledgedAt: acknowledgedAt,
+        activationSessionId: historicalSessionId,
+        activationSessionExpiresAt: historicalSessionExpiresAt,
+        activationConfirmationUntil: historicalConfirmationUntil,
+        reconciliationPending: false,
+      },
+    });
+
+    assert.ok(
+      acknowledged.recoveryExpiresAt.getTime() < now.getTime(),
+    );
+    assert.ok(
+      acknowledgedSession.expiresAt.getTime() > now.getTime(),
+    );
+    assert.ok(
+      historicalConfirmationUntil.getTime() > now.getTime(),
+    );
 
     // Force failure after the callback, inside a real transaction.
     const failingDatabase = {
@@ -200,7 +306,9 @@ async function main() {
         new AuthAdmissionCleanupService(
           failingDatabase,
         ).runBatch(),
-      (error) => error.getStatus() === 503,
+      (error) =>
+        typeof error?.getStatus === 'function' &&
+        error.getStatus() === 503,
     );
 
     assert.equal(await exists(eligible.id), true);
@@ -216,8 +324,7 @@ async function main() {
 
     assert.equal(
       cleanupResults.reduce(
-        (total, result) =>
-          total + result.deletedReservations,
+        (total, result) => total + result.deletedReservations,
         0,
       ),
       1,
@@ -227,6 +334,11 @@ async function main() {
     assert.equal(await exists(unresolved.id), true);
     assert.equal(await exists(tooRecent.id), true);
     assert.equal(await exists(associated.id), true);
+    assert.equal(await exists(acknowledged.id), true);
+    assert.equal(
+      await exists(historicalAcknowledgement.id),
+      true,
+    );
 
     console.log(
       'PASS: concurrent cleanup deletes eligible metadata once and preserves protected records.',
@@ -239,8 +351,7 @@ async function main() {
 
     assert.equal(
       reconciliationResults.reduce(
-        (total, result) =>
-          total + result.resolvedReservations,
+        (total, result) => total + result.resolvedReservations,
         0,
       ),
       1,
@@ -286,10 +397,8 @@ async function main() {
         where: { id: associatedSession.id },
       });
 
-    assert.equal(
-      preservedSession.loginAttemptId,
-      attempt.id,
-    );
+    assert.equal(preservedSession.loginAttemptId, attempt.id);
+    assert.ok(preservedSession.revokedAt instanceof Date);
     assert.equal(
       preservedSession.revokedAt.getTime(),
       fixtureTime.getTime(),
@@ -297,6 +406,124 @@ async function main() {
 
     console.log(
       'PASS: resolved metadata becomes eligible without deleting associated sessions.',
+    );
+
+    const preservedAcknowledgement =
+      await database.client.authAdmissionReservation.findUniqueOrThrow({
+        where: { id: acknowledged.id },
+      });
+
+    const preservedAcknowledgedAttempt =
+      await database.client.authLoginAttempt.findUniqueOrThrow({
+        where: { id: acknowledgedAttempt.id },
+      });
+
+    const preservedAcknowledgedSession =
+      await database.client.authSession.findUniqueOrThrow({
+        where: { id: acknowledgedSession.id },
+      });
+
+    assert.equal(preservedAcknowledgement.state, 'CONSUMED');
+    assert.equal(preservedAcknowledgement.cancelledAt, null);
+    assert.equal(
+      preservedAcknowledgement.reconciliationPending,
+      true,
+    );
+    assert.equal(
+      preservedAcknowledgement.activationId,
+      activationId,
+    );
+    assert.equal(
+      preservedAcknowledgement.activationAcknowledgedAt.getTime(),
+      acknowledgedAt.getTime(),
+    );
+    assert.equal(
+      preservedAcknowledgement.activationSessionId,
+      acknowledgedSession.id,
+    );
+    assert.equal(
+      preservedAcknowledgement.activationSessionExpiresAt.getTime(),
+      acknowledgedSession.expiresAt.getTime(),
+    );
+    assert.equal(
+      preservedAcknowledgement.activationConfirmationUntil.getTime(),
+      acknowledgedSession.expiresAt.getTime() + DAY_MS,
+    );
+
+    assert.equal(
+      preservedAcknowledgedAttempt.state,
+      'COMMITTED',
+    );
+    assert.equal(
+      preservedAcknowledgedAttempt.cancelledAt,
+      null,
+    );
+    assert.equal(
+      preservedAcknowledgedSession.revokedAt,
+      null,
+    );
+    assert.equal(
+      preservedAcknowledgedSession.loginAttemptId,
+      acknowledgedAttempt.id,
+    );
+    assert.equal(
+      preservedAcknowledgedSession.expiresAt.getTime(),
+      acknowledgedSession.expiresAt.getTime(),
+    );
+
+    console.log(
+      'PASS: recovery-window expiry does not cancel or revoke acknowledged issuance.',
+    );
+
+    const preservedHistory =
+      await database.client.authAdmissionReservation.findUniqueOrThrow({
+        where: { id: historicalAcknowledgement.id },
+      });
+
+    assert.equal(preservedHistory.state, 'CANCELLED');
+    assert.equal(
+      preservedHistory.reconciliationPending,
+      false,
+    );
+    assert.equal(
+      preservedHistory.activationId,
+      historicalActivationId,
+    );
+    assert.equal(
+      preservedHistory.activationAcknowledgedAt.getTime(),
+      acknowledgedAt.getTime(),
+    );
+    assert.equal(
+      preservedHistory.activationSessionId,
+      historicalSessionId,
+    );
+    assert.equal(
+      preservedHistory.activationSessionExpiresAt.getTime(),
+      historicalSessionExpiresAt.getTime(),
+    );
+    assert.equal(
+      preservedHistory.activationConfirmationUntil.getTime(),
+      historicalConfirmationUntil.getTime(),
+    );
+
+    assert.equal(
+      await database.client.authLoginAttempt.count({
+        where: {
+          reservationId: historicalAcknowledgement.id,
+        },
+      }),
+      0,
+    );
+
+    assert.equal(
+      await database.client.authSession.findUnique({
+        where: { id: historicalSessionId },
+      }),
+      null,
+    );
+
+    console.log(
+      'PASS: cleanup preserves acknowledgement history without relying on an associated session.',
     );
   } finally {
     try {

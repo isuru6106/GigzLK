@@ -95,7 +95,7 @@ describe('AuthAdmissionReconciliationService', () => {
     jest.restoreAllMocks();
   });
 
-  it('selects bounded pending work whose recovery and issuance windows ended', async () => {
+  it('selects bounded unacknowledged pending work whose recovery and issuance windows ended', async () => {
     findReservations.mockResolvedValue([]);
 
     await expect(service.runBatch()).resolves.toEqual({
@@ -105,6 +105,7 @@ describe('AuthAdmissionReconciliationService', () => {
     expect(findReservations).toHaveBeenCalledWith({
       where: {
         namespace: { epoch },
+        activationAcknowledgedAt: null,
         reconciliationPending: true,
         recoveryExpiresAt: { lte: now },
         issuanceExpiresAt: { lte: now },
@@ -122,6 +123,10 @@ describe('AuthAdmissionReconciliationService', () => {
       },
     });
 
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(findSession).not.toHaveBeenCalled();
+    expect(revokeSession).not.toHaveBeenCalled();
+    expect(updateAttempt).not.toHaveBeenCalled();
     expect(updateReservation).not.toHaveBeenCalled();
   });
 

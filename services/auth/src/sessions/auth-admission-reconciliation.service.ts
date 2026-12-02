@@ -22,6 +22,7 @@ export class AuthAdmissionReconciliationService {
           await transaction.authAdmissionReservation.findMany({
             where: {
               namespace: { epoch: control.epoch },
+              activationAcknowledgedAt: null,
               reconciliationPending: true,
               recoveryExpiresAt: { lte: control.now },
               issuanceExpiresAt: { lte: control.now },
