@@ -207,3 +207,24 @@ A foundation checkbox is not an integrated-feature Done label. Before declaring 
 |---|---|---|
 | 2026-12-02 | Latest supplied Operations suite passed 46 tests; creation/replay refinement confirmed merged | Foundation evidence recorded |
 | 2026-12-02 | Baseline v2 excludes Member 4 Dispute scope and subdivides scheduling into independently verifiable milestones | 29/95 coarse baseline becomes 31/95; scheduling 2/8; no other credit increased |
+
+
+## SCH-05 partial update — 2026-12-02
+
+State: TESTED on feat/member3-scheduling-principal-scope; not yet merged.
+
+Implemented:
+- Versioned sc1: principal scope using SHA-256 over length-prefixed UTF-8 fields.
+- Separate service/account identity components; no session or assertion IDs.
+- Strict encoding validation and bounded inputs.
+- PostgreSQL tests for stable retries and isolation across service/account scopes.
+
+Local regression: 59 tests passed, with no failures, errors or skips.
+
+This helper encodes supplied identities; it does not authenticate them.
+It is not yet connected to a live verified identity adapter.
+Existing caller IDs are unchanged.
+
+Encoding review, trusted identity derivation and live authorization
+integration remain pending. SCH-05 stays unchecked.
+Score remains 31/95 (32.6%).
