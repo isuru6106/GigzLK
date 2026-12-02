@@ -556,3 +556,25 @@ requirements are documented in
 
 Business HTTP routes and live integrations remain disabled.
 Issue #98 remains open.
+
+## Candidate principal scope encoding
+
+DisputePrincipalScope encodes stable service and account identities into
+a versioned ds1: namespace using length-prefixed UTF-8 fields and SHA-256.
+
+The helper excludes token, assertion and session IDs. It does not
+authenticate identities or grant access. Live identity naming, trust
+domains and adapter adoption remain pending review.
+
+The helper does not change existing AuthorizedCaller values or saved
+idempotency records. Adopting a new scope requires an explicit recovery
+and compatibility policy for outstanding operation keys.
+
+Local regression passed 88 ordinary tests and 55 PostgreSQL integration
+tests, with no failures, errors or skipped tests. Packaging succeeded.
+Hosted verification for this change remains pending.
+
+See the candidate encoding section in
+[the authorization draft](../../docs/api/dispute-authorization-v1.md).
+
+Business routes and live integrations remain disabled.

@@ -260,3 +260,94 @@ Remaining decisions and implementation:
 Business HTTP routes, financial dispatch, Notification delivery,
 evidence uploads and live integration remain disabled.
 Issue #98 remains open.
+## Candidate stable principal scope encoding
+
+Updated: 2 December 2026.
+
+DisputePrincipalScope provides an internal candidate encoding for the
+stable caller namespace used by idempotency.
+
+The inputs are a stable service identity and a stable account identity
+supplied by a future trusted verifier. Calling the encoder does not
+authenticate either identity or grant permission.
+
+### Encoding format
+
+The encoder writes these UTF-8 fields in order:
+
+1. gigzlk.dispute.principal.v1
+2. Service identity.
+3. Account identity.
+
+Each field is prefixed with its byte length as a four-byte big-endian
+integer. The complete sequence is hashed using SHA-256.
+
+The output is ds1: followed by 64 lowercase hexadecimal characters.
+
+The domain and output prefix distinguish this encoding from scheduling
+and other service namespaces. Length prefixes prevent ambiguous field
+concatenation.
+
+### Identity handling
+
+Each identity must:
+
+- Be nonblank and valid Unicode.
+- Have no leading or trailing whitespace as detected by Java strip().
+- Contain no ISO control characters.
+- Fit within 1024 UTF-8 bytes.
+
+Accepted spelling is preserved. The encoder performs no trimming,
+case conversion or Unicode normalization.
+
+Token values, assertion IDs, session IDs, roles and operation keys are
+excluded. Their changes must not redefine the same stable principal.
+
+A future adapter must supply authoritative identities that are unique
+within the reviewed trust domain. Equal unqualified subjects from
+different issuers must not accidentally identify the same account.
+
+The issuer/realm representation, service naming rules and distinction
+between marketplace and administrator principals remain subject to
+review. The encoder itself does not resolve those identity semantics.
+
+### Integration and compatibility
+
+The helper is not wired into a live authorization adapter.
+AuthorizedCaller continues to accept its existing internal scope value.
+
+Existing saved scopes are not rewritten. No database migration is added.
+
+Before adopting this encoding in an adapter, agree how existing scopes
+and outstanding operation keys remain recoverable. Changing a scope can
+make an identical retry appear to be a new request, so adoption must not
+silently create a new idempotency namespace for existing operations.
+
+The encoded value is neither an authorization credential nor encryption.
+It must not be used as proof of identity or continuing permission.
+
+Current authorization remains required before attempts and disclosure,
+with separate authorization for a new mutation.
+
+### Verification
+
+Local regression passed:
+
+- 88 ordinary tests.
+- 55 PostgreSQL integration tests.
+- No failures, errors or skipped tests.
+- Packaging succeeded.
+
+The feature contributes 10 encoding unit tests and 3 PostgreSQL
+integration tests. They cover a fixed encoding vector, identity
+separation, field boundaries, Unicode handling, byte limits, saved-result
+replay and separate service/account operation-key namespaces.
+
+Synthetic identities and callbacks are test fixtures only. These tests
+do not establish token-rotation integration or live authorization.
+
+Persistence CI includes DisputePrincipalScopeIT.
+Hosted verification for this change remains pending.
+
+Business routes and live integrations remain disabled.
+Issue #98 remains open.
