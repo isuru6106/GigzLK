@@ -44,31 +44,42 @@ public class ScheduleCreationService {
      * Returns the original schedule ID on an identical retry.
      */
     public UUID create(CreateScheduleCommand command) {
-    // Internal persistence primitive used by isolated persistence tests.
-    return create(command, () -> { });
-    }
+    // Internal persistence primitive for isolated tests.
+    return create(command, () -> { }, () -> { });
+}
 
-    UUID create(
-            CreateScheduleCommand command,
-            Runnable revalidateAuthorization
-    ) {
-        Objects.requireNonNull(command, "command is required");
-        Objects.requireNonNull(
-                revalidateAuthorization,
-                "revalidateAuthorization is required"
-        );
 
-        return Objects.requireNonNull(
-                transaction.execute(status ->
-                        createWithinTransaction(
-                                command,
-                                revalidateAuthorization
-                        )
-                )
-        );
-    }
 
-    private UUID createWithinTransaction(CreateScheduleCommand command,Runnable revalidateAuthorization){
+UUID create(
+        CreateScheduleCommand command,
+        Runnable revalidateAuthorization,
+        Runnable authorizeNewCreation
+) {
+    Objects.requireNonNull(command, "command is required");
+    Objects.requireNonNull(
+            revalidateAuthorization,
+            "revalidateAuthorization is required"
+    );
+    Objects.requireNonNull(
+            authorizeNewCreation,
+            "authorizeNewCreation is required"
+    );
+
+    return Objects.requireNonNull(
+            transaction.execute(status ->
+                    createWithinTransaction(
+                            command,
+                            revalidateAuthorization,
+                            authorizeNewCreation
+                    )
+            )
+    );
+}
+
+    private UUID createWithinTransaction(
+        CreateScheduleCommand command,
+        Runnable revalidateAuthorization,
+        Runnable authorizeNewCreation){
         String fingerprint = ScheduleCreationFingerprint.calculate(command);
 
         // Length prefix prevents ambiguous caller/request combinations.
@@ -114,6 +125,10 @@ public class ScheduleCreationService {
 
             return stored.scheduleId();
         }
+
+        // Saved identical requests have already returned above.
+        // Only a new creation must satisfy current creation prerequisites.
+        authorizeNewCreation.run();
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
