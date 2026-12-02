@@ -44,14 +44,31 @@ public class ScheduleCreationService {
      * Returns the original schedule ID on an identical retry.
      */
     public UUID create(CreateScheduleCommand command) {
+    // Internal persistence primitive used by isolated persistence tests.
+    return create(command, () -> { });
+    }
+
+    UUID create(
+            CreateScheduleCommand command,
+            Runnable revalidateAuthorization
+    ) {
         Objects.requireNonNull(command, "command is required");
+        Objects.requireNonNull(
+                revalidateAuthorization,
+                "revalidateAuthorization is required"
+        );
 
         return Objects.requireNonNull(
-                transaction.execute(status -> createWithinTransaction(command))
+                transaction.execute(status ->
+                        createWithinTransaction(
+                                command,
+                                revalidateAuthorization
+                        )
+                )
         );
     }
 
-    private UUID createWithinTransaction(CreateScheduleCommand command) {
+    private UUID createWithinTransaction(CreateScheduleCommand command,Runnable revalidateAuthorization){
         String fingerprint = ScheduleCreationFingerprint.calculate(command);
 
         // Length prefix prevents ambiguous caller/request combinations.
@@ -72,7 +89,8 @@ public class ScheduleCreationService {
                 },
                 lockKey
         );
-
+        // Recheck after any database lock wait, before lookup or mutation.
+        revalidateAuthorization.run();
         List<StoredRequest> existing = jdbc.query(
                 """
                 SELECT request_fingerprint, schedule_id
