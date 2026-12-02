@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ScheduleApplicationServiceTests {
@@ -30,14 +31,19 @@ class ScheduleApplicationServiceTests {
     }
 
     @Test
-    void syntheticAuthorizedAttemptReachesPersistence() {
-        // Synthetic authorization only; no live credentials are verified.
+    void syntheticAuthorizedAttemptIsRevalidated() {
         ScheduleAuthorization authorization =
                 mock(ScheduleAuthorization.class);
 
         CreateScheduleCommand command = command();
         UUID expected = UUID.randomUUID();
-        when(creation.create(command)).thenReturn(expected);
+
+        when(creation.create(eq(command), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable revalidate = invocation.getArgument(1);
+                    revalidate.run();
+                    return expected;
+                });
 
         var application = new ScheduleApplicationService(
                 authorization,
@@ -48,7 +54,8 @@ class ScheduleApplicationServiceTests {
 
         var order = inOrder(authorization, creation);
         order.verify(authorization).requireAuthorizedAttempt(command);
-        order.verify(creation).create(command);
+        order.verify(creation).create(eq(command), any(Runnable.class));
+        order.verify(authorization).requireAuthorizedAttempt(command);
     }
 
     @Test
@@ -57,7 +64,13 @@ class ScheduleApplicationServiceTests {
                 mock(ScheduleAuthorization.class);
 
         CreateScheduleCommand command = command();
-        when(creation.create(command)).thenReturn(UUID.randomUUID());
+
+        when(creation.create(eq(command), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable revalidate = invocation.getArgument(1);
+                    revalidate.run();
+                    return UUID.randomUUID();
+                });
 
         var application = new ScheduleApplicationService(
                 authorization,
@@ -66,7 +79,6 @@ class ScheduleApplicationServiceTests {
 
         application.create(command);
 
-        // Synthetic permission change after the original attempt.
         doThrow(new AccessDeniedException("Denied"))
                 .when(authorization)
                 .requireAuthorizedAttempt(command);
@@ -76,9 +88,10 @@ class ScheduleApplicationServiceTests {
                 () -> application.create(command)
         );
 
-        verify(authorization, times(2))
+        verify(authorization, times(3))
                 .requireAuthorizedAttempt(command);
-        verify(creation, times(1)).create(command);
+        verify(creation, times(1))
+                .create(eq(command), any(Runnable.class));
     }
 
     @Test
@@ -102,6 +115,38 @@ class ScheduleApplicationServiceTests {
         );
 
         verifyNoInteractions(creation);
+    }
+
+    @Test
+    void revalidationDenialPreventsReturningAResult() {
+        ScheduleAuthorization authorization =
+                mock(ScheduleAuthorization.class);
+        CreateScheduleCommand command = command();
+
+        doNothing()
+                .doThrow(new AccessDeniedException("Synthetic revocation"))
+                .when(authorization)
+                .requireAuthorizedAttempt(command);
+
+        when(creation.create(eq(command), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    Runnable revalidate = invocation.getArgument(1);
+                    revalidate.run();
+                    return UUID.randomUUID();
+                });
+
+        var application = new ScheduleApplicationService(
+                authorization,
+                creation
+        );
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization, times(2))
+                .requireAuthorizedAttempt(command);
     }
 
     private CreateScheduleCommand command() {

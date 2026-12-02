@@ -22,9 +22,11 @@ public class ScheduleApplicationService {
     public UUID create(CreateScheduleCommand command) {
         Objects.requireNonNull(command, "command is required");
 
-        // Every attempt is checked before any persistence lookup.
         authorization.requireAuthorizedAttempt(command);
 
-        return creation.create(command);
+        return creation.create(
+                command,
+                () -> authorization.requireAuthorizedAttempt(command)
+        );
     }
 }

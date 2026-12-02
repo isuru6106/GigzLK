@@ -166,3 +166,23 @@ and policy decisions remain pending.
 
 Business HTTP routes remain denied.
 Share the revised draft and exact commit for implementation review.
+
+## Isolated implementation update — 2026-12-02
+
+The application entry point checks authorization on every attempt.
+It rechecks after acquiring the creation-request advisory lock,
+before request lookup or schedule creation.
+
+The runtime authorization adapter denies all attempts.
+Synthetic authorization replacements remain confined to tests.
+Business HTTP routes remain denied.
+
+Local validation: 38 Operations tests passed, with no failures,
+errors or skipped tests. Real PostgreSQL lock-wait tests confirm
+that permission revocation during the wait prevents creation and
+saved-result replay, preserving previously committed records.
+
+This does not prevent authorization changes after revalidation
+and before commit. Verified principal encoding, live identity/session
+and assignment adapters, creation-versus-replay policy, lifecycle
+rules and freshness guarantees remain pending.
