@@ -287,3 +287,42 @@ Assignment authorization, business APIs, scheduling conflict detection,
 attendance, work completion and emergency replacement remain incomplete.
 
 No additional weighted completion points are awarded at this milestone.
+
+## Scheduling foundation update — 2026-12-02
+
+Latest confirmed local main: 6f61b6a.
+
+Merged foundations:
+
+- PostgreSQL schedule entity, repository and Flyway migrations.
+- Interval validation and optimistic locking.
+- Validated creation commands and deterministic fingerprints.
+- Atomic creation-request persistence and safe identical retries.
+- Conflicting request-key rejection and advisory-lock serialization.
+- Internal application authorization boundary.
+- Runtime authorization defaults to denial.
+- Authorization revalidation after creation-request lock waits.
+
+Latest local pre-merge regression: 38 tests passed, with no failures,
+errors or skipped tests.
+
+Real PostgreSQL tests cover revocation during lock waits for both
+new creation and saved-result replay.
+
+Member 2 confirmed requirements alignment only.
+Implementation acceptance and hosted CI verification remain unconfirmed.
+
+Live identity/session and assignment adapters, stable verified caller
+encoding, creation/replay policy, lifecycle rules, freshness and the
+remaining authorization-change race are unresolved.
+
+Business HTTP routes remain denied.
+Attendance, work completion, reminders, overlap handling and emergency
+replacement remain incomplete.
+
+Keep the scheduling milestone unchecked: its authoritative-contract,
+update and conflict-handling requirements are not yet fully delivered.
+No additional weighted points are awarded by this update.
+
+Earlier foundation entries describe historical milestones; this entry
+records the newer merged evidence.

@@ -4,22 +4,45 @@ Owner: Member 3.
 
 ## Current status
 
-Spring Boot foundation using Java 21, Spring Boot 4.1.3 and Maven 3.10.2
-through Maven Wrapper.
+Operations uses Java 21, Spring Boot 4.1.3 and Maven Wrapper.
 
-Implemented and locally tested:
+Implemented and merged:
 
-- Application startup and executable JAR packaging.
-- Public GET liveness and readiness probes with minimal responses.
-- Denial of all other requests.
+- Application startup and executable JAR packaging foundation.
+- Minimal public GET liveness and readiness probes.
+- Denial of all business HTTP requests.
 - Stateless security with form login and HTTP Basic disabled.
-- Seven passing tests, including six real HTTP tests.
+- PostgreSQL schedule persistence with Flyway V1 and V2 migrations.
+- Schedule interval validation and optimistic locking.
+- Validated creation commands and deterministic request fingerprints.
+- Atomic schedule and creation-request persistence.
+- Identical retries return the original schedule ID.
+- Conflicting reuse of a request key is rejected.
+- PostgreSQL advisory locks serialize creation attempts sharing a key.
+- Internal application entry point with default-denial authorization.
+- Authorization checks before persistence and after advisory-lock waits.
 
-Real authentication, scheduling, attendance, work completion, emergency
-replacement, database persistence and cross-service integration are pending.
+Latest local pre-merge verification: 38 tests passed, with no failures,
+errors or skipped tests. Hosted CI results are not established by this
+local test result.
+
+Live authentication, delegated session validation, authoritative
+assignment permissions, verified principal encoding, creation/replay
+policy and lifecycle rules remain pending.
+
+Authorization may change after revalidation and before commit;
+the current checks do not eliminate that race.
+
+Overlap handling, rescheduling workflows, attendance, work completion,
+reminders and emergency replacement remain incomplete.
 
 Payment and Notification remain NestJS/TypeScript.
 Dispute implementation belongs to Member 4.
+
+References:
+
+- ../../docs/architecture/operations-persistence-v1.md
+- ../../docs/api/scheduling-authorization-v1.md
 
 ## Build and test
 
@@ -64,11 +87,13 @@ enable access. Real authentication requires a reviewed integration.
 
 ## Next milestones
 
-- Reviewed assignment/contract and authorization interfaces.
-- PostgreSQL persistence with versioned Flyway migrations.
-- Scheduling and work-completion workflows.
-- Attendance and emergency replacement.
-- Durable idempotency and transactional outbox where required.
-- Authorized Payment and Notification integration.
-
-This foundation does not establish completed business functionality.
+- Review stable verified principal encoding and retry isolation.
+- Agree separate creation and saved-result replay policies.
+- Review service authentication, delegation and session interfaces.
+- Review authoritative assignment permissions, lifecycle and revisions.
+- Agree freshness and authorization-change race handling.
+- Implement reviewed live adapters and cross-service tests.
+- Agree overlap, rescheduling and cancellation policies.
+- Build authorized scheduling APIs and frontend integration.
+- Add reminders, attendance, work completion and emergency replacement.
+- Add authorized Payment and Notification integration.
