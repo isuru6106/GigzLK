@@ -1,0 +1,184 @@
+# Member 3 — Remaining Tasks
+
+Dispute implementation belongs to Member 4 and is excluded.
+Tick a task only when its stated work is completed and verified.
+Update this checklist in each relevant feature PR.
+
+## Current task — Scheduling principal scope
+
+- [ ] Commit the principal-scope helper and tests; local suite: 59 passed.
+- [ ] Push the branch and create a PR.
+- [ ] Complete review and required CI checks.
+- [ ] Merge the PR and update local main.
+- [ ] Review scope encoding and identity namespaces with Member 2.
+- [ ] Define compatibility rules for existing stored caller IDs.
+- [ ] Derive caller scope from verified service/account identities.
+- [ ] Reject caller-supplied identity substitution.
+- [ ] Test refreshed-session retries and identity isolation through the application boundary.
+
+## Scheduling authorization and integration
+
+- [ ] Agree calling-service credentials, audience and operation scopes.
+- [ ] Implement the reviewed service-authentication adapter.
+- [ ] Implement delegated user/session validation and revocation checks.
+- [ ] Implement authoritative assignment/contract lookup.
+- [ ] Agree explicit schedule-creation permissions.
+- [ ] Agree eligible contract lifecycle states.
+- [ ] Bind assignment, contract, participants and revision consistently.
+- [ ] Agree freshness and unavailable-dependency behavior.
+- [ ] Agree lifecycle/revision changes during saved-result replay.
+- [ ] Implement actual-schedule disclosure authorization.
+- [ ] Resolve or explicitly agree remaining authorization-change races.
+- [ ] Test expired/revoked sessions and wrong audiences with the real adapters.
+- [ ] Complete cross-service authorization tests before enabling business routes.
+
+## Scheduling workflows
+
+- [ ] Create schedules from authoritative accepted contracts.
+- [ ] Implement authorized schedule updates/rescheduling.
+- [ ] Implement authorized cancellation with durable retries.
+- [ ] Implement contract revision/change handling.
+- [ ] Agree overlap and worker-conflict rules.
+- [ ] Implement race-safe conflict enforcement across distinct request IDs.
+- [ ] Implement authorized schedule listing and calendar queries.
+- [ ] Agree location/map data with Member 1.
+- [ ] Integrate calendar and schedule actions with the frontend.
+- [ ] Implement configurable reminders.
+- [ ] Test reminder timezone handling and duplicate suppression.
+- [ ] Integrate reminder delivery with Notification.
+- [ ] Implement time-to-leave support or record a reviewed scope decision.
+
+## Work submission and completion
+
+- [ ] Agree ownership and contracts with Member 2.
+- [ ] Implement authorized work submission.
+- [ ] Implement secure completion evidence.
+- [ ] Implement revision/resubmission workflow.
+- [ ] Implement trusted publisher approval.
+- [ ] Publish durable completion/approval events where required.
+- [ ] Connect reviewed completion authority to Payment eligibility.
+- [ ] Test duplicate, rejected and concurrent approval attempts.
+- [ ] Complete frontend and end-to-end integration.
+
+## Attendance
+
+- [ ] Agree assignment-bound check-in/out rules.
+- [ ] Implement authorized check-in and check-out.
+- [ ] Implement attendance history.
+- [ ] Agree QR/GPS evidence requirements.
+- [ ] Implement evidence replay protection.
+- [ ] Implement location consent and data minimization.
+- [ ] Implement arrival, late and grace-period rules.
+- [ ] Test timezone and boundary cases.
+- [ ] Publish durable attendance events.
+- [ ] Integrate scheduling and emergency workflows.
+- [ ] Test authorization, duplicates and fraud/edge cases.
+- [ ] Complete frontend and end-to-end integration.
+
+## Emergency replacement
+
+- [ ] Agree evidence-based late/no-show detection.
+- [ ] Implement grace period and worker response prompt.
+- [ ] Implement publisher alerts.
+- [ ] Implement authorized replacement requests.
+- [ ] Agree opt-in availability and travel-distance contracts.
+- [ ] Agree minimum payment and incentive rules.
+- [ ] Integrate matching with Member 4.
+- [ ] Implement urgent offers and explicit worker acceptance.
+- [ ] Implement race-safe final assignment confirmation.
+- [ ] Agree genuine-emergency handling and consequences.
+- [ ] Add audit records and integration tests.
+
+## Payment
+
+- [ ] Integrate live session and assignment permissions.
+- [ ] Integrate authoritative work-completion checks.
+- [ ] Reauthorize financial retries.
+- [ ] Implement trusted contract-bound payment creation.
+- [ ] Implement verified funding callbacks.
+- [ ] Test callback signatures and duplicate events.
+- [ ] Integrate provider sandbox funding and payout.
+- [ ] Implement uncertain-result reconciliation.
+- [ ] Obtain explicit team agreement if provider scope stays simulator-only.
+- [ ] Implement refunds and financial cancellation.
+- [ ] Implement refund/reversal accounting.
+- [ ] Implement worker withdrawal requests.
+- [ ] Implement authorized payout history.
+- [ ] Implement receipts and invoices.
+- [ ] Implement milestone payments or record a reviewed scope decision.
+- [ ] Implement authorized user/admin financial history and reports.
+- [ ] Complete frontend and cross-service financial tests.
+
+## Ledger and audit
+
+- [ ] Account for actual settlement.
+- [ ] Link jobs, assignments, publishers, workers and transactions through reviewed contracts.
+- [ ] Implement authorized administrator audit queries.
+- [ ] Implement reconciliation and reporting.
+- [ ] Verify complete accounting for refunds and reversals.
+
+## Notifications
+
+- [ ] Integrate live internal service authentication.
+- [ ] Enforce operation scopes and intended audiences.
+- [ ] Complete authenticated submission/status/by-request/cancellation routes.
+- [ ] Complete production key-ring configuration.
+- [ ] Document and test key rotation.
+- [ ] Agree verification-page URLs and Auth handoff.
+- [ ] Integrate real email delivery or obtain reviewed simulator-only scope.
+- [ ] Implement marketplace event consumers.
+- [ ] Implement Payment event consumers.
+- [ ] Implement Operations event consumers.
+- [ ] Test consumer deduplication and failure handling.
+- [ ] Implement authorized in-app notification listing.
+- [ ] Implement read/unread state.
+- [ ] Implement push notifications where agreed.
+- [ ] Complete machine-readable API/event contracts.
+- [ ] Verify remaining Notification CI and operational documentation.
+
+## Chat and files
+
+- [ ] Agree job/assignment conversation boundaries.
+- [ ] Implement persistent text messages.
+- [ ] Enforce membership authorization.
+- [ ] Implement message pagination.
+- [ ] Implement authenticated real-time delivery.
+- [ ] Implement reconnect handling.
+- [ ] Implement read receipts and typing indicators.
+- [ ] Implement secure image/file uploads.
+- [ ] Enforce file size and content validation.
+- [ ] Implement authorized downloads and signed access.
+- [ ] Implement off-platform contact/payment warnings.
+- [ ] Integrate reviewed moderation and escalation.
+- [ ] Add moderation audit records.
+- [ ] Publish message-notification events.
+- [ ] Complete access, failure and frontend integration tests.
+
+## Reviews and reputation
+
+- [ ] Agree post-work review eligibility.
+- [ ] Implement authorized ratings/reviews.
+- [ ] Prevent duplicate reviews.
+- [ ] Implement moderation.
+- [ ] Implement transparent completion/reliability metrics.
+- [ ] Publish reputation events.
+- [ ] Agree fair badge rules for new workers.
+- [ ] Integrate Member 4 sentiment/risk outputs.
+- [ ] Integrate Member 1 review/reputation displays.
+- [ ] Complete authorization and integration tests.
+
+## Delivery and final integration
+
+- [ ] Link real tracking Issues and PRs to remaining milestones.
+- [ ] Complete service API/event documentation.
+- [ ] Verify required domain CI pipelines.
+- [ ] Complete service Dockerfiles and safe environment examples.
+- [ ] Verify Compose startup and runtime probes with Member 4.
+- [ ] Complete deployment/secrets configuration.
+- [ ] Add useful metrics and safe logs.
+- [ ] Verify relevant rate limits and file/security controls.
+- [ ] Run failure and load tests where required.
+- [ ] Complete Member 1 frontend integration.
+- [ ] Test contract → schedule → attendance → completion → approval → release.
+- [ ] Complete a documented end-to-end demonstration.
+- [ ] Update remaining-task checkboxes after each reviewed merge.
