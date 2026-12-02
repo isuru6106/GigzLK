@@ -526,3 +526,33 @@ Implementation acceptance and review of this refinement remain pending.
 No live identity/session, assignment-context or Admin MFA adapter exists.
 Financial dispatch, Notification delivery, evidence uploads and live
 integration remain disabled.
+
+## Internal case summary reads
+
+The persistence profile includes DisputeCaseReadService and an explicit
+summary projection containing case ID, assignment reference, status,
+version and creation/update instants.
+
+The service requires authorization before lookup and before returning
+the exact present or absent outcome. The default authorization adapter
+reports unavailable, so no live access is enabled.
+
+The projection excludes descriptions, account identifiers, reason codes,
+history, internal notes and evidence. Its financialCapability() method
+returns UNAVAILABLE; this is not a statement of Payment's financial state
+or an approved serialized HTTP field.
+
+The query performs no mutation and creates no history, outbox or
+idempotency record. No database migration is required.
+
+Local regression on 2 December 2026 passed 78 ordinary tests and
+52 PostgreSQL integration tests, with no failures, errors or skipped
+tests. Packaging succeeded. Hosted verification for this feature remains
+pending.
+
+The read contract and remaining disclosure, freshness and integration
+requirements are documented in
+[the case summary draft](../../docs/api/dispute-case-summary-v1.md).
+
+Business HTTP routes and live integrations remain disabled.
+Issue #98 remains open.
