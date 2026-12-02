@@ -1,0 +1,117 @@
+package lk.gigzlk.operations.scheduling;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ScheduleApplicationServiceTests {
+
+    private final ScheduleCreationService creation =
+            mock(ScheduleCreationService.class);
+
+    @Test
+    void defaultAuthorizationDeniesWithoutAccessingPersistence() {
+        var application = new ScheduleApplicationService(
+                new UnavailableScheduleAuthorization(),
+                creation
+        );
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command())
+        );
+
+        verifyNoInteractions(creation);
+    }
+
+    @Test
+    void syntheticAuthorizedAttemptReachesPersistence() {
+        // Synthetic authorization only; no live credentials are verified.
+        ScheduleAuthorization authorization =
+                mock(ScheduleAuthorization.class);
+
+        CreateScheduleCommand command = command();
+        UUID expected = UUID.randomUUID();
+        when(creation.create(command)).thenReturn(expected);
+
+        var application = new ScheduleApplicationService(
+                authorization,
+                creation
+        );
+
+        assertEquals(expected, application.create(command));
+
+        var order = inOrder(authorization, creation);
+        order.verify(authorization).requireAuthorizedAttempt(command);
+        order.verify(creation).create(command);
+    }
+
+    @Test
+    void deniedRetryDoesNotReachSavedResultLookup() {
+        ScheduleAuthorization authorization =
+                mock(ScheduleAuthorization.class);
+
+        CreateScheduleCommand command = command();
+        when(creation.create(command)).thenReturn(UUID.randomUUID());
+
+        var application = new ScheduleApplicationService(
+                authorization,
+                creation
+        );
+
+        application.create(command);
+
+        // Synthetic permission change after the original attempt.
+        doThrow(new AccessDeniedException("Denied"))
+                .when(authorization)
+                .requireAuthorizedAttempt(command);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization, times(2))
+                .requireAuthorizedAttempt(command);
+        verify(creation, times(1)).create(command);
+    }
+
+    @Test
+    void unavailableAuthorizationPreventsPersistenceAccess() {
+        ScheduleAuthorization authorization =
+                mock(ScheduleAuthorization.class);
+        CreateScheduleCommand command = command();
+
+        doThrow(new IllegalStateException("Synthetic upstream unavailable"))
+                .when(authorization)
+                .requireAuthorizedAttempt(command);
+
+        var application = new ScheduleApplicationService(
+                authorization,
+                creation
+        );
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> application.create(command)
+        );
+
+        verifyNoInteractions(creation);
+    }
+
+    private CreateScheduleCommand command() {
+        return new CreateScheduleCommand(
+                "synthetic-principal",
+                UUID.randomUUID(),
+                "synthetic-assignment",
+                Instant.parse("2026-12-03T03:30:00Z"),
+                Instant.parse("2026-12-03T11:30:00Z"),
+                "Asia/Colombo"
+        );
+    }
+}
