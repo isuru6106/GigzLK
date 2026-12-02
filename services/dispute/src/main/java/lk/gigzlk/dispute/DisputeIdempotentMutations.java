@@ -21,6 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Callback overloads allow the application boundary to check new-mutation
  * authorization after the scoped lock and saved-result lookup.
  *
+ * New start-review mutations also acquire the case-row lock before
+ * invoking the authorization callback.
+ *
  * This component does not authenticate callers. The overloads without
  * callbacks remain internal persistence primitives for existing callers
  * and tests. They must not be exposed through HTTP.
@@ -137,6 +140,10 @@ public class DisputeIdempotentMutations {
             Runnable authorizeNewMutation) {
 
         Objects.requireNonNull(correlationId, "correlationId");
+        Objects.requireNonNull(
+            authorizeNewMutation,
+            "authorizeNewMutation"
+        );
 
         String fingerprint = DisputeRequestFingerprint.startReview(
             caseId, expectedVersion, actorAccountId
@@ -148,9 +155,37 @@ public class DisputeIdempotentMutations {
             idempotencyKey,
             caseId.toString(),
             fingerprint,
-            authorizeNewMutation,
+            () -> {
+                // Runs only when no saved result exists.
+                //
+                // Acquire the case-row lock before checking current
+                // mutation authority. The transaction retains the lock
+                // through the mutation and commit or rollback.
+                //
+                // Do not filter by version/status here. The repository
+                // remains responsible for transition prerequisites.
+                jdbc.query(
+                    """
+                    SELECT id
+                    FROM dispute.dispute_case
+                    WHERE id = ?
+                    FOR NO KEY UPDATE
+                    """,
+                    (row, number) ->
+                        row.getObject("id", UUID.class),
+                    caseId
+                );
+
+                // Revalidate after any case-row lock wait.
+                // Missing cases still require authorization before the
+                // repository reports a mutation conflict.
+                authorizeNewMutation.run();
+            },
             () -> repository.startReview(
-                caseId, expectedVersion, actorAccountId, correlationId
+                caseId,
+                expectedVersion,
+                actorAccountId,
+                correlationId
             )
         );
     }
@@ -167,7 +202,8 @@ public class DisputeIdempotentMutations {
         requireCallerScope(callerScope);
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
         Objects.requireNonNull(
-            authorizeNewMutation, "authorizeNewMutation"
+            authorizeNewMutation,
+            "authorizeNewMutation"
         );
 
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -181,7 +217,8 @@ public class DisputeIdempotentMutations {
 
             // A hash collision only serializes unrelated requests.
             // The exact scoped-key lookup below remains authoritative.
-            jdbc.queryForObject("""
+            jdbc.queryForObject(
+                """
                 SELECT pg_advisory_xact_lock(
                     hashtextextended(
                         json_build_array(
@@ -194,10 +231,13 @@ public class DisputeIdempotentMutations {
                 )
                 """,
                 (result, rowNumber) -> Boolean.TRUE,
-                callerScope, operation, idempotencyKey.toString()
+                callerScope,
+                operation,
+                idempotencyKey.toString()
             );
 
-            List<SavedResult> saved = jdbc.query("""
+            List<SavedResult> saved = jdbc.query(
+                """
                 SELECT target_scope,
                        fingerprint_version,
                        request_fingerprint,
@@ -221,7 +261,9 @@ public class DisputeIdempotentMutations {
                         result.getObject("result_event_id", UUID.class)
                     )
                 ),
-                callerScope, operation, idempotencyKey
+                callerScope,
+                operation,
+                idempotencyKey
             );
 
             if (!saved.isEmpty()) {
@@ -235,20 +277,22 @@ public class DisputeIdempotentMutations {
                 }
 
                 // No new mutation is applied.
-                // The application boundary still controls current access
-                // and disclosure of this original result.
+                // Current attempt and result-disclosure authorization
+                // remain the application boundary's responsibility.
                 return original.result();
             }
 
-            // Run only for a new mutation, after waiting for the lock.
-            // Any exception prevents business writes and saved-result creation.
+            // Run only for a new mutation.
+            // For start-review, this callback first locks the case row.
+            // Any exception prevents mutation and saved-result creation.
             authorizeNewMutation.run();
 
             // The repository joins this transaction; it does not commit
             // independently.
             DisputeCaseRepository.MutationResult result = mutation.get();
 
-            jdbc.update("""
+            jdbc.update(
+                """
                 INSERT INTO dispute.dispute_idempotency (
                     id,
                     caller_scope,

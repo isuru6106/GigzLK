@@ -351,3 +351,71 @@ Hosted verification for this change remains pending.
 
 Business routes and live integrations remain disabled.
 Issue #98 remains open.
+
+## Start-review authorization after case-row lock waits
+
+Updated: 2 December 2026.
+
+For a new START_REVIEW request, DisputeIdempotentMutations now performs:
+
+1. Acquire the scoped idempotency advisory lock.
+2. Look up the saved result.
+3. Replay a matching saved result, or reject a mismatched request.
+4. If no saved result exists, acquire the case row using
+   SELECT ... FOR NO KEY UPDATE.
+5. Invoke new-mutation authorization after the case-row lock wait.
+6. Apply the version/status-checked repository mutation.
+7. Save the idempotency result and commit atomically.
+
+The case-row lock is retained through authorization, mutation and
+transaction completion. The existing five-second lock timeout applies.
+
+The locking query selects by case ID only. The repository retains its
+expected-version and OPEN-status transition checks.
+
+Missing cases still pass through new-mutation authorization before
+the repository can report a mutation conflict.
+
+Matching saved-result replay does not acquire this case-row lock and
+does not invoke new-mutation authorization. Current attempt and
+result-disclosure authorization remain required at the application
+boundary.
+
+The callback-free overloads and raw repository remain internal
+persistence primitives without authorization enforcement.
+
+### Verification
+
+Three PostgreSQL concurrency tests verify:
+
+- Revoking synthetic permission during an observed case-row lock wait
+  prevents the review mutation and saved-result creation.
+- Retaining permission after the observed wait permits one review
+  mutation with its history, outbox event and saved result.
+- A matching saved review result replays while another transaction holds
+  the case-row lock, without invoking new-mutation authorization.
+
+The wait tests observe PostgreSQL blocking before changing permission.
+The authority used by these tests is a labelled test double.
+
+Full local regression passed 88 ordinary tests and 58 PostgreSQL
+integration tests, with no failures, errors or skipped tests.
+Packaging succeeded.
+
+Persistence CI includes DisputeRowLockAuthorizationIT.
+Hosted verification for this change remains pending.
+
+### Remaining limits
+
+This change addresses the case-row wait before START_REVIEW.
+It does not atomically coordinate external permissions with commit.
+
+Authorization changes after the callback and other possible database
+waits remain outside this guarantee. Callbacks must not mutate business
+records, release the case lock or perform external side effects.
+
+Live adapters, context freshness, revocation semantics and commit-time
+authorization guarantees still require review.
+
+Business routes and live integrations remain disabled.
+Issue #98 remains open.
