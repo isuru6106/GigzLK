@@ -1,14 +1,25 @@
 # Member 4 delivery checklist
 
-Owner: Member 4 - AI/ML and Platform Engineering
+Owner: Member 4 - AI/ML, Platform Engineering and Dispute
 
-Evidence update: 30 November 2026.
-Latest confirmed local main: 012838e, including merged PRs #90-93.
+Evidence update: 1 December 2026.
+
+Latest confirmed local main: bdf15ca, including Dispute PR #106.
+
 Hosted ML verification: ML service CI run #39 passed at 012838e.
 
+Latest local Dispute verification: 32 ordinary tests and 30 database
+
+integration tests passed.
+
+Hosted Dispute CI results remain unconfirmed in this evidence record.
+
 This checklist tracks the team-handbook scope and agreed follow-up work.
+
 Checked items describe evidence-backed work within the stated scope.
+
 Local verification, merged implementation, hosted CI and live integration
+
 are distinct.
 
 ## 1. Verified foundations
@@ -24,11 +35,12 @@ are distinct.
 - [x] Gateway failure, retry and body-limit checks: 19 tests passed.
 - [x] Platform/authentication reviews completed to the recorded stages.
 - [x] Verify hosted ML test-and-build execution on main at 012838e
-&#x20;     through successful manually triggered ML service CI run #39.
+  through successful manually triggered ML service CI run #39.
 
 Latest reported local ML suite: 531 tests passed.
 
 The payment data pipeline includes:
+
 - 32 survey-importer tests.
 - 26 offline-baseline tests.
 - 52 dataset-preparation tests.
@@ -37,12 +49,15 @@ The payment data pipeline includes:
 - 60 candidate-exporter tests.
 
 The hosted workflow installs development dependencies, checks dependency
+
 consistency, runs python -m pytest tests -q and builds the ML runtime image.
 
 The supplied run #39 screenshot confirms job success at 012838e.
+
 It does not display the exact hosted test count.
 
 Hosted CI success does not establish PR review approval, live integration,
+
 production data approval or production model quality.
 
 ## 2. Planning and integration contracts
@@ -54,15 +69,15 @@ production data approval or production model quality.
 - [x] Record Member 1's proposed response fields and UI requirements.
 - [x] Record the emergency-matching ownership boundary with Member 3.
 - [x] Record worker_id as the assessed worker entity, with its mapping
-&#x20;     to an Auth account or separate profile remaining OPEN.
+  to an Auth account or separate profile remaining OPEN.
 - [ ] Create remaining implementation Issues with acceptance criteria
-&#x20;     and dependencies.
+  and dependencies.
 - [ ] Agree final assessed AI scope, priorities and milestones.
 - [ ] Confirm Job/User fields, identifiers and authorized API/event contracts.
 - [ ] Finalize recommendation/search response schemas, pagination,
-&#x20;     retrieval limits, freshness and failure behavior.
+  retrieval limits, freshness and failure behavior.
 - [ ] Finalize emergency matching inputs, preferences, offers and
-&#x20;     assignment integration contracts.
+  assignment integration contracts.
 - [ ] Define supported languages and initial job categories.
 - [ ] Agree the live payment prediction target, units and supported categories.
 - [ ] Define live data access, permitted uses, retention and deletion.
@@ -72,21 +87,24 @@ Additional recorded contract work:
 
 - [x] Merge the proposed recommendation API document through PR #82.
 - [x] Record Member 1 and Member 2 confirmations of synthetic mock scope
-&#x20;     and unresolved live decisions through PR #83.
+  and unresolved live decisions through PR #83.
 - [x] Record Auth identity/session ownership separately from domain
-&#x20;     disclosure, eligibility, capacity, conflict and action permissions.
+  disclosure, eligibility, capacity, conflict and action permissions.
 - [x] Record support for bounded, non-paginated synthetic mocks and
-&#x20;     default-off known schedule/location mismatch filters.
+  default-off known schedule/location mismatch filters.
 - [x] Document the offline received-pay target and its distinction from
-&#x20;     advertised salaries, publisher budgets and earnings after work costs.
+  advertised salaries, publisher budgets and earnings after work costs.
 - [ ] Finalize canonical revision-string range/validation and error
-&#x20;     requestId format/propagation; these remain supported proposals.
+  requestId format/propagation; these remain supported proposals.
 
 Planning Issue #51 remains open.
+
 Recorded support for a direction does not approve unresolved live contracts.
 
 The current rules-v1 scorer normalizes skill/location identifiers.
+
 Opaque canonical identifiers must follow their owning source contract;
+
 the existing normalization must not be assumed valid for live integration.
 
 ## 3. Vector search and recommendations
@@ -106,11 +124,12 @@ the existing normalization must not be assumed valid for live integration.
 - [x] Store entity IDs, source revisions and embedding-model versions.
 - [ ] Complete embedding-model licence/resource documentation.
 - [ ] Evaluate required language support, including Sinhala/English
-&#x20;     where agreed.
+  where agreed.
 - [ ] Fully lock the embedding-development dependencies.
 - [ ] Verify embedding-model execution and resource use on Linux.
 
 The database-check dependency lock is separate from the full
+
 embedding-development environment.
 
 ### 3.2 Retrieval and source consistency
@@ -136,6 +155,7 @@ embedding-development environment.
 - [ ] Integrate authorized live ingestion.
 
 Direct table writes can bypass the update/publication helpers.
+
 Synthetic ordering and tombstone rules do not establish a live source contract.
 
 ### 3.3 Retrieved-worker assessments - merged in PR #70
@@ -184,54 +204,60 @@ Synthetic ordering and tombstone rules do not establish a live source contract.
 - [x] Include retrieved-job assessment in CI; PR #71 reports two passing checks.
 
 ML service CI run #39 verifies the separate ML test-and-build workflow.
+
 It does not independently confirm a new run of vector-checks.yml.
 
 ### 3.6 Relevance evaluation and suitability filters
 
 - [x] Implement tested Precision@K, Recall@K and NDCG@K calculations
-&#x20;     through PR #74; 22 metric tests passed locally.
+  through PR #74; 22 metric tests passed locally.
 - [x] Compare synthetic embedding retrieval with a keyword Jaccard baseline
-&#x20;     and record input hashes, model metadata and per-query results.
+  and record input hashes, model metadata and per-query results.
 - [x] Preserve the v1 dataset with 12 candidates and eight queries.
 - [x] Expand development evaluation to 20 candidates and ten queries,
-&#x20;     including related alternatives and two no-match cases, through PR #75.
+  including related alternatives and two no-match cases, through PR #75.
 - [x] Record that both retrieval methods still return unrelated candidates
-&#x20;     for no-match cases; semantic abstention remains unimplemented.
+  for no-match cases; semantic abstention remains unimplemented.
 - [x] Implement optional known schedule/location mismatch filters for
-&#x20;     assessed synthetic jobs and workers through PR #76.
+  assessed synthetic jobs and workers through PR #76.
 - [x] Keep filters disabled by default, retain unknown information,
-&#x20;     preserve semantic order and metadata, and renumber remaining ranks.
+  preserve semantic order and metadata, and renumber remaining ranks.
 - [x] Pass 33 synthetic filter tests locally.
 - [x] Verify retrieval, assessment and filtering against PostgreSQL for
-&#x20;     workers and jobs through PR #81, including empty filtered pools
-&#x20;     and rollback of temporary records.
+  workers and jobs through PR #81, including empty filtered pools
+  and rollback of temporary records.
 - [ ] Obtain independent review of synthetic relevance judgments.
 - [ ] Evaluate agreed language coverage and held-out relevance examples.
 - [ ] Agree and validate live ranking/filtering policy, including any
-&#x20;     combined ranking score and no-match behavior.
+  combined ranking score and no-match behavior.
 
 The recorded relevance judgments are DRAFT_UNREVIEWED. These small English
+
 development sets do not establish production accuracy or Sinhala quality.
+
 Current ordering follows semantic similarity. Suitability explanations
+
 remain separate; filters do not establish authoritative eligibility.
 
 ### 3.7 Recommendation proposal and frontend mock fixtures
 
 - [x] Document proposed worker/job recommendation operations, validation,
-&#x20;     explanations, optional filters, empty outcomes and failure boundaries.
+  explanations, optional filters, empty outcomes and failure boundaries.
 - [x] Record cross-member acceptance of synthetic mock behavior only.
 - [x] Generate synthetic worker/job frontend fixtures through PR #84,
-&#x20;     including complete, mismatched, incomplete, empty, unavailable and
-&#x20;     unauthorized examples.
+  including complete, mismatched, incomplete, empty, unavailable and
+  unauthorized examples.
 - [x] Generate mock suitability through the existing rules-v1 scorer.
 - [x] Label mock freshness and invented semantic-ordering inputs explicitly.
 - [ ] Confirm implementation of Member 1's frontend screens and interactions.
 - [ ] Finalize authorized display composition, source freshness,
-&#x20;     error contracts, canonical identifiers and revision serialization.
+  error contracts, canonical identifiers and revision serialization.
 - [ ] Finalize pagination, retrieval budgets and result-set lifecycle.
 
 Mock fixtures do not implement HTTP response adapters, actual no-store
+
 headers, live visibility checks or authorization. Proposed revision strings
+
 and requestId examples are not finalized live contracts.
 
 ### 3.8 Remaining live recommendation delivery
@@ -246,10 +272,13 @@ and requestId examples are not finalized live contracts.
 - [ ] Extend retrieval for emergency replacement candidates.
 
 There is no verified completed live recommendation HTTP API or frontend
+
 integration in the evidence recorded here.
 
 Member 4 retrieves and assesses emergency candidates.
+
 Member 3 coordinates the operational workflow with domain owners.
+
 Final assignment requires authoritative checks and worker acceptance.
 
 ## 4. Data collection and review
@@ -260,9 +289,9 @@ Final assignment requires authoritative checks and worker acceptance.
 - [x] Add actual-payment question Q18a and clarify hours/day questions.
 - [x] Change night/weekend/overtime question to multiple selections.
 - [x] Implement CSV import mapping by question identifier, independent
-&#x20;     of column order, including Q18a appearing last in exports.
+  of column order, including Q18a appearing last in exports.
 - [x] Require confirmed age, qualifying-work eligibility and consent
-&#x20;     answers before including a response in normalized review output.
+  answers before including a response in normalized review output.
 - [x] Keep agreed payment and actual received payment separate.
 - [x] Preserve unknown numeric values separately from explicit zero.
 - [x] Prevent team-only amounts becoming individual payment labels.
@@ -273,13 +302,16 @@ Final assignment requires authoritative checks and worker acceptance.
 - [x] Keep private survey input/output under ignored ml-service/data/.
 - [x] Merge importer, tests and documentation through PR #86.
 - [x] Import the original 50-response survey export: 50 eligible,
-&#x20;     consenting records and 42 with an actual individual payment amount.
+  consenting records and 42 with an actual individual payment amount.
 
 An available payment amount alone does not make a record suitable for
+
 training. Hours, payment periods, dates, components and other checks apply.
 
 The raw Google Forms CSV and cleaned payment master have different schemas.
+
 The raw survey importer must not accept the cleaned master by renaming it.
+
 Confirmed answers are self-reports, not independent verification.
 
 ### 4.2 Private pilot data preparation
@@ -287,15 +319,15 @@ Confirmed answers are self-reports, not independent verification.
 - [x] Prepare a website collection schema and spreadsheet template.
 - [x] Review the supplied 50-response survey and 50-row website workbook.
 - [x] Retain all 100 records in a private cleaned master with source type,
-&#x20;     source row/file hash, payment units and review flags.
+  source row/file hash, payment units and review flags.
 - [x] Keep advertised, agreed, received and benchmark payment columns separate.
 - [x] Separate 14 uploaded benchmark ranges from observed advertised labels.
 - [x] Normalize unambiguous formatting without inventing dates or amounts.
 - [x] Review survey job dates, amount availability and payment-period conflicts.
 - [x] Prepare an earlier conservative 13-record actual-pay candidate subset
-&#x20;     for offline exploration, not automatic production approval.
+  for offline exploration, not automatic production approval.
 - [x] Check 17 original listing detail pages and prepare 16 advertised-only
-&#x20;     candidates; an earnings ceiling remains unsuitable as fixed base pay.
+  candidates; an earnings ceiling remains unsuitable as fixed base pay.
 - [x] Collect two additional public-advertisement records separately.
 - [x] Preserve current-source differences and link repairs in review evidence.
 - [x] Prepare a private review queue, cleaning log and reproducible outputs.
@@ -312,13 +344,19 @@ Confirmed answers are self-reports, not independent verification.
 - [ ] Schedule repeat collection after validation and applicable permission checks.
 
 The earlier private pilot subset is historical exploratory evidence.
+
 The newer source-bound export described in Section 4.5 contains nine
+
 candidates under its documented policy. These are different selections.
 
 Private pilot preparation does not establish that a collector is merged into
+
 the repository or that third-party reuse is approved. Advertisement amounts
+
 are not evidence of completed payments. Missing evidence remains unknown.
+
 No personal contacts or application messages are needed for these datasets.
+
 A separately trained AI browsing agent is not currently a deliverable.
 
 ### 4.3 Offline dataset preparation - merged in PR #90
@@ -331,30 +369,34 @@ A separately trained AI browsing agent is not currently a deliverable.
 - [x] Merge preparation code, tests and documentation through PR #90.
 
 The preparation run on the original 50-response normalized import reported
+
 zero numeric candidates because unresolved checks and upstream flags remained.
 
 That output did not approve training or produce baseline input.
+
 Subsequent review validation and policy-based export are separate stages.
 
 ### 4.4 Manual review validation - merged in PR #91
 
 - [x] Prepare a private review worksheet bound to the original survey
-&#x20;     and normalized records.
+  and normalized records.
 - [x] Preserve original answers separately from proposed corrections.
 - [x] Reject changed original answers and mismatched source references.
 - [x] Reject missing, duplicate or unexpected records and invalid columns.
 - [x] Validate review decisions, required notes and correction formats.
 - [x] Restore one accidentally changed original experience cell from its
-&#x20;     bound source in a separate private review copy.
+  bound source in a separate private review copy.
 - [x] Verify source binding and review structure for all 50 records.
 - [x] Record 28 REVIEWED_FOR_FOLLOWUP, 20 NEEDS_CLARIFICATION
-&#x20;     and two EXCLUDE decisions.
+  and two EXCLUDE decisions.
 - [x] Record input and importer hashes in validation outputs.
 - [x] Pass 57 synthetic validation tests locally.
 - [x] Merge validator, tests and documentation through PR #91.
 
 The successful validation reported zero records with structure issues.
+
 It did not apply corrections, verify respondent claims or recency,
+
 approve training, or create baseline input.
 
 REVIEWED_FOR_FOLLOWUP is a review decision, not training approval.
@@ -367,7 +409,7 @@ REVIEWED_FOR_FOLLOWUP is a review decision, not training approval.
 - [x] Preserve original source answers and audit proposed corrections.
 - [x] Interpret submission timestamps using an explicit supplied format.
 - [x] Check work-month recency against the submission-relative
-&#x20;     six-month window.
+  six-month window.
 - [x] Hold boundary months requiring an exact work date.
 - [x] Hold unresolved payment components, contradictions and review decisions.
 - [x] Preserve optional unknown values without inventing zero values.
@@ -375,7 +417,7 @@ REVIEWED_FOR_FOLLOWUP is a review decision, not training approval.
 - [x] Export a baseline-compatible exploratory candidate CSV.
 - [x] Produce a per-record audit and input/code/policy hash summary.
 - [x] Account for all 50 records: nine exploratory candidates,
-&#x20;     39 held and two excluded.
+  39 held and two excluded.
 - [x] Pass 106 policy tests and 60 exporter tests locally.
 - [x] Pass the full 531-test ML suite locally.
 - [x] Merge policy, exporter, tests and documentation through PR #92.
@@ -383,11 +425,15 @@ REVIEWED_FOR_FOLLOWUP is a review decision, not training approval.
 The private export used timestamp format %m/%d/%Y %H:%M:%S.
 
 Formatting equivalence and submission-relative date checks do not
+
 independently verify respondent statements or current source freshness.
+
 Record IDs do not establish independent respondents or employers.
 
 All exported candidates remain exploratory.
+
 Production-approved records: zero.
+
 The exporter does not start training or live serving.
 
 ## 5. Payment estimation
@@ -395,26 +441,26 @@ The exporter does not start training or live serving.
 ### 5.1 Offline received-pay baseline - merged in PR #88
 
 - [x] Document the exploratory target: self-reported work payment received
-&#x20;     per actual hour, in LKR, and its distinction from gross job budget.
+  per actual hour, in LKR, and its distinction from gross job budget.
 - [x] Use actual hours only as the historical label denominator, not a
-&#x20;     prediction feature available before work.
+  prediction feature available before work.
 - [x] Implement a standard-library global median baseline and a category
-&#x20;     median comparison with global fallback for small category groups.
+  median comparison with global fallback for small category groups.
 - [x] Reject advertisement/benchmark source types and nonqualifying markers.
 - [x] Require finite positive payment/hours and unique input record IDs.
 - [x] Run the earlier local baseline on 13 prepared survey candidates.
 - [x] Refit leave-one-record-out diagnostics without the held record's label.
 - [x] Record model/evaluation metadata, input hash and row-level diagnostics
-&#x20;     privately, and reject existing output directories.
+  privately, and reject existing output directories.
 - [x] Pass 26 synthetic baseline tests and the then-current full
-&#x20;     256-test ML suite locally.
+  256-test ML suite locally.
 - [x] Document target boundaries, data requirements and evaluation limitations.
 - [x] Merge script, tests and documentation through PR #88.
 - [x] Run the existing baseline on nine source-bound candidates exported
-&#x20;     through the PR #92 policy.
+  through the PR #92 policy.
 - [x] Record leave-one-record-out evaluation for the nine-record run.
 - [x] Verify the current ML test-and-build workflow on main at 012838e
-&#x20;     through successful manually triggered ML service CI run #39.
+  through successful manually triggered ML service CI run #39.
 - [ ] Confirm required PR review evidence for PR #88.
 
 Recorded exploratory diagnostics:
@@ -427,27 +473,33 @@ Recorded exploratory diagnostics:
 | Nine source-bound PR #92 candidates | Category median with global fallback | 354.0741 | 229.1667 |
 
 These runs use different candidate selections. Their error differences
+
 do not establish model improvement.
 
 The diagnostics are exploratory error amounts, not accuracy percentages,
+
 held-out population performance or evidence supporting deployment.
+
 Respondent/employer grouping is unavailable.
 
 The trainer trusts prepared candidate markers; it does not independently
+
 verify all source evidence, consent, dates or payment-period consistency.
+
 The source-bound exporter supplies a separate upstream validation stage.
 
 Private fitted outputs remain outside Git history.
+
 Production readiness and allowed live inference remain false.
 
 ### 5.2 Remaining payment-model delivery
 
 - [ ] Agree the live user-facing target, units and supported categories.
 - [ ] Distinguish publisher gross-budget suggestions from worker received-pay
-&#x20;     estimates in source contracts and response explanations.
+  estimates in source contracts and response explanations.
 - [ ] Resolve private review records and expand comparable independent data.
 - [ ] Implement and evaluate a separate advertised-pay baseline if retained
-&#x20;     in scope; never pool advertisement intervals with actual-pay labels.
+  in scope; never pool advertisement intervals with actual-pay labels.
 - [ ] Establish defensible grouped/time-based training, validation and test data.
 - [ ] Add location conditioning where data coverage justifies it.
 - [ ] Train and compare regression models when sufficient data is available.
@@ -455,15 +507,18 @@ Production readiness and allowed live inference remain false.
 - [ ] Evaluate predicted-range coverage and width.
 - [ ] Define insufficient-data and unsupported-job behavior.
 - [ ] Implement an authorized API with range, currency, pay basis,
-&#x20;     model version and limitations.
+  model version and limitations.
 - [ ] Integrate publisher suggestions and worker explanations.
 - [ ] Define serving metrics, drift checks, retraining gates and rollback.
 
 The offline survey-to-baseline workflow has been executed successfully.
+
 Regression comparison, calibrated payment ranges, live serving and production
+
 readiness remain pending.
 
 The nine candidates support pipeline exploration, not a production model.
+
 Estimates are advisory. Payment Service owns actual commission and payouts.
 
 ## 6. Remaining handbook AI backlog
@@ -490,7 +545,7 @@ Delivery priorities and scope require explicit team agreement.
 - [x] Implement source-bound manual review validation.
 - [x] Implement policy-based exploratory candidate export.
 - [x] Execute the offline survey-to-baseline stages through explicit
-&#x20;     local commands.
+  local commands.
 - [x] Document and execute the offline baseline training/evaluation command.
 - [x] Record offline model version, input hash and evaluation method.
 - [x] Record candidate policy version and input/code/policy hashes.
@@ -500,7 +555,7 @@ Delivery priorities and scope require explicit team agreement.
 - [ ] Verify duplicate, delayed and out-of-order delivery through ingestion.
 - [ ] Support initial snapshots, reconciliation and rebuilding.
 - [ ] Version training datasets, trained models and inference contracts
-&#x20;     across the production lifecycle.
+  across the production lifecycle.
 - [ ] Version production training datasets, schemas and lineage across sources.
 - [ ] Define authorized completed-job/payment source APIs or events.
 - [ ] Implement ML-owned live projections and point-in-time feature snapshots.
@@ -511,23 +566,27 @@ Delivery priorities and scope require explicit team agreement.
 - [ ] Propagate authorized live source updates and deletions.
 
 The offline workflow currently uses explicit commands.
+
 It is not an automatic retraining scheduler or production orchestration system.
 
 Helper-level verification does not establish a Kafka ingestion pipeline.
+
 Going live does not automatically train or replace the serving model.
+
 Live collection, retraining, evaluation, release gates, monitoring and rollback
+
 still need implementation. Failed candidates must not replace the serving model.
 
 ## 8. Real Auth, gateway and BFF integration
 
 - [x] Provide infrastructure/security feedback on proposed login-attempt,
-&#x20;     recovery, retention and acknowledgement requirements.
+  recovery, retention and acknowledgement requirements.
 - [x] Distinguish isolated gateway verification from real Auth integration.
 - [ ] Complete review of the consolidated login-attempt/recovery contract.
 - [ ] Resolve proposed credential-storage ownership and encryption/key
-&#x20;     lifecycle requirements.
+  lifecycle requirements.
 - [ ] Resolve retention, worker leases, retry bounds, reconciliation,
-&#x20;     backup and restore requirements.
+  backup and restore requirements.
 - [ ] Verify relevant Auth implementation and database race-test evidence.
 - [ ] Provision separate runtime keys/secrets as required.
 - [ ] Connect exact public JWKS routing and approved private operations.
@@ -539,10 +598,13 @@ still need implementation. Failed candidates must not replace the serving model.
 - [ ] Document rotation, emergency removal and recovery.
 
 Auth business logic belongs to Member 2.
+
 BFF implementation belongs to Member 1.
+
 Member 4 owns supporting infrastructure and integration verification.
 
 Contract feedback and merged isolated drafts do not approve browser
+
 continuity, credential storage or delivery mechanisms.
 
 ## 9. Shared infrastructure and deployment
@@ -562,6 +624,7 @@ continuity, credential storage or delivery mechanisms.
 - [ ] Complete the agreed final deployment.
 
 The successful CI Docker build does not establish image publication,
+
 staging deployment or production deployment.
 
 ## 10. Monitoring and final delivery
@@ -575,42 +638,231 @@ staging deployment or production deployment.
 - [ ] Prepare reproducible demo data and an end-to-end demonstration.
 - [ ] Prepare viva explanations and contribution evidence.
 
-## 11. Dispute ownership and planned work
+## 11. Dispute implementation and integration
 
-Member 4 has accepted Dispute implementation ownership.
-Member 3 retains responsibility for the Payment/Notification side of integration.
+Member 4 owns Dispute implementation.
 
-The ownership transfer is an assignment of planned work, not completed
-project functionality.
+Member 3 retains ownership of the Payment/Notification side of integration.
 
-- [ ] Inspect repository implementation and existing Dispute references.
-- [ ] Record ownership and the agreed stack allocation.
-- [ ] Create an MVP Issue with acceptance criteria and dependencies.
-- [ ] Draft MVP scope, explicit exclusions and lifecycle transitions.
-- [ ] Draft API, authorization and idempotency contracts.
-- [ ] Draft the Dispute-owned data model.
-- [ ] Draft Payment coordination and reconciliation requirements.
-- [ ] Draft minimal Notification event contracts.
-- [ ] Define evidence storage, access, scanning and retention requirements.
-- [ ] Confirm stack versions and integration decisions before scaffolding.
-- [ ] Implement and test the agreed isolated Dispute foundation.
+Member 2 coordinates relevant identity and assignment/domain dependencies.
+
+Member 1 owns frontend/BFF implementation.
+
+Completed internal milestones do not establish a completed Dispute MVP.
+
+### 11.1 Foundation documents and cross-member review
+
+- [x] Inspect repository implementation and existing Dispute references.
+- [x] Record Dispute ownership and proposed stack allocation.
+- [x] Create tracking Issue #98 with proposed scope and dependencies.
+- [x] Document initial MVP scope, explicit exclusions and lifecycle proposals.
+- [x] Draft API, authorization and idempotency contracts.
+- [x] Draft the Dispute-owned data model.
+- [x] Draft Payment coordination and reconciliation requirements.
+- [x] Draft minimal case-event and Notification integration requirements.
+- [x] Document proposed evidence-security requirements.
+- [x] Merge foundation and API proposals through PR #96.
+- [x] Merge persistence, Payment and event proposals through PR #97.
+- [x] Record Member 1's frontend feedback and pending detailed acceptance.
+- [x] Record Member 3's Payment/Notification boundaries and integration blockers.
+- [x] Record support from Members 1 and 3 for the atomic case-version/event
+  invariant, with implementation and integration work still pending.
+- [ ] Complete detailed contract acceptance with the relevant owners.
+- [ ] Finalize eligibility, deadlines, reason codes and remaining lifecycle rules.
+- [ ] Finalize external identifier bounds, version limits and HTTP
+  idempotency-key requirements.
+- [ ] Finalize evidence storage, scanning, access, disclosure and retention.
+
+Supported event direction: each committed case mutation that increments
+
+the case aggregate version stores exactly one case event atomically.
+
+Rejected requests, reads and identical idempotent retries create no new
+
+case version or event.
+
+Publication retries must reuse the original event identity, version and
+
+payload. Atomic creation does not establish exactly-once Kafka delivery.
+
+Consumers enforcing contiguous case versions require the complete internal
+
+case-event stream. Receipt of an event does not authorize participant
+
+disclosure.
+
+### 11.2 Isolated service scaffold - merged in PR #101
+
+- [x] Create the Java 21 and Spring Boot 4.1.3 service scaffold.
+- [x] Add Maven Wrapper 3.10.2 with distribution checksum verification.
+- [x] Expose minimal liveness and readiness health responses.
+- [x] Deny all other HTTP requests through the scaffold security configuration.
+- [x] Disable form login, HTTP Basic and generated development credentials.
+- [x] Pass 20 HTTP security tests locally.
+- [x] Build and smoke-test the runtime container locally.
+- [x] Verify runtime UID/GID 10001 and read-only container execution.
+- [x] Add the Dispute service CI workflow.
+- [ ] Implement reviewed real authentication.
+- [ ] Review CSRF protection before enabling any cookie-authenticated mutation.
+
+Scaffold health and deny-all checks do not establish authenticated business
+
+operations. Business HTTP routes remain unavailable.
+
+### 11.3 PostgreSQL persistence foundation - merged in PR #102
+
+- [x] Add JDBC, PostgreSQL driver and Flyway dependencies.
+- [x] Separate scaffold and persistence configuration profiles.
+- [x] Configure an isolated temporary PostgreSQL test environment.
+- [x] Separate migration and runtime database identities.
+- [x] Apply Flyway V1 and verify repeat startup against the migrated schema.
+- [x] Verify runtime identity and privilege restrictions.
+- [x] Verify runtime CREATE TABLE is denied.
+- [x] Verify runtime migration-history reads and updates are denied.
+- [x] Pass six persistence-foundation integration tests locally.
+- [x] Add fresh-database persistence verification to CI.
+- [ ] Provision and verify the agreed deployment database and secrets.
+
+The runtime role does not own the schema, perform DDL or access Flyway
+
+migration history. The temporary test database is separate from shared
+
+service databases.
+
+### 11.4 Case, history and outbox schema - merged in PR #103
+
+- [x] Add Flyway V2 for case, history and minimal outbox records.
+- [x] Require the current case version to reference a history record.
+- [x] Bind history and outbox events using deferred foreign keys.
+- [x] Enforce unique case-version history and outbox event bindings.
+- [x] Restrict runtime history/outbox access to SELECT and INSERT.
+- [x] Pass six case-schema integration tests locally.
+- [x] Verify commit, rollback, missing-record and conflicting-binding behavior.
+- [x] Include case-schema tests in persistence CI.
+- [ ] Finalize any active-case uniqueness rule with domain owners.
+- [ ] Implement publication state, leases and recovery when the outbox
+  publisher contract is agreed.
+
+This schema milestone supports OPEN and UNDER_REVIEW only.
+
+It does not implement the complete proposed lifecycle.
+
+The persisted outbox contains minimal event facts.
+
+Event publication, complete transport envelopes and Notification delivery
+
+remain unimplemented.
+
+### 11.5 Atomic internal case mutations - merged in PR #105
+
+- [x] Implement internal case-opening persistence.
+- [x] Implement internal transition from OPEN to UNDER_REVIEW.
+- [x] Commit case mutation, history and outbox event in one transaction.
+- [x] Require expected version and OPEN status in the review update.
+- [x] Preserve supplied opaque references without trimming or normalization.
+- [x] Pass eight repository integration tests locally.
+- [x] Verify stale versions and invalid lifecycle attempts leave state unchanged.
+- [x] Verify concurrent review attempts produce one successful mutation.
+- [x] Verify event-write failure rolls back the corresponding case mutation.
+- [x] Include repository tests in persistence CI.
+
+An actor-account identifier supplied to these internal methods is not proof
+
+of authentication or authorization.
+
+Assignment eligibility, participant membership and administrator authority
+
+must be enforced through the reviewed application boundary.
+
+### 11.6 Durable internal idempotency - merged in PR #106
+
+- [x] Add Flyway V3 for caller-scoped operation keys and saved results.
+- [x] Bind operation keys to immutable request fingerprints and original results.
+- [x] Implement versioned SHA-256 request fingerprints.
+- [x] Preserve meaningful whitespace and Unicode distinctions in fingerprints.
+- [x] Pass 12 fingerprint unit tests locally.
+- [x] Coordinate concurrent retries with transaction-scoped advisory locks.
+- [x] Replay the original result for an identical retry.
+- [x] Reject changed requests under the same caller/operation/key binding.
+- [x] Commit mutation, history, event and saved result atomically.
+- [x] Pass ten idempotency integration tests locally.
+- [x] Verify replay through another application-service instance.
+- [x] Verify caller and operation scoping.
+- [x] Verify concurrent identical retries return the same saved result.
+- [x] Verify saved-result failure rolls back the mutation and permits recovery.
+- [x] Include idempotency integration tests in persistence CI.
+- [ ] Finalize HTTP key syntax and trusted caller-scope derivation.
+- [ ] Enforce current authorization before accessing or replaying saved results.
+- [ ] Agree idempotency retention, expiry and recovery behavior.
+
+UUID operation-key syntax is currently internal.
+
+The saved result is the original mutation result, not a newly authorized
+
+current-state response.
+
+Idempotency does not replace authentication, authorization, eligibility or
+
+business concurrency checks.
+
+### 11.7 Latest verification and remaining delivery
+
+Latest recorded local verification:
+
+- [x] Pass 32 ordinary tests: 20 HTTP security and 12 fingerprint tests.
+- [x] Pass 30 database integration tests: six persistence-foundation,
+  six case-schema, eight repository and ten idempotency tests.
+- [x] Record zero failures, errors and skipped tests in these local runs.
+
+Remaining verification and implementation:
+
+- [ ] Record hosted service and persistence CI run links, outcomes and
+  exact tested commits.
+- [ ] Implement trusted authentication and caller context.
+- [ ] Implement assignment eligibility and per-operation authorization.
+- [ ] Reauthorize access before idempotent replay.
+- [ ] Implement the remaining reviewed case lifecycle.
+- [ ] Implement participant/admin disclosure allowlists and action permissions.
+- [ ] Enable business HTTP operations only after their prerequisites are tested.
+- [ ] Complete event-vocabulary coverage, transport envelopes and publication.
+- [ ] Define bootstrap, replay, retention and version-gap recovery.
 - [ ] Integrate reviewed domain, Payment and Notification interfaces.
 - [ ] Verify the complete authorized Dispute workflow.
+- [ ] Complete deployment, monitoring, recovery and retention procedures.
 
 Dispute must not directly access or modify Payment's database.
-Payment retains financial eligibility, commission, ledger ownership
-and all financial execution.
+
+Payment retains financial eligibility, commission, ledger ownership,
+
+concurrency control and financial execution.
+
+Independently owned Payment holds remain an integration dependency.
+
+Removing one dispute hold must not clear another restriction.
+
+Removing a hold does not itself authorize release.
 
 Opening a dispute does not establish a confirmed payment hold.
+
 Recording a decision does not establish an executed refund or release.
 
-General dispute notifications and their consumer contracts remain pending.
-Member 3's email-verification implementation does not establish an available
-general Dispute notification integration.
+Uncertain financial outcomes must be reconciled using the existing
 
-Exact eligibility, deadlines, lifecycle rules, evidence handling and
-integration contracts require review before the relevant functionality
-is enabled.
+operation identity.
+
+General Dispute notifications require a separate consumer and authorized
+
+recipient-resolution contract. The email-verification endpoint is not a
+
+Dispute notification integration.
+
+Financial dispatch, Notification delivery, evidence uploads and live
+
+integration remain disabled.
+
+Issue #98 remains open. Merged internal milestones do not complete the
+
+Dispute MVP or approve unresolved live contracts.
 
 ## Definition of Done
 
@@ -624,29 +876,29 @@ Each feature requires:
 - Cross-domain integration verification where applicable.
 
 A completed development subtask does not establish completion of its
+
 entire feature. Checklist counts are not a weighted completion percentage.
 
 ## Current implementation order
 
-1\. Record completed offline Payment ML work and hosted CI evidence.
-2\. Prepare Dispute ownership, MVP Issue and draft contracts.
-3\. Continue resolving payment-data review items and independent coverage.
-4\. Progress live recommendation and completed-job/payment source contracts.
-5\. Implement agreed Dispute milestones while coordinating dependencies.
-6\. Build/test ML ingestion and training orchestration with synthetic events.
-7\. Integrate authorized live sources and frontend when contracts are ready.
-8\. Deliver remaining agreed AI features, deployment, hardening and demonstration.
+1. Record completed Dispute milestones and distinguish local/hosted evidence.
+2. Agree authentication, authorization, assignment eligibility and disclosure.
+3. Implement and test the application boundary before exposing business routes.
+4. Complete the remaining reviewed Dispute lifecycle and event handling.
+5. Coordinate Payment holds and Notification interfaces with their owners.
+6. Continue payment-data review and live recommendation/source contracts.
+7. Build agreed ML ingestion, training orchestration and evaluation gates.
+8. Complete integrated deployment, monitoring, recovery and demonstration.
 
 ## Immediate next steps
 
-1\. Review and merge this checklist evidence update.
-2\. Prepare the Dispute ownership record, MVP Issue and draft contracts.
-3\. Obtain the required Payment, Notification, domain and frontend reviews.
-4\. Resolve the held survey records using evidence without fabricating facts.
-5\. Agree separate gross-budget and received-pay targets with domain owners.
-6\. Create implementation Issues for source events, dataset snapshots,
-&#x20;  scheduled training, evaluation gates, promotion, monitoring and rollback.
-7\. Continue recommendation integration-contract work with Members 1 and 2.
+1. Review and merge this progress update.
+2. Record Dispute CI run links, outcomes and exact tested commits.
+3. Update Issue #98 with completed internal milestones and remaining blockers.
+4. Coordinate assignment context and authorization requirements with Member 2.
+5. Confirm frontend disclosure and action permissions with Member 1.
+6. Track Payment hold and Notification dependencies with Member 3.
+7. Preserve unresolved ML data-quality and production-delivery work.
 
 ## Evidence references
 
@@ -667,28 +919,58 @@ entire feature. Checklist counts are not a weighted completion percentage.
 - [PR #90: payment dataset preparation](https://github.com/isuru6106/GigzLK/pull/90)
 - [PR #91: payment review validation](https://github.com/isuru6106/GigzLK/pull/91)
 - [PR #92: exploratory payment candidate export](https://github.com/isuru6106/GigzLK/pull/92)
-- [Verified CI commit 012838e](https://github.com/isuru6106/GigzLK/commit/012838e)
-- Hosted verification: ML service CI run #39, manually triggered on main
-&#x20; at 012838e; successful test-and-build job shown in the supplied screenshot.
+- [PR #95: offline payment pipeline progress](https://github.com/isuru6106/GigzLK/pull/95)
+- [PR #96: Dispute foundation and API proposal](https://github.com/isuru6106/GigzLK/pull/96)
+- [PR #97: Dispute persistence and integration proposals](https://github.com/isuru6106/GigzLK/pull/97)
+- [PR #101: isolated Dispute service scaffold](https://github.com/isuru6106/GigzLK/pull/101)
+- [PR #102: Dispute PostgreSQL persistence foundation](https://github.com/isuru6106/GigzLK/pull/102)
+- [PR #103: case, history and outbox persistence](https://github.com/isuru6106/GigzLK/pull/103)
+- [PR #105: atomic internal case mutations](https://github.com/isuru6106/GigzLK/pull/105)
+- [PR #106: durable internal mutation idempotency](https://github.com/isuru6106/GigzLK/pull/106)
+- [Verified ML CI commit 012838e](https://github.com/isuru6106/GigzLK/commit/012838e)
+- [Latest confirmed local main bdf15ca](https://github.com/isuru6106/GigzLK/commit/bdf15ca)
+- Hosted ML verification: run #39, manually triggered on main at 012838e;
+  successful test-and-build job shown in the supplied screenshot.
+- Local Dispute verification: 32 ordinary tests and 30 database integration
+  tests passed; hosted Dispute run evidence remains pending.
 - [Planning Issue #51](https://github.com/isuru6106/GigzLK/issues/51)
-- Repository documentation:
-&#x20; - docs/api/recommendations-v1.md
-&#x20; - docs/ml/vector-prototype-v1.md
-&#x20; - docs/ml/worker-survey-import-v1.md
-&#x20; - docs/ml/payment-baseline-v1.md
-&#x20; - docs/ml/payment-dataset-preparation-v1.md
-&#x20; - docs/ml/payment-review-validation-v1.md
-&#x20; - docs/ml/payment-candidate-policy-v1.md
-&#x20; - ml-service/evaluation/README.md
-- Workflow: .github/workflows/ml-service.yml
+- [Dispute tracking Issue #98](https://github.com/isuru6106/GigzLK/issues/98)
+
+Repository documentation:
+
+- docs/api/recommendations-v1.md
+- docs/ml/vector-prototype-v1.md
+- docs/ml/worker-survey-import-v1.md
+- docs/ml/payment-baseline-v1.md
+- docs/ml/payment-dataset-preparation-v1.md
+- docs/ml/payment-review-validation-v1.md
+- docs/ml/payment-candidate-policy-v1.md
+- ml-service/evaluation/README.md
+- docs/architecture/dispute-foundation-v1.md
+- docs/architecture/dispute-data-model-v1.md
+- docs/api/disputes-v1.md
+- docs/api/dispute-payment-coordination-v1.md
+- docs/events/dispute-events-v1.md
+- services/dispute/README.md
+
+Workflow definitions:
+
+- .github/workflows/ml-service.yml
+- .github/workflows/dispute-service.yml
+- .github/workflows/dispute-persistence.yml
 
 References record the supplied PR, terminal, document and CI evidence.
+
 Merge status is not a substitute for required review, passing CI or live tests.
-The later successful main-branch CI run does not establish that each earlier
+
+The successful ML main-branch CI run does not establish that each earlier
+
 PR had passing checks or the required review before merge.
 
 Private datasets, review worksheets and fitted outputs must remain outside
+
 Git history.
 
 Login issuance, refresh and live integration are not approved by this checklist.
+
 Their status is governed by the relevant reviewed contracts and implementation.
