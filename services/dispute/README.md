@@ -578,3 +578,23 @@ See the candidate encoding section in
 [the authorization draft](../../docs/api/dispute-authorization-v1.md).
 
 Business routes and live integrations remain disabled.
+
+## Start-review row-lock authorization
+
+New idempotent start-review mutations acquire the case-row lock before
+invoking new-mutation authorization. Permission is therefore checked
+after any wait for that lock, while the transaction retains the lock.
+
+Matching saved results replay before the case-row locking step.
+Current attempt and result-disclosure checks remain required.
+
+Three PostgreSQL concurrency tests cover denial after an observed wait,
+successful mutation after the wait, and replay while the case row is
+locked elsewhere.
+
+Full local regression passed 88 ordinary tests and 58 PostgreSQL
+integration tests, with no failures, errors or skipped tests.
+Packaging succeeded. Hosted verification for this change remains pending.
+
+External authorization changes after the callback remain unresolved.
+Business routes and live integrations remain disabled.
