@@ -34,6 +34,7 @@ export class AuthAdmissionCleanupService {
               ${control.now}::timestamptz - INTERVAL '48 hours'
             AND r."recoveryExpiresAt" <= ${control.now}::timestamptz
             AND r."issuanceExpiresAt" <= ${control.now}::timestamptz
+            AND r."activationAcknowledgedAt" IS NULL
             AND r."reconciliationPending" = false
             AND r."state" IN ('CANCELLED', 'EXPIRED')
             AND (
