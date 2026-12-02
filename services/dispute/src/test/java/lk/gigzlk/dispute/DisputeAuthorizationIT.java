@@ -15,9 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("persistence")
@@ -61,7 +61,6 @@ class DisputeAuthorizationIT {
 
     @AfterEach
     void removeOwnFixtures() throws SQLException {
-        // Migration credentials are used only for synthetic test cleanup.
         try (Connection connection = DriverManager.getConnection(
                 requiredEnvironment("DISPUTE_DB_URL"),
                 requiredEnvironment("DISPUTE_MIGRATION_USERNAME"),
@@ -121,30 +120,27 @@ class DisputeAuthorizationIT {
 
         assertRows(0, 0, 0, 0);
         assertEquals(0, savedKeyCount(key, "OPEN_CASE"));
+        assertEquals(0, authorization.newMutationChecks);
         assertEquals(0, authorization.resultChecks);
     }
 
     @Test
     void unavailableContextCreatesNoRecords() {
-        UUID key = UUID.randomUUID();
         authorization.attemptUnavailable = true;
 
         assertThrows(
             DisputeAuthorization.UnavailableException.class,
-            () -> open(service, key)
+            () -> open(service, UUID.randomUUID())
         );
 
         assertRows(0, 0, 0, 0);
-        assertEquals(0, savedKeyCount(key, "OPEN_CASE"));
     }
 
     @Test
     void defaultSpringAdapterPreventsMutation() {
-        UUID key = UUID.randomUUID();
-
         assertThrows(
             DisputeAuthorization.UnavailableException.class,
-            () -> open(defaultService, key)
+            () -> open(defaultService, UUID.randomUUID())
         );
 
         assertRows(0, 0, 0, 0);
@@ -163,12 +159,13 @@ class DisputeAuthorizationIT {
         );
 
         assertRows(1, 1, 1, 1);
+        assertEquals(1, authorization.newMutationChecks);
         assertEquals(1, authorization.resultChecks);
 
-        // Explicitly restore the synthetic permission for this test only.
         authorization.denyAttempt = false;
 
         assertEquals(original, open(service, key));
+        assertEquals(1, authorization.newMutationChecks);
         assertRows(1, 1, 1, 1);
     }
 
@@ -183,19 +180,19 @@ class DisputeAuthorizationIT {
         );
 
         assertRows(1, 1, 1, 1);
-
         var committed = savedResult(key, "OPEN_CASE");
 
         authorization.resultUnavailable = false;
+        authorization.denyNewMutation = true;
 
-        // A separate application-service instance reads the durable result.
         var anotherInstance = new DisputeCaseApplicationService(
             authorization, mutations
         );
 
         assertEquals(committed, open(anotherInstance, key));
-        assertRows(1, 1, 1, 1);
+        assertEquals(1, authorization.newMutationChecks);
         assertEquals(2, authorization.resultChecks);
+        assertRows(1, 1, 1, 1);
     }
 
     @Test
@@ -215,14 +212,14 @@ class DisputeAuthorizationIT {
         authorization.denyResult = false;
 
         assertEquals(original, open(service, key));
+        assertEquals(1, authorization.newMutationChecks);
         assertRows(1, 1, 1, 1);
     }
 
     @Test
-    void deniedReviewLeavesCaseOpenAndStoresNoReviewResult() {
+    void deniedReviewAttemptLeavesCaseOpen() {
         var opened = open(service, UUID.randomUUID());
         UUID reviewKey = UUID.randomUUID();
-
         authorization.denyAttempt = true;
 
         assertThrows(
@@ -236,10 +233,9 @@ class DisputeAuthorizationIT {
     }
 
     @Test
-    void reviewDisclosureFailureRecoversOriginalVersionWithoutNewEvent() {
+    void reviewDisclosureFailureRecoversWithoutOriginalLifecycleState() {
         var opened = open(service, UUID.randomUUID());
         UUID reviewKey = UUID.randomUUID();
-
         authorization.resultUnavailable = true;
 
         assertThrows(
@@ -254,17 +250,17 @@ class DisputeAuthorizationIT {
         assertEquals(2L, committed.version());
 
         authorization.resultUnavailable = false;
+        authorization.denyNewMutation = true;
 
-        // Reuse the original expected version and key.
         assertEquals(committed, review(opened.caseId(), reviewKey));
+        assertEquals(2, authorization.newMutationChecks);
         assertRows(1, 2, 2, 2);
     }
 
     @Test
-    void revokedReviewPermissionBlocksReplayAfterTransition() {
+    void revokedReviewPermissionBlocksReplay() {
         var opened = open(service, UUID.randomUUID());
         UUID reviewKey = UUID.randomUUID();
-
         var original = review(opened.caseId(), reviewKey);
 
         authorization.denyAttempt = true;
@@ -274,22 +270,239 @@ class DisputeAuthorizationIT {
             () -> review(opened.caseId(), reviewKey)
         );
 
-        assertRows(1, 2, 2, 2);
-
         authorization.denyAttempt = false;
 
         assertEquals(original, review(opened.caseId(), reviewKey));
+        assertEquals(2, authorization.newMutationChecks);
         assertRows(1, 2, 2, 2);
     }
+
+    @Test
+    void deniedNewOpeningWritesNothingAndSameKeyCanRecover() {
+        UUID key = UUID.randomUUID();
+        authorization.denyNewMutation = true;
+
+        assertThrows(
+            DisputeAuthorization.DeniedException.class,
+            () -> open(service, key)
+        );
+
+        assertRows(0, 0, 0, 0);
+        assertEquals(0, savedKeyCount(key, "OPEN_CASE"));
+        assertEquals(0, authorization.resultChecks);
+
+        authorization.denyNewMutation = false;
+
+        open(service, key);
+
+        assertRows(1, 1, 1, 1);
+        assertEquals(2, authorization.newMutationChecks);
+    }
+
+    @Test
+    void unavailableNewMutationContextWritesNothing() {
+        UUID key = UUID.randomUUID();
+        authorization.newMutationUnavailable = true;
+
+        assertThrows(
+            DisputeAuthorization.UnavailableException.class,
+            () -> open(service, key)
+        );
+
+        assertRows(0, 0, 0, 0);
+        assertEquals(0, savedKeyCount(key, "OPEN_CASE"));
+        assertEquals(0, authorization.resultChecks);
+    }
+
+    @Test
+    void savedOpeningReplaysButNewKeyRequiresCurrentCreationPermission() {
+        UUID originalKey = UUID.randomUUID();
+        var original = open(service, originalKey);
+
+        authorization.denyNewMutation = true;
+
+        assertEquals(original, open(service, originalKey));
+        assertEquals(1, authorization.newMutationChecks);
+
+        UUID newKey = UUID.randomUUID();
+
+        assertThrows(
+            DisputeAuthorization.DeniedException.class,
+            () -> open(service, newKey)
+        );
+
+        assertEquals(0, savedKeyCount(newKey, "OPEN_CASE"));
+        assertRows(1, 1, 1, 1);
+    }
+
+    @Test
+    void savedReviewReplaysButNewKeyMustPassLifecycleCheck() {
+        var opened = open(service, UUID.randomUUID());
+        UUID originalKey = UUID.randomUUID();
+        var original = review(opened.caseId(), originalKey);
+
+        // The synthetic adapter checks OPEN only for a new review.
+        assertEquals("UNDER_REVIEW", status(opened.caseId()));
+        assertEquals(original, review(opened.caseId(), originalKey));
+        assertEquals(2, authorization.newMutationChecks);
+
+        UUID newKey = UUID.randomUUID();
+
+        assertThrows(
+            DisputeAuthorization.DeniedException.class,
+            () -> review(opened.caseId(), newKey)
+        );
+
+        assertEquals(0, savedKeyCount(newKey, "START_REVIEW"));
+        assertRows(1, 2, 2, 2);
+    }
+
+    @Test
+    void changedSavedRequestConflictsBeforeNewMutationCheck() {
+        UUID key = UUID.randomUUID();
+        open(service, key);
+        authorization.denyNewMutation = true;
+
+        assertThrows(
+            DisputeIdempotentMutations.IdempotencyConflictException.class,
+            () -> service.openCase(
+                proof, key, assignment, "SYNTHETIC_TEST",
+                "Changed synthetic description", UUID.randomUUID()
+            )
+        );
+
+        assertEquals(1, authorization.newMutationChecks);
+        assertRows(1, 1, 1, 1);
+    }
+
+    @Test
+void permissionChangedDuringLockWaitPreventsNewMutation()
+        throws Exception {
+
+    UUID key = UUID.randomUUID();
+    var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    // Use the runtime identity, matching the application's lock scope.
+    try (Connection blocker = dataSource.getConnection()) {
+        requireTestDatabase(blocker);
+        blocker.setAutoCommit(false);
+
+        int blockerPid;
+
+        try (var statement = blocker.createStatement();
+             var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+
+            assertTrue(result.next());
+            blockerPid = result.getInt(1);
+        }
+
+        try {
+            // Hold exactly the scoped advisory lock that the request needs.
+            try (PreparedStatement statement = blocker.prepareStatement("""
+                SELECT pg_advisory_xact_lock(
+                    hashtextextended(
+                        json_build_array(
+                            CAST(? AS text),
+                            CAST(? AS text),
+                            CAST(? AS text)
+                        )::text,
+                        0
+                    )
+                )
+                """)) {
+
+                statement.setString(1, callerScope);
+                statement.setString(2, "OPEN_CASE");
+                statement.setString(3, key.toString());
+
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                }
+            }
+
+            var pending = executor.submit(() -> open(service, key));
+
+            // Observe a real database lock wait rather than assuming that
+            // a delay means the worker reached the lock.
+            long deadline = System.nanoTime()
+                + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+
+            boolean observedWait = false;
+
+            while (System.nanoTime() < deadline) {
+                Boolean waiting = jdbc.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM pg_locks
+                        WHERE locktype = 'advisory'
+                          AND NOT granted
+                          AND ? = ANY(pg_blocking_pids(pid))
+                    )
+                    """, Boolean.class, blockerPid);
+
+                if (Boolean.TRUE.equals(waiting)) {
+                    observedWait = true;
+                    break;
+                }
+
+                if (pending.isDone()) {
+                    fail("Request completed before the expected lock wait");
+                }
+
+                Thread.sleep(20);
+            }
+
+            assertTrue(
+                observedWait,
+                "Expected request to wait on the scoped advisory lock"
+            );
+
+            // The initial attempt check already passed: the request is
+            // blocked inside persistence. Revoke new-mutation permission.
+            authorization.denyNewMutation = true;
+
+            // Release the lock so the callback can evaluate current policy.
+            blocker.rollback();
+
+            var failure = assertThrows(
+                java.util.concurrent.ExecutionException.class,
+                () -> pending.get(
+                    10, java.util.concurrent.TimeUnit.SECONDS
+                )
+            );
+
+            assertInstanceOf(
+                DisputeAuthorization.DeniedException.class,
+                failure.getCause()
+            );
+
+            assertEquals(1, authorization.newMutationChecks);
+            assertEquals(0, authorization.resultChecks);
+            assertEquals(0, savedKeyCount(key, "OPEN_CASE"));
+            assertRows(0, 0, 0, 0);
+        }
+        finally {
+            // Always release the blocker before stopping the worker.
+            blocker.rollback();
+        }
+    }
+    finally {
+        executor.shutdownNow();
+
+        assertTrue(
+            executor.awaitTermination(
+                10, java.util.concurrent.TimeUnit.SECONDS
+            ),
+            "Authorization test worker did not terminate"
+        );
+    }
+}
 
     private DisputeCaseRepository.MutationResult open(
             DisputeCaseApplicationService component, UUID key) {
 
         return component.openCase(
-            proof,
-            key,
-            assignment,
-            "SYNTHETIC_TEST",
+            proof, key, assignment, "SYNTHETIC_TEST",
             "Synthetic authorization integration test",
             UUID.randomUUID()
         );
@@ -307,10 +520,8 @@ class DisputeAuthorizationIT {
             UUID key, String operation) {
 
         return jdbc.queryForObject("""
-            SELECT result_case_id,
-                   result_case_version,
-                   result_status,
-                   result_event_id
+            SELECT result_case_id, result_case_version,
+                   result_status, result_event_id
             FROM dispute.dispute_idempotency
             WHERE caller_scope = ?
               AND operation = ?
@@ -328,9 +539,10 @@ class DisputeAuthorizationIT {
     }
 
     private String status(UUID caseId) {
-        return jdbc.queryForObject("""
-            SELECT status FROM dispute.dispute_case WHERE id = ?
-            """, String.class, caseId);
+        return jdbc.queryForObject(
+            "SELECT status FROM dispute.dispute_case WHERE id = ?",
+            String.class, caseId
+        );
     }
 
     private int savedKeyCount(UUID key, String operation) {
@@ -353,24 +565,21 @@ class DisputeAuthorizationIT {
         assertEquals(history, count("""
             SELECT count(*) FROM dispute.dispute_history
             WHERE dispute_id IN (
-                SELECT id FROM dispute.dispute_case
-                WHERE assignment_id = ?
+                SELECT id FROM dispute.dispute_case WHERE assignment_id = ?
             )
             """, assignment));
 
         assertEquals(events, count("""
             SELECT count(*) FROM dispute.dispute_outbox
             WHERE aggregate_id IN (
-                SELECT id FROM dispute.dispute_case
-                WHERE assignment_id = ?
+                SELECT id FROM dispute.dispute_case WHERE assignment_id = ?
             )
             """, assignment));
 
         assertEquals(savedResults, count("""
             SELECT count(*) FROM dispute.dispute_idempotency
             WHERE result_case_id IN (
-                SELECT id FROM dispute.dispute_case
-                WHERE assignment_id = ?
+                SELECT id FROM dispute.dispute_case WHERE assignment_id = ?
             )
             """, assignment));
     }
@@ -413,10 +622,8 @@ class DisputeAuthorizationIT {
     }
 
     /**
-     * Synthetic test double only.
-     *
-     * No Spring bean, external authentication or real eligibility/MFA policy.
-     * Mutable flags simulate permission changes between sequential calls.
+     * Synthetic test double only. No real identity, membership or MFA policy.
+     * Mutable flags simulate changes between sequential calls.
      */
     private final class TestOnlyAuthorization
             implements DisputeAuthorization {
@@ -427,8 +634,12 @@ class DisputeAuthorizationIT {
 
         private boolean denyAttempt;
         private boolean attemptUnavailable;
+        private volatile boolean denyNewMutation;
+        private boolean newMutationUnavailable;
         private boolean denyResult;
         private boolean resultUnavailable;
+
+        private int newMutationChecks;
         private int resultChecks;
 
         @Override
@@ -461,6 +672,38 @@ class DisputeAuthorizationIT {
         }
 
         @Override
+        public void authorizeNewMutation(
+                ProofReference suppliedProof,
+                Operation operation,
+                String targetId,
+                AuthorizedCaller suppliedCaller) {
+
+            newMutationChecks++;
+
+            assertTrue(
+                TransactionSynchronizationManager.isActualTransactionActive(),
+                "New-mutation check must run inside the persistence transaction"
+            );
+
+            requireSameCaller(authorizeAttempt(
+                suppliedProof, operation, targetId
+            ), suppliedCaller);
+
+            if (newMutationUnavailable) {
+                throw new UnavailableException();
+            }
+
+            if (denyNewMutation) {
+                throw new DeniedException();
+            }
+
+            if (operation == Operation.START_REVIEW
+                    && !"OPEN".equals(status(UUID.fromString(targetId)))) {
+                throw new DeniedException();
+            }
+        }
+
+        @Override
         public void authorizeResult(
                 ProofReference suppliedProof,
                 Operation operation,
@@ -470,14 +713,16 @@ class DisputeAuthorizationIT {
 
             resultChecks++;
 
-            AuthorizedCaller current = authorizeAttempt(
-                suppliedProof, operation, targetId
+            assertFalse(
+                TransactionSynchronizationManager.isActualTransactionActive(),
+                "Result disclosure must occur after the persistence transaction"
             );
 
-            if (!current.callerScope().equals(suppliedCaller.callerScope())
-                    || !current.accountId().equals(suppliedCaller.accountId())
-                    || denyResult) {
+            requireSameCaller(authorizeAttempt(
+                suppliedProof, operation, targetId
+            ), suppliedCaller);
 
+            if (denyResult) {
                 throw new DeniedException();
             }
 
@@ -489,7 +734,17 @@ class DisputeAuthorizationIT {
 
             if (operation == Operation.START_REVIEW
                     && !resultCaseId.toString().equals(targetId)) {
+                throw new DeniedException();
+            }
+        }
 
+        private void requireSameCaller(
+                AuthorizedCaller current,
+                AuthorizedCaller supplied) {
+
+            if (supplied == null
+                    || !current.callerScope().equals(supplied.callerScope())
+                    || !current.accountId().equals(supplied.accountId())) {
                 throw new DeniedException();
             }
         }

@@ -14,13 +14,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Internal mutation entry point with durable idempotency.
- *
- * Caller scope must be derived from trusted application context.
- * Authentication, authorization and reauthorization before replay
- * remain responsibilities of a future reviewed application boundary.
+ * Internal persistence coordinator with durable idempotency.
  *
  * Each invocation owns its transaction. Ambient transactions are rejected.
+ *
+ * Callback overloads allow the application boundary to check new-mutation
+ * authorization after the scoped lock and saved-result lookup.
+ *
+ * This component does not authenticate callers. The overloads without
+ * callbacks remain internal persistence primitives for existing callers
+ * and tests. They must not be exposed through HTTP.
  */
 @Service
 @Profile("persistence")
@@ -45,6 +48,9 @@ public class DisputeIdempotentMutations {
         this.transactions.setTimeout(15);
     }
 
+    /**
+     * Internal persistence-only overload. Does not enforce authorization.
+     */
     public DisputeCaseRepository.MutationResult openCase(
             String callerScope,
             UUID idempotencyKey,
@@ -53,6 +59,28 @@ public class DisputeIdempotentMutations {
             String reasonCode,
             String description,
             UUID correlationId) {
+
+        return openCase(
+            callerScope,
+            idempotencyKey,
+            assignmentId,
+            actorAccountId,
+            reasonCode,
+            description,
+            correlationId,
+            () -> { }
+        );
+    }
+
+    public DisputeCaseRepository.MutationResult openCase(
+            String callerScope,
+            UUID idempotencyKey,
+            String assignmentId,
+            String actorAccountId,
+            String reasonCode,
+            String description,
+            UUID correlationId,
+            Runnable authorizeNewMutation) {
 
         Objects.requireNonNull(correlationId, "correlationId");
 
@@ -66,10 +94,36 @@ public class DisputeIdempotentMutations {
             idempotencyKey,
             assignmentId,
             fingerprint,
+            authorizeNewMutation,
             () -> repository.openCase(
-                assignmentId, actorAccountId, reasonCode,
-                description, correlationId
+                assignmentId,
+                actorAccountId,
+                reasonCode,
+                description,
+                correlationId
             )
+        );
+    }
+
+    /**
+     * Internal persistence-only overload. Does not enforce authorization.
+     */
+    public DisputeCaseRepository.MutationResult startReview(
+            String callerScope,
+            UUID idempotencyKey,
+            UUID caseId,
+            long expectedVersion,
+            String actorAccountId,
+            UUID correlationId) {
+
+        return startReview(
+            callerScope,
+            idempotencyKey,
+            caseId,
+            expectedVersion,
+            actorAccountId,
+            correlationId,
+            () -> { }
         );
     }
 
@@ -79,7 +133,8 @@ public class DisputeIdempotentMutations {
             UUID caseId,
             long expectedVersion,
             String actorAccountId,
-            UUID correlationId) {
+            UUID correlationId,
+            Runnable authorizeNewMutation) {
 
         Objects.requireNonNull(correlationId, "correlationId");
 
@@ -93,6 +148,7 @@ public class DisputeIdempotentMutations {
             idempotencyKey,
             caseId.toString(),
             fingerprint,
+            authorizeNewMutation,
             () -> repository.startReview(
                 caseId, expectedVersion, actorAccountId, correlationId
             )
@@ -105,10 +161,14 @@ public class DisputeIdempotentMutations {
             UUID idempotencyKey,
             String targetScope,
             String fingerprint,
+            Runnable authorizeNewMutation,
             Supplier<DisputeCaseRepository.MutationResult> mutation) {
 
         requireCallerScope(callerScope);
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+        Objects.requireNonNull(
+            authorizeNewMutation, "authorizeNewMutation"
+        );
 
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException(
@@ -117,12 +177,10 @@ public class DisputeIdempotentMutations {
         }
 
         return Objects.requireNonNull(transactions.execute(transaction -> {
-            // Bound waiting for another request holding the same scoped lock.
             jdbc.execute("SET LOCAL lock_timeout = '5s'");
 
-            // The database constructs an unambiguous representation.
-            // A hash collision only serializes unrelated requests;
-            // exact scoped-key equality is still checked below.
+            // A hash collision only serializes unrelated requests.
+            // The exact scoped-key lookup below remains authoritative.
             jdbc.queryForObject("""
                 SELECT pg_advisory_xact_lock(
                     hashtextextended(
@@ -172,14 +230,22 @@ public class DisputeIdempotentMutations {
                 if (original.fingerprintVersion() != 1
                         || !original.targetScope().equals(targetScope)
                         || !original.fingerprint().equals(fingerprint)) {
+
                     throw new IdempotencyConflictException();
                 }
 
+                // No new mutation is applied.
+                // The application boundary still controls current access
+                // and disclosure of this original result.
                 return original.result();
             }
 
-            // The repository joins this transaction through its existing
-            // TransactionTemplate. It does not commit independently.
+            // Run only for a new mutation, after waiting for the lock.
+            // Any exception prevents business writes and saved-result creation.
+            authorizeNewMutation.run();
+
+            // The repository joins this transaction; it does not commit
+            // independently.
             DisputeCaseRepository.MutationResult result = mutation.get();
 
             jdbc.update("""
@@ -218,6 +284,7 @@ public class DisputeIdempotentMutations {
         if (callerScope == null
                 || callerScope.isBlank()
                 || callerScope.indexOf('\0') >= 0) {
+
             throw new IllegalArgumentException(
                 "callerScope must contain valid nonblank text"
             );
@@ -230,6 +297,7 @@ public class DisputeIdempotentMutations {
                 if (index + 1 >= callerScope.length()
                         || !Character.isLowSurrogate(
                             callerScope.charAt(index + 1))) {
+
                     throw new IllegalArgumentException(
                         "callerScope contains invalid Unicode"
                     );

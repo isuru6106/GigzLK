@@ -5,8 +5,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class DisputeCaseApplicationServiceTest {
@@ -38,63 +38,96 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void openingUsesAuthorizedIdentityAndChecksResultBeforeReturning() {
-        var operation = DisputeAuthorization.Operation.OPEN_CASE;
-        var result = result("OPEN", 1);
-
+    void openingChecksNewMutationBeforeResultDisclosure() {
         allowOpening();
-        stubOpening(result);
+        var result = result("OPEN", 1);
+        stubOpening(result, true);
 
         assertEquals(result, open());
 
         var order = inOrder(authorization, mutations);
+
         order.verify(authorization).authorizeAttempt(
-            proof, operation, "assignment-1"
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
+            "assignment-1"
         );
+
         order.verify(mutations).openCase(
-            caller.callerScope(),
-            key,
+            eq(caller.callerScope()),
+            eq(key),
+            eq("assignment-1"),
+            eq(caller.accountId()),
+            eq("PAYMENT"),
+            eq("Payment question"),
+            eq(correlationId),
+            any(Runnable.class)
+        );
+
+        order.verify(authorization).authorizeNewMutation(
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
             "assignment-1",
-            caller.accountId(),
-            "PAYMENT",
-            "Payment question",
-            correlationId
+            caller
         );
+
         order.verify(authorization).authorizeResult(
-            proof, operation, "assignment-1", caller, caseId
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
+            "assignment-1",
+            caller,
+            caseId
         );
+
         order.verifyNoMoreInteractions();
     }
 
     @Test
-    void reviewUsesAuthorizedIdentityAndChecksRequestedCase() {
-        var operation = DisputeAuthorization.Operation.START_REVIEW;
-        var result = result("UNDER_REVIEW", 2);
-
+    void reviewChecksNewMutationBeforeResultDisclosure() {
         allowReview();
-        when(mutations.startReview(
-            caller.callerScope(), key, caseId, 1,
-            caller.accountId(), correlationId
-        )).thenReturn(result);
+        var result = result("UNDER_REVIEW", 2);
+        stubReview(result, true);
 
         assertEquals(result, review());
 
         var order = inOrder(authorization, mutations);
+
         order.verify(authorization).authorizeAttempt(
-            proof, operation, caseId.toString()
+            proof,
+            DisputeAuthorization.Operation.START_REVIEW,
+            caseId.toString()
         );
+
         order.verify(mutations).startReview(
-            caller.callerScope(), key, caseId, 1,
-            caller.accountId(), correlationId
+            eq(caller.callerScope()),
+            eq(key),
+            eq(caseId),
+            eq(1L),
+            eq(caller.accountId()),
+            eq(correlationId),
+            any(Runnable.class)
         );
+
+        order.verify(authorization).authorizeNewMutation(
+            proof,
+            DisputeAuthorization.Operation.START_REVIEW,
+            caseId.toString(),
+            caller
+        );
+
         order.verify(authorization).authorizeResult(
-            proof, operation, caseId.toString(), caller, caseId
+            proof,
+            DisputeAuthorization.Operation.START_REVIEW,
+            caseId.toString(),
+            caller,
+            caseId
         );
+
         order.verifyNoMoreInteractions();
     }
 
     @Test
-    void deniedOpeningDoesNotReachPersistence() {
+    void deniedOpeningAttemptNeverReachesPersistence() {
         when(authorization.authorizeAttempt(
             proof,
             DisputeAuthorization.Operation.OPEN_CASE,
@@ -110,7 +143,7 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void unavailableOpeningContextDoesNotReachPersistence() {
+    void unavailableAttemptNeverReachesPersistence() {
         when(authorization.authorizeAttempt(
             proof,
             DisputeAuthorization.Operation.OPEN_CASE,
@@ -126,7 +159,7 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void deniedReviewDoesNotReachPersistence() {
+    void deniedReviewAttemptNeverReachesPersistence() {
         when(authorization.authorizeAttempt(
             proof,
             DisputeAuthorization.Operation.START_REVIEW,
@@ -142,7 +175,7 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void nullAuthorizationResultDoesNotReachPersistence() {
+    void nullCallerNeverReachesPersistence() {
         assertThrows(
             DisputeAuthorization.UnavailableException.class,
             this::open
@@ -152,7 +185,7 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void missingProofDoesNotReachAuthorizationOrPersistence() {
+    void missingProofNeverReachesDependencies() {
         assertThrows(
             DisputeAuthorization.DeniedException.class,
             () -> service.openCase(
@@ -164,7 +197,7 @@ class DisputeCaseApplicationServiceTest {
         assertThrows(
             DisputeAuthorization.DeniedException.class,
             () -> service.startReview(
-                null, key, caseId, 1, correlationId
+                null, key, caseId, 1L, correlationId
             )
         );
 
@@ -172,38 +205,108 @@ class DisputeCaseApplicationServiceTest {
     }
 
     @Test
-    void repeatedResultStillRequiresAuthorizationOnEveryAttempt() {
-        var result = result("OPEN", 1);
-
+    void deniedNewOpeningPreventsResultDisclosure() {
         allowOpening();
-        stubOpening(result);
+        stubOpening(result("OPEN", 1), true);
 
-        assertEquals(result, open());
-        assertEquals(result, open());
+        doThrow(new DisputeAuthorization.DeniedException())
+            .when(authorization).authorizeNewMutation(
+                proof,
+                DisputeAuthorization.Operation.OPEN_CASE,
+                "assignment-1",
+                caller
+            );
 
-        verify(authorization, times(2)).authorizeAttempt(
-            proof,
-            DisputeAuthorization.Operation.OPEN_CASE,
-            "assignment-1"
+        assertThrows(
+            DisputeAuthorization.DeniedException.class,
+            this::open
         );
 
-        verify(authorization, times(2)).authorizeResult(
+        verifyNoResultDisclosure();
+    }
+
+    @Test
+    void unavailableNewReviewPreventsResultDisclosure() {
+        allowReview();
+        stubReview(result("UNDER_REVIEW", 2), true);
+
+        doThrow(new DisputeAuthorization.UnavailableException())
+            .when(authorization).authorizeNewMutation(
+                proof,
+                DisputeAuthorization.Operation.START_REVIEW,
+                caseId.toString(),
+                caller
+            );
+
+        assertThrows(
+            DisputeAuthorization.UnavailableException.class,
+            this::review
+        );
+
+        verifyNoResultDisclosure();
+    }
+
+    @Test
+    void openingReplaySkipsNewMutationAuthorization() {
+        allowOpening();
+        var result = result("OPEN", 1);
+        stubOpening(result, false);
+
+        // A replay must not invoke this failing new-mutation check.
+        doThrow(new DisputeAuthorization.DeniedException())
+            .when(authorization).authorizeNewMutation(
+                proof,
+                DisputeAuthorization.Operation.OPEN_CASE,
+                "assignment-1",
+                caller
+            );
+
+        assertEquals(result, open());
+
+        verify(authorization, never()).authorizeNewMutation(
+            any(), any(), anyString(), any()
+        );
+
+        verify(authorization).authorizeResult(
             proof,
             DisputeAuthorization.Operation.OPEN_CASE,
             "assignment-1",
             caller,
             caseId
         );
+    }
 
-        verify(mutations, times(2)).openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
+    @Test
+    void reviewReplaySkipsOriginalTransitionPrerequisites() {
+        allowReview();
+        var result = result("UNDER_REVIEW", 2);
+        stubReview(result, false);
+
+        doThrow(new DisputeAuthorization.DeniedException())
+            .when(authorization).authorizeNewMutation(
+                proof,
+                DisputeAuthorization.Operation.START_REVIEW,
+                caseId.toString(),
+                caller
+            );
+
+        assertEquals(result, review());
+
+        verify(authorization, never()).authorizeNewMutation(
+            any(), any(), anyString(), any()
+        );
+
+        verify(authorization).authorizeResult(
+            proof,
+            DisputeAuthorization.Operation.START_REVIEW,
+            caseId.toString(),
+            caller,
+            caseId
         );
     }
 
     @Test
-    void revokedAuthorizationBlocksRetryBeforePersistence() {
+    void revokedAttemptBlocksSecondAccessBeforePersistence() {
         when(authorization.authorizeAttempt(
             proof,
             DisputeAuthorization.Operation.OPEN_CASE,
@@ -212,7 +315,7 @@ class DisputeCaseApplicationServiceTest {
             .thenReturn(caller)
             .thenThrow(new DisputeAuthorization.DeniedException());
 
-        stubOpening(result("OPEN", 1));
+        stubOpening(result("OPEN", 1), false);
 
         open();
 
@@ -222,24 +325,21 @@ class DisputeCaseApplicationServiceTest {
         );
 
         verify(mutations, times(1)).openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
-        );
-
-        verify(authorization, times(1)).authorizeResult(
-            proof,
-            DisputeAuthorization.Operation.OPEN_CASE,
-            "assignment-1",
-            caller,
-            caseId
+            eq(caller.callerScope()),
+            eq(key),
+            eq("assignment-1"),
+            eq(caller.accountId()),
+            eq("PAYMENT"),
+            eq("Payment question"),
+            eq(correlationId),
+            any(Runnable.class)
         );
     }
 
     @Test
-    void disclosureDenialPreventsReturningMutationResult() {
+    void replayStillRequiresCurrentDisclosurePermission() {
         allowOpening();
-        stubOpening(result("OPEN", 1));
+        stubOpening(result("OPEN", 1), false);
 
         doThrow(new DisputeAuthorization.DeniedException())
             .when(authorization).authorizeResult(
@@ -255,19 +355,31 @@ class DisputeCaseApplicationServiceTest {
             this::open
         );
 
-        verify(mutations).openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
+        verify(authorization, never()).authorizeNewMutation(
+            any(), any(), anyString(), any()
         );
     }
 
     @Test
-    void unavailableDisclosureCanRecoverUsingSameOperationKey() {
+    void disclosureFailureCanRecoverWithSameKey() {
+        allowOpening();
         var result = result("OPEN", 1);
 
-        allowOpening();
-        stubOpening(result);
+        // First call simulates a new mutation; second simulates durable replay.
+        when(mutations.openCase(
+            eq(caller.callerScope()),
+            eq(key),
+            eq("assignment-1"),
+            eq(caller.accountId()),
+            eq("PAYMENT"),
+            eq("Payment question"),
+            eq(correlationId),
+            any(Runnable.class)
+        )).thenAnswer(invocation -> {
+            Runnable callback = invocation.getArgument(7);
+            callback.run();
+            return result;
+        }).thenReturn(result);
 
         doThrow(new DisputeAuthorization.UnavailableException())
             .doNothing()
@@ -286,39 +398,58 @@ class DisputeCaseApplicationServiceTest {
 
         assertEquals(result, open());
 
-        verify(mutations, times(2)).openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
+        verify(authorization, times(1)).authorizeNewMutation(
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
+            "assignment-1",
+            caller
+        );
+
+        verify(authorization, times(2)).authorizeAttempt(
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
+            "assignment-1"
+        );
+
+        verify(authorization, times(2)).authorizeResult(
+            proof,
+            DisputeAuthorization.Operation.OPEN_CASE,
+            "assignment-1",
+            caller,
+            caseId
         );
     }
 
     @Test
-    void reviewRejectsResultForAnotherCase() {
+    void mismatchedReviewResultIsNotDisclosed() {
         allowReview();
 
-        when(mutations.startReview(
-            caller.callerScope(), key, caseId, 1,
-            caller.accountId(), correlationId
-        )).thenReturn(new DisputeCaseRepository.MutationResult(
-            UUID.randomUUID(), 2, "UNDER_REVIEW", UUID.randomUUID()
-        ));
+        stubReview(
+            new DisputeCaseRepository.MutationResult(
+                UUID.randomUUID(), 2L,
+                "UNDER_REVIEW", UUID.randomUUID()
+            ),
+            false
+        );
 
         assertThrows(IllegalStateException.class, this::review);
 
-        verify(authorization, never()).authorizeResult(
-            any(), any(), anyString(), any(), any()
-        );
+        verifyNoResultDisclosure();
     }
 
     @Test
-    void persistenceFailureDoesNotTriggerResultDisclosure() {
+    void idempotencyConflictDoesNotAuthorizeNewMutationOrDisclosure() {
         allowOpening();
 
         when(mutations.openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
+            eq(caller.callerScope()),
+            eq(key),
+            eq("assignment-1"),
+            eq(caller.accountId()),
+            eq("PAYMENT"),
+            eq("Payment question"),
+            eq(correlationId),
+            any(Runnable.class)
         )).thenThrow(
             new DisputeIdempotentMutations.IdempotencyConflictException()
         );
@@ -328,9 +459,11 @@ class DisputeCaseApplicationServiceTest {
             this::open
         );
 
-        verify(authorization, never()).authorizeResult(
-            any(), any(), anyString(), any(), any()
+        verify(authorization, never()).authorizeNewMutation(
+            any(), any(), anyString(), any()
         );
+
+        verifyNoResultDisclosure();
     }
 
     @Test
@@ -351,7 +484,7 @@ class DisputeCaseApplicationServiceTest {
         assertThrows(
             DisputeAuthorization.UnavailableException.class,
             () -> unavailableService.startReview(
-                proof, key, caseId, 1, correlationId
+                proof, key, caseId, 1L, correlationId
             )
         );
 
@@ -375,13 +508,52 @@ class DisputeCaseApplicationServiceTest {
     }
 
     private void stubOpening(
-            DisputeCaseRepository.MutationResult result) {
+            DisputeCaseRepository.MutationResult result,
+            boolean newMutation) {
 
         when(mutations.openCase(
-            caller.callerScope(), key, "assignment-1",
-            caller.accountId(), "PAYMENT",
-            "Payment question", correlationId
-        )).thenReturn(result);
+            eq(caller.callerScope()),
+            eq(key),
+            eq("assignment-1"),
+            eq(caller.accountId()),
+            eq("PAYMENT"),
+            eq("Payment question"),
+            eq(correlationId),
+            any(Runnable.class)
+        )).thenAnswer(invocation -> {
+            if (newMutation) {
+                Runnable callback = invocation.getArgument(7);
+                callback.run();
+            }
+            return result;
+        });
+    }
+
+    private void stubReview(
+            DisputeCaseRepository.MutationResult result,
+            boolean newMutation) {
+
+        when(mutations.startReview(
+            eq(caller.callerScope()),
+            eq(key),
+            eq(caseId),
+            eq(1L),
+            eq(caller.accountId()),
+            eq(correlationId),
+            any(Runnable.class)
+        )).thenAnswer(invocation -> {
+            if (newMutation) {
+                Runnable callback = invocation.getArgument(6);
+                callback.run();
+            }
+            return result;
+        });
+    }
+
+    private void verifyNoResultDisclosure() {
+        verify(authorization, never()).authorizeResult(
+            any(), any(), anyString(), any(), any()
+        );
     }
 
     private DisputeCaseRepository.MutationResult open() {
@@ -393,7 +565,7 @@ class DisputeCaseApplicationServiceTest {
 
     private DisputeCaseRepository.MutationResult review() {
         return service.startReview(
-            proof, key, caseId, 1, correlationId
+            proof, key, caseId, 1L, correlationId
         );
     }
 

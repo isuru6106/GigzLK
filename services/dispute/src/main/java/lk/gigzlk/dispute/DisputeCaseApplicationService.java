@@ -7,17 +7,17 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 /**
- * Internal application boundary for case mutations.
+ * Internal application boundary for case mutations and saved-result replay.
  *
  * No business HTTP routes or live authentication adapters are enabled.
- * Production authorization currently uses the unavailable adapter.
+ * The default authorization adapter reports unavailable.
  *
- * The idempotent mutation service owns its database transaction.
+ * The idempotent persistence coordinator owns its transaction.
  * Do not add an outer transaction around this application service.
  *
- * Authorization checks do not atomically lock external session or domain
- * state. Freshness, revocation and authorization-change race handling
- * require reviewed integration contracts before live use.
+ * New-mutation authorization runs after the scoped idempotency lock and
+ * saved-result lookup. It does not atomically fence external session,
+ * permission or domain changes before commit.
  */
 @Service
 @Profile("persistence")
@@ -65,7 +65,13 @@ public class DisputeCaseApplicationService {
                 caller.accountId(),
                 reasonCode,
                 description,
-                correlationId
+                correlationId,
+                () -> authorization.authorizeNewMutation(
+                    proof,
+                    operation,
+                    assignmentId,
+                    caller
+                )
             ),
             "mutation result"
         );
@@ -111,7 +117,13 @@ public class DisputeCaseApplicationService {
                 caseId,
                 expectedVersion,
                 caller.accountId(),
-                correlationId
+                correlationId,
+                () -> authorization.authorizeNewMutation(
+                    proof,
+                    operation,
+                    targetId,
+                    caller
+                )
             ),
             "mutation result"
         );
