@@ -19,14 +19,22 @@ public class ScheduleApplicationService {
         this.creation = creation;
     }
 
-    public UUID create(CreateScheduleCommand command) {
+   public UUID create(CreateScheduleCommand command) {
         Objects.requireNonNull(command, "command is required");
 
         authorization.requireAuthorizedAttempt(command);
 
-        return creation.create(
-                command,
-                () -> authorization.requireAuthorizedAttempt(command)
+        UUID scheduleId = Objects.requireNonNull(
+                creation.create(
+                        command,
+                        () -> authorization.requireAuthorizedAttempt(command),
+                        () -> authorization.requireNewCreation(command)
+                ),
+                "Schedule creation returned no result"
         );
+
+        authorization.requireResultDisclosure(command, scheduleId);
+
+        return scheduleId;
     }
 }

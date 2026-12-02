@@ -12,102 +12,87 @@ import static org.mockito.Mockito.*;
 
 class ScheduleApplicationServiceTests {
 
+    private final ScheduleAuthorization authorization =
+            mock(ScheduleAuthorization.class);
+
     private final ScheduleCreationService creation =
             mock(ScheduleCreationService.class);
 
+    private final ScheduleApplicationService application =
+            new ScheduleApplicationService(authorization, creation);
+
     @Test
-    void defaultAuthorizationDeniesWithoutAccessingPersistence() {
-        var application = new ScheduleApplicationService(
+    void defaultAuthorizationDeniesWithoutPersistenceAccess() {
+        var deniedApplication = new ScheduleApplicationService(
                 new UnavailableScheduleAuthorization(),
                 creation
         );
 
         assertThrows(
                 AccessDeniedException.class,
-                () -> application.create(command())
+                () -> deniedApplication.create(command())
         );
 
         verifyNoInteractions(creation);
     }
 
     @Test
-    void syntheticAuthorizedAttemptIsRevalidated() {
-        ScheduleAuthorization authorization =
-                mock(ScheduleAuthorization.class);
-
+    void newCreationChecksPermissionAndActualResultDisclosure() {
         CreateScheduleCommand command = command();
-        UUID expected = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        simulatePersistence(command, id, true);
 
-        when(creation.create(eq(command), any(Runnable.class)))
-                .thenAnswer(invocation -> {
-                    Runnable revalidate = invocation.getArgument(1);
-                    revalidate.run();
-                    return expected;
-                });
-
-        var application = new ScheduleApplicationService(
-                authorization,
-                creation
-        );
-
-        assertEquals(expected, application.create(command));
+        assertEquals(id, application.create(command));
 
         var order = inOrder(authorization, creation);
         order.verify(authorization).requireAuthorizedAttempt(command);
-        order.verify(creation).create(eq(command), any(Runnable.class));
+        order.verify(creation).create(
+                eq(command), any(Runnable.class), any(Runnable.class)
+        );
         order.verify(authorization).requireAuthorizedAttempt(command);
+        order.verify(authorization).requireNewCreation(command);
+        order.verify(authorization).requireResultDisclosure(command, id);
     }
 
     @Test
-    void deniedRetryDoesNotReachSavedResultLookup() {
-        ScheduleAuthorization authorization =
-                mock(ScheduleAuthorization.class);
+    void replaySkipsCreationPermissionButChecksDisclosure() {
+        CreateScheduleCommand command = command();
+        UUID id = UUID.randomUUID();
+        simulatePersistence(command, id, false);
 
+        doThrow(new AccessDeniedException("New creation denied"))
+                .when(authorization).requireNewCreation(command);
+
+        assertEquals(id, application.create(command));
+
+        verify(authorization, times(2))
+                .requireAuthorizedAttempt(command);
+        verify(authorization, never()).requireNewCreation(any());
+        verify(authorization).requireResultDisclosure(command, id);
+    }
+
+    @Test
+    void deniedAttemptDoesNotAccessPersistence() {
         CreateScheduleCommand command = command();
 
-        when(creation.create(eq(command), any(Runnable.class)))
-                .thenAnswer(invocation -> {
-                    Runnable revalidate = invocation.getArgument(1);
-                    revalidate.run();
-                    return UUID.randomUUID();
-                });
-
-        var application = new ScheduleApplicationService(
-                authorization,
-                creation
-        );
-
-        application.create(command);
-
         doThrow(new AccessDeniedException("Denied"))
-                .when(authorization)
-                .requireAuthorizedAttempt(command);
+                .when(authorization).requireAuthorizedAttempt(command);
 
         assertThrows(
                 AccessDeniedException.class,
                 () -> application.create(command)
         );
 
-        verify(authorization, times(3))
-                .requireAuthorizedAttempt(command);
-        verify(creation, times(1))
-                .create(eq(command), any(Runnable.class));
+        verifyNoInteractions(creation);
+        verify(authorization, never()).requireResultDisclosure(any(), any());
     }
 
     @Test
-    void unavailableAuthorizationPreventsPersistenceAccess() {
-        ScheduleAuthorization authorization =
-                mock(ScheduleAuthorization.class);
+    void unavailableAuthorizationDoesNotAccessPersistence() {
         CreateScheduleCommand command = command();
 
         doThrow(new IllegalStateException("Synthetic upstream unavailable"))
-                .when(authorization)
-                .requireAuthorizedAttempt(command);
-
-        var application = new ScheduleApplicationService(
-                authorization,
-                creation
-        );
+                .when(authorization).requireAuthorizedAttempt(command);
 
         assertThrows(
                 IllegalStateException.class,
@@ -118,35 +103,94 @@ class ScheduleApplicationServiceTests {
     }
 
     @Test
-    void revalidationDenialPreventsReturningAResult() {
-        ScheduleAuthorization authorization =
-                mock(ScheduleAuthorization.class);
+    void revokedPermissionAtRevalidationPreventsDisclosure() {
         CreateScheduleCommand command = command();
+        simulatePersistence(command, UUID.randomUUID(), true);
 
         doNothing()
                 .doThrow(new AccessDeniedException("Synthetic revocation"))
-                .when(authorization)
-                .requireAuthorizedAttempt(command);
-
-        when(creation.create(eq(command), any(Runnable.class)))
-                .thenAnswer(invocation -> {
-                    Runnable revalidate = invocation.getArgument(1);
-                    revalidate.run();
-                    return UUID.randomUUID();
-                });
-
-        var application = new ScheduleApplicationService(
-                authorization,
-                creation
-        );
+                .when(authorization).requireAuthorizedAttempt(command);
 
         assertThrows(
                 AccessDeniedException.class,
                 () -> application.create(command)
         );
 
-        verify(authorization, times(2))
-                .requireAuthorizedAttempt(command);
+        verify(authorization, never()).requireNewCreation(any());
+        verify(authorization, never()).requireResultDisclosure(any(), any());
+    }
+
+    @Test
+    void deniedNewCreationPreventsDisclosure() {
+        CreateScheduleCommand command = command();
+        simulatePersistence(command, UUID.randomUUID(), true);
+
+        doThrow(new AccessDeniedException("Creation denied"))
+                .when(authorization).requireNewCreation(command);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization, never()).requireResultDisclosure(any(), any());
+    }
+
+    @Test
+    void disclosureDenialPreventsReturningActualResult() {
+        CreateScheduleCommand command = command();
+        UUID id = UUID.randomUUID();
+        simulatePersistence(command, id, false);
+
+        doThrow(new AccessDeniedException("Disclosure denied"))
+                .when(authorization).requireResultDisclosure(command, id);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization).requireResultDisclosure(command, id);
+    }
+
+    @Test
+    void defaultAdditionalChecksDenyEvenIfAttemptIsAllowed() {
+        // Explicitly synthetic: only the attempt check is permitted.
+        ScheduleAuthorization attemptOnly = command -> { };
+        CreateScheduleCommand command = command();
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> attemptOnly.requireNewCreation(command)
+        );
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> attemptOnly.requireResultDisclosure(
+                        command, UUID.randomUUID()
+                )
+        );
+    }
+
+    private void simulatePersistence(
+            CreateScheduleCommand command,
+            UUID id,
+            boolean newCreation
+    ) {
+        when(creation.create(
+                eq(command), any(Runnable.class), any(Runnable.class)
+        )).thenAnswer(invocation -> {
+            Runnable revalidate = invocation.getArgument(1);
+            Runnable authorizeCreation = invocation.getArgument(2);
+
+            revalidate.run();
+
+            if (newCreation) {
+                authorizeCreation.run();
+            }
+
+            return id;
+        });
     }
 
     private CreateScheduleCommand command() {

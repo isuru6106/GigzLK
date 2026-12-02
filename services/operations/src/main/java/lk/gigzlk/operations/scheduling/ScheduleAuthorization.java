@@ -1,7 +1,25 @@
 package lk.gigzlk.operations.scheduling;
-
+import java.util.UUID;
 public interface ScheduleAuthorization {
+    default void requireNewCreation(CreateScheduleCommand command) {
+    throw new org.springframework.security.access.AccessDeniedException(
+            "Schedule creation authorization is unavailable"
+    );
+    }
 
+    /**
+     * Authorize disclosure of this actual schedule ID.
+     * A live adapter must resolve and validate its resource binding;
+     * the assignment supplied in the command alone is insufficient.
+     */
+    default void requireResultDisclosure(
+            CreateScheduleCommand command,
+            UUID scheduleId
+    ) {
+        throw new org.springframework.security.access.AccessDeniedException(
+                "Schedule result authorization is unavailable"
+        );
+    }
     /**
      * Must verify service identity, delegated user/session context,
      * assignment binding and current permission for this exact attempt.

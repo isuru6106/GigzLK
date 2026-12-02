@@ -186,3 +186,26 @@ This does not prevent authorization changes after revalidation
 and before commit. Verified principal encoding, live identity/session
 and assignment adapters, creation-versus-replay policy, lifecycle
 rules and freshness guarantees remain pending.
+
+## Creation and replay refinement — 2026-12-02
+
+Current-attempt authorization runs before persistence and again after
+acquiring the creation-request advisory lock.
+
+New-creation authorization runs only after confirming that no saved
+request exists. Identical retries skip new-creation prerequisites.
+
+Result disclosure authorization receives the actual returned schedule ID
+and runs after the persistence transaction commits.
+
+If disclosure fails, the committed schedule remains stored. Recovery
+uses the original caller scope and request ID. A new request ID remains
+subject to current creation permission.
+
+Local regression: 46 tests passed, with no failures, errors or skips.
+Coverage includes post-commit disclosure denial and original-key recovery.
+
+The runtime adapter continues to deny access. Live adapters, verified
+principal encoding, detailed lifecycle/replay/disclosure policy and
+commit-time authorization races remain unresolved.
+Business HTTP routes remain denied.

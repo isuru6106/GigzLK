@@ -215,4 +215,147 @@ class ScheduleCreationServiceTests {
                 )
         );
     }
+
+    @Test
+    void newCreationRequiresPermissionAndDenialLeavesNoRecords() {
+        CreateScheduleCommand command = command(UUID.randomUUID());
+
+        assertThrows(
+                org.springframework.security.access.AccessDeniedException.class,
+                () -> service.create(
+                        command,
+                        () -> { },
+                        () -> {
+                            throw new org.springframework.security.access
+                                    .AccessDeniedException(
+                                            "Synthetic creation denial"
+                                    );
+                        }
+                )
+        );
+
+        assertCounts(0);
+    }
+
+    @Test
+    void identicalReplaySkipsNewCreationPrerequisites() {
+        CreateScheduleCommand command = command(UUID.randomUUID());
+        UUID original = service.create(command);
+
+        var attemptChecks = new java.util.concurrent.atomic.AtomicInteger();
+        var creationChecks = new java.util.concurrent.atomic.AtomicInteger();
+
+        UUID replay = service.create(
+                command,
+                () -> attemptChecks.incrementAndGet(),
+                () -> {
+                    creationChecks.incrementAndGet();
+                    throw new org.springframework.security.access
+                            .AccessDeniedException(
+                                    "New creation is no longer permitted"
+                            );
+                }
+        );
+
+        assertEquals(original, replay);
+        assertEquals(1, attemptChecks.get());
+        assertEquals(0, creationChecks.get());
+        assertCounts(1);
+    }
+
+    @Test
+    void newRequestKeyStillRequiresCurrentCreationPermission() {
+        CreateScheduleCommand original = command(UUID.randomUUID());
+        service.create(original);
+
+        CreateScheduleCommand anotherRequest = command(UUID.randomUUID());
+
+        assertThrows(
+                org.springframework.security.access.AccessDeniedException.class,
+                () -> service.create(
+                        anotherRequest,
+                        () -> { },
+                        () -> {
+                            throw new org.springframework.security.access
+                                    .AccessDeniedException(
+                                            "Synthetic creation denial"
+                                    );
+                        }
+                )
+        );
+
+        assertCounts(1);
+    }
+     @Test
+    void disclosureDeniedAfterCommitRecoversWithOriginalRequestKey() {
+        CreateScheduleCommand command = command(UUID.randomUUID());
+
+        var disclose = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var allowCreation = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var creationChecks = new java.util.concurrent.atomic.AtomicInteger();
+        var actualResult = new java.util.concurrent.atomic.AtomicReference<UUID>();
+
+        // Synthetic authorization only; no live identity checks are claimed.
+        ScheduleAuthorization authorization = new ScheduleAuthorization() {
+            @Override
+            public void requireAuthorizedAttempt(CreateScheduleCommand attempt) {
+                // Synthetic current-attempt permission.
+            }
+
+            @Override
+            public void requireNewCreation(CreateScheduleCommand attempt) {
+                creationChecks.incrementAndGet();
+
+                if (!allowCreation.get()) {
+                    throw new org.springframework.security.access
+                            .AccessDeniedException("Synthetic creation denial");
+                }
+            }
+
+            @Override
+            public void requireResultDisclosure(
+                    CreateScheduleCommand attempt,
+                    UUID scheduleId
+            ) {
+                actualResult.set(scheduleId);
+
+                if (!disclose.get()) {
+                    throw new org.springframework.security.access
+                            .AccessDeniedException("Synthetic disclosure denial");
+                }
+            }
+        };
+
+        var application = new ScheduleApplicationService(authorization, service);
+
+        assertThrows(
+                org.springframework.security.access.AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        // Disclosure failed, but creation already committed.
+        assertCounts(1);
+        UUID committedId = actualResult.get();
+        assertNotNull(committedId);
+        assertTrue(schedules.findById(committedId).isPresent());
+
+        // Permit disclosure, while denying any NEW creation.
+        disclose.set(true);
+        allowCreation.set(false);
+
+        UUID recoveredId = application.create(command);
+
+        assertEquals(committedId, recoveredId);
+        assertEquals(1, creationChecks.get());
+        assertCounts(1);
+
+        // A different key is a new operation and must still be denied.
+        assertThrows(
+                org.springframework.security.access.AccessDeniedException.class,
+                () -> application.create(command(UUID.randomUUID()))
+        );
+
+        assertEquals(2, creationChecks.get());
+        assertCounts(1);
+    }
 }
