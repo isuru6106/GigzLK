@@ -308,3 +308,20 @@ delegated session validation, authoritative assignment/contract lookup,
 and cancellation and disclosure policies require review. Revalidation
 leaves a window for authorization changes before commit. The internal
 entry point has no HTTP route.
+
+## Isolated rescheduling proposal
+
+The rescheduling application service derives the request scope from the
+verified service and delegated account. It authorizes each attempt before
+persistence, rechecks after the advisory lock and after the schedule row
+lock for new requests, and checks current disclosure authority after
+commit. New rescheduling requires explicit permission for the locked
+schedule and its existing assignment. Identical retries skip the new
+mutation permission and return the saved schedule ID and version under
+current attempt and disclosure authority. Disclosure denial preserves
+original-key recovery.
+
+The default runtime adapter denies rescheduling. Live identity, session,
+assignment, lifecycle and disclosure rules require review. Revalidation
+leaves a window for authorization changes before commit. The internal
+entry point has no HTTP route.
