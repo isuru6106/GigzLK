@@ -153,3 +153,23 @@ A scan can observe a version that changes before or after insertion.
 The due read still requires the current version and scheduled status.
 The job writes candidate rows only. Notification delivery, retention,
 and claim or paging behavior remain separate.
+
+## Isolated reminder claims
+
+Flyway V7 adds claim tokens, expiry and completion time to candidate
+rows. An internal caller can claim up to 100 due candidates for the
+active lead time and current schedule version. PostgreSQL locks eligible
+candidate rows with FOR UPDATE SKIP LOCKED. It issues a fresh token per
+row, using the database clock and a lease of 1 to 900 seconds capped at
+the planned work start.
+
+An unexpired token can release its row for immediate reprocessing or
+complete it if the schedule still qualifies. Expired leases can be
+reclaimed while the candidate is eligible. Completed candidates are
+excluded from due reads and future claims. A settlement that cannot
+lock the row immediately may be retried under the same valid token.
+
+Schedule eligibility is checked within each statement and can change
+afterward. The lease controls Operations ownership. A future delivery
+integration still needs its own idempotency, retry and uncertainty
+handling. No background claim consumer starts with this foundation.

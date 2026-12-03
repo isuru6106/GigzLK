@@ -73,7 +73,11 @@ The fixed delay is configured with
 `operations.reminders.materialization.look-ahead` controls how far ahead
 of the reminder due time to prepare candidates (default `PT15M`, range
 `PT0S` through `P7D`). Each run creates at most 100 candidates.
-Recipient preferences and Notification delivery
+Flyway V7 adds internal reminder claims with expiring PostgreSQL leases.
+A current token is required for completion or release. Completed
+candidates are excluded from due reads.
+
+Recipient preferences, retention, and Notification delivery
 remain pending.
 
 ## Build and test

@@ -208,6 +208,115 @@ class ScheduleReminderTests {
         return jdbc.queryForObject("SELECT count(*) FROM schedule_reminder_candidate WHERE schedule_id = ?",
                 Integer.class, id);
     }
+    @Test
+    void concurrentWorkersClaimOneCandidateOnce() throws Exception {
+        UUID id = dueSchedule();
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<List<ScheduleReminderClaim>> claim = () -> {
+                ready.countDown();
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return reminders.claimDue(1, Duration.ofMinutes(2));
+            };
+            var first = workers.submit(claim);
+            var second = workers.submit(claim);
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertTrue(bothReady);
+            var claims = new ArrayList<>(first.get(5, TimeUnit.SECONDS));
+            claims.addAll(second.get(5, TimeUnit.SECONDS));
+            assertEquals(1, claims.size());
+            assertEquals(id, claims.getFirst().candidate().scheduleId());
+        }
+        assertTrue(reminders.claimDue(1, Duration.ofMinutes(2)).isEmpty());
+    }
+
+    @Test
+    void expiredClaimsCanBeRecoveredAndStaleTokensCannotSettle() {
+        UUID id = dueSchedule();
+        var original = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        jdbc.update("""
+                UPDATE schedule_reminder_candidate
+                SET claim_expires_at = clock_timestamp() - INTERVAL '1 second'
+                WHERE schedule_id = ?
+                """, id);
+        assertFalse(reminders.complete(original));
+        assertFalse(reminders.release(original));
+
+        var recovered = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        assertEquals(original.candidate(), recovered.candidate());
+        assertNotEquals(original.token(), recovered.token());
+        assertFalse(reminders.complete(original));
+        assertFalse(reminders.release(original));
+        assertTrue(reminders.complete(recovered));
+        assertFalse(reminders.complete(recovered));
+        assertTrue(reminders.claimDue(1, Duration.ofMinutes(2)).isEmpty());
+        Instant due = recovered.candidate().dueAt();
+        assertTrue(dueFor(reminders, id, due.minusSeconds(1), due).isEmpty());
+    }
+
+    @Test
+    void releaseMakesTheCandidateImmediatelyClaimableWithANewToken() {
+        UUID id = dueSchedule();
+        var first = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        assertEquals(id, first.candidate().scheduleId());
+        assertTrue(reminders.release(first));
+
+        var next = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        assertNotEquals(first.token(), next.token());
+        assertFalse(reminders.release(first));
+        assertTrue(reminders.complete(next));
+    }
+
+    @Test
+    void scheduleChangesBlockCompletionAndNewClaimsForTheOldVersion() {
+        UUID id = dueSchedule();
+        var original = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        Instant updated = original.candidate().startsAt().plusSeconds(60);
+        rescheduling.reschedule(new RescheduleScheduleCommand("synthetic", UUID.randomUUID(),
+                id, 0, updated, updated.plusSeconds(3600), "UTC"), () -> { }, ignored -> { });
+
+        assertFalse(reminders.complete(original));
+        assertTrue(reminders.release(original));
+        assertTrue(reminders.claimDue(1, Duration.ofMinutes(2)).isEmpty());
+        assertTrue(reminders.materialize(id));
+        var revised = reminders.claimDue(1, Duration.ofMinutes(2)).getFirst();
+        assertEquals(1, revised.candidate().scheduleVersion());
+
+        cancellation.cancel(new CancelScheduleCommand("synthetic", UUID.randomUUID(), id, 1),
+                () -> { }, ignored -> { });
+        assertFalse(reminders.complete(revised));
+        assertTrue(reminders.claimDue(1, Duration.ofMinutes(2)).isEmpty());
+    }
+
+    @Test
+    void claimFiltersFutureAndStartedWorkAndHonorsBatchSize() {
+        Instant now = databaseTime();
+        UUID started = schedule(now.minusSeconds(5), "UTC");
+        UUID future = schedule(now.plusSeconds(3600), "UTC");
+        assertTrue(reminders.materialize(started));
+        assertTrue(reminders.materialize(future));
+        UUID first = dueSchedule();
+        UUID second = dueSchedule();
+        var batch = reminders.claimDue(1, Duration.ofMinutes(15));
+        assertEquals(1, batch.size());
+        assertTrue(List.of(first, second).contains(batch.getFirst().candidate().scheduleId()));
+        var remaining = reminders.claimDue(100, Duration.ofMinutes(15));
+        assertEquals(1, remaining.size());
+        assertNotEquals(batch.getFirst().candidate().scheduleId(), remaining.getFirst().candidate().scheduleId());
+        assertEquals(batch.getFirst().candidate().startsAt(), batch.getFirst().expiresAt());
+    }
+
+    private UUID dueSchedule() {
+        UUID id = schedule(databaseTime().plusSeconds(600), "UTC");
+        assertTrue(reminders.materialize(id));
+        return id;
+    }
+
+    private Instant databaseTime() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", java.time.OffsetDateTime.class).toInstant();
+    }
     private UUID schedule(Instant start, String zone) {
         UUID id = schedules.saveAndFlush(WorkSchedule.create(
                 "synthetic-" + UUID.randomUUID(), start, start.plusSeconds(3600), zone, start.minusSeconds(3600)
