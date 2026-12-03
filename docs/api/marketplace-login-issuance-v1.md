@@ -575,7 +575,40 @@ thresholds require an observed workload and capacity baseline.
   matching and recovery for existing records. Storage pressure does not change
   eligibility for release, session retirement, or history deletion.
 
-Numeric byte budgets, alert thresholds, and emergency procedures remain open.
+Numeric byte budgets and alert thresholds remain open.
+
+#### Proposed storage-pressure response
+
+1. Confirm the affected Auth database and establish whether storage is still
+   growing. Check free space, WAL and backup headroom, allocated table and index
+   bytes, reservation counts, and the age of unresolved reconciliation. Record
+   aggregate measurements and the incident timeline without collecting raw
+   bindings or credentials.
+2. Coordinate capacity recovery with the database or infrastructure owner.
+   Review the growth sources and use the approved database capacity procedure.
+   Check whether long-running transactions or delayed vacuum are preventing
+   space reuse before deciding how to recover headroom.
+3. If a new-reservation pause is needed, use a separately approved admission
+   control once one exists. The shared `AuthAdmissionControl.enabled` flag
+   blocks paths that use the admission-control lock, including acknowledgement,
+   admission cancellation, reconciliation, release, and cleanup. An incident
+   lead considering a full stop must account for those effects and any
+   deadlines that continue to run. A new-reservation-only pause remains
+   proposed and should preserve authorized retries and recovery operations.
+4. Preserve eligibility rules during recovery. Keep unresolved associations
+   and their acknowledgement history. Any cleanup must use the existing
+   eligibility checks and an approved maintenance path. Storage pressure
+   does not authorize early deletion, session retirement, or bypassing the
+   external reference fence.
+5. Before resuming normal admission, confirm adequate and stable database
+   headroom, healthy Auth writes, and a reconciliation backlog that is stable
+   or draining. Verify that eligible recovery and maintenance operations can
+   proceed and that admission-control epoch and namespace boundaries remain
+   consistent. Observe storage growth and admission errors after resuming.
+
+This procedure is a proposal for Auth and database owner review. Numeric
+triggers, response ownership, and any new-reservation pause mechanism require
+agreement and verification before production use.
 
 ### Proposed internal wire shapes
 
