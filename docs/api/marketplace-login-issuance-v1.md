@@ -505,6 +505,60 @@ The live reference fence and agreement on recovery and retirement replay
 semantics remain prerequisites. The PostgreSQL retention check exercises the
 database foreign key and history cleanup after synthetic session removal.
 
+### Proposed storage budget for Auth admission and retention
+
+Auth currently rejects new reservations once a caller holds 50,000 reservation
+records or the table holds 100,000 in total. These counts include retained
+history. The gate does not account for indexes, related tables, or sessions
+created through other issuance paths. The rate and outstanding-reservation
+limits serve separate admission purposes.
+
+Caller issuer and context binding each use a PostgreSQL `VARCHAR(255)`.
+The Auth length checks allow up to 255 UTF-16 code units, which can occupy up
+to 765 UTF-8 bytes per field for well-formed strings. The activation and release
+IDs use fixed-width 64-character hex fields.
+
+#### Local PostgreSQL measurements
+
+The measurement used 2,000 synthetic sets per sample, each with an acknowledged
+and released reservation, a login attempt, and a session. Temporary copies
+preserved the table definitions and indexes. Total footprint includes heap,
+indexes, and auxiliary storage. The transaction was rolled back after testing.
+
+| Binding sample | Total for 2,000 sets | Indexes alone | Linear estimate at 100,000 sets |
+| --- | ---: | ---: | ---: |
+| Short ASCII (up to 25-byte issuer and 64-byte context) | 3.93 MiB | 2.08 MiB | 197 MiB |
+| Application-width UTF-8 (765 bytes per field) | 23.72 MiB | 15.59 MiB | 1.16 GiB |
+
+The second sample uses the current application length checks as its bound.
+These estimates cover only the three measured tables. Actual allocation
+depends on the binding distribution, index layout, and insert and delete churn.
+The sample excludes other tables, WAL, backups, and free space needed for
+maintenance.
+
+#### Budget and operating policy to agree
+
+- Keep the existing count caps while collecting separate PostgreSQL heap,
+  index, and total relation sizes for reservations, attempts, and sessions.
+  Track namespace and caller-quota tables separately and include their sizes
+  when estimating the Auth database footprint.
+- Track reservation counts, unreleased terminal records, reconciliation
+  backlog size and age, and database free space. Measure binding width using
+  aggregate UTF-8 byte lengths without recording raw issuer or context values
+  in monitoring output. Measure how storage grows during insertion and cleanup
+  under representative churn.
+- Set warning and admission thresholds only after collecting a representative
+  baseline and agreeing on disk, WAL, backup, and maintenance headroom. Define
+  who responds to each threshold and how to verify recovery. Any additional
+  admission gate should apply to new reservations while preserving authorized
+  retries, cancellation, reconciliation, and cleanup.
+- If a smaller per-field byte limit is proposed, first measure the distribution
+  of existing values and agree on the BFF encoding contract. Preserve exact
+  matching and recovery for existing records. Storage pressure does not change
+  eligibility for release, session retirement, or history deletion.
+
+Numeric byte budgets, alert thresholds, and emergency procedures remain open.
+
 ### Proposed internal wire shapes
 
 These are field-shape proposals, not implemented endpoint contracts.
