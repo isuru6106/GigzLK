@@ -44,16 +44,25 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 ## Configuration checks in CI
 
-The Local Compose configuration workflow renders the base configuration with
+The Local Compose checks workflow renders the base configuration with
 all profiles enabled. It fills the example password slots with synthetic
 values in a temporary file and passes the rendered JSON directly to the
 loopback validator without printing it. Each published port must specify a
 loopback host IP, and host networking is rejected. Internal `expose` entries
 can remain container-only.
 
-The check does not start Docker services. Use the documented runtime
-commands for health and connectivity checks. Auth and vector overlays
-are outside this base configuration check.
+The configuration check runs before the runtime smoke test. On the CI runner,
+the smoke test starts PostgreSQL, Redis and Kafka in a separate Compose
+project using synthetic credentials. It checks the ML database login and
+role isolation, confirms Redis rejects unauthenticated PING, and creates
+and describes a test topic through the Kafka broker's two listeners. Both
+Kafka probes run from inside the broker container. The smoke test removes
+only the project it created, including its test volumes.
+
+The PostgreSQL health check targets TCP so the temporary socket used during
+database initialization does not count as readiness. The ML service image,
+Auth and vector overlays, and real application integrations are outside
+this runtime smoke test.
 
 ## Connections
 
