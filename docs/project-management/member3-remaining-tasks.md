@@ -81,7 +81,8 @@ Update this checklist in each relevant feature PR.
 - [ ] Agree QR/GPS evidence requirements.
 - [ ] Implement evidence replay protection.
 - [ ] Implement location consent and data minimization.
-- [ ] Implement arrival, late and grace-period rules.
+- [x] Implement and verify an isolated arrival and grace evaluator with explicit timing inputs. Local Maven verify passed 149 tests, including six timing cases.
+- [ ] Agree production timing values, attendance enforcement, and the evidence required for no-show escalation.
 - [ ] Test timezone and boundary cases.
 - [ ] Publish durable attendance events.
 - [ ] Integrate scheduling and emergency workflows.

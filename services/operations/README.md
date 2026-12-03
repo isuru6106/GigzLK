@@ -92,6 +92,10 @@ window over recorded check-in times. It includes open and cancelled
 records and checks authority before lookup and disclosure. Runtime
 access defaults to denial.
 
+The isolated attendance timing evaluator classifies arrivals and elapsed
+grace from explicit inputs. Production grace policy and enforcement
+remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.
