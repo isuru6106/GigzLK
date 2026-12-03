@@ -104,7 +104,7 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 ## Container behavior
 
-- Python 3.13 slim base image
+- Python 3.13 slim base image on Debian 13 (Trixie)
 - Runtime dependencies only; no pytest or test HTTP client installed
 - Runs as UID/GID 10001
 - Readiness-based Docker health check
@@ -172,7 +172,18 @@ See ../docs/ml/matching-v1.md for the proposed contract and boundaries.
 
 ## CI runtime image vulnerability report
 
-After building the ML runtime image, the ML CI job scans the image in the
+After building the ML runtime image, ML CI starts it without publishing a
+port, waits for its readiness check, and verifies non-root execution and
+basic SQLite and zlib operations. It records the installed OS package
+versions and removes the test container.
+
+The Debian 13 base addresses the Debian 12 image findings for
+[CVE-2025-7458](https://security-tracker.debian.org/tracker/CVE-2025-7458)
+and [CVE-2023-45853](https://security-tracker.debian.org/tracker/CVE-2023-45853).
+Debian notes that the latter involves MiniZip code that its Debian 12 zlib
+package does not build.
+
+CI then scans the image in the
 runner's local Docker engine with [Trivy](https://trivy.dev/docs/latest/target/container_image/).
 The job logs show known high and critical vulnerabilities in installed
 operating-system and Python packages, including entries without a fix.
