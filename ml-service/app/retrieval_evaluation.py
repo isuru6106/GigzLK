@@ -12,6 +12,9 @@ These grades describe retrieval relevance, not eligibility or suitability.
 from math import log2
 
 
+RELEVANT_GRADE_THRESHOLD = 2
+
+
 def evaluate_ranking(
     ranked_ids: list[str],
     relevance: dict[str, int],
@@ -64,8 +67,8 @@ def evaluate_ranking(
         relevance[candidate_id] for candidate_id in ranked_ids[:k]
     ]
 
-    relevant_returned = sum(grade >= 2 for grade in top_grades)
-    relevant_total = sum(grade >= 2 for grade in relevance.values())
+    relevant_returned = sum(grade >= RELEVANT_GRADE_THRESHOLD for grade in top_grades)
+    relevant_total = sum(grade >= RELEVANT_GRADE_THRESHOLD for grade in relevance.values())
 
     precision = relevant_returned / k
     recall = (
@@ -90,4 +93,20 @@ def evaluate_ranking(
         "precision_at_k": precision,
         "recall_at_k": recall,
         "ndcg_at_k": ndcg,
+    }
+
+def summarize_match_presence(
+    outcomes: list[tuple[bool, bool]],
+) -> dict[str, int | float | None]:
+    """Count (has judged match, returned results) outcomes per query."""
+    no_match_returned = outcomes.count((False, True))
+    no_match_empty = outcomes.count((False, False))
+    no_match_total = no_match_returned + no_match_empty
+    return {
+        "no_match_query_count": no_match_total,
+        "no_match_with_results": no_match_returned,
+        "no_match_without_results": no_match_empty,
+        "no_match_result_rate": no_match_returned / no_match_total if no_match_total else None,
+        "match_with_results": outcomes.count((True, True)),
+        "match_without_results": outcomes.count((True, False)),
     }

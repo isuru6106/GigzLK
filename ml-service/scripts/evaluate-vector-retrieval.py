@@ -17,7 +17,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.retrieval_evaluation import evaluate_ranking
+from app.retrieval_evaluation import (
+    RELEVANT_GRADE_THRESHOLD,
+    evaluate_ranking,
+    summarize_match_presence,
+)
 
 
 MODEL_NAME = "intfloat/multilingual-e5-small"
@@ -333,6 +337,10 @@ def main():
                 "kind": query["kind"],
                 "language": query["language"],
                 "candidate_count": len(pool),
+                "has_relevant_candidate": any(
+                    grade >= RELEVANT_GRADE_THRESHOLD
+                    for grade in query["relevance"].values()
+                ),
                 "methods": methods,
             }
         )
@@ -348,13 +356,13 @@ def main():
             )
 
     report = {
-        "report_schema_version": 1,
+        "report_schema_version": 2,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "dataset_id": dataset["dataset_id"],
         "dataset_sha256": dataset_hash,
         "judgment_status": dataset["judgment_status"],
         "k": args.k,
-        "relevant_grade_threshold": 2,
+        "relevant_grade_threshold": RELEVANT_GRADE_THRESHOLD,
         "candidate_count": len(candidates),
         "query_count": len(queries),
         "model_manifest_sha256": manifest_hash,
@@ -380,6 +388,13 @@ def main():
         ),
         "summary": {
             method: summarize(results, method)
+            for method in ("keyword_jaccard", "embedding_cosine")
+        },
+        "match_presence": {
+            method: summarize_match_presence([
+                (result["has_relevant_candidate"], bool(result["methods"][method]["top_results"]))
+                for result in results
+            ])
             for method in ("keyword_jaccard", "embedding_cosine")
         },
         "results": results,
