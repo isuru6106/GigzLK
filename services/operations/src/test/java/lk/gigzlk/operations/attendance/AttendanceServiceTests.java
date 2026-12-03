@@ -50,6 +50,7 @@ class AttendanceServiceTests {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM attendance_evidence_consumption WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM schedule_attendance WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM work_schedule WHERE id = ?", scheduleId);
     }
@@ -169,13 +170,152 @@ class AttendanceServiceTests {
         fail("PostgreSQL did not report the expected lock wait");
     }
 
+    @Test
+    void verifiedProofRecoversOriginalTimestampWithCurrentRecoveryAuthority() {
+        var proof = evidence(CHECK_IN, 0);
+        assertThrows(AccessDeniedException.class, () -> service().recordWithEvidence(proof));
+        assertEquals(0, recordCount());
+        assertEquals(0, proofCount());
+
+        var verifier = new TestEvidenceAuthorization();
+        var service = service(verifier);
+        Instant recorded = service.recordWithEvidence(proof);
+        verifier.freshAllowed = false;
+        verifier.recoveryAllowed = false;
+        assertThrows(AccessDeniedException.class, () -> service.recordWithEvidence(proof));
+        verifier.recoveryAllowed = true;
+        assertEquals(recorded, service.recordWithEvidence(proof));
+        assertEquals(1, proofCount());
+        assertEquals(1, recordCount());
+    }
+
+    @Test
+    void consumedEvidenceRejectsChangedActionVersionDigestAndWorker() {
+        var service = service(new TestEvidenceAuthorization());
+        var proof = evidence(CHECK_IN, 0);
+        service.recordWithEvidence(proof);
+        for (var changed : java.util.List.of(
+                new AttendanceEvidenceCommand(scheduleId, CHECK_OUT, 0, proof.issuer(), proof.proofId(), proof.payloadDigest()),
+                new AttendanceEvidenceCommand(scheduleId, CHECK_IN, 1, proof.issuer(), proof.proofId(), proof.payloadDigest()),
+                new AttendanceEvidenceCommand(scheduleId, CHECK_IN, 0, proof.issuer(), proof.proofId(), "b".repeat(64))
+        )) {
+            assertThrows(AttendanceService.EvidenceConflictException.class, () -> service.recordWithEvidence(changed));
+        }
+        authorization.principal = new ScheduleVerifiedPrincipal("synthetic-service", "second-worker");
+        assertThrows(AttendanceService.EvidenceConflictException.class, () -> service.recordWithEvidence(proof));
+        assertEquals(1, proofCount());
+        assertEquals(1, recordCount());
+    }
+
+    @Test
+    void staleProofAndNewProofForExistingAttendanceRemainUnconsumed() {
+        var service = service(new TestEvidenceAuthorization());
+        assertThrows(IllegalStateException.class, () -> service.recordWithEvidence(evidence(CHECK_IN, 1)));
+        assertEquals(0, recordCount());
+        service.record(scheduleId, CHECK_IN);
+        assertThrows(IllegalStateException.class, () -> service.recordWithEvidence(evidence(CHECK_IN, 0)));
+        assertEquals(0, proofCount());
+        service.recordWithEvidence(evidence(CHECK_OUT, 0));
+        assertEquals(1, proofCount());
+    }
+
+    @Test
+    void failedReceiptInsertRollsBackTheAttendanceTransition() {
+        var proof = evidence(CHECK_OUT, 0);
+        service().record(scheduleId, CHECK_IN);
+        var verifier = new AttendanceEvidenceAuthorization() {
+            @Override
+            public void requireFreshProof(
+                    ScheduleVerifiedPrincipal principal, AttendanceEvidenceCommand command, String assignmentId
+            ) {
+                // Occupy the proof key after lookup so the final insert fails.
+                jdbc.update("""
+                        INSERT INTO attendance_evidence_consumption (
+                            issuer, proof_id, schedule_id, worker_identity, schedule_version,
+                            action, payload_digest, recorded_at
+                        )
+                        VALUES (?, ?, ?, ?, 0, 'CHECK_IN', ?, clock_timestamp())
+                        """, proof.issuer(), proof.proofId(), scheduleId,
+                        principal.accountIdentity(), proof.payloadDigest());
+            }
+        };
+        assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> service(verifier).recordWithEvidence(proof));
+        assertNull(jdbc.queryForObject("SELECT checked_out_at FROM schedule_attendance WHERE schedule_id = ?",
+                java.time.OffsetDateTime.class, scheduleId));
+        assertEquals(0, proofCount());
+        assertNotNull(service(new TestEvidenceAuthorization()).recordWithEvidence(proof));
+        assertEquals(1, proofCount());
+    }
+
+    @Test
+    void concurrentEvidenceRetriesShareOneTransitionAndReceipt() throws Exception {
+        var proof = evidence(CHECK_IN, 0);
+        var service = service(new TestEvidenceAuthorization());
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Instant> checkIn = () -> {
+                ready.countDown();
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return service.recordWithEvidence(proof);
+            };
+            var first = workers.submit(checkIn);
+            var second = workers.submit(checkIn);
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertTrue(bothReady);
+            assertEquals(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
+        }
+        assertEquals(1, proofCount());
+        assertEquals(1, recordCount());
+    }
+
+    private AttendanceEvidenceCommand evidence(AttendanceAction action, long version) {
+        return new AttendanceEvidenceCommand(scheduleId, action, version,
+                "synthetic-issuer", UUID.randomUUID(), "a".repeat(64));
+    }
+
+    private int proofCount() {
+        return jdbc.queryForObject("SELECT count(*) FROM attendance_evidence_consumption WHERE schedule_id = ?",
+                Integer.class, scheduleId);
+    }
+
+    private AttendanceService service(AttendanceEvidenceAuthorization verifier) {
+        return new AttendanceService(jdbc, authorization, verifier, transactionManager);
+    }
+
+    private final class TestEvidenceAuthorization implements AttendanceEvidenceAuthorization {
+        private boolean freshAllowed = true;
+        private boolean recoveryAllowed = true;
+
+        @Override
+        public void requireFreshProof(
+                ScheduleVerifiedPrincipal principal, AttendanceEvidenceCommand command, String assignmentId
+        ) {
+            assertEquals(assignment, assignmentId);
+            if (!freshAllowed) {
+                throw new AccessDeniedException("Synthetic proof is no longer fresh");
+            }
+        }
+
+        @Override
+        public void requireAuthorizedRecovery(
+                ScheduleVerifiedPrincipal principal, AttendanceEvidenceCommand command, String assignmentId
+        ) {
+            assertEquals(assignment, assignmentId);
+            if (!recoveryAllowed) {
+                throw new AccessDeniedException("Synthetic proof recovery denial");
+            }
+        }
+    }
     private int recordCount() {
         return jdbc.queryForObject("SELECT count(*) FROM schedule_attendance WHERE schedule_id = ?",
                 Integer.class, scheduleId);
     }
 
     private AttendanceService service() {
-        return new AttendanceService(jdbc, authorization, transactionManager);
+        return service(new UnavailableAttendanceEvidenceAuthorization());
     }
 
     private final class TestAuthorization implements AttendanceAuthorization {

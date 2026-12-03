@@ -2,6 +2,7 @@ package lk.gigzlk.operations.attendance;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -19,14 +20,16 @@ public class AttendanceService {
 
     private final JdbcTemplate jdbc;
     private final AttendanceAuthorization authorization;
+    private final AttendanceEvidenceAuthorization evidenceAuthorization;
     private final TransactionTemplate transaction;
 
     public AttendanceService(
             JdbcTemplate jdbc, AttendanceAuthorization authorization,
-            PlatformTransactionManager transactionManager
+            AttendanceEvidenceAuthorization evidenceAuthorization, PlatformTransactionManager transactionManager
     ) {
         this.jdbc = jdbc;
         this.authorization = authorization;
+        this.evidenceAuthorization = evidenceAuthorization;
         transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -41,7 +44,70 @@ public class AttendanceService {
         return Objects.requireNonNull(transaction.execute(status -> recordLocked(scheduleId, action, principal)));
     }
 
+    /** Records a transition and its proof use in the same transaction. */
+    public Instant recordWithEvidence(AttendanceEvidenceCommand command) {
+        Objects.requireNonNull(command, "command is required");
+        UUID scheduleId = command.scheduleId();
+        AttendanceAction action = command.action();
+        ScheduleVerifiedPrincipal principal = verifyAttempt(scheduleId, action);
+        return Objects.requireNonNull(transaction.execute(status -> {
+            jdbc.query(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text), 0))",
+                    rows -> { },
+                    "attendance-evidence:" + command.issuer() + ":" + command.proofId()
+            );
+            requireSamePrincipal(scheduleId, action, principal);
+            ScheduleBinding schedule = lockAndAuthorize(scheduleId, action, principal);
+            var receipts = jdbc.query(
+                    """
+                    SELECT schedule_id, worker_identity, schedule_version, action, payload_digest, recorded_at
+                    FROM attendance_evidence_consumption
+                    WHERE issuer = ? AND proof_id = ?
+                    """,
+                    (rows, number) -> new ConsumedEvidence(
+                            rows.getObject("schedule_id", UUID.class), rows.getString("worker_identity"),
+                            rows.getLong("schedule_version"), AttendanceAction.valueOf(rows.getString("action")),
+                            rows.getString("payload_digest"), rows.getObject("recorded_at", OffsetDateTime.class)
+                    ),
+                    command.issuer(), command.proofId()
+            );
+            if (!receipts.isEmpty()) {
+                ConsumedEvidence receipt = receipts.getFirst();
+                if (!receipt.matches(command, principal.accountIdentity())) {
+                    throw new EvidenceConflictException();
+                }
+                evidenceAuthorization.requireAuthorizedRecovery(principal, command, schedule.assignmentId());
+                return receipt.recordedAt().toInstant();
+            }
+
+            if (schedule.version() != command.scheduleVersion()) {
+                throw new IllegalStateException("Attendance evidence requires the current schedule version");
+            }
+            evidenceAuthorization.requireFreshProof(principal, command, schedule.assignmentId());
+            Instant recordedAt = recordTransition(scheduleId, action, principal.accountIdentity(), schedule, true);
+            jdbc.update(
+                    """
+                    INSERT INTO attendance_evidence_consumption (
+                        issuer, proof_id, schedule_id, worker_identity, schedule_version, action, payload_digest,
+                        recorded_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    command.issuer(), command.proofId(), scheduleId, principal.accountIdentity(), schedule.version(),
+                    action.name(), command.payloadDigest(), recordedAt.atOffset(ZoneOffset.UTC)
+            );
+            return recordedAt;
+        }));
+    }
+
     private Instant recordLocked(UUID scheduleId, AttendanceAction action, ScheduleVerifiedPrincipal principal) {
+        ScheduleBinding schedule = lockAndAuthorize(scheduleId, action, principal);
+        return recordTransition(scheduleId, action, principal.accountIdentity(), schedule, false);
+    }
+
+    private ScheduleBinding lockAndAuthorize(
+            UUID scheduleId, AttendanceAction action, ScheduleVerifiedPrincipal principal
+    ) {
         var schedules = jdbc.query(
                 """
                 SELECT assignment_id, version, status
@@ -54,9 +120,7 @@ public class AttendanceService {
                 scheduleId
         );
 
-        if (!principal.equals(verifyAttempt(scheduleId, action))) {
-            throw new AccessDeniedException("Attendance principal changed during the operation");
-        }
+        requireSamePrincipal(scheduleId, action, principal);
         if (schedules.isEmpty()) {
             throw new AccessDeniedException("Attendance schedule is unavailable");
         }
@@ -64,7 +128,12 @@ public class AttendanceService {
         ScheduleBinding schedule = schedules.getFirst();
         authorization.requireAuthorizedAction(principal, action, scheduleId,
                 schedule.assignmentId(), schedule.version(), schedule.status());
-        String worker = principal.accountIdentity();
+        return schedule;
+    }
+
+    private Instant recordTransition(
+            UUID scheduleId, AttendanceAction action, String worker, ScheduleBinding schedule, boolean freshProof
+    ) {
         var records = jdbc.query(
                 """
                 SELECT checked_in_at, checked_out_at
@@ -79,7 +148,7 @@ public class AttendanceService {
 
         if (action == AttendanceAction.CHECK_IN) {
             if (!records.isEmpty()) {
-                return records.getFirst().checkedInAt().toInstant();
+                return replayTransition(records.getFirst().checkedInAt(), freshProof);
             }
             if (schedule.status() != WorkSchedule.Status.SCHEDULED) {
                 throw new IllegalStateException("Check-in requires a scheduled interval");
@@ -99,7 +168,7 @@ public class AttendanceService {
         }
         OffsetDateTime checkedOutAt = records.getFirst().checkedOutAt();
         if (checkedOutAt != null) {
-            return checkedOutAt.toInstant();
+            return replayTransition(checkedOutAt, freshProof);
         }
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
@@ -112,6 +181,35 @@ public class AttendanceService {
         )).toInstant();
     }
 
+    private static Instant replayTransition(OffsetDateTime timestamp, boolean freshProof) {
+        if (freshProof) {
+            throw new IllegalStateException("Attendance transition already recorded without this proof");
+        }
+        return timestamp.toInstant();
+    }
+
+    private void requireSamePrincipal(UUID scheduleId, AttendanceAction action, ScheduleVerifiedPrincipal principal) {
+        if (!principal.equals(verifyAttempt(scheduleId, action))) {
+            throw new AccessDeniedException("Attendance principal changed during the operation");
+        }
+    }
+
+    private record ConsumedEvidence(
+            UUID scheduleId, String worker, long scheduleVersion,
+            AttendanceAction action, String payloadDigest, OffsetDateTime recordedAt
+    ) {
+        boolean matches(AttendanceEvidenceCommand command, String verifiedWorker) {
+            return scheduleId.equals(command.scheduleId()) && worker.equals(verifiedWorker)
+                    && scheduleVersion == command.scheduleVersion() && action == command.action()
+                    && payloadDigest.equals(command.payloadDigest());
+        }
+    }
+
+    public static final class EvidenceConflictException extends RuntimeException {
+        public EvidenceConflictException() {
+            super("Attendance proof was already consumed for different details");
+        }
+    }
     private ScheduleVerifiedPrincipal verifyAttempt(UUID scheduleId, AttendanceAction action) {
         ScheduleVerifiedPrincipal principal = authorization.verifyAttempt(scheduleId, action);
         if (principal == null) {

@@ -96,6 +96,10 @@ The isolated attendance timing evaluator classifies arrivals and elapsed
 grace from explicit inputs. Production grace policy and enforcement
 remain pending.
 
+Flyway V9 adds proof-consumption receipts for the isolated evidence-backed
+attendance path. The proof verifier and recovery policy default to denial.
+Live QR/GPS verification and evidence cutover remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.

@@ -80,7 +80,8 @@ Update this checklist in each relevant feature PR.
 - [ ] Review live attendance history access for workers, publishers, and administrators.
 - [x] Draft the [attendance evidence contract proposal](../api/attendance-evidence-v1.md).
 - [ ] Agree QR/GPS evidence requirements.
-- [ ] Implement evidence replay protection.
+- [x] Implement and verify isolated proof consumption and replay protection. Local Maven verify passed 154 tests, including five new replay cases.
+- [ ] Integrate reviewed evidence issuers, verification, recovery policy, and legacy cutover.
 - [ ] Implement location consent and data minimization.
 - [x] Implement and verify an isolated arrival and grace evaluator with explicit timing inputs. Local Maven verify passed 149 tests, including six timing cases.
 - [ ] Agree production timing values, attendance enforcement, and the evidence required for no-show escalation.
