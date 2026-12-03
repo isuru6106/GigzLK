@@ -60,6 +60,15 @@ A new attempt may change the time interval and time zone of a scheduled
 row at its current version. The runtime authorization adapter denies
 rescheduling. Live policy and overlap enforcement remain pending.
 
+## Isolated reminder foundation
+
+The internal reminder service can materialize and read durable reminder
+candidates. Set operations.reminders.lead-time to an ISO-8601
+whole-second duration from PT1S through P7D. The default is PT30M.
+The current schedule version and status determine eligibility.
+Automatic scheduling, recipient preferences and Notification delivery
+remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.

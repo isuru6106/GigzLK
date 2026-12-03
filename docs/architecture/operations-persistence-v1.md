@@ -119,3 +119,22 @@ last-update time. A cancelled row rejects a new rescheduling request.
 Cancellation and rescheduling compete on the same schedule version.
 Assignment binding stays fixed, and worker-overlap enforcement and
 authoritative contract revision rules require review.
+
+## Isolated schedule reminder foundation
+
+Flyway V5 stores reminder candidates by schedule ID, schedule version and
+lead time. An internal caller can materialize a candidate for a scheduled
+row. PostgreSQL calculates its due instant from the schedule start and
+suppresses repeat inserts with the primary key. Candidates contain no
+recipient or delivery state.
+
+The lead time is an elapsed duration, with the schedule time zone retained
+for display. Due reads use an exclusive lower bound and inclusive upper
+bound, exclude work that has started, and match the current schedule
+version, status and configured lead time. A changed schedule can be
+materialized again. Prior candidates remain stored and become ineligible.
+
+Reads return at most 100 candidates ordered by due instant and schedule ID.
+A window with more candidates fails explicitly. A future delivery worker
+needs a paging or claim strategy, retention, and a final eligibility check
+because schedules can change after a read.
