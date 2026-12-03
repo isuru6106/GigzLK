@@ -100,6 +100,10 @@ Flyway V9 adds proof-consumption receipts for the isolated evidence-backed
 attendance path. The proof verifier and recovery policy default to denial.
 Live QR/GPS verification and evidence cutover remain pending.
 
+Flyway V10 adds durable local events for new attendance transitions.
+The event and transition commit together, including the proof receipt
+when evidence is used. Event publishing and consumers remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.

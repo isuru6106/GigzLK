@@ -234,3 +234,21 @@ establish a no-show or trigger a replacement.
 The evaluator has no production default and does not constrain
 attendance writes. Approved timing values, enforcement, evidence,
 and emergency escalation remain separate decisions.
+
+## Isolated attendance outbox
+
+Flyway V10 stores one local outbox event for each newly recorded check-in
+or check-out. Both attendance entry points use the same event write.
+PostgreSQL commits the attendance transition and event together. For an
+evidence-backed action, the proof receipt shares that transaction.
+Returning a stored timestamp on retry leaves the outbox unchanged.
+
+Each row has a stable event ID and stores the schedule, worker, action,
+schedule version, and recorded timestamp. The schedule version records
+the schedule context of the action. Check-in and check-out can share
+that version. The unique key covers schedule, worker and action.
+
+Rows are created only for new transitions. Existing attendance records
+have no retroactive events. Proof references, digests, and location data
+are outside the outbox. Publication, an external event contract,
+consumer deduplication, access and retention remain pending.

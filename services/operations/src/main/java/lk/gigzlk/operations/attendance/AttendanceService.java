@@ -153,14 +153,15 @@ public class AttendanceService {
             if (schedule.status() != WorkSchedule.Status.SCHEDULED) {
                 throw new IllegalStateException("Check-in requires a scheduled interval");
             }
-            return Objects.requireNonNull(jdbc.queryForObject(
+            OffsetDateTime recordedAt = jdbc.queryForObject(
                     """
                     INSERT INTO schedule_attendance (schedule_id, worker_identity, checked_in_at)
                     VALUES (?, ?, clock_timestamp())
                     RETURNING checked_in_at
                     """,
                     OffsetDateTime.class, scheduleId, worker
-            )).toInstant();
+            );
+            return appendEvent(scheduleId, worker, action, schedule.version(), recordedAt);
         }
 
         if (records.isEmpty()) {
@@ -170,7 +171,7 @@ public class AttendanceService {
         if (checkedOutAt != null) {
             return replayTransition(checkedOutAt, freshProof);
         }
-        return Objects.requireNonNull(jdbc.queryForObject(
+        OffsetDateTime recordedAt = jdbc.queryForObject(
                 """
                 UPDATE schedule_attendance
                 SET checked_out_at = GREATEST(clock_timestamp(), checked_in_at)
@@ -178,9 +179,23 @@ public class AttendanceService {
                 RETURNING checked_out_at
                 """,
                 OffsetDateTime.class, scheduleId, worker
-        )).toInstant();
+        );
+        return appendEvent(scheduleId, worker, action, schedule.version(), recordedAt);
     }
 
+    private Instant appendEvent(
+            UUID scheduleId, String worker, AttendanceAction action, long scheduleVersion, OffsetDateTime occurredAt
+    ) {
+        Objects.requireNonNull(occurredAt, "Attendance transition did not return a timestamp");
+        jdbc.update(
+                """
+                INSERT INTO attendance_outbox (event_id, schedule_id, worker_identity, action, schedule_version, occurred_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(), scheduleId, worker, action.name(), scheduleVersion, occurredAt
+        );
+        return occurredAt.toInstant();
+    }
     private static Instant replayTransition(OffsetDateTime timestamp, boolean freshProof) {
         if (freshProof) {
             throw new IllegalStateException("Attendance transition already recorded without this proof");
