@@ -83,3 +83,23 @@ and a reviewed concurrency strategy.
 - GitHub Actions runs verification with PostgreSQL.
 
 This proposal does not establish implemented persistence or integration.
+
+## Isolated cancellation persistence proposal
+
+Flyway V3 adds a cancellation request table keyed by verified caller
+scope and request UUID, with a restrictive foreign key to the schedule.
+PostgreSQL serializes attempts for the same key with a transaction-scoped
+advisory lock. A new key locks the actual schedule row and compares its
+version with the expected version after authorization. The schedule
+change and saved result commit in one transaction.
+
+A matching version on a scheduled row changes its status to CANCELLED
+and increments its version. A matching version on an already cancelled
+row saves the outcome under the new key with the existing version and
+last-update time. A stale version rejects a new key in either state.
+An identical retry returns the saved schedule ID and version. Any change
+to the schedule ID or expected version under the same key is a conflict.
+
+Cancellation affects the Operations schedule only. Financial
+cancellation and payment release require their own authority and
+workflows.

@@ -285,3 +285,26 @@ and before database commit.
 
 The runtime adapter continues to deny access.
 Business HTTP routes remain denied.
+
+## Isolated cancellation proposal
+
+The internal cancellation entry point derives the request scope from the
+independently verified calling service and delegated account. It checks
+current attempt authorization before persistence, again after the
+request-key advisory lock, and again after the schedule row lock for a
+new key. A change in the verified principal denies the attempt. New
+cancellation permission uses the locked row's assignment binding and
+requires explicit cancellation authority and lifecycle eligibility.
+
+An identical retry skips new cancellation permission and returns the
+saved schedule ID and result version, subject to current attempt and
+disclosure authorization. After the transaction commits, the application
+rechecks the principal and authorizes disclosure of the actual result
+resource. If disclosure is denied, the committed result remains
+recoverable under the original key once authority is restored.
+
+The runtime adapter denies all cancellation attempts. Live authentication,
+delegated session validation, authoritative assignment/contract lookup,
+and cancellation and disclosure policies require review. Revalidation
+leaves a window for authorization changes before commit. The internal
+entry point has no HTTP route.
