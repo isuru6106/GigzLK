@@ -41,6 +41,8 @@ Update this checklist in each relevant feature PR.
 - [x] Implement isolated schedule cancellation with durable retries and default-denial authorization.
 - [x] Verify isolated cancellation on PostgreSQL with Flyway V3. Local Maven verify passed 107 tests, including 10 cancellation cases, with no failures, errors or skips.
 - [ ] Review cancellation lifecycle and replay policy, then integrate live authorization.
+- [x] Draft the [Operations assignment revision proposal](../api/scheduling-assignment-revisions-v1.md).
+- [ ] Review the authoritative revision interface, lifecycle, freshness, and replay rules with the assignment owner.
 - [ ] Implement contract revision/change handling.
 - [ ] Agree overlap and worker-conflict rules.
 - [ ] Implement race-safe conflict enforcement across distinct request IDs.
