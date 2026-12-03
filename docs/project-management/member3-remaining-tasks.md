@@ -54,7 +54,8 @@ Update this checklist in each relevant feature PR.
 - [x] Verify reminder time-zone handling, duplicate suppression and schedule-change eligibility. Local Maven verify passed 122 tests, including five reminder cases.
 - [x] Implement and verify opt-in automatic candidate materialization. Local Maven verify passed 128 tests, including six new materialization cases.
 - [x] Implement and verify durable reminder claims with leases and stale-token rejection. Local Maven verify passed 133 tests, including five new claim cases.
-- [ ] Define reminder recipient preferences, delivery retries, and retention.
+- [x] Draft the [schedule reminder delivery handoff proposal](../api/schedule-reminder-delivery-handoff-v1.md).
+- [ ] Review reminder recipient authority, preferences, handoff outcomes, and retention.
 - [ ] Integrate reminder delivery with Notification.
 - [ ] Implement time-to-leave support or record a reviewed scope decision.
 
