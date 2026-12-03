@@ -80,6 +80,13 @@ candidates are excluded from due reads.
 Recipient preferences, retention, and Notification delivery
 remain pending.
 
+## Isolated attendance foundation
+
+Flyway V8 stores internal worker check-in and check-out timestamps.
+Each authorized repeat returns the timestamp already recorded. The
+runtime adapter denies attendance by default. Live authorization,
+attendance evidence, timing rules, and history access remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.
