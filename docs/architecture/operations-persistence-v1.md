@@ -212,3 +212,25 @@ rechecks the verified principal and authorizes disclosure of the actual
 results, including empty results. Runtime authorization defaults to
 denial. Live authorization, publisher and administrator access, and
 HTTP exposure remain pending.
+
+## Isolated attendance timing evaluator
+
+The pure timing evaluator accepts a planned start, an observation
+instant, an optional recorded check-in, and an explicit non-negative
+grace duration. It compares elapsed time between instants. Local clock
+changes do not change the duration.
+
+A recorded arrival before the start is early, at the start is on time,
+after the start through the inclusive grace deadline is within grace,
+and after that deadline is late. With zero grace, only the start instant
+qualifies as on time. A later arrival is late.
+
+If no check-in is visible at the observation instant, the evaluation
+reports that the work is yet to start, that check-in is awaited, or
+that the grace period elapsed. A check-in recorded after the observation
+instant does not affect the earlier result. Grace elapsed does not
+establish a no-show or trigger a replacement.
+
+The evaluator has no production default and does not constrain
+attendance writes. Approved timing values, enforcement, evidence,
+and emergency escalation remain separate decisions.
