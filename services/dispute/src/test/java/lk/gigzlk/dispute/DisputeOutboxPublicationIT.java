@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,9 @@ class DisputeOutboxPublicationIT {
 
     @Autowired
     private DisputeOutboxWorker defaultWorker;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @BeforeEach
     void requireEmptyIsolatedOutbox() throws SQLException {
@@ -456,10 +461,14 @@ class DisputeOutboxPublicationIT {
     @Test
     void defaultWorkerReportsUnavailableAndSchedulesRetry() {
         openFixture();
+        var counter = meters.counter("dispute.outbox.polls",
+            "delivery", "unavailable", "bookkeeping", "retry_scheduled");
+        double previousCount = counter.count();
 
         assertEquals(new DisputeOutboxWorker.Result(
             DisputeOutboxWorker.Delivery.UNAVAILABLE, DisputeOutboxWorker.Bookkeeping.RETRY_SCHEDULED
         ), defaultWorker.processNext());
+        assertEquals(previousCount + 1.0, counter.count());
         assertTrue(publications.claimNext(LEASE).isEmpty());
     }
 
@@ -474,7 +483,7 @@ class DisputeOutboxPublicationIT {
             return sent.size() == 1
                 ? DisputeOutboxTransport.DeliveryOutcome.NOT_ACKNOWLEDGED
                 : DisputeOutboxTransport.DeliveryOutcome.ACKNOWLEDGED;
-        });
+        }, meters);
 
         assertEquals(new DisputeOutboxWorker.Result(
             DisputeOutboxWorker.Delivery.NOT_ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.RETRY_SCHEDULED
@@ -507,7 +516,7 @@ class DisputeOutboxPublicationIT {
                 WHERE event_id = ?
                 """, event.eventId()));
             return DisputeOutboxTransport.DeliveryOutcome.ACKNOWLEDGED;
-        });
+        }, meters);
 
         assertEquals(new DisputeOutboxWorker.Result(
             DisputeOutboxWorker.Delivery.ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.LEASE_LOST

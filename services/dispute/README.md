@@ -649,6 +649,21 @@ PostgreSQL integration tests, with zero failures, errors or skips. The JAR
 packaged successfully and the isolated runtime role permission checks passed.
 Hosted CI remains pending.
 
+## Internal outbox metrics
+
+Each worker call that returns an outcome increments the Micrometer
+counter `dispute.outbox.polls`. Two fixed labels, `delivery` and
+`bookkeeping`, use the lower-case outcome names. For example,
+`delivery=acknowledged` with `bookkeeping=write_unconfirmed` means the
+destination accepted the event and publication bookkeeping is uncertain.
+An empty claim counts as `not_attempted` with `no_eligible_event`.
+Calls that throw before producing a result are outside this counter.
+
+This counter excludes case and event IDs, payloads and exception messages.
+A metrics write failure leaves the worker result available and emits a
+generic warning. The registry is internal. It adds no new HTTP endpoint,
+exporter, or delivery scheduler.
+
 ## Private response storage (V5)
 
 Flyway V5 adds two private tables for response requests and participant

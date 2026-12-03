@@ -1,6 +1,12 @@
 package lk.gigzlk.dispute;
 
 import java.time.Duration;
+import java.util.Locale;
+
+import io.micrometer.core.instrument.MeterRegistry;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
@@ -10,20 +16,39 @@ import lk.gigzlk.dispute.DisputeOutboxTransport.Event;
 
 /** Makes one explicit publication attempt on the calling thread. */
 final class DisputeOutboxWorker {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DisputeOutboxWorker.class);
+    private static final String POLL_METRIC = "dispute.outbox.polls";
     private static final Duration LEASE = Duration.ofSeconds(60);
     private static final Duration RETRY_DELAY = Duration.ofSeconds(30);
 
     private final DisputeOutboxPublicationRepository publications;
     private final DisputeOutboxTransport transport;
+    private final MeterRegistry meters;
 
     DisputeOutboxWorker(
             DisputeOutboxPublicationRepository publications,
-            DisputeOutboxTransport transport) {
+            DisputeOutboxTransport transport,
+            MeterRegistry meters) {
         this.publications = publications;
         this.transport = transport;
+        this.meters = meters;
     }
 
     Result processNext() {
+        Result result = attemptNext();
+        try {
+            meters.counter(POLL_METRIC,
+                "delivery", result.delivery().name().toLowerCase(Locale.ROOT),
+                "bookkeeping", result.bookkeeping().name().toLowerCase(Locale.ROOT)
+            ).increment();
+        } catch (RuntimeException failure) {
+            // A metrics failure must not make a completed send look retryable.
+            LOGGER.warn("Could not record the Dispute outbox poll metric");
+        }
+        return result;
+    }
+
+    private Result attemptNext() {
         if (Thread.currentThread().isInterrupted()) {
             return new Result(Delivery.NOT_ATTEMPTED, Bookkeeping.INTERRUPTED);
         }
