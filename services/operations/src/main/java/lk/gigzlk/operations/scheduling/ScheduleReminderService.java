@@ -18,6 +18,7 @@ class ScheduleReminderService {
 
     private static final Duration MAX_LEAD_TIME = Duration.ofDays(7);
     private static final int MAX_RESULTS = 100;
+    private static final int MATERIALIZATION_BATCH_SIZE = 100;
 
     private final JdbcTemplate jdbc;
     private final int leadSeconds;
@@ -37,6 +38,40 @@ class ScheduleReminderService {
         leadSeconds = Math.toIntExact(leadTime.toSeconds());
     }
 
+    /**
+     * Creates one batch for unstarted schedules whose reminder is due within
+     * the look-ahead window. Existing candidates are skipped on every run.
+     */
+    int materializeUpcoming(Instant asOf, Duration lookAhead) {
+        Instant scanTime = asOf.truncatedTo(ChronoUnit.MICROS);
+        Instant latestStart = asOf.plus(lookAhead).plusSeconds(leadSeconds)
+                .truncatedTo(ChronoUnit.MICROS);
+        return jdbc.update(
+                """
+                WITH upcoming AS (
+                    SELECT s.id, s.version, s.starts_at
+                    FROM work_schedule s
+                    WHERE s.status = 'SCHEDULED' AND s.starts_at > ? AND s.starts_at <= ?
+                      AND NOT EXISTS (
+                          SELECT 1 FROM schedule_reminder_candidate r
+                          WHERE r.schedule_id = s.id
+                            AND r.schedule_version = s.version
+                            AND r.lead_seconds = ?
+                      )
+                    ORDER BY s.starts_at, s.id
+                    LIMIT ?
+                )
+                INSERT INTO schedule_reminder_candidate (
+                    schedule_id, schedule_version, lead_seconds, due_at
+                )
+                SELECT id, version, ?, starts_at - (? * INTERVAL '1 second')
+                FROM upcoming
+                ON CONFLICT (schedule_id, schedule_version, lead_seconds) DO NOTHING
+                """,
+                scanTime.atOffset(ZoneOffset.UTC), latestStart.atOffset(ZoneOffset.UTC),
+                leadSeconds, MATERIALIZATION_BATCH_SIZE, leadSeconds, leadSeconds
+        );
+    }
     /** Materializes the visible scheduled version once for this lead time. */
     boolean materialize(UUID scheduleId) {
         Objects.requireNonNull(scheduleId, "scheduleId is required");

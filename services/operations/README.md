@@ -66,7 +66,14 @@ The internal reminder service can materialize and read durable reminder
 candidates. Set operations.reminders.lead-time to an ISO-8601
 whole-second duration from PT1S through P7D. The default is PT30M.
 The current schedule version and status determine eligibility.
-Automatic scheduling, recipient preferences and Notification delivery
+Automatic materialization is disabled by default. Set
+`operations.reminders.materialization.enabled=true` to enable the job.
+The fixed delay is configured with
+`operations.reminders.materialization.delay` (default `PT30S`).
+`operations.reminders.materialization.look-ahead` controls how far ahead
+of the reminder due time to prepare candidates (default `PT15M`, range
+`PT0S` through `P7D`). Each run creates at most 100 candidates.
+Recipient preferences and Notification delivery
 remain pending.
 
 ## Build and test

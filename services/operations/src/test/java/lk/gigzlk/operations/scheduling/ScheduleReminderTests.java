@@ -1,5 +1,6 @@
 package lk.gigzlk.operations.scheduling;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,6 +126,88 @@ class ScheduleReminderTests {
         assertFalse(reminders.materialize(UUID.randomUUID()));
     }
 
+    @Test
+    void automaticScanIncludesDueAndUpcomingCandidatesAtTheWindowBoundary() {
+        Instant scanTime = Instant.parse("2095-02-01T12:00:00Z");
+        Duration lookAhead = Duration.ofMinutes(15);
+        UUID started = schedule(scanTime, "UTC");
+        UUID overdue = schedule(scanTime.plusSeconds(1), "UTC");
+        UUID boundary = schedule(scanTime.plusSeconds(2700), "UTC");
+        UUID outside = schedule(scanTime.plusSeconds(2700).plusNanos(1000), "UTC");
+        UUID cancelled = schedule(scanTime.plusSeconds(600), "UTC");
+        cancellation.cancel(new CancelScheduleCommand("synthetic", UUID.randomUUID(), cancelled, 0),
+                () -> { }, ignored -> { });
+
+        assertEquals(2, reminders.materializeUpcoming(scanTime, lookAhead));
+        assertEquals(0, candidateCount(started));
+        assertEquals(1, candidateCount(overdue));
+        assertEquals(1, candidateCount(boundary));
+        assertEquals(0, candidateCount(outside));
+        assertEquals(0, candidateCount(cancelled));
+        assertEquals(0, reminders.materializeUpcoming(scanTime, lookAhead));
+        assertEquals(1, reminders.materializeUpcoming(scanTime.plusNanos(1000), lookAhead));
+        assertEquals(1, candidateCount(outside));
+    }
+
+    @Test
+    void repeatedScansAdvancePastMaterializedRowsWithEqualStartTimes() {
+        Instant scanTime = Instant.parse("2095-02-02T12:00:00Z");
+        for (int index = 0; index < 101; index++) {
+            schedule(scanTime.plusSeconds(1800), "UTC");
+        }
+        assertEquals(100, reminders.materializeUpcoming(scanTime, Duration.ZERO));
+
+        ScheduleReminderService restarted = new ScheduleReminderService(jdbc, "PT30M");
+        assertEquals(1, restarted.materializeUpcoming(scanTime, Duration.ZERO));
+        assertEquals(0, restarted.materializeUpcoming(scanTime, Duration.ZERO));
+        assertTrue(created.stream().allMatch(id -> candidateCount(id) == 1));
+    }
+
+    @Test
+    void scanMaterializesNewVersionAfterRescheduleAndSkipsItAfterCancellation() {
+        Instant scanTime = Instant.parse("2095-02-03T12:00:00Z");
+        Instant original = scanTime.plusSeconds(600);
+        Instant updated = scanTime.plusSeconds(1200);
+        UUID id = schedule(original, "UTC");
+        assertEquals(1, reminders.materializeUpcoming(scanTime, Duration.ZERO));
+
+        rescheduling.reschedule(new RescheduleScheduleCommand("synthetic", UUID.randomUUID(),
+                id, 0, updated, updated.plusSeconds(3600), "UTC"), () -> { }, ignored -> { });
+        assertEquals(1, reminders.materializeUpcoming(scanTime, Duration.ZERO));
+        assertEquals(List.of(new ScheduleReminderCandidate(id, 1, updated, "UTC", updated.minusSeconds(1800))),
+                dueFor(reminders, id, scanTime.minusSeconds(1800), scanTime));
+        cancellation.cancel(new CancelScheduleCommand("synthetic", UUID.randomUUID(), id, 1),
+                () -> { }, ignored -> { });
+        assertEquals(0, reminders.materializeUpcoming(scanTime, Duration.ZERO));
+        assertTrue(dueFor(reminders, id, scanTime.minusSeconds(1800), scanTime).isEmpty());
+    }
+
+    @Test
+    void concurrentScansMaterializeOneCandidatePerVersion() throws Exception {
+        Instant scanTime = Instant.parse("2095-02-04T12:00:00Z");
+        UUID id = schedule(scanTime.plusSeconds(1200), "UTC");
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Integer> scan = () -> {
+                ready.countDown();
+                assertTrue(start.await(5, TimeUnit.SECONDS));
+                return reminders.materializeUpcoming(scanTime, Duration.ZERO);
+            };
+            var first = workers.submit(scan);
+            var second = workers.submit(scan);
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertTrue(bothReady);
+            assertEquals(1, first.get(5, TimeUnit.SECONDS) + second.get(5, TimeUnit.SECONDS));
+        }
+        assertEquals(1, candidateCount(id));
+    }
+
+    private int candidateCount(UUID id) {
+        return jdbc.queryForObject("SELECT count(*) FROM schedule_reminder_candidate WHERE schedule_id = ?",
+                Integer.class, id);
+    }
     private UUID schedule(Instant start, String zone) {
         UUID id = schedules.saveAndFlush(WorkSchedule.create(
                 "synthetic-" + UUID.randomUUID(), start, start.plusSeconds(3600), zone, start.minusSeconds(3600)

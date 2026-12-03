@@ -138,3 +138,18 @@ Reads return at most 100 candidates ordered by due instant and schedule ID.
 A window with more candidates fails explicitly. A future delivery worker
 needs a paging or claim strategy, retention, and a final eligibility check
 because schedules can change after a read.
+
+## Automatic reminder materialization
+
+An opt-in Spring job uses the existing lead time and scans upcoming
+scheduled rows using the V6 partial start-time index. Each fixed-delay
+run inserts up to 100 missing candidates in start-time and schedule-ID
+order. It includes reminders already due for work that has yet to start
+and reminders due through the configured look-ahead. Each subsequent run
+scans again and skips persisted candidates. The unique key suppresses
+duplicate inserts from concurrent instances.
+
+A scan can observe a version that changes before or after insertion.
+The due read still requires the current version and scheduled status.
+The job writes candidate rows only. Notification delivery, retention,
+and claim or paging behavior remain separate.
