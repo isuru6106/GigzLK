@@ -44,6 +44,15 @@ References:
 - ../../docs/architecture/operations-persistence-v1.md
 - ../../docs/api/scheduling-authorization-v1.md
 
+## Isolated cancellation foundation
+
+The internal cancellation service uses Flyway V3 to save cancellation
+results atomically with schedule updates and recover them by request key.
+The application checks a verified principal and separate attempt, new
+cancellation and result disclosure permissions. The runtime adapter
+denies all cancellation attempts. Live authorization and lifecycle policy
+remain pending review.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.
