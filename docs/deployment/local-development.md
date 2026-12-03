@@ -3,7 +3,7 @@
 ## Scope
 
 This setup runs PostgreSQL for local GigZLK development.
-Redis and Kafka are also available; see their sections below. Application containers are not included yet.
+Redis and Kafka are also available, and the ML container is optional under the `ml` profile.
 
 Requirements:
 - Docker Desktop running Linux containers
@@ -41,6 +41,19 @@ Check status:
 ```powershell
 docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/compose.yaml ps
 ```
+
+## Configuration checks in CI
+
+The Local Compose configuration workflow renders the base configuration with
+all profiles enabled. It fills the example password slots with synthetic
+values in a temporary file and passes the rendered JSON directly to the
+loopback validator without printing it. Each published port must specify a
+loopback host IP, and host networking is rejected. Internal `expose` entries
+can remain container-only.
+
+The check does not start Docker services. Use the documented runtime
+commands for health and connectivity checks. Auth and vector overlays
+are outside this base configuration check.
 
 ## Connections
 
