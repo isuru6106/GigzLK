@@ -154,6 +154,20 @@ while Recall and NDCG exclude undefined values. Those aggregates therefore
 use different query populations. The table above uses only the eight
 queries with relevant candidates for all three metrics.
 
+### No-match reporting
+
+Report schema version 2 includes `has_relevant_candidate` for each query,
+using a grade of 2 or 3 anywhere in its judged pool. The `match_presence`
+summary reports how often each method returns at least one result on
+queries with and without a judged match. The no-match result rate uses only
+the no-match queries as its denominator and is null when that set is empty.
+A result on a query with a judged match may itself be irrelevant. Use the
+ranking metrics to assess which candidates were retrieved.
+
+The runner still returns the top K candidates. These counts measure the
+baseline against draft judgments and do not set a threshold or measure
+production performance. Existing reports keep their original schema.
+
 ### Interpretation
 
 Compare methods within the same dataset and query population.
