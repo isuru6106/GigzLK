@@ -50,8 +50,9 @@ Update this checklist in each relevant feature PR.
 - [ ] Integrate reviewed live listing authorization and calendar HTTP/frontend contracts.
 - [ ] Agree location/map data with Member 1.
 - [ ] Integrate calendar and schedule actions with the frontend.
-- [ ] Implement configurable reminders.
-- [ ] Test reminder timezone handling and duplicate suppression.
+- [x] Implement configurable reminder candidate storage and due lookup.
+- [x] Verify reminder time-zone handling, duplicate suppression and schedule-change eligibility. Local Maven verify passed 122 tests, including five reminder cases.
+- [ ] Implement automatic candidate materialization and define recipient preferences, paging or claims, and retention.
 - [ ] Integrate reminder delivery with Notification.
 - [ ] Implement time-to-leave support or record a reviewed scope decision.
 
