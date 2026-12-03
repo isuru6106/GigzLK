@@ -74,18 +74,20 @@ jobs:
             exit 1
           fi
           docker exec -i "$container" python - <<'PY'
+          import importlib.util
           import os
           import sqlite3
           import zlib
 
           assert os.getuid() == 10001
+          assert importlib.util.find_spec("pip") is None
           with sqlite3.connect(":memory:") as connection:
               assert connection.execute("SELECT 1").fetchone() == (1,)
           payload = b"gigzlk-runtime-smoke"
           assert zlib.decompress(zlib.compress(payload)) == payload
-          print("Runtime readiness, non-root user, SQLite and zlib checks passed.")
+          print("Runtime readiness, non-root user, no pip, SQLite and zlib checks passed.")
           PY
-          docker exec "$container" dpkg-query -W libsqlite3-0 zlib1g
+          docker exec "$container" dpkg-query -W libsqlite3-0 zlib1g libzstd1
 
       - name: Report high and critical runtime image vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

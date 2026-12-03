@@ -6,8 +6,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Require the Trixie security update for CVE-2026-124851.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1' \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements-lock.txt ./
+# pip and its bundled libraries are needed only while building the image.
 RUN python -m pip install --no-cache-dir -r requirements-lock.txt \
+    && python -m pip check \
+    && python -m pip uninstall --yes pip \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home app
 

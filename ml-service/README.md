@@ -105,7 +105,7 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 ## Container behavior
 
 - Python 3.13 slim base image on Debian 13 (Trixie)
-- Runtime dependencies only; no pytest or test HTTP client installed
+- Runtime dependencies only. The build checks them with pip, then removes pip from the image.
 - Runs as UID/GID 10001
 - Readiness-based Docker health check
 - No credentials or local virtual environment copied into the image
@@ -182,6 +182,12 @@ The Debian 13 base addresses the Debian 12 image findings for
 and [CVE-2023-45853](https://security-tracker.debian.org/tracker/CVE-2023-45853).
 Debian notes that the latter involves MiniZip code that its Debian 12 zlib
 package does not build.
+
+The build upgrades `libzstd1` and requires at least Debian's fixed version
+for [CVE-2026-124851](https://security-tracker.debian.org/tracker/CVE-2026-124851).
+The smoke test verifies pip is absent from the running image. Removing
+the installer also removes the bundled copies of MessagePack, setuptools
+and urllib3 reported in the earlier image scan.
 
 CI then scans the image in the
 runner's local Docker engine with [Trivy](https://trivy.dev/docs/latest/target/container_image/).
