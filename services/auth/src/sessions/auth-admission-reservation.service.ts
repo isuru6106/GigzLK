@@ -101,6 +101,16 @@ export class AuthAdmissionReservationService {
           throw this.unresolved();
         }
 
+        // The control row is already locked. This gate applies only to new reservations.
+        const reservationGate =
+          await transaction.authAdmissionControl.findUnique({
+            where: { id: 'admission' },
+            select: { newReservationsPaused: true },
+          });
+        if (reservationGate?.newReservationsPaused !== false) {
+          throw admissionUnavailable();
+        }
+
         const contextWhere = {
           callerIssuer: binding.callerIssuer,
           audience: binding.audience,

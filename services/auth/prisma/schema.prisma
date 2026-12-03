@@ -73,12 +73,13 @@ model ServiceAssertionReplay {
 }
 
 model AuthAdmissionControl {
-  id                String   @id @db.VarChar(32)
-  epoch             String   @db.Uuid
-  enabled           Boolean  @default(false)
-  activeHour        BigInt
-  closedThroughHour BigInt
-  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  id                    String   @id @db.VarChar(32)
+  epoch                 String   @db.Uuid
+  enabled               Boolean  @default(false)
+  newReservationsPaused Boolean  @default(false)
+  activeHour            BigInt
+  closedThroughHour     BigInt
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model AuthAdmissionNamespace {

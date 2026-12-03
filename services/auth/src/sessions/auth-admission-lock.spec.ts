@@ -71,6 +71,15 @@ describe('lockAdmissionControl', () => {
     expect(updateControl).not.toHaveBeenCalled();
   });
 
+  it('still acquires the shared lock when new reservations are paused', async () => {
+    arrange([{ ...control(), newReservationsPaused: true }]);
+
+    await expect(lockAdmissionControl(transaction)).resolves.toMatchObject({
+      epoch,
+      now,
+    });
+  });
+
   it('fails closed when admission is disabled', async () => {
     arrange([{ ...control(), enabled: false }]);
 

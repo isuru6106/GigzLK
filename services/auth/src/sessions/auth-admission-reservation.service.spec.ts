@@ -21,6 +21,7 @@ describe('AuthAdmissionReservationService', () => {
     attemptComponent: '33333333-3333-4333-8333-333333333333',
   };
 
+  const findReservationGate = jest.fn();
   const findNamespace = jest.fn();
   const findReservation = jest.fn();
   const countReservations = jest.fn();
@@ -29,6 +30,9 @@ describe('AuthAdmissionReservationService', () => {
   const saveQuota = jest.fn();
 
   const transactionClient = {
+    authAdmissionControl: {
+      findUnique: findReservationGate,
+    },
     authAdmissionNamespace: {
       findUnique: findNamespace,
     },
@@ -77,6 +81,7 @@ describe('AuthAdmissionReservationService', () => {
     });
 
     findReservation.mockResolvedValue(null);
+    findReservationGate.mockResolvedValue({ newReservationsPaused: false });
     countReservations.mockResolvedValue(0);
     createReservation.mockResolvedValue({});
     findQuota.mockResolvedValue(null);
@@ -135,8 +140,32 @@ describe('AuthAdmissionReservationService', () => {
     });
   });
 
-  it('does not replace authorization for an existing attempt identity', async () => {
+  it.each([true, null])(
+    'refuses new allocations before spending quota when the pause is %p',
+    async (paused) => {
+      findReservationGate.mockResolvedValue(
+        paused === null ? null : { newReservationsPaused: paused },
+      );
+
+      await expect(service.reserve(input)).rejects.toMatchObject({
+        status: 503,
+        response: { code: 'AUTH_UNAVAILABLE' },
+      });
+
+      expect(findReservationGate).toHaveBeenCalledWith({
+        where: { id: 'admission' },
+        select: { newReservationsPaused: true },
+      });
+      expect(countReservations).not.toHaveBeenCalled();
+      expect(findQuota).not.toHaveBeenCalled();
+      expect(saveQuota).not.toHaveBeenCalled();
+      expect(createReservation).not.toHaveBeenCalled();
+    },
+  );
+
+  it('preserves the existing attempt conflict while new reservations are paused', async () => {
     findReservation.mockResolvedValue({ id: 'existing-reservation' });
+    findReservationGate.mockResolvedValue({ newReservationsPaused: true });
 
     await expect(service.reserve(input)).rejects.toBeInstanceOf(
       ConflictException,
@@ -144,6 +173,7 @@ describe('AuthAdmissionReservationService', () => {
 
     expect(saveQuota).not.toHaveBeenCalled();
     expect(createReservation).not.toHaveBeenCalled();
+    expect(findReservationGate).not.toHaveBeenCalled();
   });
 
   it.each([
