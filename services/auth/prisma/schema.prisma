@@ -119,6 +119,11 @@ model AuthAdmissionReservation {
   activationSessionId         String?   @db.Uuid
   activationSessionExpiresAt  DateTime? @db.Timestamptz(3)
   activationConfirmationUntil DateTime? @db.Timestamptz(3)
+  // Recorded only after independently confirming that all related
+  // reconciliation, worker and outbox references are resolved.
+  // These fields do not themselves prove that confirmation.
+  retentionReleaseId          String?   @db.Char(64)
+  retentionReleasedAt         DateTime? @db.Timestamptz(3)
 
   namespace AuthAdmissionNamespace @relation(fields: [namespaceId], references: [id], onDelete: Restrict)
   attempt   AuthLoginAttempt?
