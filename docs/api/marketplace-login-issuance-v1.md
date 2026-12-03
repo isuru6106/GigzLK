@@ -536,6 +536,24 @@ depends on the binding distribution, index layout, and insert and delete churn.
 The sample excludes other tables, WAL, backups, and free space needed for
 maintenance.
 
+A second temporary-table experiment held the live population at 2,000 sets
+while replacing the oldest 400 sets in each of ten committed batches.
+Each binding sample was run with and without explicit `VACUUM` between batches.
+
+| Binding sample | Initial footprint | After churn without vacuum | After churn with vacuum |
+| --- | ---: | ---: | ---: |
+| Short ASCII | About 3.9 MiB | 11.65 MiB | 5.16 MiB |
+| 765-byte UTF-8 | About 23.7 MiB | 70.41 MiB | 34.49 MiB |
+
+Vacuum between batches reduced final allocation in these runs, while both
+vacuumed samples still occupied more space than at the start. Live record
+counts alone missed that growth. The experiment used explicit vacuum on
+temporary tables and did not measure production autovacuum scheduling,
+concurrency, or long-running transactions. The database dropped the
+temporary tables when the connection closed. These measurements support
+monitoring allocated bytes alongside record counts. Production alert
+thresholds require an observed workload and capacity baseline.
+
 #### Budget and operating policy to agree
 
 - Keep the existing count caps while collecting separate PostgreSQL heap,
