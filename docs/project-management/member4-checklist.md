@@ -1,5 +1,8 @@
 # Member 4 delivery checklist
 
+See the [remaining-work tracker](member4-remaining-tasks.md) for current
+implementation status, acceptance gates and the four-week schedule.
+
 Owner: Member 4 - AI/ML, Platform Engineering and Dispute
 
 Evidence update: 1 December 2026.

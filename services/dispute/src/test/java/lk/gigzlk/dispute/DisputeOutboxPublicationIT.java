@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -25,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -54,6 +56,9 @@ class DisputeOutboxPublicationIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private DisputeOutboxWorker defaultWorker;
 
     @BeforeEach
     void requireEmptyIsolatedOutbox() throws SQLException {
@@ -446,6 +451,68 @@ class DisputeOutboxPublicationIT {
                 )
             );
         });
+    }
+
+    @Test
+    void defaultWorkerReportsUnavailableAndSchedulesRetry() {
+        openFixture();
+
+        assertEquals(new DisputeOutboxWorker.Result(
+            DisputeOutboxWorker.Delivery.UNAVAILABLE, DisputeOutboxWorker.Bookkeeping.RETRY_SCHEDULED
+        ), defaultWorker.processNext());
+        assertTrue(publications.claimNext(LEASE).isEmpty());
+    }
+
+    @Test
+    void workerSendsOutsideTransactionAndPreservesEventAcrossRetry() {
+        UUID caseId = openFixture().caseId();
+        var sent = new ArrayList<DisputeOutboxTransport.Event>();
+        var worker = new DisputeOutboxWorker(publications, event -> {
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+            sent.add(event);
+            return sent.size() == 1
+                ? DisputeOutboxTransport.DeliveryOutcome.NOT_ACKNOWLEDGED
+                : DisputeOutboxTransport.DeliveryOutcome.ACKNOWLEDGED;
+        });
+
+        assertEquals(new DisputeOutboxWorker.Result(
+            DisputeOutboxWorker.Delivery.NOT_ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.RETRY_SCHEDULED
+        ), worker.processNext());
+        assertEquals(1, sent.size());
+        assertEquals(caseId, sent.getFirst().aggregateId());
+        assertEquals(DisputeOutboxWorker.Bookkeeping.NO_ELIGIBLE_EVENT, worker.processNext().bookkeeping());
+        jdbc.update("""
+            UPDATE dispute.dispute_outbox_publication
+            SET next_attempt_at = clock_timestamp() - interval '1 second'
+            WHERE event_id = ?
+            """, sent.getFirst().eventId());
+
+        assertEquals(new DisputeOutboxWorker.Result(
+            DisputeOutboxWorker.Delivery.ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.PUBLISHED
+        ), worker.processNext());
+        assertEquals(2, sent.size());
+        assertEquals(sent.getFirst(), sent.getLast());
+        assertEquals(DisputeOutboxWorker.Bookkeeping.NO_ELIGIBLE_EVENT, worker.processNext().bookkeeping());
+        assertDomainUnchanged(caseId, 1);
+    }
+
+    @Test
+    void expiredWorkerReportsAcknowledgementWithoutRecordingPublication() {
+        openFixture();
+        var worker = new DisputeOutboxWorker(publications, event -> {
+            assertEquals(1, jdbc.update("""
+                UPDATE dispute.dispute_outbox_publication
+                SET lease_expires_at = clock_timestamp() - interval '1 second'
+                WHERE event_id = ?
+                """, event.eventId()));
+            return DisputeOutboxTransport.DeliveryOutcome.ACKNOWLEDGED;
+        });
+
+        assertEquals(new DisputeOutboxWorker.Result(
+            DisputeOutboxWorker.Delivery.ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.LEASE_LOST
+        ), worker.processNext());
+        assertEquals(2L, claim().attemptCount());
     }
 
     private DisputeCaseRepository.MutationResult openFixture() {

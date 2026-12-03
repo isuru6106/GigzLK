@@ -612,10 +612,6 @@ Original event facts and case versions remain unchanged.
 Database lease fencing does not prevent late external sends or provide
 exactly-once broker delivery.
 
-No worker, scheduler or broker client is enabled. Retry classification,
-backoff, quarantine, broker integration and consumer recovery remain
-pending.
-
 Local verification on 3 December 2026 passed 88 ordinary tests and
 66 PostgreSQL integration tests, with no failures, errors or skipped
 tests. Packaging succeeded. Hosted verification remains pending.
@@ -624,3 +620,31 @@ See [the event proposal](../../docs/events/dispute-events-v1.md)
 for implementation details and remaining delivery requirements.
 
 Business routes and live integrations remain disabled.
+
+## Internal single-attempt worker
+
+The persistence profile wires an internal `DisputeOutboxWorker`. An explicit
+`processNext()` call claims at most one event for 60 seconds and invokes
+`DisputeOutboxTransport` on the calling thread, after the claim transaction
+ends. The default adapter reports unavailable. The transport gets the original
+event facts and no claim metadata.
+
+Only a confirmed destination acknowledgement triggers a publication write.
+Unacknowledged, unavailable and uncertain outcomes schedule a 30-second retry
+if the lease still belongs to the worker. A null outcome or transport exception
+is uncertain. The result reports delivery and bookkeeping separately. Lease
+loss and unconfirmed writes end the attempt without another send. A claim
+failure propagates before any send. Interruption preserves the thread's
+interrupt flag and leaves any active claim for expiry and recovery.
+
+A future adapter must bound its own delivery time. An expired lease or
+interrupted caller cannot cancel a send already accepted by the destination.
+Recovery may deliver the same event ID again, and broker arrival order can
+differ from database claim order. The 30-second delay is an internal testable
+default. Production retry classification, backoff, quarantine and alerting
+require review. Scheduling and broker delivery remain disabled.
+
+Local worker verification on 3 December 2026 passed 96 ordinary and 69
+PostgreSQL integration tests, with zero failures, errors or skips. The JAR
+packaged successfully and the isolated runtime role permission checks passed.
+Hosted CI remains pending.
