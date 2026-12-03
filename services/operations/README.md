@@ -85,7 +85,12 @@ remain pending.
 Flyway V8 stores internal worker check-in and check-out timestamps.
 Each authorized repeat returns the timestamp already recorded. The
 runtime adapter denies attendance by default. Live authorization,
-attendance evidence, timing rules, and history access remain pending.
+attendance evidence, and timing rules remain pending.
+
+The internal worker history read uses a bounded, assignment-scoped
+window over recorded check-in times. It includes open and cancelled
+records and checks authority before lookup and disclosure. Runtime
+access defaults to denial.
 
 ## Build and test
 
