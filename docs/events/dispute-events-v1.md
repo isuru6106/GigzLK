@@ -320,3 +320,109 @@ Case decisions and Payment execution remain separately displayed.
 
 Financial dispatch, Notification delivery, evidence uploads and live
 integration remain disabled. Isolated development may use labelled test doubles.
+
+## 15. Internal publication tracking implementation
+
+Updated: 3 December 2026.
+
+Flyway V4 adds dispute.dispute_outbox_publication as separate publication
+bookkeeping. Original outbox event facts remain unchanged.
+
+DisputeOutboxPublicationRepository provides:
+
+- claimNext: claim at most one eligible event.
+- markPublished: record acknowledgement for the current unexpired lease.
+- scheduleRetry: return the current unexpired claim to pending work.
+
+No scheduler, publication worker, broker client or live delivery is
+enabled by this implementation.
+
+### Claims and ordering
+
+Missing tracking rows represent unpublished events. The repository
+initializes up to 100 missing rows per claim transaction.
+
+Claims use a new UUID lease token and increment the attempt count.
+Eligible work includes due pending events and expired in-flight claims.
+
+An earlier unpublished aggregate version blocks later events for that
+case, including when the earlier event has no tracking row.
+
+SKIP LOCKED avoids waiting on publication rows locked by another worker.
+An empty claim does not prove the entire outbox is drained.
+
+This provides database claim ordering. It does not establish strict
+broker arrival order: an expired worker may still finish an external
+send after another worker has reclaimed the event.
+
+### Lease fencing and retries
+
+Lease durations accept whole seconds from 1 through 300.
+Retry delays accept whole seconds from 0 through 3600.
+
+Completion and retry require the current lease token and an unexpired
+lease, checked using the database clock after acquiring the publication
+row lock.
+
+Expired or replaced tokens cannot complete or reschedule the claim.
+A false result does not authorize another broker send.
+
+Claims and retries preserve the original event identity, aggregate
+version, correlation reference and occurrence time.
+
+Each repository operation owns a short transaction and rejects an
+ambient transaction. Broker calls must occur outside these transactions.
+
+Lease fencing protects database bookkeeping. It cannot cancel an
+external send already in progress or provide exactly-once delivery.
+
+The repository does not implement retry classification, exponential
+backoff, jitter, quarantine or alerts. Those remain worker requirements.
+
+### Data and permissions
+
+Publication tracking does not increment the case version or create
+additional case history, outbox events or idempotency results.
+
+Runtime permissions allow reading, inserting and updating publication
+state columns. They do not grant updates to original outbox facts.
+
+Tracking rows reference their outbox event and are removed if an
+authorized deletion removes that event. No production retention or
+deletion procedure is implemented.
+
+Claim objects are internal representations, not approved wire envelopes.
+Their logging representation is redacted.
+
+### Verification
+
+Local verification on 3 December 2026 passed:
+
+- 88 ordinary tests.
+- 66 PostgreSQL integration tests.
+- No failures, errors or skipped tests.
+- Packaging succeeded.
+- V3-to-V4 migration applied successfully.
+
+Eight publication integration tests cover empty work, original event
+facts, completion, per-case ordering, retry timing, replaced tokens,
+expired-lease recovery, competing claims and ambient transaction rejection.
+
+The integration tests require an empty isolated test outbox and no
+concurrent publication workers. They remove only their own fixtures.
+
+Persistence CI includes DisputeOutboxPublicationIT.
+Hosted verification for this change remains pending.
+
+### Remaining delivery work
+
+- Implement the publication worker and broker adapter.
+- Agree the wire envelope, topic, ACLs and retention.
+- Implement bounded retry policy, quarantine and operational alerts.
+- Verify crash recovery around broker acceptance.
+- Agree consumer deduplication and ordering/recovery behavior.
+- Verify Notification recipient and disclosure resolution.
+
+No Kafka delivery, Notification delivery or financial execution is
+enabled. Business routes and live integrations remain disabled.
+Issue #98 remains open.

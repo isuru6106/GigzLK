@@ -598,3 +598,29 @@ Packaging succeeded. Hosted verification for this change remains pending.
 
 External authorization changes after the callback remain unresolved.
 Business routes and live integrations remain disabled.
+
+## Internal outbox publication tracking
+
+Flyway V4 adds separate publication bookkeeping for durable claims,
+retry timing, lease expiry and acknowledgement.
+
+DisputeOutboxPublicationRepository claims one eligible event at a time.
+Earlier unpublished case versions block later versions. Completion and
+retry require the current unexpired lease token.
+
+Original event facts and case versions remain unchanged.
+Database lease fencing does not prevent late external sends or provide
+exactly-once broker delivery.
+
+No worker, scheduler or broker client is enabled. Retry classification,
+backoff, quarantine, broker integration and consumer recovery remain
+pending.
+
+Local verification on 3 December 2026 passed 88 ordinary tests and
+66 PostgreSQL integration tests, with no failures, errors or skipped
+tests. Packaging succeeded. Hosted verification remains pending.
+
+See [the event proposal](../../docs/events/dispute-events-v1.md)
+for implementation details and remaining delivery requirements.
+
+Business routes and live integrations remain disabled.
