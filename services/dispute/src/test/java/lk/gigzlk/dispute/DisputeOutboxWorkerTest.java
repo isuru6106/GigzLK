@@ -5,6 +5,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,7 +29,8 @@ class DisputeOutboxWorkerTest {
     private final DisputeOutboxPublicationRepository publications =
         mock(DisputeOutboxPublicationRepository.class);
     private final DisputeOutboxTransport transport = mock(DisputeOutboxTransport.class);
-    private final DisputeOutboxWorker worker = new DisputeOutboxWorker(publications, transport);
+    private final MeterRegistry meters = new SimpleMeterRegistry();
+    private final DisputeOutboxWorker worker = new DisputeOutboxWorker(publications, transport, meters);
     private final Claim claim = new Claim(
         UUID.randomUUID(), UUID.randomUUID(), 2, "dispute.review.started", 1,
         UUID.randomUUID(), Instant.EPOCH, UUID.randomUUID(), Instant.EPOCH.plusSeconds(60), 1
@@ -37,6 +41,11 @@ class DisputeOutboxWorkerTest {
         when(publications.claimNext(Duration.ofSeconds(60))).thenReturn(Optional.empty());
 
         assertEquals(new Result(Delivery.NOT_ATTEMPTED, Bookkeeping.NO_ELIGIBLE_EVENT), worker.processNext());
+        var counter = meters.get("dispute.outbox.polls")
+            .tags("delivery", "not_attempted", "bookkeeping", "no_eligible_event")
+            .counter();
+        assertEquals(1.0, counter.count());
+        assertEquals(2, counter.getId().getTags().size());
         verifyNoInteractions(transport);
         verify(publications).claimNext(Duration.ofSeconds(60));
         verifyNoMoreInteractions(publications);
@@ -89,6 +98,10 @@ class DisputeOutboxWorkerTest {
             .thenThrow(new DataAccessResourceFailureException("private database details"));
 
         assertEquals(new Result(Delivery.ACKNOWLEDGED, Bookkeeping.WRITE_UNCONFIRMED), worker.processNext());
+        assertEquals(1.0, meters.get("dispute.outbox.polls")
+            .tags("delivery", "acknowledged", "bookkeeping", "write_unconfirmed")
+            .counter().count());
+        assertNull(meters.find("dispute.outbox.polls").tag("bookkeeping", "published").counter());
         verify(transport).publish(any());
         verify(publications).markPublished(claim.eventId(), claim.leaseToken());
         verify(publications).claimNext(Duration.ofSeconds(60));
@@ -120,6 +133,24 @@ class DisputeOutboxWorkerTest {
             Thread.interrupted();
         }
         verifyNoInteractions(publications, transport);
+    }
+
+    @Test
+    void metricsFailureLeavesSuccessfulPublicationResultAvailable() throws InterruptedException {
+        claimEvent();
+        when(transport.publish(any())).thenReturn(DeliveryOutcome.ACKNOWLEDGED);
+        when(publications.markPublished(claim.eventId(), claim.leaseToken())).thenReturn(true);
+        MeterRegistry brokenMeters = mock(MeterRegistry.class);
+        when(brokenMeters.counter("dispute.outbox.polls", "delivery", "acknowledged",
+            "bookkeeping", "published")).thenThrow(new IllegalStateException("registry unavailable"));
+        var instrumentedWorker = new DisputeOutboxWorker(publications, transport, brokenMeters);
+
+        assertEquals(new Result(Delivery.ACKNOWLEDGED, Bookkeeping.PUBLISHED),
+            instrumentedWorker.processNext());
+        verify(transport).publish(any());
+        verify(publications).markPublished(claim.eventId(), claim.leaseToken());
+        verify(publications).claimNext(Duration.ofSeconds(60));
+        verifyNoMoreInteractions(publications, transport);
     }
 
     private void claimEvent() {
