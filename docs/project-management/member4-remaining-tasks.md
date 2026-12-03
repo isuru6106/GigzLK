@@ -24,7 +24,7 @@ and [unified architecture](../architecture/unified-architecture.md).
 | Priority and target | Status and repository evidence | Next action and acceptance |
 | --- | --- | --- |
 | P0 · Weeks 1–2 · Explainable matching | Implemented in FastAPI rules-v1. The tracked ML suite passed 531 tests locally on 3 December 2026, with historical CI evidence. | Preserve unknown versus explicit zero, warnings and explanations during integration. Score denotes suitability. The live caller and disclosure contract needs review. |
-| P0 · Weeks 1–3 · Semantic search and recommendations | Synthetic pgvector, bidirectional assessment, visibility/revision checks, race tests, relevance reports, optional mismatch filters and frontend mocks implemented. Offline no-match reporting added. All 533 tracked ML tests passed locally. The offline v2 run returned results on 2 of 2 no-match queries for both methods. Hosted CI pending. Live API, ranking policy and ingestion blocked. | Review English/Sinhala judgments independently, add held-out/no-match cases, validate model license/resources and Linux lock, agree ranking, filters, abstention and budgets. Review live IDs, revisions, pagination and freshness. Verify live authorization and disclosure with source owners and Member 1. Member 3 coordinates emergency replacement, while Member 4 retrieves candidates subject to authoritative checks and acceptance. |
+| P0 · Weeks 1–3 · Semantic search and recommendations | Synthetic pgvector, bidirectional assessment, visibility/revision checks, race tests, relevance reports, optional mismatch filters and frontend mocks implemented. Offline no-match reporting added. All 533 tracked ML tests passed locally. The offline v2 run returned results on 2 of 2 no-match queries for both methods. [PR #130](https://github.com/isuru6106/GigzLK/pull/130) merged at `129ac46`. Hosted [test/build](https://github.com/isuru6106/GigzLK/actions/runs/47065253321/job/144110483400) and [vector checks](https://github.com/isuru6106/GigzLK/actions/runs/47065253313/job/144110484174) passed. Offline score floors are available for controlled comparisons. All 537 tracked ML tests passed locally. In the offline v2 run, a 1.0 floor removed results for both no-match queries and all eight queries with judged matches for both methods. Hosted CI for this experiment is pending. Live API, ranking policy and ingestion blocked. | Review English/Sinhala judgments independently, add held-out/no-match cases, validate model license/resources and Linux lock, agree ranking, filters, abstention and budgets. Review live IDs, revisions, pagination and freshness. Verify live authorization and disclosure with source owners and Member 1. Member 3 coordinates emergency replacement, while Member 4 retrieves candidates subject to authoritative checks and acceptance. |
 | P0 · Weeks 1–3 · Pay data and estimation | Survey import, private review, dataset preparation, policy export and offline received-pay baseline have historical evidence. Production target, independently reviewed data and live estimation blocked. | Resolve provenance, permissible use, categories, retention/deletion and pay-hours interpretation. Collect approved independent records. Separate advertised budget and received-pay labels. Evaluate grouped/time-held-out baselines and regression, subgroup error and range coverage. Define unsupported cases, uncertainty and serving contract before publisher/worker integration. |
 | P1 · Weeks 2–3 · Model and source operations | Synthetic source updates and publication checks exist. Live ingestion, rebuild/switch, reconciliation and model operation remain unimplemented. | Test snapshots, duplicate/late events, authorized withdrawal and index recovery. Version inputs/models/contracts, validate point-in-time features, train against approved data and define quality gates, promotion, drift and rollback. |
 | P1 · Weeks 2–3 · Handbook AI features | Job quality, structured drafting, sentiment/themes, fake reviews, fraud/risk signals, demand forecasting and admin model-quality reporting remain unimplemented. | Agree inputs and human-review boundaries. Build isolated baselines with labelled fixtures and documented limits. Validate sentiment by language, review/risk against reviewed labels, and forecasts against time-based baselines. Keep optional hiring-likelihood and churn in the architecture backlog. |
@@ -75,13 +75,12 @@ integration remain separate evidence.
 
 ## Session handover
 
-The user confirmed PR #127 merged and set 23 December 2026 as the delivery
-deadline. Local main was fast-forwarded to e6bb719. The offline no-match
-milestone runs in the separate build/member4-retrieval-no-match worktree
-on feat/member4-retrieval-no-match-evaluation. The original checkout still
-holds the two uncommitted import cleanups and the untracked ML report.
+The user confirmed PR #130 merged. Local main was fast-forwarded to d285499.
+The score-floor experiment uses feat/member4-offline-retrieval-score-floors
+in build/member4-offline-score-floors. The original checkout still has the
+separate import cleanups and the untracked ML report.
 
-Each agreed Member 4 milestone has standing authorization to commit, push
-and open or update one PR against main. Wait for user merge confirmation
-before starting the next code milestone. Live recommendation policy still
-requires independently reviewed labels, held-out evaluation and approval.
+The deadline is 23 December 2026. Use the existing standing authorization
+to publish one PR per milestone. Wait for user merge confirmation before
+starting the next code milestone. Independently reviewed held-out labels
+and an approved policy are required before enabling any live score floor.

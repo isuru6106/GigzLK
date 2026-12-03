@@ -164,9 +164,26 @@ the no-match queries as its denominator and is null when that set is empty.
 A result on a query with a judged match may itself be irrelevant. Use the
 ranking metrics to assess which candidates were retrieved.
 
-The runner still returns the top K candidates. These counts measure the
+By default the runner returns the top K candidates. These counts measure the
 baseline against draft judgments and do not set a threshold or measure
 production performance. Existing reports keep their original schema.
+
+### Offline score-floor experiments
+
+Pass `--keyword-score-floor` (0 to 1) or `--embedding-score-floor`
+(-1 to 1) to retain a candidate only when its score reaches the
+corresponding floor. Either option can be omitted to run that method's
+unfiltered baseline. The limits belong to separate scoring methods and
+the numeric scores are on different scales. With a floor, the evaluator
+may return fewer than K results, including an empty list. Ranking metrics
+still use the requested K.
+
+Schema version 3 records the exact floors in `score_floors`. Use the same
+dataset and K with separate output paths for baseline and experiment.
+Read `no_match_with_results` alongside `match_without_results` to see
+whether a floor also suppresses results where relevant candidates exist.
+These experiments use draft fixtures. A floor for live serving requires
+independently reviewed held-out judgments and an approved ranking policy.
 
 ### Interpretation
 

@@ -110,3 +110,15 @@ def summarize_match_presence(
         "match_with_results": outcomes.count((True, True)),
         "match_without_results": outcomes.count((True, False)),
     }
+
+
+def rank_retrieval_scores(
+    scores: dict[str, float], *, score_floor: float | None = None
+) -> list[str]:
+    """Rank qualifying IDs, including candidates exactly at the score floor."""
+    eligible = (
+        candidate_id
+        for candidate_id, score in scores.items()
+        if score_floor is None or score >= score_floor
+    )
+    return sorted(eligible, key=lambda candidate_id: (-scores[candidate_id], candidate_id))
