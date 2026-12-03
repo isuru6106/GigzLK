@@ -588,13 +588,15 @@ Numeric byte budgets and alert thresholds remain open.
    Review the growth sources and use the approved database capacity procedure.
    Check whether long-running transactions or delayed vacuum are preventing
    space reuse before deciding how to recover headroom.
-3. If a new-reservation pause is needed, use a separately approved admission
-   control once one exists. The shared `AuthAdmissionControl.enabled` flag
-   blocks paths that use the admission-control lock, including acknowledgement,
-   admission cancellation, reconciliation, release, and cleanup. An incident
-   lead considering a full stop must account for those effects and any
-   deadlines that continue to run. A new-reservation-only pause remains
-   proposed and should preserve authorized retries and recovery operations.
+3. For an approved pause on new reservations, use
+   `AuthAdmissionControl.newReservationsPaused` after rollout is complete.
+   A valid request for a new reservation returns `503 AUTH_UNAVAILABLE`
+   before spending quota or writing a reservation. Requests for a reservation
+   that already exists keep their existing response. The pause leaves
+   acknowledgement, cancellation, reconciliation, release, and cleanup
+   available under their existing eligibility rules. The shared
+   `AuthAdmissionControl.enabled` flag disables those paths too. A full stop
+   must account for those effects and any deadlines that continue to run.
 4. Preserve eligibility rules during recovery. Keep unresolved associations
    and their acknowledgement history. Any cleanup must use the existing
    eligibility checks and an approved maintenance path. Storage pressure
@@ -606,9 +608,12 @@ Numeric byte budgets and alert thresholds remain open.
    proceed and that admission-control epoch and namespace boundaries remain
    consistent. Observe storage growth and admission errors after resuming.
 
-This procedure is a proposal for Auth and database owner review. Numeric
-triggers, response ownership, and any new-reservation pause mechanism require
-agreement and verification before production use.
+For rollout, apply `20261203_pause_new_auth_reservations` first. The new
+column defaults to `false`. Upgrade every reservation writer before relying
+on the pause, since earlier versions do not check it. The isolated PostgreSQL
+admission check exercises the flag, quota preservation, and cancellation.
+Numeric triggers, response ownership, and approval to activate the pause
+remain open for Auth and database owner review.
 
 ### Proposed internal wire shapes
 

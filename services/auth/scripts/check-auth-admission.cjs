@@ -80,7 +80,7 @@ async function main() {
     `;
     const hour = BigInt(Math.floor(clocks[0].now.getTime() / 3_600_000));
 
-    await database.client.authAdmissionControl.create({
+    const control = await database.client.authAdmissionControl.create({
       data: {
         id: 'admission',
         epoch,
@@ -90,6 +90,7 @@ async function main() {
       },
     });
     ownsControl = true;
+    assert.equal(control.newReservationsPaused, false);
 
     await database.client.account.create({
       data: {
@@ -199,6 +200,50 @@ async function main() {
     );
 
     console.log('PASS: cancellation revokes the associated session and fences reuse.');
+
+    const pausedExisting = binding(namespace.namespaceId);
+    const pausedNew = binding(namespace.namespaceId, pausedExisting.callerIssuer);
+    await reservations.reserve(pausedExisting);
+    const quotaBeforePause =
+      await database.client.authAdmissionCallerQuota.findUniqueOrThrow({
+        where: { callerIssuer: pausedExisting.callerIssuer },
+      });
+
+    await database.client.authAdmissionControl.update({
+      where: { id: 'admission', epoch },
+      data: { newReservationsPaused: true },
+    });
+    await expectStatus(() => reservations.reserve(pausedExisting), 409);
+    await assert.rejects(
+      () => reservations.reserve(pausedNew),
+      (error) =>
+        error.getStatus() === 503 &&
+        error.getResponse().code === 'AUTH_UNAVAILABLE',
+    );
+    assert.deepEqual(
+      await database.client.authAdmissionCallerQuota.findUnique({
+        where: { callerIssuer: pausedExisting.callerIssuer },
+      }),
+      quotaBeforePause,
+    );
+    assert.equal(
+      await database.client.authAdmissionReservation.count({
+        where: { callerIssuer: pausedExisting.callerIssuer },
+      }),
+      1,
+    );
+    assert.deepEqual(await cancellation.cancel(pausedExisting), {
+      status: 'CANCELLED',
+    });
+
+    await database.client.authAdmissionControl.update({
+      where: { id: 'admission', epoch },
+      data: { newReservationsPaused: false },
+    });
+    await reservations.reserve(pausedNew);
+    console.log(
+      'PASS: the pause blocks new allocations without spending quota, preserves recovery, and allows allocation after it clears.',
+    );
 
     // Cancellation before consumption, including lost-authorization recovery.
     const earlyBinding = binding(namespace.namespaceId);
