@@ -54,6 +54,57 @@ public class DisputeOutboxPublicationRepository {
     }
 
     /**
+     * Returns a read-only snapshot of unpublished work at statement start.
+     * Due pending events may still be blocked by ordering or outstanding row locks.
+     */
+    BacklogSnapshot backlogSnapshot() {
+        return inTransaction(() -> jdbc.queryForObject(
+            """
+            SELECT
+                count(*) FILTER (WHERE publication.event_id IS NULL) AS untracked,
+                count(*) FILTER (
+                    WHERE publication.status = 'PENDING'
+                        AND publication.next_attempt_at <= statement_timestamp()
+                ) AS due_pending,
+                count(*) FILTER (
+                    WHERE publication.status = 'PENDING'
+                        AND publication.next_attempt_at > statement_timestamp()
+                ) AS delayed_pending,
+                count(*) FILTER (
+                    WHERE publication.status = 'IN_FLIGHT'
+                        AND publication.lease_expires_at > statement_timestamp()
+                ) AS active_leases,
+                count(*) FILTER (
+                    WHERE publication.status = 'IN_FLIGHT'
+                        AND publication.lease_expires_at <= statement_timestamp()
+                ) AS expired_leases,
+                min(event.occurred_at) AS oldest_unpublished_at
+            FROM dispute.dispute_outbox event
+            LEFT JOIN dispute.dispute_outbox_publication publication
+                ON publication.event_id = event.event_id
+            WHERE publication.status IS DISTINCT FROM 'PUBLISHED'
+            """,
+            (row, index) -> new BacklogSnapshot(
+                row.getLong("untracked"),
+                row.getLong("due_pending"),
+                row.getLong("delayed_pending"),
+                row.getLong("active_leases"),
+                row.getLong("expired_leases"),
+                Optional.ofNullable(row.getObject("oldest_unpublished_at", OffsetDateTime.class))
+                    .map(OffsetDateTime::toInstant)
+            )
+        ));
+    }
+
+    record BacklogSnapshot(
+            long untracked,
+            long duePending,
+            long delayedPending,
+            long activeLeases,
+            long expiredLeases,
+            Optional<Instant> oldestUnpublishedAt) {}
+
+    /**
      * Claims at most one eligible event.
      *
      * Earlier unpublished versions block later versions of the same case.
