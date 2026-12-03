@@ -82,28 +82,30 @@ export class AuthActivationCleanupService {
           },
         });
 
-        const reservations =
-          await transaction.authAdmissionReservation.deleteMany({
-            where: {
-              id: { in: reservationIds },
-              state: { in: ['CANCELLED', 'EXPIRED'] },
-              reconciliationPending: false,
-              activationAcknowledgedAt: { not: null },
-              activationConfirmationUntil: { lte: control.now },
-              activationSessionExpiresAt: {
-                lte: new Date(control.now.getTime() - 24 * 60 * 60_000),
-              },
-              retentionReleaseId: { not: null },
-              retentionReleasedAt: { lte: control.now },
-              recoveryExpiresAt: { lte: control.now },
-              issuanceExpiresAt: { lte: control.now },
-              attempt: { is: null },
-            },
-          });
+        // The candidate rows are already locked. Recheck associations in
+        // the delete statement, including sessions without an attempt link.
+        const deletedReservations = await transaction.$executeRaw`
+          DELETE FROM "AuthAdmissionReservation" r
+          WHERE r."id" = ANY(${reservationIds}::uuid[])
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "AuthLoginAttempt" a
+              WHERE a."reservationId" = r."id"
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "AuthSession" s
+              WHERE s."id" = r."activationSessionId"
+            )
+        `;
+
+        if (deletedReservations !== reservationIds.length) {
+          throw admissionUnavailable();
+        }
 
         return {
           deletedAttempts: attempts.count,
-          deletedReservations: reservations.count,
+          deletedReservations,
         };
       });
     } catch {

@@ -401,6 +401,110 @@ caller, operation, and attempt identity.
 Cleanup must coordinate with record locks and retention checks.
 Terminal records cannot be reused.
 
+### Proposed retirement of acknowledged Auth sessions
+
+Activation retention release records the maintenance decision. Auth history
+cleanup currently preserves any session found through the acknowledged session
+ID or the login attempt. Physical session retirement would be a separate
+internal operation.
+
+- Require independent maintenance authority for the exact persisted release
+  and issuance. The authority must prove all reconciliation, worker, and outbox
+  references are resolved and permanently prevent new references, including
+  during retries and after restore. A stored release ID alone cannot prove this.
+- Under the admission-control lock, verify the current restore epoch and lock
+  the reservation, attempt, and session in that order. Recheck PostgreSQL time
+  and require a terminal reservation and attempt, resolved reconciliation,
+  elapsed issuance and recovery deadlines, elapsed acknowledgement retention
+  and session expiry plus 24 hours, and namespace closure plus 48 hours.
+- Require the session recorded by the acknowledgement to be the same row
+  linked to the attempt. Its audience and expiry must match the retained
+  metadata. Preserve rows on missing or conflicting linkage, including a
+  session with the acknowledged ID attached to another attempt.
+- Delete only the verified expired session in the retirement transaction.
+  Preserve the attempt, acknowledgement, and release evidence for the existing
+  cleanup operation. A fresh request with a missing session cannot establish
+  that a previous retirement succeeded. Define durable outcome evidence before
+  offering successful retirement replay. Return success only after commit is
+  acknowledged.
+
+#### Session writer review
+
+| Auth path | Locks taken or writes that acquire locks |
+| --- | --- |
+| Admission-managed issuance | Admission control, login attempt, account, then session insertion. |
+| Activation acknowledgement | Admission control, login attempt, session, then reservation update for first acknowledgement. |
+| Admission cancellation and reconciliation | Admission control, login attempt, session when revoking, and reservation updates. Reconciliation selects unacknowledged reservations. |
+| Activation history cleanup | Admission control, reservation, and attempt deletion for eligible records without a session. |
+| Older attempt issuance | Login attempt and account before session insertion. It rejects attempts linked to an admission reservation. |
+| Attempt recovery cancellation and revocation | Login attempt before session update. Their binding check also permits reservation-linked attempts, so the retirement transaction must lock the attempt even while holding admission control. |
+| Direct Marketplace issuance | Account before inserting a session without a login-attempt link. |
+
+The admission-control lock serializes paths that differ in the order of
+reservation and attempt writes. Retirement should acquire it first and should
+avoid acquiring an account lock after the session lock. The account foreign key
+can cascade session deletion. Review any account-deletion flow before enabling
+retirement alongside it. Recovery cancellation can still confirm a terminal
+attempt while its metadata exists. Revocation by session ID requires the
+session row and returns unresolved after removal. Confirm those outcomes with
+the recovery caller before enabling retirement.
+
+#### Proposed fence for external references
+
+The Auth repository contains the release authority interface and the local
+reconciliation state. It does not contain a Marketplace BFF implementation or
+an activation-reference producer in the notification, operations, payment, or
+dispute service source reviewed for this proposal. Their participation cannot
+be inferred from the local reconciliation flag. The BFF owner must identify
+the actual stores and writers before any accepting authority is introduced.
+
+- Inventory custody and recovery records, outbox entries, queued and in-flight
+  jobs, retry and dead-letter paths, and restore or replay jobs that can
+  reference the issuance. Identify the owner and the write path for each.
+- Have the owning system close writes for the exact issuance before checking
+  whether references have drained. Every producer must check the closure in
+  the same transaction as its reference write, or use an equivalent atomic
+  mechanism. A queued job must have a terminal disposition, or be unable to
+  recreate a reference when retried or replayed.
+- Issue durable closure evidence only after every owner has closed writes and
+  resolved its existing references. Bind the evidence to the Auth restore
+  epoch and exact persisted caller, namespace, attempt, activation, session,
+  and release. Auth verifies the evidence independently for a first release
+  and an identical-result retry. Missing, stale, or unverifiable evidence
+  leaves maintenance unavailable.
+- Keep the closure effective across restore. Before replaying writes after a
+  restore, the owning system must recover the closure state or keep writers
+  disabled until it can reconcile that state. Auth requires evidence valid
+  for its current epoch before accepting a release.
+- Complete closure and draining before entering the Auth release transaction.
+  Evidence verification under the admission-control lock must be bounded and
+  cannot depend on a callback that needs that same lock.
+
+Integration acceptance cases include a writer racing closure, duplicate and
+dead-letter deliveries after closure, a restored writer with stale state,
+evidence for a different issuance or epoch, and lost release commit
+acknowledgement followed by an exact retry. The current PostgreSQL fixtures
+exercise the Auth transaction with synthetic authority only.
+
+#### Proposed retirement outcome
+
+Record the retirement outcome in the same PostgreSQL transaction as the exact
+session delete. Bind it to the restore epoch, persisted release, and issuance,
+and record the database retirement time. An exact retry must re-establish
+maintenance authority and find the committed outcome to return the original
+time. A failed or unacknowledged commit returns an operational error for that
+call. If a later retry has no outcome evidence, it returns unresolved.
+
+One storage option is to retain the outcome with the acknowledgement until
+history cleanup. Under that option retries become unresolved after history
+cleanup. Cleanup must protect the outcome through any agreed retirement replay
+window, with a finite retention deadline. The replay window and storage budget
+remain open.
+
+The live reference fence and agreement on recovery and retirement replay
+semantics remain prerequisites. The PostgreSQL retention check exercises the
+database foreign key and history cleanup after synthetic session removal.
+
 ### Proposed internal wire shapes
 
 These are field-shape proposals, not implemented endpoint contracts.

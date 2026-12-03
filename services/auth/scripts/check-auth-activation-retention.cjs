@@ -16,6 +16,7 @@ const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
 const epoch = randomUUID();
+const previousEpoch = randomUUID();
 const accountId = randomUUID();
 const namespaceIds = [];
 const callerIssuer = `urn:gigzlk:test:retention:${randomUUID()}`;
@@ -24,14 +25,14 @@ let ownsControl = false;
 let now;
 let createdAt;
 
-async function createNamespace(closedAt) {
+async function createNamespace(closedAt, namespaceEpoch = epoch) {
   const id = randomUUID();
   namespaceIds.push(id);
 
   await database.client.authAdmissionNamespace.create({
     data: {
       id,
-      epoch,
+      epoch: namespaceEpoch,
       hour:
         BigInt(Math.floor(closedAt.getTime() / HOUR_MS)) - 1n,
       openedAt: new Date(closedAt.getTime() - HOUR_MS),
@@ -208,6 +209,33 @@ async function main() {
       new Date(now.getTime() - 47 * HOUR_MS),
     );
 
+    const previousEpochNamespace = await createNamespace(
+      new Date(now.getTime() - 72 * HOUR_MS),
+      previousEpoch,
+    );
+    const previousEpochFixture = await createFixture(previousEpochNamespace);
+    // Model committed release metadata left over from an earlier epoch.
+    await database.client.authAdmissionReservation.update({
+      where: { id: previousEpochFixture.reservation.id },
+      data: {
+        retentionReleaseId: previousEpochFixture.input.releaseId,
+        retentionReleasedAt: now,
+      },
+    });
+
+    let previousEpochAuthorityCalls = 0;
+    const previousEpochRetention = new AuthActivationRetentionService(database, {
+      requireRelease() {
+        previousEpochAuthorityCalls += 1;
+        return Promise.resolve();
+      },
+    });
+    await assert.rejects(
+      () => previousEpochRetention.release(previousEpochFixture.input),
+      (error) => error.getStatus() === 409,
+    );
+    assert.equal(previousEpochAuthorityCalls, 0);
+
     // Synthetic history fixtures intentionally model records
     // after session removal. They do not implement session retirement.
     const eligible = await createFixture(oldNamespace);
@@ -319,7 +347,34 @@ async function main() {
       'PASS: concurrent identical releases preserve one release identity and timestamp.',
     );
 
-    await retention.release(associated.input);
+    await assert.rejects(
+      () => denied.release(eligible.input),
+      (error) => error.getStatus() === 503,
+    );
+
+    // Permit the alternate request at the test authority so the service must
+    // reject it against the already committed release identity.
+    const replacement = {
+      ...eligible.input,
+      releaseId: randomBytes(32).toString('hex'),
+    };
+    permitted.set(replacement.releaseId, JSON.stringify(replacement));
+    await assert.rejects(
+      () => retention.release(replacement),
+      (error) => error.getStatus() === 409,
+    );
+
+    const unchangedRelease = await retention.release(eligible.input);
+    assert.equal(
+      unchangedRelease.releasedAt.getTime(),
+      released.retentionReleasedAt.getTime(),
+    );
+    console.log(
+      'PASS: a committed release requires authority again and rejects a different release ID even with synthetic authority.',
+    );
+
+
+    const associatedRelease = await retention.release(associated.input);
 
     const failingDatabase = {
       client: {
@@ -349,6 +404,49 @@ async function main() {
 
     console.log(
       'PASS: failed activation cleanup rolls back reservation and attempt deletions.',
+    );
+
+    const attachedDuringCleanup = {
+      client: {
+        $transaction: (callback) =>
+          database.client.$transaction((transaction) =>
+            callback({
+              $queryRaw: transaction.$queryRaw.bind(transaction),
+              authAdmissionControl: transaction.authAdmissionControl,
+              authAdmissionNamespace: transaction.authAdmissionNamespace,
+              authLoginAttempt: transaction.authLoginAttempt,
+              $executeRaw: async (...query) => {
+                await transaction.authSession.create({
+                  data: {
+                    id: eligible.sessionId,
+                    accountId,
+                    audience: 'MARKETPLACE',
+                    authenticatedAt: createdAt,
+                    createdAt,
+                    expiresAt: eligible.reservation.activationSessionExpiresAt,
+                    revokedAt: eligible.reservation.cancelledAt,
+                  },
+                });
+                return transaction.$executeRaw(...query);
+              },
+            }),
+          ),
+      },
+    };
+
+    await assert.rejects(
+      () => new AuthActivationCleanupService(attachedDuringCleanup).runBatch(),
+      (error) => error.getStatus() === 503,
+    );
+    assert.equal(await exists(eligible), true);
+    assert.equal(
+      await database.client.authLoginAttempt.count({
+        where: { id: eligible.attempt.id },
+      }),
+      1,
+    );
+    console.log(
+      'PASS: cleanup rechecks the acknowledged session ID and rolls back when it appears after selection.',
     );
 
     const cleanupResults = await concurrent([
@@ -402,6 +500,64 @@ async function main() {
       'PASS: concurrent cleanup deletes released eligible history once and preserves protected records and sessions.',
     );
 
+    await assert.rejects(
+      () =>
+        database.client.authLoginAttempt.delete({
+          where: { id: associated.attempt.id },
+        }),
+      (error) => error.code === 'P2003',
+    );
+    assert.equal(await exists(associated), true);
+
+    // Simulate a separately authorized retirement using only this fixture.
+    await database.client.authSession.delete({
+      where: { id: associated.sessionId, loginAttemptId: associated.attempt.id },
+    });
+    assert.equal(await exists(associated), true);
+    assert.equal(
+      await database.client.authLoginAttempt.count({
+        where: { id: associated.attempt.id },
+      }),
+      1,
+    );
+    const replay = await retention.release(associated.input);
+    assert.equal(
+      replay.releasedAt.getTime(),
+      associatedRelease.releasedAt.getTime(),
+    );
+
+    assert.deepEqual(await cleanup.runBatch(), {
+      deletedAttempts: 1,
+      deletedReservations: 1,
+    });
+    assert.equal(await exists(associated), false);
+    assert.deepEqual(await cleanup.runBatch(), {
+      deletedAttempts: 0,
+      deletedReservations: 0,
+    });
+    console.log(
+      'PASS: the session foreign key protects the attempt, and history is cleaned once after synthetic session removal.',
+    );
+
+    const previousEpochRelease =
+      await database.client.authAdmissionReservation.findUniqueOrThrow({
+        where: { id: previousEpochFixture.reservation.id },
+      });
+    assert.equal(
+      previousEpochRelease.retentionReleaseId,
+      previousEpochFixture.input.releaseId,
+    );
+    assert.equal(previousEpochRelease.retentionReleasedAt.getTime(), now.getTime());
+    assert.equal(
+      await database.client.authLoginAttempt.count({
+        where: { id: previousEpochFixture.attempt.id },
+      }),
+      1,
+    );
+    console.log(
+      'PASS: an old-epoch release is rejected before authority and its history is preserved by cleanup.',
+    );
+
     // Deleted metadata must not become a new release association.
     await assert.rejects(
       () => retention.release(eligible.input),
@@ -424,7 +580,7 @@ async function main() {
           where: { callerIssuer },
         });
         await database.client.authAdmissionNamespace.deleteMany({
-          where: { id: { in: namespaceIds }, epoch },
+          where: { id: { in: namespaceIds }, epoch: { in: [epoch, previousEpoch] } },
         });
         await database.client.account.deleteMany({
           where: { id: accountId },
@@ -456,7 +612,7 @@ async function main() {
         );
         assert.equal(
           await database.client.authAdmissionNamespace.count({
-            where: { id: { in: namespaceIds }, epoch },
+            where: { id: { in: namespaceIds }, epoch: { in: [epoch, previousEpoch] } },
           }),
           0,
         );

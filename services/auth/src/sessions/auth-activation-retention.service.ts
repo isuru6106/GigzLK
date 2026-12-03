@@ -51,18 +51,7 @@ export class AuthActivationRetentionService {
     const validHex = (value: unknown): value is string =>
       typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
-    if (
-      !input ||
-      typeof input.callerIssuer !== 'string' ||
-      input.callerIssuer.length === 0 ||
-      input.callerIssuer.length > 255 ||
-      input.callerIssuer.trim() !== input.callerIssuer ||
-      !validUuid(input.namespaceId) ||
-      !validUuid(input.attemptComponent) ||
-      !validUuid(input.sessionId) ||
-      !validHex(input.activationId) ||
-      !validHex(input.releaseId)
-    ) {
+    if (!input) {
       throw this.unresolved();
     }
 
@@ -74,6 +63,20 @@ export class AuthActivationRetentionService {
       sessionId: input.sessionId,
       releaseId: input.releaseId,
     });
+
+    if (
+      typeof binding.callerIssuer !== 'string' ||
+      binding.callerIssuer.length === 0 ||
+      binding.callerIssuer.length > 255 ||
+      binding.callerIssuer.trim() !== binding.callerIssuer ||
+      !validUuid(binding.namespaceId) ||
+      !validUuid(binding.attemptComponent) ||
+      !validUuid(binding.sessionId) ||
+      !validHex(binding.activationId) ||
+      !validHex(binding.releaseId)
+    ) {
+      throw this.unresolved();
+    }
 
     try {
       return await this.database.client.$transaction(async (transaction) => {
