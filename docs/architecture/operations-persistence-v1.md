@@ -173,3 +173,23 @@ Schedule eligibility is checked within each statement and can change
 afterward. The lease controls Operations ownership. A future delivery
 integration still needs its own idempotency, retry and uncertainty
 handling. No background claim consumer starts with this foundation.
+
+## Isolated attendance foundation
+
+Flyway V8 stores one attendance record per schedule and verified worker.
+The internal service locks the schedule row before checking explicit
+action permission and recording a transition. PostgreSQL supplies
+timestamps. Check-out requires check-in and cannot predate it. An
+authorized repeat of either action returns the stored timestamp.
+
+The isolated cancellation rule permits an explicitly authorized worker
+to close an existing record after cancellation and blocks new check-ins.
+A reschedule keeps attendance attached to the schedule and worker.
+The verifier must bind the calling service and delegated worker to the
+exact action. The service rechecks the principal after acquiring the
+schedule lock. The default runtime adapter denies attendance.
+
+Live assignment authority, approved lifecycle and timing rules, history
+access, evidence, corrections, and events remain pending. The local
+checks leave a window for authorization changes before commit. Attendance
+records carry no authority over completion, payment, or emergency actions.
