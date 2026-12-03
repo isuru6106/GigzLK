@@ -1,6 +1,8 @@
 package lk.gigzlk.operations.attendance;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -50,6 +52,7 @@ class AttendanceServiceTests {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM attendance_outbox WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM attendance_evidence_consumption WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM schedule_attendance WHERE schedule_id = ?", scheduleId);
         jdbc.update("DELETE FROM work_schedule WHERE id = ?", scheduleId);
@@ -66,6 +69,11 @@ class AttendanceServiceTests {
         assertEquals(checkIn, service.record(scheduleId, CHECK_IN));
         assertEquals(checkOut, service.record(scheduleId, CHECK_OUT));
         assertEquals(1, recordCount());
+        List<StoredEvent> events = events();
+        assertEquals(2, events.size());
+        assertEvent(events.getFirst(), CHECK_IN, checkIn);
+        assertEvent(events.getLast(), CHECK_OUT, checkOut);
+        assertNotEquals(events.getFirst().id(), events.getLast().id());
     }
 
     @Test
@@ -180,11 +188,14 @@ class AttendanceServiceTests {
         var verifier = new TestEvidenceAuthorization();
         var service = service(verifier);
         Instant recorded = service.recordWithEvidence(proof);
+        StoredEvent event = events().getFirst();
+        assertEvent(event, CHECK_IN, recorded);
         verifier.freshAllowed = false;
         verifier.recoveryAllowed = false;
         assertThrows(AccessDeniedException.class, () -> service.recordWithEvidence(proof));
         verifier.recoveryAllowed = true;
         assertEquals(recorded, service.recordWithEvidence(proof));
+        assertEquals(List.of(event), events());
         assertEquals(1, proofCount());
         assertEquals(1, recordCount());
     }
@@ -244,6 +255,7 @@ class AttendanceServiceTests {
         assertNull(jdbc.queryForObject("SELECT checked_out_at FROM schedule_attendance WHERE schedule_id = ?",
                 java.time.OffsetDateTime.class, scheduleId));
         assertEquals(0, proofCount());
+        assertEquals(1, events().size());
         assertNotNull(service(new TestEvidenceAuthorization()).recordWithEvidence(proof));
         assertEquals(1, proofCount());
     }
@@ -269,8 +281,63 @@ class AttendanceServiceTests {
         }
         assertEquals(1, proofCount());
         assertEquals(1, recordCount());
+        assertEquals(1, events().size());
     }
 
+    @Test
+    void failedEventInsertRollsBackAttendanceAndLeavesProofUnused() {
+        service().record(scheduleId, CHECK_IN);
+        var proof = evidence(CHECK_OUT, 0);
+        var verifier = new AttendanceEvidenceAuthorization() {
+            @Override
+            public void requireFreshProof(
+                    ScheduleVerifiedPrincipal principal, AttendanceEvidenceCommand command, String assignmentId
+            ) {
+                // Occupy the check-out event key inside this transaction.
+                jdbc.update("""
+                        INSERT INTO attendance_outbox (
+                            event_id, schedule_id, worker_identity, action, schedule_version, occurred_at
+                        ) VALUES (?, ?, ?, 'CHECK_OUT', 0, clock_timestamp())
+                        """, UUID.randomUUID(), scheduleId, principal.accountIdentity());
+            }
+        };
+        assertThrows(org.springframework.dao.DuplicateKeyException.class,
+                () -> service(verifier).recordWithEvidence(proof));
+        assertNull(jdbc.queryForObject("SELECT checked_out_at FROM schedule_attendance WHERE schedule_id = ?",
+                OffsetDateTime.class, scheduleId));
+        assertEquals(0, proofCount());
+        assertEquals(1, events().size());
+
+        Instant checkOut = service(new TestEvidenceAuthorization()).recordWithEvidence(proof);
+        assertEvent(events().getLast(), CHECK_OUT, checkOut);
+        assertEquals(1, proofCount());
+    }
+
+    private void assertEvent(StoredEvent event, AttendanceAction action, Instant occurredAt) {
+        assertNotNull(event.id());
+        assertEquals(scheduleId, event.scheduleId());
+        assertEquals(authorization.principal.accountIdentity(), event.worker());
+        assertEquals(action, event.action());
+        assertEquals(0, event.scheduleVersion());
+        assertEquals(occurredAt, event.occurredAt());
+    }
+
+    private List<StoredEvent> events() {
+        return jdbc.query("""
+                SELECT event_id, schedule_id, worker_identity, action, schedule_version, occurred_at
+                FROM attendance_outbox
+                WHERE schedule_id = ?
+                ORDER BY occurred_at, action
+                """, (rows, number) -> new StoredEvent(rows.getObject("event_id", UUID.class),
+                rows.getObject("schedule_id", UUID.class), rows.getString("worker_identity"),
+                AttendanceAction.valueOf(rows.getString("action")), rows.getLong("schedule_version"),
+                rows.getObject("occurred_at", OffsetDateTime.class).toInstant()), scheduleId);
+    }
+
+    private record StoredEvent(
+            UUID id, UUID scheduleId, String worker, AttendanceAction action, long scheduleVersion, Instant occurredAt
+    ) {
+    }
     private AttendanceEvidenceCommand evidence(AttendanceAction action, long version) {
         return new AttendanceEvidenceCommand(scheduleId, action, version,
                 "synthetic-issuer", UUID.randomUUID(), "a".repeat(64));

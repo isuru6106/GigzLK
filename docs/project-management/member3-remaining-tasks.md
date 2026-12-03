@@ -86,6 +86,7 @@ Update this checklist in each relevant feature PR.
 - [x] Implement and verify an isolated arrival and grace evaluator with explicit timing inputs. Local Maven verify passed 149 tests, including six timing cases.
 - [ ] Agree production timing values, attendance enforcement, and the evidence required for no-show escalation.
 - [ ] Test timezone and boundary cases.
+- [x] Store attendance outbox events atomically with new transitions. Local Maven verify passed 155 tests.
 - [ ] Publish durable attendance events.
 - [ ] Integrate scheduling and emergency workflows.
 - [ ] Test authorization, duplicates and fraud/edge cases.
