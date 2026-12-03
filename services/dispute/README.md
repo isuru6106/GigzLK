@@ -648,3 +648,19 @@ Local worker verification on 3 December 2026 passed 96 ordinary and 69
 PostgreSQL integration tests, with zero failures, errors or skips. The JAR
 packaged successfully and the isolated runtime role permission checks passed.
 Hosted CI remains pending.
+
+## Private response storage (V5)
+
+Flyway V5 adds two private tables for response requests and participant
+responses. A response may stand alone or reference a request on the same
+case. The schema rejects cross-case links, blank or oversized response
+text, and inconsistent request answer timestamps. Existing case, event
+and publication data remain intact.
+
+Only the migration role owns the tables. The runtime role has no read
+or write grants. This milestone leaves response submission and disclosure,
+request deadlines, authorized state transitions, and live routes disabled.
+
+Verification on isolated PostgreSQL 17 applied V1 through V5 and passed
+all 74 persistence tests, including five new response-storage checks.
+The runtime permission checks passed.

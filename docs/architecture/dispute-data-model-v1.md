@@ -93,6 +93,11 @@ Response text is private, bounded plain text.
 Restricted administrator notes require a separate disclosure model and
 must not be placed in participant-visible response records.
 
+Migration V5 implements the private tables, same-case reference, bounded
+response text and request timestamp checks. Runtime access is withheld.
+The workflow must still establish current authorization and write the
+response, request state, case version, history and outbox atomically.
+
 ## 5. Decisions and history
 
 Decision records are immutable through ordinary application operations.
