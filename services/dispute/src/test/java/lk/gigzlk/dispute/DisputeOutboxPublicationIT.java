@@ -5,6 +5,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -230,6 +231,7 @@ class DisputeOutboxPublicationIT {
 
         assertEquals(opened.eventId(), first.eventId());
         assertEquals(1L, first.aggregateVersion());
+        assertBacklog(0, 1, 0, 1, 0, Optional.of(first.occurredAt()));
 
         assertTrue(
             publications.claimNext(LEASE).isEmpty(),
@@ -246,6 +248,7 @@ class DisputeOutboxPublicationIT {
         assertEquals(reviewed.eventId(), second.eventId());
         assertEquals(2L, second.aggregateVersion());
         assertEquals("DISPUTE_REVIEW_STARTED", second.eventType());
+        assertBacklog(0, 0, 0, 1, 0, Optional.of(second.occurredAt()));
 
         assertDomainUnchanged(opened.caseId(), 2L);
     }
@@ -522,6 +525,54 @@ class DisputeOutboxPublicationIT {
             DisputeOutboxWorker.Delivery.ACKNOWLEDGED, DisputeOutboxWorker.Bookkeeping.LEASE_LOST
         ), worker.processNext());
         assertEquals(2L, claim().attemptCount());
+    }
+
+    @Test
+    void backlogSnapshotTracksUnpublishedStatesWithoutCreatingTrackingRows() {
+        assertBacklog(0, 0, 0, 0, 0, Optional.empty());
+        var opened = openFixture();
+        var occurredAt = Optional.ofNullable(jdbc.queryForObject("""
+            SELECT occurred_at FROM dispute.dispute_outbox WHERE event_id = ?
+            """, OffsetDateTime.class, opened.eventId())).map(OffsetDateTime::toInstant);
+
+        assertTrue(occurredAt.isPresent());
+        assertBacklog(1, 0, 0, 0, 0, occurredAt);
+        assertBacklog(1, 0, 0, 0, 0, occurredAt);
+        assertEquals(0L, jdbc.queryForObject("""
+            SELECT count(*) FROM dispute.dispute_outbox_publication WHERE event_id = ?
+            """, Long.class, opened.eventId()).longValue());
+
+        var claimed = claim();
+        assertBacklog(0, 0, 0, 1, 0, occurredAt);
+        jdbc.update("""
+            UPDATE dispute.dispute_outbox_publication
+            SET lease_expires_at = statement_timestamp() - interval '1 second'
+            WHERE event_id = ?
+            """, claimed.eventId());
+        assertBacklog(0, 0, 0, 0, 1, occurredAt);
+
+        var reclaimed = claim();
+        assertTrue(publications.scheduleRetry(
+            reclaimed.eventId(), reclaimed.leaseToken(), Duration.ofSeconds(300)
+        ));
+        assertBacklog(0, 0, 1, 0, 0, occurredAt);
+        jdbc.update("""
+            UPDATE dispute.dispute_outbox_publication
+            SET next_attempt_at = statement_timestamp() - interval '1 second'
+            WHERE event_id = ?
+            """, claimed.eventId());
+        assertBacklog(0, 1, 0, 0, 0, occurredAt);
+
+        var ready = claim();
+        assertTrue(publications.markPublished(ready.eventId(), ready.leaseToken()));
+        assertBacklog(0, 0, 0, 0, 0, Optional.empty());
+    }
+
+    private void assertBacklog(long untracked, long due, long delayed, long active,
+            long expired, Optional<Instant> oldest) {
+        assertEquals(new DisputeOutboxPublicationRepository.BacklogSnapshot(
+            untracked, due, delayed, active, expired, oldest
+        ), publications.backlogSnapshot());
     }
 
     private DisputeCaseRepository.MutationResult openFixture() {

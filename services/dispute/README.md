@@ -664,6 +664,20 @@ A metrics write failure leaves the worker result available and emits a
 generic warning. The registry is internal. It adds no new HTTP endpoint,
 exporter, or delivery scheduler.
 
+### Read-only backlog snapshot
+
+The internal outbox repository can count unpublished events that are
+untracked, due and pending, delayed and pending, actively leased, or held by
+an expired lease. It also reports the oldest unpublished event timestamp when
+one exists. One database statement uses a shared timestamp for all counts.
+Published events are excluded.
+
+The read leaves tracking rows, event facts and leases untouched. Due pending
+events can still be blocked by an earlier case version, locks or exhausted
+attempts. The snapshot contains aggregate counts and a timestamp. It adds
+no endpoint, background polling or automatic metrics query. Periodic use
+requires a performance review because the snapshot scans outbox state.
+
 ## Private response storage (V5)
 
 Flyway V5 adds two private tables for response requests and participant
