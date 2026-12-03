@@ -41,7 +41,8 @@ Update this checklist in each relevant feature PR.
 - [ ] Implement contract revision/change handling.
 - [ ] Agree overlap and worker-conflict rules.
 - [ ] Implement race-safe conflict enforcement across distinct request IDs.
-- [ ] Implement authorized schedule listing and calendar queries.
+- [x] Implement isolated assignment/window schedule listing with default-denial authorization; 97 tests passed.
+- [ ] Integrate reviewed live listing authorization and calendar HTTP/frontend contracts.
 - [ ] Agree location/map data with Member 1.
 - [ ] Integrate calendar and schedule actions with the frontend.
 - [ ] Implement configurable reminders.
