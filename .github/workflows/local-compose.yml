@@ -1,4 +1,4 @@
-name: Local Compose configuration
+name: Local Compose checks
 
 on:
   pull_request:
@@ -6,6 +6,8 @@ on:
       - "infrastructure/docker/compose.yaml"
       - "infrastructure/docker/.env.example"
       - "infrastructure/docker/*local_compose*.py"
+      - "infrastructure/docker/smoke_local_compose.sh"
+      - "infrastructure/docker/postgres/**"
       - ".github/workflows/local-compose.yml"
   push:
     branches: [main]
@@ -13,6 +15,8 @@ on:
       - "infrastructure/docker/compose.yaml"
       - "infrastructure/docker/.env.example"
       - "infrastructure/docker/*local_compose*.py"
+      - "infrastructure/docker/smoke_local_compose.sh"
+      - "infrastructure/docker/postgres/**"
       - ".github/workflows/local-compose.yml"
   workflow_dispatch:
 
@@ -22,7 +26,7 @@ permissions:
 jobs:
   local-compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
@@ -43,3 +47,6 @@ jobs:
             infrastructure/docker/.env.example > "$fixture"
           docker compose --env-file "$fixture" -f infrastructure/docker/compose.yaml \
             --profile '*' config --format json | python3 infrastructure/docker/check_local_compose.py
+      - name: Smoke-test PostgreSQL, Redis and Kafka
+        shell: bash
+        run: bash infrastructure/docker/smoke_local_compose.sh

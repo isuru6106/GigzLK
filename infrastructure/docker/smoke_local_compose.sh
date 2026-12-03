@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Run against a fresh, isolated Docker Compose project on the CI runner.
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+example="$root/infrastructure/docker/.env.example"
+fixture=$(mktemp)
+project="gigzlk-smoke-${BASHPID}-${RANDOM}"
+compose=(docker compose --project-name "$project" --env-file "$fixture"
+    -f "$root/infrastructure/docker/compose.yaml")
+
+cleanup() {
+    local status=$?
+    trap - EXIT
+    if ((status != 0)); then
+        "${compose[@]}" logs --tail 60 || true
+    fi
+    if ! "${compose[@]}" down --volumes; then
+        status=1
+    fi
+    rm -f -- "$fixture"
+    exit "$status"
+}
+trap cleanup EXIT
+
+# Shell values take precedence over --env-file. Clear only the fixture keys.
+while IFS='=' read -r key _; do
+    if [[ $key =~ ^[A-Z_]+$ ]]; then
+        unset "$key"
+    fi
+done < "$example"
+sed -E 's/^([A-Z_]+_PASSWORD)=$/\1=smoke-only-\1/' "$example" > "$fixture"
+
+"${compose[@]}" up -d --wait --wait-timeout 150 postgres redis kafka
+
+postgres_result=$("${compose[@]}" exec -T postgres sh -ec '
+    export PGPASSWORD="$ML_DB_PASSWORD"
+    exec psql -XAtw -h 127.0.0.1 -U gigzlk_ml -d gigzlk_ml -v ON_ERROR_STOP=1
+' <<'SQL'
+SELECT current_database() = 'gigzlk_ml'
+    AND NOT has_database_privilege(current_user, 'gigzlk_auth', 'CONNECT')
+    AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)
+FROM pg_roles
+WHERE rolname = current_user;
+SQL
+)
+if [[ $postgres_result != t ]]; then
+    echo "PostgreSQL ML role or database isolation check failed." >&2
+    exit 1
+fi
+echo "PostgreSQL ML login and role isolation passed."
+
+anonymous=$("${compose[@]}" exec -T redis redis-cli --raw ping)
+authenticated=$("${compose[@]}" exec -T redis sh -ec '
+    REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw ping
+')
+if [[ $anonymous != 'NOAUTH Authentication required.' || $authenticated != PONG ]]; then
+    echo "Redis authentication check failed." >&2
+    exit 1
+fi
+echo "Redis rejected anonymous access and accepted authenticated PING."
+
+topic=gigzlk.ci.smoke.v1
+"${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+    --bootstrap-server kafka:29092 --create --topic "$topic" \
+    --partitions 1 --replication-factor 1
+
+# Probe the broker's host listener from inside its container.
+description=$("${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+    --bootstrap-server 127.0.0.1:9092 --describe --topic "$topic")
+if ! grep -Eq 'PartitionCount:[[:space:]]+1([[:space:]]|$)' <<< "$description"; then
+    echo "Kafka topic or listener check failed." >&2
+    exit 1
+fi
+echo "Kafka topic creation and metadata lookup passed on both listeners."
