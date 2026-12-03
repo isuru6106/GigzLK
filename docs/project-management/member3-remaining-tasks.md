@@ -12,9 +12,10 @@ Update this checklist in each relevant feature PR.
 - [x] Merge the PR and update local main.
 - [ ] Review scope encoding and identity namespaces with Member 2.
 - [ ] Define compatibility rules for existing stored caller IDs.
-- [ ] Derive caller scope from verified service/account identities.
-- [ ] Reject caller-supplied identity substitution.
-- [ ] Test refreshed-session retries and identity isolation through the application boundary.
+- [x] Derive caller scope from verified service/account identities.
+- [x] Reject caller-supplied identity substitution.
+- [x] Test stable-principal retries and service/account isolation through the application boundary using synthetic adapters; 72 tests passed.
+- [ ] Test refreshed-session retries with the reviewed live authentication adapter.
 
 ## Scheduling authorization and integration
 
