@@ -65,3 +65,27 @@ windows. Define how late retries behave after expiration.
 
 Business HTTP routes stay denied. This draft adds no evidence collection,
 location processing, or runtime enforcement.
+## Isolated proof consumption
+
+Flyway V9 adds an Operations receipt for an issuer-scoped proof ID.
+The evidence-backed attendance entry point locks the proof key before
+locking the schedule row and rechecks the verified principal after both
+waits. Authorization for the locked schedule and action is required.
+
+For a new transition, the evidence adapter must verify the proof binding
+and freshness. The service requires the current schedule version and
+writes the attendance transition and proof receipt in one transaction.
+The receipt stores the binding, digest and timestamp. A different proof
+cannot be attached to an already recorded transition.
+
+An identical retry compares the saved worker, schedule, version, action
+and digest, then requires current recovery permission. Recovery returns
+the original timestamp. Conflicting reuse fails. An issuer or digest
+supplied by a caller carries no independent authority.
+
+The runtime evidence adapter defaults to denial. The earlier isolated
+attendance entry point retains its behavior without evidence while the
+team reviews the live cutover and legacy records. QR/GPS verification,
+proof and recovery windows, location processing, and retention remain
+pending. Revalidation leaves a window for authorization changes before
+commit.
