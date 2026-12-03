@@ -33,7 +33,7 @@ and [unified architecture](../architecture/unified-architecture.md).
 
 | Priority and target | Status and repository evidence | Next action and acceptance |
 | --- | --- | --- |
-| P0 · Weeks 1–2 · Local runtime and CI | Shared Compose has PostgreSQL, Redis, Kafka and ML. Auth and Dispute have Dockerfiles. Auth/vector overlays and isolated Dispute/Gateway test stacks exist. Service and vector workflows are tracked. A shared Compose configuration check renders all base profiles with synthetic values and guards loopback-only host bindings. Three validator tests and the four-service render passed locally with Compose v5.4.0. [PR #138](https://github.com/isuru6106/GigzLK/pull/138) merged at `245573a` after its [hosted check](https://github.com/isuru6106/GigzLK/actions/runs/47069952538/job/144126504931) passed. Runtime smoke coverage adds fresh PostgreSQL, Redis and Kafka checks. Bash syntax, three validator tests and the updated Compose render passed locally. Local Docker engine returned HTTP 500; hosted runtime verification pending. | Inventory missing backend/frontend containers and hosted results. Verify clean startup, health, service permissions, Kafka/Redis failures and environment-based secrets. Add missing shared dependency, source and image scan gates and verify through hosted CI. |
+| P0 · Weeks 1–2 · Local runtime and CI | Shared Compose has PostgreSQL, Redis, Kafka and ML. Auth and Dispute have Dockerfiles. Auth/vector overlays and isolated Dispute/Gateway test stacks exist. Service and vector workflows are tracked. A shared Compose configuration check renders all base profiles with synthetic values and guards loopback-only host bindings. Three validator tests and the four-service render passed locally with Compose v5.4.0. [PR #138](https://github.com/isuru6106/GigzLK/pull/138) merged at `245573a` after its [hosted check](https://github.com/isuru6106/GigzLK/actions/runs/47069952538/job/144126504931) passed. Runtime smoke coverage adds fresh PostgreSQL, Redis and Kafka checks. Bash syntax, three validator tests and the updated Compose render passed locally. Local Docker engine returned HTTP 500. [PR #141](https://github.com/isuru6106/GigzLK/pull/141) merged at `663808f`; hosted [runtime smoke](https://github.com/isuru6106/GigzLK/actions/runs/47072602720/job/144135570684) and [ML test/build](https://github.com/isuru6106/GigzLK/actions/runs/47072602581/job/144135569346) passed. The ML runtime image now has a report-only high/critical vulnerability scan. | Inventory missing backend/frontend containers and hosted results. Verify clean startup, health, service permissions, Kafka/Redis failures and environment-based secrets. Add missing shared dependency, source and image scan gates and verify through hosted CI. |
 | P0 · Weeks 2–3 · Auth, gateway and BFF | Gateway config/test fixtures and Auth contracts exist. Live cross-service acceptance pending. | Review login-attempt recovery and key/storage ownership. Verify approved JWKS and private routes, TLS, filtered headers, no-store, no automatic login retries, replay/permission failures, rotation and emergency recovery against real Auth with its owners. |
 | P0 · Weeks 2–3 · Registry and deployment | Complete shared staging and final deployment unverified. | Prepare versioned registry publication and Kubernetes namespace, workload, ingress, config, secret, RBAC, policy, resources and probes. Validate manifests locally and test migrations, restore and rollback in approved staging. Provision and deploy only with user authorization. |
 | P1 · Weeks 2–3 · Observability and final delivery | Service health foundations exist. Central metrics, Grafana, logging, alerts and end-to-end delivery unverified. | Build dashboards and alerts for APIs, Auth, Payment, databases, Redis, Kafka, resources and ML. Test redaction, failure and load. Record verified demo, operational recovery, dataset/model docs, contribution evidence and viva material. |
@@ -75,13 +75,12 @@ integration remain separate evidence.
 
 ## Session handover
 
-The user confirmed PR #138 merged. Local main fast-forwarded to cfc9592.
-The runtime smoke milestone uses ci/member4-local-compose-smoke in
-build/member4-local-compose-smoke. Earlier worktrees retain their separate
-handover edits and the original worktree retains its import cleanups and
-untracked ML report.
+The user confirmed PR #141 merged. Local main fast-forwarded to 663808f.
+The ML image scan milestone uses ci/member4-ml-image-vulnerability-report
+in build/member4-ml-image-vulnerability-report. Existing worktrees retain
+their local edits. The deadline remains 23 December 2026.
 
-The deadline is 23 December 2026. Publish one PR per milestone using the
-standing authorization, then wait for the user's merge confirmation.
-Shared scans, application connectivity, and staging remain separate
-deliverables. Live recommendation policy still requires reviewed data.
+Use the standing authorization to publish one PR per milestone, then wait
+for the user's merge confirmation. Review and assign findings from the
+ML image report before proposing an enforcement policy. Other image scans,
+source scans, and staging remain separate deliverables.
