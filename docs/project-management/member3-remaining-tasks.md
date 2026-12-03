@@ -76,7 +76,8 @@ Update this checklist in each relevant feature PR.
 - [ ] Agree assignment-bound check-in/out rules.
 - [x] Implement and verify isolated attendance check-in and check-out with default-denial authorization. Local Maven verify passed 138 tests, including five attendance cases.
 - [ ] Integrate reviewed live attendance authorization and lifecycle policy.
-- [ ] Implement attendance history.
+- [x] Implement and verify isolated worker attendance history with default-denial authorization. Local Maven verify passed 143 tests, including five history cases.
+- [ ] Review live attendance history access for workers, publishers, and administrators.
 - [ ] Agree QR/GPS evidence requirements.
 - [ ] Implement evidence replay protection.
 - [ ] Implement location consent and data minimization.

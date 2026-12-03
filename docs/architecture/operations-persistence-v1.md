@@ -193,3 +193,22 @@ Live assignment authority, approved lifecycle and timing rules, history
 access, evidence, corrections, and events remain pending. The local
 checks leave a window for authorization changes before commit. Attendance
 records carry no authority over completion, payment, or emergency actions.
+
+## Isolated attendance history
+
+The internal worker history read uses the verified delegated account
+and one explicitly authorized assignment. It reads stored check-in and
+check-out timestamps, including open records and records on cancelled
+schedules. The time filter uses the recorded check-in instant, so later
+schedule changes do not move a record between history windows.
+
+The check-in window includes its lower bound and excludes its upper
+bound. It spans at most 93 days. Results are ordered by check-in instant
+and then schedule ID. Queries read at most 101 rows and reject windows
+with more than 100 matches after disclosure authorization.
+
+The service authorizes the exact assignment query before lookup. It
+rechecks the verified principal and authorizes disclosure of the actual
+results, including empty results. Runtime authorization defaults to
+denial. Live authorization, publisher and administrator access, and
+HTTP exposure remain pending.
