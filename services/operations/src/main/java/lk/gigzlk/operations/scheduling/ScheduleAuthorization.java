@@ -20,6 +20,21 @@ public interface ScheduleAuthorization {
                 "Schedule result authorization is unavailable"
         );
     }
+
+    /**
+     * Establish the principal from independently verified service and
+     * delegated user/session context, bound to this exact operation.
+     *
+     * Never derive it from command.callerId().
+     * A future adapter must define how trusted proof reaches this method.
+     */
+    default ScheduleVerifiedPrincipal verifyPrincipal(
+            CreateScheduleCommand command
+    ) {
+        throw new org.springframework.security.access.AccessDeniedException(
+                "Schedule principal verification is unavailable"
+        );
+    }
     /**
      * Must verify service identity, delegated user/session context,
      * assignment binding and current permission for this exact attempt.
