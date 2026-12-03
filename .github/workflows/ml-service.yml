@@ -55,6 +55,38 @@ jobs:
       - name: Build runtime image
         run: docker build -t gigzlk-ml:ci ./ml-service
 
+      - name: Smoke-test the built runtime image
+        shell: bash
+        run: |
+          set -euo pipefail
+          container=$(docker run -d --env ML_ENVIRONMENT=test gigzlk-ml:ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          healthy=false
+          for attempt in {1..20}; do
+            if [[ $(docker inspect --format '{{.State.Health.Status}}' "$container") == healthy ]]; then
+              healthy=true
+              break
+            fi
+            sleep 3
+          done
+          if [[ $healthy != true ]]; then
+            docker logs --tail 40 "$container"
+            exit 1
+          fi
+          docker exec -i "$container" python - <<'PY'
+          import os
+          import sqlite3
+          import zlib
+
+          assert os.getuid() == 10001
+          with sqlite3.connect(":memory:") as connection:
+              assert connection.execute("SELECT 1").fetchone() == (1,)
+          payload = b"gigzlk-runtime-smoke"
+          assert zlib.decompress(zlib.compress(payload)) == payload
+          print("Runtime readiness, non-root user, SQLite and zlib checks passed.")
+          PY
+          docker exec "$container" dpkg-query -W libsqlite3-0 zlib1g
+
       - name: Report high and critical runtime image vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
