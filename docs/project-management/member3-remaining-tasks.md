@@ -36,7 +36,8 @@ Update this checklist in each relevant feature PR.
 ## Scheduling workflows
 
 - [ ] Create schedules from authoritative accepted contracts.
-- [ ] Implement authorized schedule updates/rescheduling.
+- [x] Implement and verify isolated rescheduling with durable retries and default-denial authorization. Local Maven verify passed 117 tests, including 10 rescheduling cases.
+- [ ] Review rescheduling lifecycle and overlap policy, then integrate live authorization.
 - [x] Implement isolated schedule cancellation with durable retries and default-denial authorization.
 - [x] Verify isolated cancellation on PostgreSQL with Flyway V3. Local Maven verify passed 107 tests, including 10 cancellation cases, with no failures, errors or skips.
 - [ ] Review cancellation lifecycle and replay policy, then integrate live authorization.

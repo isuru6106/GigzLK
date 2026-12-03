@@ -103,3 +103,19 @@ to the schedule ID or expected version under the same key is a conflict.
 Cancellation affects the Operations schedule only. Financial
 cancellation and payment release require their own authority and
 workflows.
+
+## Isolated rescheduling persistence proposal
+
+Flyway V4 stores rescheduling requests by verified caller scope and
+request ID. It preserves the requested interval, time zone, expected
+version and saved result version. The schedule update and result commit
+in one PostgreSQL transaction. Changes to any of those request inputs
+under the original key are conflicts.
+
+A new request locks the schedule row and requires the current version.
+It can change the interval and time zone of a scheduled row. An identical
+interval and time zone record a result without changing the version or
+last-update time. A cancelled row rejects a new rescheduling request.
+Cancellation and rescheduling compete on the same schedule version.
+Assignment binding stays fixed, and worker-overlap enforcement and
+authoritative contract revision rules require review.

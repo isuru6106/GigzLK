@@ -53,6 +53,13 @@ cancellation and result disclosure permissions. The runtime adapter
 denies all cancellation attempts. Live authorization and lifecycle policy
 remain pending review.
 
+## Isolated rescheduling foundation
+
+Flyway V4 stores internal rescheduling requests and their saved versions.
+A new attempt may change the time interval and time zone of a scheduled
+row at its current version. The runtime authorization adapter denies
+rescheduling. Live policy and overlap enforcement remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.
