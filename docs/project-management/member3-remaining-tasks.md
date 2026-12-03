@@ -78,6 +78,7 @@ Update this checklist in each relevant feature PR.
 - [ ] Integrate reviewed live attendance authorization and lifecycle policy.
 - [x] Implement and verify isolated worker attendance history with default-denial authorization. Local Maven verify passed 143 tests, including five history cases.
 - [ ] Review live attendance history access for workers, publishers, and administrators.
+- [x] Draft the [attendance evidence contract proposal](../api/attendance-evidence-v1.md).
 - [ ] Agree QR/GPS evidence requirements.
 - [ ] Implement evidence replay protection.
 - [ ] Implement location consent and data minimization.
