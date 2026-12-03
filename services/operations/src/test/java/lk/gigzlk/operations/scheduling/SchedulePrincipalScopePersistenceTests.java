@@ -89,6 +89,134 @@ class SchedulePrincipalScopePersistenceTests {
         );
     }
 
+        @Test
+        void applicationRetryWithFreshPrincipalObjectRecoversOriginalResult() {
+            UUID requestId = UUID.randomUUID();
+
+            var firstApplication = syntheticApplication(
+                    new ScheduleVerifiedPrincipal("service-a", "account-a"),
+                    true
+            );
+
+            UUID original = firstApplication.create(
+                    command("untrusted-original-caller", requestId)
+            );
+
+            // A fresh adapter and principal object retain the same stable identity.
+            // Denying new creation also proves this retry uses the saved result.
+            var retryApplication = syntheticApplication(
+                    new ScheduleVerifiedPrincipal("service-a", "account-a"),
+                    false
+            );
+
+            UUID recovered = retryApplication.create(
+                    command("different-untrusted-caller", requestId)
+            );
+
+            assertEquals(original, recovered);
+            assertCounts(1);
+        }
+
+        @Test
+        void anotherServiceCannotReplayThroughSuppliedOwnerScope() {
+            assertApplicationIsolation(
+                    new ScheduleVerifiedPrincipal("service-a", "account-a"),
+                    new ScheduleVerifiedPrincipal("service-b", "account-a")
+            );
+        }
+
+        @Test
+        void anotherAccountCannotReplayThroughSuppliedOwnerScope() {
+            assertApplicationIsolation(
+                    new ScheduleVerifiedPrincipal("service-a", "account-a"),
+                    new ScheduleVerifiedPrincipal("service-a", "account-b")
+            );
+        }
+
+        private void assertApplicationIsolation(
+                ScheduleVerifiedPrincipal owner,
+                ScheduleVerifiedPrincipal other
+        ) {
+            UUID requestId = UUID.randomUUID();
+
+            var ownerApplication = syntheticApplication(owner, true);
+            UUID original = ownerApplication.create(
+                    command("untrusted-caller", requestId)
+            );
+
+            // Supply the owner's exact scope, but independently verify as another
+            // principal. Its namespace has no saved result, so creation is denied.
+            var otherApplication = syntheticApplication(other, false);
+
+            assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> otherApplication.create(
+                            command(owner.callerScope(), requestId)
+                    )
+            );
+
+            assertCounts(1);
+
+            UUID recovered = syntheticApplication(owner, false).create(
+                    command("untrusted-retry-caller", requestId)
+            );
+
+            assertEquals(original, recovered);
+            assertCounts(1);
+        }
+
+        private ScheduleApplicationService syntheticApplication(
+                ScheduleVerifiedPrincipal principal,
+                boolean allowNewCreation
+        ) {
+            ScheduleAuthorization authorization = new ScheduleAuthorization() {
+                @Override
+                public ScheduleVerifiedPrincipal verifyPrincipal(
+                        CreateScheduleCommand attempt
+                ) {
+                    return principal;
+                }
+
+                @Override
+                public void requireAuthorizedAttempt(
+                        CreateScheduleCommand attempt
+                ) {
+                    assertEquals(principal.callerScope(), attempt.callerId());
+                }
+
+                @Override
+                public void requireNewCreation(CreateScheduleCommand attempt) {
+                    if (!allowNewCreation) {
+                        throw new org.springframework.security.access
+                                .AccessDeniedException(
+                                        "Synthetic new creation denied"
+                                );
+                    }
+                }
+
+                @Override
+                public void requireResultDisclosure(
+                        CreateScheduleCommand attempt,
+                        UUID scheduleId
+                ) {
+                    UUID ownedResult = jdbc.queryForObject(
+                            """
+                            SELECT schedule_id
+                            FROM schedule_creation_request
+                            WHERE caller_id = ? AND request_id = ?
+                            """,
+                            UUID.class,
+                            principal.callerScope(),
+                            attempt.requestId()
+                    );
+
+                    assertEquals(ownedResult, scheduleId);
+                }
+            };
+
+            return new ScheduleApplicationService(authorization, creation);
+        }
+
     private void assertSeparateScopes(String firstScope, String secondScope) {
         UUID sharedRequestId = UUID.randomUUID();
 
