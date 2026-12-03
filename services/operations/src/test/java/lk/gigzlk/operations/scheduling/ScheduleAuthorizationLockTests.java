@@ -37,17 +37,26 @@ class ScheduleAuthorizationLockTests {
     private final String caller = "synthetic-" + UUID.randomUUID();
     private final String assignment = "synthetic-" + UUID.randomUUID();
 
-    @AfterEach
-    void cleanUp() {
-        jdbc.update(
-                "DELETE FROM schedule_creation_request WHERE caller_id = ?",
-                caller
-        );
-        jdbc.update(
-                "DELETE FROM work_schedule WHERE assignment_id = ?",
-                assignment
-        );
-    }
+    private final ScheduleVerifiedPrincipal principal =
+            new ScheduleVerifiedPrincipal("synthetic-service", caller);
+
+        @AfterEach
+        void cleanUp() {
+            jdbc.update(
+                    """
+                    DELETE FROM schedule_creation_request
+                    WHERE schedule_id IN (
+                        SELECT id FROM work_schedule
+                        WHERE assignment_id = ?
+                    )
+                    """,
+                    assignment
+            );
+            jdbc.update(
+                    "DELETE FROM work_schedule WHERE assignment_id = ?",
+                    assignment
+            );
+        }
 
     @Test
     void permissionRevokedDuringLockWaitPreventsCreation() throws Exception {
@@ -61,7 +70,7 @@ class ScheduleAuthorizationLockTests {
 
     private void verifyRevocationDuringWait(boolean replay) throws Exception {
         CreateScheduleCommand command = new CreateScheduleCommand(
-                caller,
+                principal.callerScope(),
                 UUID.randomUUID(),
                 assignment,
                 Instant.parse("2026-12-03T03:30:00Z"),
@@ -76,12 +85,24 @@ class ScheduleAuthorizationLockTests {
         AtomicInteger checks = new AtomicInteger();
         CountDownLatch firstCheck = new CountDownLatch(1);
 
-        ScheduleAuthorization authorization = attempt -> {
-            checks.incrementAndGet();
-            if (!allowed.get()) {
-                throw new AccessDeniedException("Synthetic revocation");
+        ScheduleAuthorization authorization = new ScheduleAuthorization() {
+            @Override
+            public ScheduleVerifiedPrincipal verifyPrincipal(
+                    CreateScheduleCommand attempt
+            ) {
+                return principal;
             }
-            firstCheck.countDown();
+
+            @Override
+            public void requireAuthorizedAttempt(
+                    CreateScheduleCommand attempt
+            ) {
+                checks.incrementAndGet();
+                if (!allowed.get()) {
+                    throw new AccessDeniedException("Synthetic revocation");
+                }
+                firstCheck.countDown();
+            }
         };
 
         var application = new ScheduleApplicationService(
@@ -89,8 +110,8 @@ class ScheduleAuthorizationLockTests {
                 creation
         );
 
-        String lockKey = caller.length()
-                + ":" + caller
+        String lockKey = command.callerId().length()
+                + ":" + command.callerId()
                 + ":" + command.requestId();
 
         var executor = java.util.concurrent.Executors
@@ -179,11 +200,13 @@ class ScheduleAuthorizationLockTests {
                 expected,
                 jdbc.queryForObject(
                         """
-                        SELECT count(*) FROM schedule_creation_request
-                        WHERE caller_id = ?
+                        SELECT count(*)
+                        FROM schedule_creation_request r
+                        JOIN work_schedule s ON s.id = r.schedule_id
+                        WHERE s.assignment_id = ?
                         """,
                         Integer.class,
-                        caller
+                        assignment
                 )
         );
 

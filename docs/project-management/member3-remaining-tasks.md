@@ -6,10 +6,10 @@ Update this checklist in each relevant feature PR.
 
 ## Current task — Scheduling principal scope
 
-- [ ] Commit the principal-scope helper and tests; local suite: 59 passed.
-- [ ] Push the branch and create a PR.
+- [x] Commit the principal-scope helper and tests; local suite: 59 passed.
+- [x] Push the branch and create a PR.
 - [ ] Complete review and required CI checks.
-- [ ] Merge the PR and update local main.
+- [x] Merge the PR and update local main.
 - [ ] Review scope encoding and identity namespaces with Member 2.
 - [ ] Define compatibility rules for existing stored caller IDs.
 - [ ] Derive caller scope from verified service/account identities.

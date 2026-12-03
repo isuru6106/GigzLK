@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.security.access.AccessDeniedException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,6 +12,18 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ScheduleApplicationServiceTests {
+
+        private final ScheduleVerifiedPrincipal principal =
+            new ScheduleVerifiedPrincipal(
+                    "synthetic-service",
+                    "synthetic-account"
+            );
+
+    @BeforeEach
+    void configureSyntheticPrincipal() {
+        when(authorization.verifyPrincipal(any(CreateScheduleCommand.class)))
+                .thenReturn(principal);
+    }
 
     private final ScheduleAuthorization authorization =
             mock(ScheduleAuthorization.class);
@@ -34,6 +47,87 @@ class ScheduleApplicationServiceTests {
         );
 
         verifyNoInteractions(creation);
+    }
+
+        @Test
+    void suppliedCallerIdIsReplacedWithVerifiedScope() {
+        CreateScheduleCommand expected = command();
+        CreateScheduleCommand supplied = new CreateScheduleCommand(
+                "untrusted-caller",
+                expected.requestId(),
+                expected.assignmentId(),
+                expected.startsAt(),
+                expected.endsAt(),
+                expected.timeZone()
+        );
+
+        UUID id = UUID.randomUUID();
+        simulatePersistence(expected, id, true);
+
+        assertEquals(id, application.create(supplied));
+
+        verify(authorization).verifyPrincipal(supplied);
+        verify(creation).create(
+                eq(expected), any(Runnable.class), any(Runnable.class)
+        );
+        verify(authorization).requireResultDisclosure(expected, id);
+    }
+
+    @Test
+    void missingVerifiedPrincipalPreventsPersistenceAccess() {
+        when(authorization.verifyPrincipal(any(CreateScheduleCommand.class)))
+                .thenReturn(null);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command())
+        );
+
+        verifyNoInteractions(creation);
+        verify(authorization, never()).requireAuthorizedAttempt(any());
+    }
+
+    @Test
+    void changedPrincipalAfterLockPreventsCreationAndDisclosure() {
+        CreateScheduleCommand command = command();
+        simulatePersistence(command, UUID.randomUUID(), true);
+
+        var changed = new ScheduleVerifiedPrincipal(
+                "synthetic-service",
+                "another-account"
+        );
+
+        when(authorization.verifyPrincipal(any(CreateScheduleCommand.class)))
+                .thenReturn(principal, changed);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization, never()).requireNewCreation(any());
+        verify(authorization, never()).requireResultDisclosure(any(), any());
+    }
+
+    @Test
+    void changedPrincipalBeforeDisclosurePreventsReturningResult() {
+        CreateScheduleCommand command = command();
+        simulatePersistence(command, UUID.randomUUID(), false);
+
+        var changed = new ScheduleVerifiedPrincipal(
+                "another-service",
+                "synthetic-account"
+        );
+
+        when(authorization.verifyPrincipal(any(CreateScheduleCommand.class)))
+                .thenReturn(principal, principal, changed);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> application.create(command)
+        );
+
+        verify(authorization, never()).requireResultDisclosure(any(), any());
     }
 
     @Test
@@ -195,7 +289,7 @@ class ScheduleApplicationServiceTests {
 
     private CreateScheduleCommand command() {
         return new CreateScheduleCommand(
-                "synthetic-principal",
+                principal.callerScope(),
                 UUID.randomUUID(),
                 "synthetic-assignment",
                 Instant.parse("2026-12-03T03:30:00Z"),
