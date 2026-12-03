@@ -7,7 +7,8 @@ Reviewers: Members 2 and 4.
 ## Current implementation
 
 Operations has schedule persistence and internal idempotent creation.
-The local regression suite passed 30 tests before merge.
+Latest local regression: 72 tests passed, with no failures, errors
+or skipped tests. Earlier validation counts below are historical.
 All business HTTP requests remain denied.
 
 ScheduleCreationService is a persistence primitive, not an authorized
@@ -208,4 +209,79 @@ Coverage includes post-commit disclosure denial and original-key recovery.
 The runtime adapter continues to deny access. Live adapters, verified
 principal encoding, detailed lifecycle/replay/disclosure policy and
 commit-time authorization races remain unresolved.
+Business HTTP routes remain denied.
+
+## Verified principal boundary and compatibility proposal — 2026-12-03
+
+### Implemented isolated boundary
+
+ScheduleAuthorization.verifyPrincipal supplies the independently verified
+calling-service and delegated-account identities. The application derives
+the storage caller scope from those identities, replacing the callerId
+supplied in the command.
+
+ScheduleVerifiedPrincipal is a value object, not authentication proof.
+Constructing it does not verify a service, account or session.
+
+SchedulePrincipalScope uses versioned, length-prefixed UTF-8 encoding
+and SHA-256 to produce an sc1: scope. Service and account identities
+remain distinct, case-sensitive components without normalization.
+The exact encoding and authoritative identity namespaces require review.
+
+The application checks principal identity initially, after acquiring the
+creation-request advisory lock and before result disclosure.
+Missing principals or identity changes deny the operation.
+
+Authorization checks for the current attempt, new creation and actual
+result disclosure remain separate. Disclosure occurs after commit;
+a disclosure denial does not roll back a committed schedule.
+
+### Verified scenarios
+
+The local Operations suite passed 72 tests.
+
+Synthetic adapters verify that:
+- Fresh principal objects with the same service/account identities
+  recover the original result without new-creation permission.
+- Changing the supplied callerId does not change the verified scope.
+- Another service or account cannot retrieve the owner's result by
+  supplying the owner's scope and request ID.
+- Principal changes at the defined revalidation points deny access.
+- Permission revocation during the advisory-lock wait prevents creation
+  and replay.
+
+These scenarios do not establish real token refresh, session validity,
+revocation checking or service-audience verification.
+
+### Proposed compatibility rules — pending review
+
+Existing arbitrary caller_id values must not be interpreted as verified
+service/account identities, including values that resemble sc1: scopes.
+
+Do not fall back from a derived scope to a supplied or legacy caller ID.
+Do not automatically copy or reassign legacy request records.
+
+Before live use, inventory existing records and establish their origin.
+Any migration must use independently established ownership, detect
+collisions and preserve request fingerprints and schedule bindings.
+
+If ownership cannot be established, deny recovery and use a reviewed
+reconciliation process. Do not automatically retry with a new request ID:
+that could create another schedule.
+
+The same verified service/account identities retain their retry namespace
+across renewed credentials. Identity renames, issuer changes, namespace
+changes and future encoding versions require an explicit compatibility
+decision; do not silently reinterpret existing records.
+
+### Remaining dependencies
+
+This compatibility section is a proposal, not an accepted migration policy.
+Live service authentication, delegated-session validation, authoritative
+assignment context, lifecycle permissions and freshness rules remain pending.
+
+Revalidation does not eliminate authorization changes after the check
+and before database commit.
+
+The runtime adapter continues to deny access.
 Business HTTP routes remain denied.
