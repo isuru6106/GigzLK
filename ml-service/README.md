@@ -169,3 +169,15 @@ The matching endpoint currently has no caller authentication.
 Use synthetic data on loopback only until authorization is implemented.
 
 See ../docs/ml/matching-v1.md for the proposed contract and boundaries.
+
+## CI runtime image vulnerability report
+
+After building the ML runtime image, the ML CI job scans the image in the
+runner's local Docker engine with [Trivy](https://trivy.dev/docs/latest/target/container_image/).
+The job logs show known high and critical vulnerabilities in installed
+operating-system and Python packages, including entries without a fix.
+
+This is a report-only baseline. Vulnerability findings do not fail the job,
+but a build, test, or scanner error still fails it. The image stays on the
+runner. CI does not push an image or deploy it. Source scanning, other images
+and a vulnerability gate are separate work.
