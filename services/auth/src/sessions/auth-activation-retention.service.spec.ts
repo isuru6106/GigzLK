@@ -595,6 +595,27 @@ describe('AuthActivationRetentionService', () => {
     });
   });
 
+  it('validates the same release identity it passes to authority and persistence', async () => {
+    const supplied = input();
+    const readReleaseId = jest
+      .fn()
+      .mockReturnValueOnce(releaseId)
+      .mockReturnValue('invalid-release-id');
+    Object.defineProperty(supplied, 'releaseId', { get: readReleaseId });
+
+    await expect(service.release(supplied)).resolves.toMatchObject({
+      status: 'RELEASED',
+    });
+
+    expect(readReleaseId).toHaveBeenCalledTimes(1);
+    expect(requireRelease).toHaveBeenCalledWith(input());
+    expect(updateReservations).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { retentionReleaseId: releaseId, retentionReleasedAt: now },
+      }),
+    );
+  });
+
   it('maps persistence failure to an operational error', async () => {
     updateReservations.mockRejectedValue(new Error('PRIVATE_STORAGE_FAILURE'));
 
