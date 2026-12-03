@@ -334,8 +334,7 @@ DisputeOutboxPublicationRepository provides:
 - markPublished: record acknowledgement for the current unexpired lease.
 - scheduleRetry: return the current unexpired claim to pending work.
 
-No scheduler, publication worker, broker client or live delivery is
-enabled by this implementation.
+Scheduling, broker clients and live delivery remain disabled.
 
 ### Claims and ordering
 
@@ -377,7 +376,7 @@ Lease fencing protects database bookkeeping. It cannot cancel an
 external send already in progress or provide exactly-once delivery.
 
 The repository does not implement retry classification, exponential
-backoff, jitter, quarantine or alerts. Those remain worker requirements.
+backoff, jitter, quarantine or alerts. Those remain production requirements.
 
 ### Data and permissions
 
@@ -416,7 +415,7 @@ Hosted verification for this change remains pending.
 
 ### Remaining delivery work
 
-- Implement the publication worker and broker adapter.
+- Implement the reviewed broker adapter and production invocation.
 - Agree the wire envelope, topic, ACLs and retention.
 - Implement bounded retry policy, quarantine and operational alerts.
 - Verify crash recovery around broker acceptance.
@@ -426,3 +425,18 @@ Hosted verification for this change remains pending.
 No Kafka delivery, Notification delivery or financial execution is
 enabled. Business routes and live integrations remain disabled.
 Issue #98 remains open.
+
+## 16. Internal worker
+
+The internal worker performs one attempt per explicit call. Its adapter receives
+the original event facts, and confirmed destination acknowledgement precedes
+publication bookkeeping. A lost lease or unconfirmed write ends the call.
+See the [service README](../../services/dispute/README.md#internal-single-attempt-worker)
+for retry and interruption behavior. The transport record is internal. The
+wire envelope and live destination still require review.
+
+The three worker integration cases run in the existing
+`DisputeOutboxPublicationIT` CI entry. They cover the default adapter,
+transaction boundaries, stable retry facts and acknowledgement after lease
+expiry. The PostgreSQL regression passed 69 tests and the runtime permission
+checks on 3 December 2026.
