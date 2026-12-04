@@ -87,7 +87,8 @@ Update this checklist in each relevant feature PR.
 - [ ] Agree production timing values, attendance enforcement, and the evidence required for no-show escalation.
 - [ ] Test timezone and boundary cases.
 - [x] Store attendance outbox events atomically with new transitions. Local Maven verify passed 155 tests.
-- [ ] Publish durable attendance events.
+- [x] Verify isolated attendance outbox publication with leased retries and a test transport. Local Maven verify passed 160 tests, including five publication cases.
+- [ ] Publish durable attendance events through a reviewed live broker contract.
 - [ ] Integrate scheduling and emergency workflows.
 - [ ] Test authorization, duplicates and fraud/edge cases.
 - [ ] Complete frontend and end-to-end integration.
