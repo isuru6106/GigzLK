@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -23,6 +25,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -566,6 +570,94 @@ class DisputeOutboxPublicationIT {
         var ready = claim();
         assertTrue(publications.markPublished(ready.eventId(), ready.leaseToken()));
         assertBacklog(0, 0, 0, 0, 0, Optional.empty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1_000, 10_000})
+    void measuresBacklogAtSyntheticScale(int eventsPerState) {
+        seedBacklog(eventsPerState);
+        var oldest = Optional.ofNullable(jdbc.queryForObject("""
+            SELECT min(occurred_at) FROM dispute.dispute_outbox
+            """, OffsetDateTime.class)).map(OffsetDateTime::toInstant);
+        assertTrue(oldest.isPresent());
+
+        var expected = new DisputeOutboxPublicationRepository.BacklogSnapshot(
+            eventsPerState, eventsPerState, eventsPerState, eventsPerState, eventsPerState, oldest
+        );
+        assertEquals(expected, publications.backlogSnapshot()); // Warm up the query path.
+
+        long[] elapsedNanos = new long[7];
+        for (int index = 0; index < elapsedNanos.length; index++) {
+            long start = System.nanoTime();
+            var snapshot = publications.backlogSnapshot();
+            elapsedNanos[index] = System.nanoTime() - start;
+            assertEquals(expected, snapshot);
+        }
+        Arrays.sort(elapsedNanos);
+        System.out.printf(Locale.ROOT,
+            "Outbox backlog scale: events=%d samples=%d min_ms=%.3f median_ms=%.3f max_ms=%.3f%n",
+            eventsPerState * 6, elapsedNanos.length, elapsedNanos[0] / 1_000_000.0,
+            elapsedNanos[elapsedNanos.length / 2] / 1_000_000.0,
+            elapsedNanos[elapsedNanos.length - 1] / 1_000_000.0);
+    }
+
+    private void seedBacklog(int eventsPerState) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            jdbc.update("""
+                INSERT INTO dispute.dispute_case (
+                    id, assignment_id, opened_by_account_id, reason_code,
+                    description, status, version, created_at, updated_at
+                )
+                SELECT gen_random_uuid(), ?, 'synthetic-opener', 'SYNTHETIC_TEST',
+                       'Synthetic backlog fixture', 'OPEN', 1,
+                       transaction_timestamp(), transaction_timestamp()
+                FROM generate_series(1, ?)
+                """, assignmentId, eventsPerState * 6);
+            jdbc.update("""
+                INSERT INTO dispute.dispute_history (
+                    id, dispute_id, case_version, action, actor_account_id,
+                    correlation_id, event_id, created_at
+                )
+                SELECT gen_random_uuid(), id, 1, 'OPEN_CASE', 'synthetic-opener',
+                       id, id, created_at
+                FROM dispute.dispute_case
+                WHERE assignment_id = ?
+                """, assignmentId);
+            jdbc.update("""
+                INSERT INTO dispute.dispute_outbox (
+                    event_id, aggregate_id, aggregate_version, event_type,
+                    schema_version, correlation_id, occurred_at
+                )
+                SELECT id, id, 1, 'DISPUTE_OPENED', 1, id, created_at
+                FROM dispute.dispute_case
+                WHERE assignment_id = ?
+                """, assignmentId);
+            jdbc.update("""
+                WITH numbered AS (
+                    SELECT id, (row_number() OVER (ORDER BY id) - 1) % 6 AS bucket
+                    FROM dispute.dispute_case
+                    WHERE assignment_id = ?
+                )
+                INSERT INTO dispute.dispute_outbox_publication (
+                    event_id, status, attempt_count, next_attempt_at,
+                    lease_token, lease_expires_at, published_at
+                )
+                SELECT id,
+                       CASE WHEN bucket IN (1, 2) THEN 'PENDING'
+                            WHEN bucket IN (3, 4) THEN 'IN_FLIGHT'
+                            ELSE 'PUBLISHED' END,
+                       1,
+                       CASE WHEN bucket = 1 THEN transaction_timestamp() - interval '1 hour'
+                            WHEN bucket = 2 THEN transaction_timestamp() + interval '1 hour'
+                            ELSE transaction_timestamp() END,
+                       CASE WHEN bucket IN (3, 4) THEN gen_random_uuid() END,
+                       CASE WHEN bucket = 3 THEN transaction_timestamp() + interval '1 hour'
+                            WHEN bucket = 4 THEN transaction_timestamp() - interval '1 hour' END,
+                       CASE WHEN bucket = 5 THEN transaction_timestamp() END
+                FROM numbered
+                WHERE bucket != 0
+                """, assignmentId);
+        });
     }
 
     private void assertBacklog(long untracked, long due, long delayed, long active,
