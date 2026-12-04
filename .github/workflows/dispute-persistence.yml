@@ -144,6 +144,14 @@ jobs:
           wait_for_readiness 503 '{"status":"DOWN"}'
           echo "Packaged Dispute readiness returned DOWN while PostgreSQL was paused."
 
+          liveness="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+            --write-out '%{http_code}' "$runtime_url/actuator/health/liveness")"
+          if [[ "$liveness" != '{"status":"UP"}200' ]]; then
+            echo "Expected Dispute liveness HTTP 200 with status UP while PostgreSQL was paused. Actual response: $liveness"
+            exit 1
+          fi
+          echo "Packaged Dispute liveness stayed UP while PostgreSQL was paused."
+
           docker unpause "$container_id" >/dev/null
           database_paused=false
           wait_for_readiness 200 '{"status":"UP"}'
