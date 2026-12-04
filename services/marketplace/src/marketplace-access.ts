@@ -41,7 +41,7 @@ function decode(segment: string, maximum: number): Buffer {
   return value;
 }
 
-function parseObject(bytes: Buffer): Record<string, unknown> {
+export function parseStrictJsonObject(bytes: Buffer): Record<string, unknown> {
   try {
     const text = utf8.decode(bytes);
     const value: unknown = JSON.parse(text);
@@ -84,8 +84,8 @@ export class MarketplaceAccessVerifier {
     const parts = match[1].split('.');
     if (parts.length !== 3) throw invalid();
     const [encodedHeader, encodedClaims, encodedSignature] = parts;
-    const header = parseObject(decode(encodedHeader, 512));
-    const claims = parseObject(decode(encodedClaims, 2048));
+    const header = parseStrictJsonObject(decode(encodedHeader, 512));
+    const claims = parseStrictJsonObject(decode(encodedClaims, 2048));
     const signature = decode(encodedSignature, 4096);
     if (Object.keys(header).length !== 3 || header.alg !== 'RS256' ||
         header.typ !== 'at+jwt' || typeof header.kid !== 'string' ||

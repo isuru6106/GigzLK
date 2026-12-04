@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/marketplace.cjs"
+    "test": "npm run build && node --test test/auth-jwks-resolver.cjs test/marketplace.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.7",
