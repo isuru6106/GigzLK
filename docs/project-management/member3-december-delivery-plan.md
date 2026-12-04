@@ -167,7 +167,9 @@ described in the Notification CI workflow. Keep the background worker
 stopped while they run. The [local worker guide](../deployment/notification-worker-local.md)
 documents how to start the continuously polling simulator with the
 matching encryption key. This verification exercised the worker through
-tests. The standalone polling process was not exercised.
+tests. A subsequent standalone process smoke on December 4 verified encrypted
+processing, status recovery, duplicate suppression, payload removal and
+graceful shutdown in a temporary schema. See the local worker guide.
 
 Real email delivery, Auth submission, verification links from the
 frontend, and live service authorization remain pending. The HTTP suite
