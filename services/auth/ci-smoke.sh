@@ -60,3 +60,14 @@ docker run --rm --network "$network" --user node -e DATABASE_URL="$database_url"
     "$migration_image" ./node_modules/.bin/prisma migrate deploy
 
 probe ready 200 UP
+
+echo 'Stopping disposable PostgreSQL'
+docker stop --time 5 "$database" >/dev/null
+probe live 200 UP
+probe ready 503 DOWN
+
+echo 'Restarting disposable PostgreSQL'
+docker start "$database" >/dev/null
+wait_for docker exec "$database" pg_isready -q -h 127.0.0.1 -U auth_smoke -d auth_smoke
+wait_for probe ready 200 UP
+probe live 200 UP
