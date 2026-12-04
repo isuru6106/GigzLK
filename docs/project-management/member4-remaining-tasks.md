@@ -82,5 +82,11 @@ rolled back and preserved the existing view. The
 the reproducible local checks, evidence and staging prerequisites. Approved
 staging access and a recovery target are pending.
 
+[PR #186](https://github.com/isuru6106/GigzLK/pull/186) merged at `4bcf528`.
+The next independent runtime check starts the packaged Dispute image with
+the persistence profile and fresh PostgreSQL. It checks database-backed
+readiness and confirms the Dispute API stays closed before the integration
+and runtime-permission tests run. Staging access remains pending.
+
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.

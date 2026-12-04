@@ -33,12 +33,16 @@ jobs:
             -t gigzlk-dispute:persistence-tests \
             ./services/dispute
 
-      - name: Verify persistence against a fresh database
+      - name: Build packaged runtime image
+        run: docker build --progress=plain -t gigzlk-dispute:persistence-runtime ./services/dispute
+
+      - name: Verify packaged startup and persistence against a fresh database
         shell: bash
         run: |
           set -euo pipefail
 
           compose_file="services/dispute/compose.persistence-test.yaml"
+          runtime_container=
 
           export DISPUTE_TEST_DB_PASSWORD
           export DISPUTE_MIGRATION_PASSWORD
@@ -57,6 +61,12 @@ jobs:
             trap - EXIT
             if [ "$result" -ne 0 ]; then
               docker compose -f "$compose_file" logs --tail 100 || true
+            fi
+            if [[ -n "$runtime_container" ]]; then
+              if [[ "$result" != 0 ]]; then
+                docker logs --tail 100 "$runtime_container" || true
+              fi
+              docker rm -f "$runtime_container" >/dev/null 2>&1 || true
             fi
             docker compose -f "$compose_file" down --volumes \
               >/dev/null 2>&1 || true
@@ -95,6 +105,42 @@ jobs:
 
           export DISPUTE_DB_USERNAME=dispute_runtime
           export DISPUTE_MIGRATION_USERNAME=dispute_migrator
+
+          runtime_container="$(docker run -d \
+            --network gigzlk-dispute-persistence-test_default \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -p '127.0.0.1::8080' \
+            -e SPRING_PROFILES_ACTIVE=persistence \
+            -e DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test \
+            -e DISPUTE_DB_USERNAME -e DISPUTE_DB_PASSWORD \
+            -e DISPUTE_MIGRATION_USERNAME -e DISPUTE_MIGRATION_PASSWORD \
+            gigzlk-dispute:persistence-runtime)"
+          runtime_url="http://$(docker port "$runtime_container" 8080/tcp)"
+          ready=false
+          for attempt in {1..30}; do
+            if body="$(curl --fail --silent --connect-timeout 2 --max-time 3 \
+              "$runtime_url/actuator/health/readiness")" && [[ "$body" == '{"status":"UP"}' ]]; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            echo "Packaged Dispute runtime did not become ready."
+            exit 1
+          fi
+          echo "Packaged Dispute runtime returned database-backed readiness UP."
+
+          status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+            --output /dev/null --write-out '%{http_code}' "$runtime_url/api/v1/disputes")"
+          if [[ "$status" != 403 ]]; then
+            echo "Packaged Dispute API returned $status instead of 403."
+            exit 1
+          fi
+          echo "Packaged Dispute API stayed closed in the persistence profile."
+          docker rm -f "$runtime_container" >/dev/null
+          runtime_container=
 
           docker run --rm --network host \
             -e DISPUTE_DB_URL \
