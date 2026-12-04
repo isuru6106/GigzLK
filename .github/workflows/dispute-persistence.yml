@@ -110,6 +110,39 @@ jobs:
           export DISPUTE_DB_USERNAME=dispute_runtime
           export DISPUTE_MIGRATION_USERNAME=dispute_migrator
 
+          invalid_migration_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$invalid_migration_password"
+          runtime_container="$(docker run -d \
+            --network gigzlk-dispute-persistence-test_default \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e SPRING_PROFILES_ACTIVE=persistence \
+            -e 'DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test?connectTimeout=3&socketTimeout=3' \
+            -e DISPUTE_DB_USERNAME -e DISPUTE_DB_PASSWORD \
+            -e DISPUTE_MIGRATION_USERNAME \
+            -e DISPUTE_MIGRATION_PASSWORD="$invalid_migration_password" \
+            gigzlk-dispute:persistence-runtime)"
+          exited=false
+          for attempt in {1..30}; do
+            if [[ "$(docker inspect --format '{{.State.Status}}' "$runtime_container")" == exited ]]; then
+              exited=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$exited" != true ]] \
+            || [[ "$(docker inspect --format '{{.State.ExitCode}}' "$runtime_container")" == 0 ]]; then
+            echo "Dispute must fail startup with invalid migration credentials."
+            exit 1
+          fi
+          if ! docker logs "$runtime_container" 2>&1 | grep -F 'password authentication failed for user "dispute_migrator"'; then
+            echo "Dispute exited without the expected migration authentication failure."
+            exit 1
+          fi
+          docker rm "$runtime_container" >/dev/null
+          runtime_container=
+          echo "Packaged Dispute rejected invalid migration credentials."
+
           runtime_container="$(docker run -d \
             --network gigzlk-dispute-persistence-test_default \
             --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
