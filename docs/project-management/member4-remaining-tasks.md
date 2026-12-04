@@ -75,21 +75,13 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #174](https://github.com/isuru6106/GigzLK/pull/174) merged at `cda7dc5`.
-The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47291511566/job/144900786325)
-verified login and isolation for ten PostgreSQL service roles. This follow-up
-checks Redis authentication on both sides of a restart and verifies that a
-synthetic cache entry disappears, as expected with snapshots and append-only
-persistence disabled. Application behavior after a cold cache still needs
-separate verification.
-
-[PR #175](https://github.com/isuru6106/GigzLK/pull/175) merged at `5717e62`.
-The [hosted Redis check](https://github.com/isuru6106/GigzLK/actions/runs/47299210662/job/144926223147)
-confirmed authenticated access after restart and loss of the synthetic entry.
-No implemented Redis runtime consumer was found in tracked application code.
-The independent Auth overlay check validates rendered internal networking,
-no published Auth ports, and restricted database secret mounts using synthetic
-configuration. Runtime and live integration verification remain separate.
+[PR #177](https://github.com/isuru6106/GigzLK/pull/177) merged at `346269d`.
+The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47300148368/job/144929362988)
+verified the rendered Auth overlay's private network and secret mounts. This
+follow-up dumps a synthetic table and restores it into a separate disposable
+PostgreSQL database as the ML service role, then checks both restored rows.
+This exercises a table-level logical restore. Full database backups, ownership
+and grant restoration, and staging recovery remain to be verified.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
