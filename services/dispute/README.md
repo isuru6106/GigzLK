@@ -724,3 +724,15 @@ request deadlines, authorized state transitions, and live routes disabled.
 Verification on isolated PostgreSQL 17 applied V1 through V5 and passed
 all 74 persistence tests, including five new response-storage checks.
 The runtime permission checks passed.
+
+## Runtime image vulnerability report
+
+After tests and the container smoke check pass, Dispute CI scans the
+locally built runtime image with Trivy. The job log lists high and critical
+findings for operating-system packages and application libraries, including
+findings without a fix. Findings are reported for triage. A scanner error
+fails the workflow.
+
+The scan does not publish the image, deploy it, or change the persistence
+workflow. The report covers the built runtime image and its installed
+packages, so source scanning remains separate.
