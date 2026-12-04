@@ -33,7 +33,8 @@ public record DisputeCaseSummary(
             );
         }
 
-        if (!status.equals("OPEN") && !status.equals("UNDER_REVIEW")) {
+        if (!status.equals("OPEN") && !status.equals("UNDER_REVIEW")
+                && !status.equals("AWAITING_RESPONSE")) {
             throw new IllegalArgumentException(
                 "Unsupported case summary status"
             );

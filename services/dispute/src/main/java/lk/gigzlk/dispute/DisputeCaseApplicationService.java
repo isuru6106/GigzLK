@@ -147,6 +147,71 @@ public class DisputeCaseApplicationService {
         return result;
     }
 
+    public DisputeCaseRepository.MutationResult requestResponse(
+            DisputeAuthorization.ProofReference proof,
+            UUID idempotencyKey,
+            UUID caseId,
+            long expectedVersion,
+            String requestedAccountId,
+            UUID correlationId) {
+
+        requireProof(proof);
+        Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+        Objects.requireNonNull(caseId, "caseId");
+        Objects.requireNonNull(correlationId, "correlationId");
+
+        var operation = DisputeAuthorization.Operation.REQUEST_RESPONSE;
+        String targetId = caseId.toString();
+
+        var caller = requireCaller(
+            authorization.authorizeAttempt(
+                proof, operation, targetId
+            )
+        );
+
+        var result = Objects.requireNonNull(
+            mutations.requestResponse(
+                caller.callerScope(),
+                idempotencyKey,
+                caseId,
+                expectedVersion,
+                caller.accountId(),
+                requestedAccountId,
+                correlationId,
+                () -> {
+                    authorization.authorizeNewMutation(
+                        proof,
+                        operation,
+                        targetId,
+                        caller
+                    );
+                    authorization.authorizeResponseRecipient(
+                        proof, caseId, caller, requestedAccountId
+                    );
+                }
+            ),
+            "mutation result"
+        );
+
+        requireResultCase(result);
+
+        if (!caseId.equals(result.caseId())) {
+            throw new IllegalStateException(
+                "Mutation result does not match the requested case"
+            );
+        }
+
+        authorization.authorizeResult(
+            proof,
+            operation,
+            targetId,
+            caller,
+            result.caseId()
+        );
+
+        return result;
+    }
+
     private static void requireProof(
             DisputeAuthorization.ProofReference proof) {
 
