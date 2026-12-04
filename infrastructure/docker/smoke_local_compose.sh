@@ -60,15 +60,42 @@ SQL
     echo "PostgreSQL login and role isolation passed for $database."
 done
 
-anonymous=$("${compose[@]}" exec -T redis redis-cli --raw ping)
-authenticated=$("${compose[@]}" exec -T redis sh -ec '
-    REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw ping
-')
-if [[ $anonymous != 'NOAUTH Authentication required.' || $authenticated != PONG ]]; then
-    echo "Redis authentication check failed." >&2
+redis_authenticated() {
+    "${compose[@]}" exec -T redis sh -ec '
+        REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli --raw "$@"
+    ' sh "$@"
+}
+
+check_redis_authentication() {
+    local anonymous authenticated
+    anonymous=$("${compose[@]}" exec -T redis redis-cli --raw ping)
+    authenticated=$(redis_authenticated ping)
+    if [[ $anonymous != 'NOAUTH Authentication required.' || $authenticated != PONG ]]; then
+        echo "Redis authentication check failed." >&2
+        exit 1
+    fi
+}
+
+check_redis_authentication
+echo "Redis rejected anonymous access and accepted authenticated PING."
+
+cache_key=gigzlk:ci:restart
+cache_value=redis-restart-smoke
+if [[ $(redis_authenticated set "$cache_key" "$cache_value") != OK ||
+      $(redis_authenticated get "$cache_key") != "$cache_value" ]]; then
+    echo "Redis could not round-trip the synthetic cache entry before restart." >&2
     exit 1
 fi
-echo "Redis rejected anonymous access and accepted authenticated PING."
+
+"${compose[@]}" stop redis
+"${compose[@]}" up -d --no-recreate --wait --wait-timeout 60 redis
+
+check_redis_authentication
+if [[ $(redis_authenticated exists "$cache_key") != 0 ]]; then
+    echo "Redis retained the synthetic cache entry despite disabled persistence." >&2
+    exit 1
+fi
+echo "Redis recovered authenticated access and discarded the cache entry after restart."
 
 topic=gigzlk.ci.smoke.v1
 "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh \
