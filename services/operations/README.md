@@ -102,7 +102,9 @@ Live QR/GPS verification and evidence cutover remain pending.
 
 Flyway V10 adds durable local events for new attendance transitions.
 The event and transition commit together, including the proof receipt
-when evidence is used. Event publishing and consumers remain pending.
+when evidence is used. Flyway V11 adds publication leases and status.
+An internal worker processes one event per call through a supplied
+transport. Live broker publishing and consumers remain pending.
 
 ## Build and test
 

@@ -252,3 +252,25 @@ Rows are created only for new transitions. Existing attendance records
 have no retroactive events. Proof references, digests, and location data
 are outside the outbox. Publication, an external event contract,
 consumer deduplication, access and retention remain pending.
+
+## Isolated attendance outbox publication
+
+Flyway V11 adds publication state to existing and future outbox rows.
+The internal worker claims one event per call with a 60-second lease.
+PostgreSQL skips locked rows. Check-out waits for any stored unpublished
+check-in for the same schedule and worker. Check-out can proceed if
+check-in occurred before outbox events were recorded.
+
+The worker calls a supplied transport outside the database transaction.
+Acknowledgment marks the row published only while the claim token is
+current. An unacknowledged or uncertain attempt schedules a retry after
+30 seconds. Interrupted work can be reclaimed after lease expiry.
+Retries reuse the stored event ID. If a send succeeds and local
+acknowledgment is lost, a retry may send the event again. A future
+consumer must deduplicate by event ID.
+
+The worker has no scheduler or live transport. The internal transport
+shape is for this foundation. An external event contract, worker identity
+disclosure, broker setup, consumer integration and retention still need
+review. A persistently failing check-in blocks its corresponding
+check-out until an operational recovery policy is agreed.
