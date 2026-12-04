@@ -5,6 +5,7 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 example="$root/infrastructure/docker/.env.example"
 fixture=$(mktemp)
+archive=
 project="gigzlk-smoke-${BASHPID}-${RANDOM}"
 compose=(docker compose --project-name "$project" --env-file "$fixture"
     -f "$root/infrastructure/docker/compose.yaml")
@@ -19,6 +20,7 @@ cleanup() {
         status=1
     fi
     rm -f -- "$fixture"
+    if [[ -n $archive ]]; then rm -f -- "$archive"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -73,6 +75,8 @@ postgres_ml() {
 CREATE ROLE member4_restore_reader NOLOGIN;
 CREATE DATABASE gigzlk_ml_restore OWNER gigzlk_ml;
 REVOKE ALL ON DATABASE gigzlk_ml_restore FROM PUBLIC;
+CREATE DATABASE gigzlk_ml_restore_conflict OWNER gigzlk_ml;
+REVOKE ALL ON DATABASE gigzlk_ml_restore_conflict FROM PUBLIC;
 SQL
 
 postgres_ml psql -Xq -v ON_ERROR_STOP=1 -d gigzlk_ml <<'SQL'
@@ -84,8 +88,9 @@ CREATE VIEW public.member4_restore_view AS SELECT id, payload FROM public.member
 GRANT SELECT ON public.member4_restore_fixture TO member4_restore_reader;
 SQL
 
-postgres_ml pg_dump --format=custom -d gigzlk_ml |
-    postgres_ml pg_restore --single-transaction --exit-on-error -d gigzlk_ml_restore
+archive=$(mktemp)
+postgres_ml pg_dump --format=custom -d gigzlk_ml > "$archive"
+postgres_ml pg_restore --single-transaction --exit-on-error -d gigzlk_ml_restore < "$archive"
 
 restored=$(postgres_ml psql -XAt -v ON_ERROR_STOP=1 -d gigzlk_ml_restore \
     -c 'SELECT id, payload FROM public.member4_restore_view ORDER BY id;')
@@ -108,6 +113,32 @@ if [[ $restored_access != t ]]; then
     exit 1
 fi
 echo "PostgreSQL full logical restore preserved fixture rows, view, table owner and read grant."
+
+postgres_ml psql -Xq -v ON_ERROR_STOP=1 -d gigzlk_ml_restore_conflict <<'SQL'
+CREATE VIEW public.member4_restore_view AS SELECT 99 AS id, 'preexisting'::text AS payload;
+SQL
+
+if restore_output=$(postgres_ml pg_restore --verbose --single-transaction --exit-on-error \
+    -d gigzlk_ml_restore_conflict < "$archive" 2>&1); then
+    echo "PostgreSQL unexpectedly restored over the existing view." >&2
+    exit 1
+fi
+if [[ $restore_output != *'creating TABLE "public.member4_restore_fixture"'* ||
+      $restore_output != *'relation "member4_restore_view" already exists'* ]]; then
+    printf 'PostgreSQL restore failed for an unexpected reason:\n%s\n' "$restore_output" >&2
+    exit 1
+fi
+
+rollback_state=$(postgres_ml psql -XAt -v ON_ERROR_STOP=1 -d gigzlk_ml_restore_conflict <<'SQL'
+SELECT to_regclass('public.member4_restore_fixture') IS NULL, id, payload
+FROM public.member4_restore_view;
+SQL
+)
+if [[ $rollback_state != 't|99|preexisting' ]]; then
+    echo "PostgreSQL failed restore left partial objects or changed the existing view." >&2
+    exit 1
+fi
+echo "PostgreSQL rolled back the conflicting restore and preserved the existing view."
 
 redis_authenticated() {
     "${compose[@]}" exec -T redis sh -ec '

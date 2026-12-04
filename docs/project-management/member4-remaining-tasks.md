@@ -75,13 +75,14 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #178](https://github.com/isuru6106/GigzLK/pull/178) merged at `36200af`.
-The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47300887299/job/144931841449)
-verified a table-level restore. This follow-up restores a full logical dump
-of the disposable ML database and checks the rows through a restored view,
-the table owner, and the reader's recovered SELECT grant. Roles and the
-target database's CONNECT policy are provisioned separately. Staging
-recovery and restoration of cluster-wide roles remain unverified.
+[PR #180](https://github.com/isuru6106/GigzLK/pull/180) merged at `8701464`.
+The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47302013240/job/144935623019)
+verified a full logical restore of the disposable ML database, including
+fixture rows, view, table owner and read grant. The rollback follow-up
+reuses the same archive against a separate database with a conflicting
+view. It verifies that the failed transaction leaves the original view
+intact and removes the partially restored table. Cluster roles and
+staging recovery remain unverified.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
