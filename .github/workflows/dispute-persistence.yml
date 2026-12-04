@@ -36,13 +36,14 @@ jobs:
       - name: Build packaged runtime image
         run: docker build --progress=plain -t gigzlk-dispute:persistence-runtime ./services/dispute
 
-      - name: Verify packaged startup and persistence against a fresh database
+      - name: Verify packaged startup, database recovery, and persistence
         shell: bash
         run: |
           set -euo pipefail
 
           compose_file="services/dispute/compose.persistence-test.yaml"
           runtime_container=
+          database_paused=false
 
           export DISPUTE_TEST_DB_PASSWORD
           export DISPUTE_MIGRATION_PASSWORD
@@ -59,6 +60,9 @@ jobs:
           cleanup() {
             result=$?
             trap - EXIT
+            if [[ "$database_paused" == true ]]; then
+              docker unpause "$container_id" >/dev/null || true
+            fi
             if [ "$result" -ne 0 ]; then
               docker compose -f "$compose_file" logs --tail 100 || true
             fi
@@ -112,25 +116,38 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             -p '127.0.0.1::8080' \
             -e SPRING_PROFILES_ACTIVE=persistence \
-            -e DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test \
+            -e 'DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test?connectTimeout=3&socketTimeout=3' \
             -e DISPUTE_DB_USERNAME -e DISPUTE_DB_PASSWORD \
             -e DISPUTE_MIGRATION_USERNAME -e DISPUTE_MIGRATION_PASSWORD \
             gigzlk-dispute:persistence-runtime)"
           runtime_url="http://$(docker port "$runtime_container" 8080/tcp)"
-          ready=false
-          for attempt in {1..30}; do
-            if body="$(curl --fail --silent --connect-timeout 2 --max-time 3 \
-              "$runtime_url/actuator/health/readiness")" && [[ "$body" == '{"status":"UP"}' ]]; then
-              ready=true
-              break
-            fi
-            sleep 1
-          done
-          if [[ "$ready" != true ]]; then
-            echo "Packaged Dispute runtime did not become ready."
-            exit 1
-          fi
+          wait_for_readiness() {
+            local expected_code="$1" expected_body="$2" attempt response
+            for attempt in {1..30}; do
+              if response="$(curl --silent --connect-timeout 2 --max-time 12 \
+                --write-out '%{http_code}' "$runtime_url/actuator/health/readiness")" \
+                && [[ "$response" == "${expected_body}${expected_code}" ]]; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Expected Dispute readiness HTTP $expected_code with $expected_body. Last response: $response"
+            return 1
+          }
+
+          wait_for_readiness 200 '{"status":"UP"}'
           echo "Packaged Dispute runtime returned database-backed readiness UP."
+
+          # Pausing preserves the migrated database on the test container's tmpfs.
+          docker pause "$container_id" >/dev/null
+          database_paused=true
+          wait_for_readiness 503 '{"status":"DOWN"}'
+          echo "Packaged Dispute readiness returned DOWN while PostgreSQL was paused."
+
+          docker unpause "$container_id" >/dev/null
+          database_paused=false
+          wait_for_readiness 200 '{"status":"UP"}'
+          echo "The running Dispute container recovered readiness after PostgreSQL resumed."
 
           status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
             --output /dev/null --write-out '%{http_code}' "$runtime_url/api/v1/disputes")"
