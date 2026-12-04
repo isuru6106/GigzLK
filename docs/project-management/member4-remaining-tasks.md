@@ -75,18 +75,16 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #161](https://github.com/isuru6106/GigzLK/pull/161) merged at
-`f170549`. The [Auth scan](https://github.com/isuru6106/GigzLK/actions/runs/47272662527/job/144838770829)
-confirmed the three targeted Bookworm findings cleared. It reported 24 high
-and 1 critical OS findings, and 22 high and 1 critical Node package findings.
+[PR #162](https://github.com/isuru6106/GigzLK/pull/162) merged at `f7af648`.
+The [Auth scan](https://github.com/isuru6106/GigzLK/actions/runs/47273703125/job/144842228716)
+confirmed the 19 npm-bundled tar findings cleared. The four remaining Node
+findings were body-parser, cross-spawn, effect, and multer.
 
-The Auth production lockfile contains body-parser (Express), multer (NestJS),
-effect (Prisma configuration), and cross-spawn (cross-env and foreground-child).
-It does not resolve tar as a production package. This follow-up removes npm and
-npx from the final filesystem after the locked production install. Hosted CI
-checks their absence, parses the application entry point, loads the native
-Argon2 module, and scans the resulting image. Use that scan to verify which
-findings cleared before selecting Auth dependency updates.
+This follow-up refreshes the Auth lockfile within the existing parent ranges.
+It resolves body-parser 2.4.0 for CVE-2026-111181 and cross-spawn 7.1.2 for
+CVE-2026-137199. Verify both against the hosted runtime scan. The existing
+Prisma and NestJS parent packages pin effect and multer, respectively.
+Review compatible parent releases for those two findings next.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
