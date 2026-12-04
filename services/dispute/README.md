@@ -678,6 +678,30 @@ attempts. The snapshot contains aggregate counts and a timestamp. It adds
 no endpoint, background polling or automatic metrics query. Periodic use
 requires a performance review because the snapshot scans outbox state.
 
+The PostgreSQL scale test seeds 6,000 and 60,000 synthetic events with
+equal groups for the five unpublished states and published events. It
+checks the exact counts and prints minimum, median and maximum durations
+for seven calls after a warm-up. The measurements include JDBC and
+transaction overhead and exclude fixture setup and assertion time.
+
+Use the existing isolated persistence-test database and run from the
+Dispute service directory:
+
+```powershell
+.\mvnw.cmd -B -ntp "-Dtest=DisputeOutboxPublicationIT#measuresBacklogAtSyntheticScale" test
+```
+
+Local PostgreSQL 17 run on 3 December 2026:
+
+| Total events | Unpublished | Minimum | Median | Maximum |
+| ---: | ---: | ---: | ---: | ---: |
+| 6,000 | 5,000 | 11.5 ms | 16.5 ms | 35.9 ms |
+| 60,000 | 50,000 | 82.6 ms | 100.8 ms | 126.8 ms |
+
+The test has no fixed speed threshold. It measures a fresh synthetic
+workload without concurrent workers. Review representative data and
+concurrency before setting a production collection interval.
+
 ## Private response storage (V5)
 
 Flyway V5 adds two private tables for response requests and participant
