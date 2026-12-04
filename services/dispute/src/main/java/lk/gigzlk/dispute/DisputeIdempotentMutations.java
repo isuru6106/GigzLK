@@ -252,6 +252,24 @@ public class DisputeIdempotentMutations {
         );
     }
 
+    public DisputeCaseRepository.MutationResult lifecycle(
+            String callerScope, UUID key, DisputeLifecycleMutation command,
+            String actorAccountId, UUID correlationId, Runnable authorizeNewMutation) {
+
+        Objects.requireNonNull(correlationId, "correlationId");
+        Objects.requireNonNull(authorizeNewMutation, "authorizeNewMutation");
+        String fingerprint = DisputeRequestFingerprint.lifecycle(command, actorAccountId);
+        return execute(callerScope, command.operation().name(), key,
+            command.caseId().toString(), fingerprint,
+            () -> {
+                jdbc.query("""
+                    SELECT id FROM dispute.dispute_case WHERE id = ? FOR NO KEY UPDATE
+                    """, (row, number) -> row.getObject("id", UUID.class), command.caseId());
+                authorizeNewMutation.run();
+            },
+            () -> repository.lifecycle(command, actorAccountId, correlationId));
+    }
+
     private DisputeCaseRepository.MutationResult execute(
             String callerScope,
             String operation,

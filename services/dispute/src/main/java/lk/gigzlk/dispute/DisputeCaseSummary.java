@@ -34,7 +34,10 @@ public record DisputeCaseSummary(
         }
 
         if (!status.equals("OPEN") && !status.equals("UNDER_REVIEW")
-                && !status.equals("AWAITING_RESPONSE")) {
+                && !status.equals("AWAITING_RESPONSE")
+                && !status.equals("RESOLVED")
+                && !status.equals("WITHDRAWN")
+                && !status.equals("CLOSED")) {
             throw new IllegalArgumentException(
                 "Unsupported case summary status"
             );

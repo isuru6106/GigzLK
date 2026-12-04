@@ -711,6 +711,37 @@ or latency under a concurrent workload.
 
 ## Private response storage (V5)
 
+### Remaining internal lifecycle (V7)
+
+The application boundary supports respond, resolve, withdraw and close.
+Responses on OPEN or UNDER_REVIEW retain state. Answering the current open
+request requires its ID and recorded recipient, marks it ANSWERED and returns
+the case to UNDER_REVIEW. Resolution requires UNDER_REVIEW and creates one
+immutable decision. Withdrawal requires OPEN and the opener. Closure accepts
+RESOLVED or WITHDRAWN. Other transitions conflict.
+
+All mutations use an expected version and caller/operation-scoped durable
+idempotency. Case changes, response/decision records, history, outbox and
+saved results share one transaction. Mutation authorization follows the case
+lock, while attempt and result authorization apply to both new work and
+replay. Withdrawal and closure rationales are retained in history.
+
+Internal list reads are assignment-scoped, ordered by created_at and ID,
+with keyset cursors. History is ordered by case version with an exclusive
+afterVersion. Both require an explicit limit from 1 through 100 and current
+authorization of the query and exact page, including empty outcomes.
+These pages are independent database snapshots. History returns only
+version, action and timestamp. Live cursor serialization and disclosure
+contracts remain pending.
+
+V7 extends the existing schema without editing V1–V6. Decision records are
+append-only through runtime grants. Response text accepts up to 4000 code
+points, decision rationale up to 4000, withdrawal/closure rationale up to
+2000 and opaque internal outcome codes up to 100. Outcome vocabularies,
+deadlines, active-case uniqueness and reopening remain subject to review.
+Financial capability remains UNAVAILABLE. Business HTTP, live authority,
+Notification delivery and evidence integrations remain disabled.
+
 ### Internal response requests (V6)
 
 The internal application service now supports requestResponse from
