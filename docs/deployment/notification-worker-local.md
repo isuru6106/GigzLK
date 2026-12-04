@@ -52,3 +52,25 @@ Cancellation is best effort once delivery begins.
   configuration and rotation remain pending.
 - Database integration tests use synthetic keys. Do not run the local
   worker alongside those tests.
+## Standalone process smoke
+
+After generating the Prisma client and building Notification, run from
+`services/notification` with the background worker stopped:
+
+```powershell
+node --env-file=.env.test test/worker-process-smoke.cjs
+```
+
+The smoke requires the local `gigzlk_notification_test` database. It
+creates a randomly named schema, applies migrations, and queues one
+encrypted synthetic request with a temporary key. It forks the built
+polling entry point and verifies simulated acceptance, one attempt,
+status recovery by request ID, duplicate acceptance, and payload removal.
+
+The process receives a stop message over IPC, which invokes its SIGTERM
+handler on Windows and Unix. The smoke verifies a successful exit and
+the worker's shutdown message. It removes only its generated schema and
+restores the parent database URL after the run.
+
+Verified on December 4, 2026. This exercises the standalone simulator.
+Real email provider delivery and live authorization remain pending.
