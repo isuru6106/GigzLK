@@ -75,14 +75,18 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #160](https://github.com/isuru6106/GigzLK/pull/160) merged at
-`fc6628b`. The [Auth baseline scan](https://github.com/isuru6106/GigzLK/actions/runs/47270774244/job/144832542337)
-reported 30 high and 1 critical OS finding and 22 high and 1 critical Node package
-finding. This follow-up upgrades the installed Bookworm packages
-`libpam-modules`, `libzstd1`, and `zlib1g` using the base image's existing
-Debian repositories. It targets CVE-2025-6020, CVE-2026-124851, and
-CVE-2026-85091. Verify the next image scan before marking those findings cleared.
-Review the residual Bookworm and Node dependency findings separately.
+[PR #161](https://github.com/isuru6106/GigzLK/pull/161) merged at
+`f170549`. The [Auth scan](https://github.com/isuru6106/GigzLK/actions/runs/47272662527/job/144838770829)
+confirmed the three targeted Bookworm findings cleared. It reported 24 high
+and 1 critical OS findings, and 22 high and 1 critical Node package findings.
+
+The Auth production lockfile contains body-parser (Express), multer (NestJS),
+effect (Prisma configuration), and cross-spawn (cross-env and foreground-child).
+It does not resolve tar as a production package. This follow-up removes npm and
+npx from the final filesystem after the locked production install. Hosted CI
+checks their absence, parses the application entry point, loads the native
+Argon2 module, and scans the resulting image. Use that scan to verify which
+findings cleared before selecting Auth dependency updates.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
