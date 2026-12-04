@@ -37,13 +37,16 @@ with the persisted record on success, including exact retries. Body-supplied
 identities and unexpected fields are rejected. Responses carry
 `Cache-Control: no-store`.
 
-The host must supply a trusted Auth key resolver and write authority. The
-resolver must enforce the Auth key freshness and rotation contract. Its
-authoritative unknown-key result yields 401, and verification infrastructure
-failure yields 503. The write authority must enforce current account and
+Use `new AuthJwksResolver(configuredUrl)` as the host's key resolver. It fetches
+the configured Auth discovery URL, validates the bounded public RSA key set,
+and coalesces refreshes. Known keys normally refresh after 60 seconds, may
+survive a failed refresh for less than 300 seconds, and are never used past
+that limit. An authoritative unknown-key result yields 401. Unavailable
+discovery or refresh suppression without a usable key yields 503.
+The write authority must enforce current account and
 session eligibility and operation-specific permission. Token claims alone
 do not grant write access. The test uses a local signing key and synthetic
-write authority. Live adapters, route review, and BFF wiring are still
+write authority. A live write-authority adapter, route review, and BFF wiring are still
 required before deployment.
 
 ## Verify
