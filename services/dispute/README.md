@@ -702,6 +702,13 @@ The test has no fixed speed threshold. It measures a fresh synthetic
 workload without concurrent workers. Review representative data and
 concurrency before setting a production collection interval.
 
+A separate concurrency test holds a publication row lock while updating
+its lease in an open transaction. Using another connection, the snapshot
+completes while the lock is still held and sees the committed lease.
+A later snapshot sees the expired lease after the writer commits.
+This verifies one row-lock scenario and does not benchmark throughput
+or latency under a concurrent workload.
+
 ## Private response storage (V5)
 
 Flyway V5 adds two private tables for response requests and participant
