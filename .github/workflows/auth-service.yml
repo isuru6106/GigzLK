@@ -84,6 +84,12 @@ jobs:
       - name: Run PostgreSQL activation race checks
         run: node scripts/check-auth-activation-races.cjs
 
+      - name: Run PostgreSQL admission maintenance checks
+        run: node scripts/check-auth-admission-maintenance.cjs
+
+      - name: Run PostgreSQL restore epoch race checks
+        run: node scripts/check-auth-admission-epoch-race.cjs
+
       - name: Build runtime image
         run: docker build -t gigzlk-auth:ci .
 
