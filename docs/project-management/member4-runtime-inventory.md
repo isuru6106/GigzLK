@@ -29,9 +29,10 @@ The scan reported 24 high and one critical OS findings.
 
 ## Next verification
 
-- Add an isolated Auth image startup and health smoke against disposable
-  PostgreSQL after checking what its runtime and migration profiles require.
-  The current image check parses the entry point and loads Argon2.
+- [Auth startup smoke](https://github.com/isuru6106/GigzLK/pull/167) verified
+  liveness and the readiness transition after migration. The recovery follow-up
+  checks liveness and readiness while the same disposable PostgreSQL container
+  is stopped and after it restarts. Gateway-to-Auth coverage remains separate.
 - Agree packaging and smoke-test ownership for Operations, Payment,
   Notification and the frontend. Confirm the shared dependency image
   maintenance policy and any scan requirements.

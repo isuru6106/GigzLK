@@ -79,11 +79,13 @@ integration remain separate evidence.
 The hosted Auth scan confirmed the multer finding cleared. Stable Prisma
 still pins effect 3.20.0, pending its upstream update. The
 [runtime and hosted CI inventory](member4-runtime-inventory.md) records
-packaging, check coverage, and the remaining evidence gaps. The next
-independent milestone adds an isolated Auth image startup and health check.
-The hosted workflow starts the built runtime with disposable PostgreSQL and
-checks liveness, startup before schema migration, and readiness after the real
-Prisma migrations. Review hosted results before recording verification.
+packaging, check coverage, and the remaining evidence gaps.
+
+[PR #167](https://github.com/isuru6106/GigzLK/pull/167) merged at `4ce3ab2`.
+Its [hosted smoke test](https://github.com/isuru6106/GigzLK/actions/runs/47287638381/job/144888080962)
+verified liveness, readiness before migration, and readiness after all Prisma
+migrations. The follow-up checks that Auth stays alive and becomes unready when
+PostgreSQL stops, then becomes ready again without restarting Auth.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
