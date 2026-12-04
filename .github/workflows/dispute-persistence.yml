@@ -36,7 +36,7 @@ jobs:
       - name: Build packaged runtime image
         run: docker build --progress=plain -t gigzlk-dispute:persistence-runtime ./services/dispute
 
-      - name: Verify packaged startup, database recovery, and persistence
+      - name: Verify packaged startup, database recovery, restart, and persistence
         shell: bash
         run: |
           set -euo pipefail
@@ -148,6 +148,29 @@ jobs:
           database_paused=false
           wait_for_readiness 200 '{"status":"UP"}'
           echo "The running Dispute container recovered readiness after PostgreSQL resumed."
+
+          migration_history() {
+            docker exec "$container_id" psql -X -At -v ON_ERROR_STOP=1 \
+              -U dispute_test_admin -d gigzlk_dispute_test \
+              -c 'SELECT to_jsonb(history) FROM dispute.flyway_schema_history AS history ORDER BY installed_rank'
+          }
+
+          history_before_restart="$(migration_history)"
+          if [[ -z "$history_before_restart" ]]; then
+            echo "Packaged startup did not record any Flyway migrations."
+            exit 1
+          fi
+
+          docker restart "$runtime_container" >/dev/null
+          runtime_url="http://$(docker port "$runtime_container" 8080/tcp)"
+          wait_for_readiness 200 '{"status":"UP"}'
+
+          history_after_restart="$(migration_history)"
+          if [[ "$history_after_restart" != "$history_before_restart" ]]; then
+            echo "Flyway migration history changed during the packaged runtime restart."
+            exit 1
+          fi
+          echo "Packaged Dispute recovered after restart with its Flyway history intact."
 
           status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
             --output /dev/null --write-out '%{http_code}' "$runtime_url/api/v1/disputes")"
