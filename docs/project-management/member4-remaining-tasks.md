@@ -80,7 +80,10 @@ The hosted Auth scan confirmed the multer finding cleared. Stable Prisma
 still pins effect 3.20.0, pending its upstream update. The
 [runtime and hosted CI inventory](member4-runtime-inventory.md) records
 packaging, check coverage, and the remaining evidence gaps. The next
-independent milestone is an isolated Auth image startup and health check.
+independent milestone adds an isolated Auth image startup and health check.
+The hosted workflow starts the built runtime with disposable PostgreSQL and
+checks liveness, startup before schema migration, and readiness after the real
+Prisma migrations. Review hosted results before recording verification.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.

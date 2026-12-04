@@ -71,6 +71,11 @@ jobs:
             node -e "require(\"argon2\")"
           '
 
+      - name: Verify Auth startup and readiness against disposable PostgreSQL
+        run: |
+          docker build --target build -t gigzlk-auth-migrate:ci .
+          bash ./ci-smoke.sh gigzlk-auth:ci gigzlk-auth-migrate:ci
+
       - name: Report high and critical runtime image vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
