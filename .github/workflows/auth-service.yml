@@ -27,6 +27,21 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_auth_ci
 
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_auth_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_auth_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -57,6 +72,14 @@ jobs:
 
       - name: Run HTTP tests with mocked dependencies
         run: npm run test:e2e -- --runInBand
+
+      - name: Apply migrations to the temporary Auth database
+        run: npx --no-install prisma migrate deploy
+
+      - name: Run PostgreSQL admission and retention checks
+        run: |
+          node scripts/check-auth-admission.cjs
+          node scripts/check-auth-activation-retention.cjs
 
       - name: Build runtime image
         run: docker build -t gigzlk-auth:ci .
