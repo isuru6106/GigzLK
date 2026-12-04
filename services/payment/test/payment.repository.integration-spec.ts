@@ -93,17 +93,36 @@ describe('Payment repository with PostgreSQL', () => {
   const fixturePath = process.env.MEMBER3_COMPLETION_FIXTURE;
   if (fixturePath) {
     it('rehearses Operations completion through Payment approval and release', async () => {
-      const fixture: {
-        assignmentId: string;
-        submissionId: string;
-        workerId: string;
-        otherWorkerId: string;
-        publisherId: string;
-        beforeApproval: boolean;
-        wrongWorkerApproved: boolean;
-        approvedAt: string;
-      } = JSON.parse(readFileSync(fixturePath, 'utf8'));
-
+      const parsed: unknown = JSON.parse(readFileSync(fixturePath, 'utf8'));
+      if (typeof parsed !== 'object' || parsed === null) {
+        throw new Error('Invalid completion fixture');
+      }
+      const fixture = {
+        assignmentId: Reflect.get(parsed, 'assignmentId') as unknown,
+        submissionId: Reflect.get(parsed, 'submissionId') as unknown,
+        workerId: Reflect.get(parsed, 'workerId') as unknown,
+        otherWorkerId: Reflect.get(parsed, 'otherWorkerId') as unknown,
+        publisherId: Reflect.get(parsed, 'publisherId') as unknown,
+        beforeApproval: Reflect.get(parsed, 'beforeApproval') as unknown,
+        wrongWorkerApproved: Reflect.get(
+          parsed,
+          'wrongWorkerApproved',
+        ) as unknown,
+        approvedAt: Reflect.get(parsed, 'approvedAt') as unknown,
+      };
+      if (
+        typeof fixture.assignmentId !== 'string' ||
+        typeof fixture.submissionId !== 'string' ||
+        typeof fixture.workerId !== 'string' ||
+        typeof fixture.otherWorkerId !== 'string' ||
+        typeof fixture.publisherId !== 'string' ||
+        typeof fixture.beforeApproval !== 'boolean' ||
+        typeof fixture.wrongWorkerApproved !== 'boolean' ||
+        typeof fixture.approvedAt !== 'string'
+      ) {
+        throw new Error('Invalid completion fixture fields');
+      }
+      const publisherId = fixture.publisherId;
       const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
       for (const id of [
         fixture.assignmentId,
@@ -134,16 +153,16 @@ describe('Payment repository with PostgreSQL', () => {
       // Test-only bridge. Payment's current live port accepts an assignment ID only.
       const approvals = new PaymentApprovalService(
         {
-          async checkSession(token) {
+          checkSession(token) {
             expect(token).toBe(fixtureToken);
-            return { accountId: fixture.publisherId };
+            return Promise.resolve({ accountId: publisherId });
           },
         },
         {
-          async canReadPayment() {
-            return false;
+          canReadPayment() {
+            return Promise.resolve(false);
           },
-          async canApprovePayment(accountId, assignmentId) {
+          canApprovePayment(accountId, assignmentId) {
             return (
               accountId === fixture.publisherId &&
               assignmentId === fixture.assignmentId
@@ -151,8 +170,10 @@ describe('Payment repository with PostgreSQL', () => {
           },
         },
         {
-          async isCompleted(assignmentId) {
-            return assignmentId === fixture.assignmentId && completionResult;
+          isCompleted(assignmentId) {
+            return Promise.resolve(
+              assignmentId === fixture.assignmentId && completionResult,
+            );
           },
         },
         repository,
