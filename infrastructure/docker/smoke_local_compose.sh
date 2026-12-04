@@ -66,29 +66,48 @@ postgres_ml() {
     ' sh "$@"
 }
 
+"${compose[@]}" exec -T postgres sh -ec '
+    PGPASSWORD="$POSTGRES_PASSWORD" exec psql -Xqw -h 127.0.0.1 -U "$POSTGRES_USER" \
+        -d postgres -v ON_ERROR_STOP=1
+' <<'SQL'
+CREATE ROLE member4_restore_reader NOLOGIN;
+CREATE DATABASE gigzlk_ml_restore OWNER gigzlk_ml;
+REVOKE ALL ON DATABASE gigzlk_ml_restore FROM PUBLIC;
+SQL
+
 postgres_ml psql -Xq -v ON_ERROR_STOP=1 -d gigzlk_ml <<'SQL'
 CREATE TABLE public.member4_restore_fixture (id integer PRIMARY KEY, payload text NOT NULL);
 INSERT INTO public.member4_restore_fixture VALUES
     (1, 'restore-first'),
     (2, 'restore-second');
+CREATE VIEW public.member4_restore_view AS SELECT id, payload FROM public.member4_restore_fixture;
+GRANT SELECT ON public.member4_restore_fixture TO member4_restore_reader;
 SQL
 
-"${compose[@]}" exec -T postgres sh -ec '
-    PGPASSWORD="$POSTGRES_PASSWORD" exec createdb -h 127.0.0.1 -U "$POSTGRES_USER" \
-        -w --owner gigzlk_ml gigzlk_ml_restore
-'
-
-postgres_ml pg_dump --format=custom --table=public.member4_restore_fixture -d gigzlk_ml |
-    postgres_ml pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
-        -d gigzlk_ml_restore
+postgres_ml pg_dump --format=custom -d gigzlk_ml |
+    postgres_ml pg_restore --single-transaction --exit-on-error -d gigzlk_ml_restore
 
 restored=$(postgres_ml psql -XAt -v ON_ERROR_STOP=1 -d gigzlk_ml_restore \
-    -c 'SELECT id, payload FROM public.member4_restore_fixture ORDER BY id;')
+    -c 'SELECT id, payload FROM public.member4_restore_view ORDER BY id;')
 if [[ $restored != $'1|restore-first\n2|restore-second' ]]; then
-    echo "PostgreSQL restore did not recover the expected fixture rows." >&2
+    echo "PostgreSQL restore did not recover the expected rows through the restored view." >&2
     exit 1
 fi
-echo "PostgreSQL restored both fixture rows into a separate database."
+
+restored_access=$(postgres_ml psql -XAt -v ON_ERROR_STOP=1 -d gigzlk_ml_restore <<'SQL'
+SELECT pg_get_userbyid(relowner) = 'gigzlk_ml'
+    AND has_table_privilege('member4_restore_reader', oid, 'SELECT')
+    AND NOT has_table_privilege('member4_restore_reader', oid, 'INSERT,UPDATE,DELETE')
+    AND NOT has_database_privilege('member4_restore_reader', current_database(), 'CONNECT')
+FROM pg_class
+WHERE oid = 'public.member4_restore_fixture'::regclass;
+SQL
+)
+if [[ $restored_access != t ]]; then
+    echo "PostgreSQL restored ownership or permissions did not match expectations." >&2
+    exit 1
+fi
+echo "PostgreSQL full logical restore preserved fixture rows, view, table owner and read grant."
 
 redis_authenticated() {
     "${compose[@]}" exec -T redis sh -ec '
