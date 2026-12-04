@@ -7,7 +7,12 @@ const {
   MarketplaceSessionService,
 } = require('../dist/sessions/marketplace-session.service.js');
 
+const {
+  MarketplaceSessionStateService,
+} = require('../dist/sessions/marketplace-session-state.service.js');
+
 const database = new DatabaseService();
+const stateService = new MarketplaceSessionStateService(database);
 const service = new MarketplaceSessionService(database);
 
 const accountId = randomUUID();
@@ -216,6 +221,63 @@ async function main() {
       'PASS: default credential version and authentication deadline persisted correctly.',
     );
 
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const proof = {
+      sub: accountId,
+      sid: stored.id,
+      aud: 'marketplace',
+      iat: nowSeconds,
+      exp: nowSeconds + 300,
+      auth_time: Math.floor(authenticatedAt.getTime() / 1000),
+    };
+    const expectInvalid = (claims) => assert.rejects(
+      () => stateService.checkVerifiedClaims(claims),
+      (error) => error.getStatus() === 401 && error.getResponse().code === 'SESSION_INVALID',
+    );
+    assert.deepEqual(await stateService.checkVerifiedClaims(proof), {
+      status: 'ACTIVE',
+      accountId,
+      sessionId: stored.id,
+      sessionExpiresAt: stored.expiresAt,
+      audience: 'marketplace',
+      authenticationMethods: ['PASSWORD'],
+    });
+    await expectInvalid({ ...proof, sub: randomUUID() });
+    await expectInvalid({ ...proof, sid: randomUUID() });
+    await expectInvalid({ ...proof, aud: 'admin' });
+    await expectInvalid({ ...proof, auth_time: proof.auth_time - 1 });
+    await expectInvalid({ ...proof, iat: nowSeconds - 1, exp: nowSeconds });
+    await expectInvalid({ ...proof, iat: nowSeconds + 20 });
+
+    await database.client.authSession.update({
+      where: { id: stored.id },
+      data: { expiresAt: new Date((nowSeconds + 60) * 1000) },
+    });
+    await expectInvalid(proof);
+    await database.client.authSession.update({
+      where: { id: stored.id },
+      data: { expiresAt: new Date((nowSeconds - 1) * 1000) },
+    });
+    await expectInvalid(proof);
+    await database.client.authSession.update({
+      where: { id: stored.id },
+      data: { expiresAt: stored.expiresAt, revokedAt: new Date() },
+    });
+    await expectInvalid(proof);
+    await database.client.authSession.update({
+      where: { id: stored.id },
+      data: { revokedAt: null },
+    });
+
+    const unavailableState = new MarketplaceSessionStateService({
+      client: { $queryRaw() { throw new Error('TEST_ONLY_STORE_FAILURE'); } },
+    });
+    await assert.rejects(
+      () => unavailableState.checkVerifiedClaims(proof),
+      (error) => error.getStatus() === 503 && error.getResponse().code === 'AUTH_UNAVAILABLE',
+    );
+    console.log('PASS: current state checks ownership, revocation, expiry and database availability.');
+
     await expectUnavailable(new Date(NaN));
     await expectUnavailable(new Date(Date.now() + 60_000));
     await expectUnavailable(new Date(Date.now() - lifetimeMs - 60_000));
@@ -252,7 +314,8 @@ async function main() {
     await expectRejected(authenticatedAt);
     assert.equal(await sessionCount(), 2);
 
-    console.log('PASS: disabled account cannot create another session.');
+    await expectInvalid(proof);
+    console.log('PASS: disabled account cannot create or use a session.');
 
     await database.client.account.update({
       where: { id: accountId },
@@ -265,7 +328,8 @@ async function main() {
     await expectRejected(authenticatedAt);
     assert.equal(await sessionCount(), 2);
 
-    console.log('PASS: unverified account cannot create another session.');
+    await expectInvalid(proof);
+    console.log('PASS: unverified account cannot create or use a session.');
   } finally {
     try {
       // Only delete the fixture created by this run.
