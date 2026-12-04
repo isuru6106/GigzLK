@@ -75,8 +75,14 @@ integration remain separate evidence.
 
 ## Session handover
 
-PR #159 merged and local main fast-forwarded to 97d571f. The Auth image
-scan uses ci/member4-auth-image-vulnerability-report in a separate worktree.
-The deadline remains 23 December 2026. Review the baseline with Auth owners
-before changing their dependency or image policy. Wait for merge
-confirmation before starting the next milestone.
+[PR #160](https://github.com/isuru6106/GigzLK/pull/160) merged at
+`fc6628b`. The [Auth baseline scan](https://github.com/isuru6106/GigzLK/actions/runs/47270774244/job/144832542337)
+reported 30 high and 1 critical OS finding and 22 high and 1 critical Node package
+finding. This follow-up upgrades the installed Bookworm packages
+`libpam-modules`, `libzstd1`, and `zlib1g` using the base image's existing
+Debian repositories. It targets CVE-2025-6020, CVE-2026-124851, and
+CVE-2026-85091. Verify the next image scan before marking those findings cleared.
+Review the residual Bookworm and Node dependency findings separately.
+
+The deadline remains 23 December 2026. Wait for merge confirmation before
+starting the next milestone.
