@@ -29,6 +29,41 @@ and impact. Request a team decision on a clearly labelled
 fixture-backed demo and keep affected live routes denied. A missing
 authority is a blocker for live integration.
 
+## Live handoff decisions for December 6
+
+Reviewed against main `31602df` on December 4. The
+[Marketplace README](../../services/marketplace/README.md) documents
+job publication, applications, and a JWKS resolver. Selection and
+contract creation are pending. Auth's
+[session state service](../../services/auth/src/sessions/marketplace-session-state.service.ts)
+checks independently verified claims against current session and account
+state. A reviewed calling boundary for Operations and Payment remains
+open.
+
+| Owner to confirm | Concrete question | Evidence needed before wiring |
+| --- | --- | --- |
+| Assignment owner with Member 2 | Which authenticated interface resolves an accepted assignment and binds its contract, worker, publisher, lifecycle, and revision? Which exact actions may each participant perform? | An agreed response and error contract, identifier mapping, and examples for accepted, cancelled, reassigned, and unavailable assignments. Payment currently stores a UUID assignment ID while Operations accepts an opaque reference. |
+| Auth with Member 2, service trust with Member 4 | How do Operations and Payment authenticate themselves and validate delegated user/session proof for their own audience and operation? | Reviewed service permissions, proof transport, issuer/key configuration, current-session and revocation checks, and denial/unavailability behavior. The existing BFF-to-Auth permissions cannot establish these service permissions. |
+| Operations and Payment with the assignment owner | How does Payment obtain the expected submission, worker, publisher, and contract revision for the payment being approved? | A binding from authoritative assignment context to the exact approved Operations submission. Agree freshness and revalidation points, including saved-result retries. An assignment-only completion boolean cannot distinguish different workers' submissions. |
+| Demo owners with Members 1, 2, 3, and 4 | Which parts of the December 20 flow may use explicit synthetic fixtures, and which require live integration? | Written decisions for accepted-assignment fixtures, identity/session adapters, funding and payout mode, frontend entry point, and the Notification path. Record owners and limitations for each approved fixture. |
+
+Each decision needs an owner confirmation and a repository reference.
+The table records questions for review and establishes no policy
+acceptance. No teammate messages have been sent.
+
+By December 6, record the answers or each dependency's owner and expected
+availability. If live authority remains unavailable on December 7,
+request an explicit demo-scope decision. The existing
+[completion-to-Payment rehearsal](#fixture-backed-completion-to-payment-rehearsal)
+provides test evidence for business logic and database writes.
+A fixture-backed demonstration still needs team approval and clear
+labelling.
+
+After the contracts are agreed, implement the adapters and verify
+cross-account denial, wrong audience, expired or revoked sessions,
+unavailable dependencies, changed assignment revisions, and retries.
+Keep affected live business access denied until the relevant adapters
+and negative-path checks pass.
 ## December 4 baseline
 
 Local main was fast-forwarded to `ec422f2`, which includes attendance
