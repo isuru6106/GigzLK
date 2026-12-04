@@ -33,22 +33,32 @@ sed -E 's/^([A-Z_]+_PASSWORD)=$/\1=smoke-only-\1/' "$example" > "$fixture"
 
 "${compose[@]}" up -d --wait --wait-timeout 150 postgres redis kafka
 
-postgres_result=$("${compose[@]}" exec -T postgres sh -ec '
-    export PGPASSWORD="$ML_DB_PASSWORD"
-    exec psql -XAtw -h 127.0.0.1 -U gigzlk_ml -d gigzlk_ml -v ON_ERROR_STOP=1
-' <<'SQL'
-SELECT current_database() = 'gigzlk_ml'
-    AND NOT has_database_privilege(current_user, 'gigzlk_auth', 'CONNECT')
-    AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)
+for service in auth user job application contract payment operations chat notification ml; do
+    password_key="${service^^}_DB_PASSWORD"
+    database="gigzlk_${service}"
+    postgres_result=$("${compose[@]}" exec -T postgres sh -ec '
+        PGPASSWORD=$(printenv "$1")
+        export PGPASSWORD
+        exec psql -XAtw -h 127.0.0.1 -U "$2" -d "$2" -v ON_ERROR_STOP=1
+    ' sh "$password_key" "$database" <<'SQL'
+SELECT current_database() = current_user
+    AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+    AND NOT EXISTS (
+        SELECT FROM pg_database
+        WHERE left(datname, 7) = 'gigzlk_'
+          AND datname <> current_database()
+          AND has_database_privilege(current_user, datname, 'CONNECT')
+    )
 FROM pg_roles
 WHERE rolname = current_user;
 SQL
-)
-if [[ $postgres_result != t ]]; then
-    echo "PostgreSQL ML role or database isolation check failed." >&2
-    exit 1
-fi
-echo "PostgreSQL ML login and role isolation passed."
+    )
+    if [[ $postgres_result != t ]]; then
+        echo "PostgreSQL role or database isolation check failed for $database." >&2
+        exit 1
+    fi
+    echo "PostgreSQL login and role isolation passed for $database."
+done
 
 anonymous=$("${compose[@]}" exec -T redis redis-cli --raw ping)
 authenticated=$("${compose[@]}" exec -T redis sh -ec '

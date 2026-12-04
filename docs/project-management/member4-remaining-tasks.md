@@ -75,13 +75,13 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #169](https://github.com/isuru6106/GigzLK/pull/169) merged at `da7b479`.
-Its [hosted check](https://github.com/isuru6106/GigzLK/actions/runs/47289647554/job/144894694527)
-verified Auth stayed live, became unready during a PostgreSQL outage, and
-recovered readiness in the same container. The independent shared-runtime
-follow-up publishes a synthetic Kafka record, restarts the disposable
-single broker, and checks delivery from its existing data volume. Live
-consumer recovery and production broker resilience remain separate.
+[PR #172](https://github.com/isuru6106/GigzLK/pull/172) merged at `fc164b1`.
+The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47290767863/job/144898349354)
+read the expected Kafka record after restarting the disposable single broker.
+The PostgreSQL follow-up tests each provisioned service role's login to its own
+database, lack of elevated role flags, and lack of CONNECT access to other
+service databases. These checks cover fresh local initialization. Production
+database privileges and cross-service recovery remain separate.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
