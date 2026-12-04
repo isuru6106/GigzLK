@@ -75,14 +75,12 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #180](https://github.com/isuru6106/GigzLK/pull/180) merged at `8701464`.
-The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47302013240/job/144935623019)
-verified a full logical restore of the disposable ML database, including
-fixture rows, view, table owner and read grant. The rollback follow-up
-reuses the same archive against a separate database with a conflicting
-view. It verifies that the failed transaction leaves the original view
-intact and removes the partially restored table. Cluster roles and
-staging recovery remain unverified.
+[PR #184](https://github.com/isuru6106/GigzLK/pull/184) merged at `7d0a24d`.
+The hosted Compose check verified that the conflicting PostgreSQL restore
+rolled back and preserved the existing view. The
+[PostgreSQL recovery rehearsal](../deployment/postgres-recovery.md) records
+the reproducible local checks, evidence and staging prerequisites. Approved
+staging access and a recovery target are pending.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.

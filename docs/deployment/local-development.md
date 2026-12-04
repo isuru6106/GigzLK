@@ -301,3 +301,8 @@ Do not use down -v unless intentionally deleting persistent local data.
 
 Business topic schemas, producers, consumers, retries and dead-letter
 handling remain separate integration work with the domain owners.
+
+## PostgreSQL recovery rehearsal
+
+Use the [PostgreSQL recovery rehearsal](postgres-recovery.md) for the
+disposable Compose restore and rollback checks and the staging handover.
