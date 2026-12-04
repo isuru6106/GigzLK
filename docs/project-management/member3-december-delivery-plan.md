@@ -58,6 +58,28 @@ tracked Dockerfiles. This repository lacks a tracked frontend package
 manifest. Confirm the demo environment and packaging scope with the
 owners before choosing a deployment path.
 
+
+## December 4 joint startup check
+
+Verified on local main `8f0a754`, which contains the [delivery plan
+merge](https://github.com/isuru6106/GigzLK/pull/168) and [Payment and
+Notification startup fix](https://github.com/isuru6106/GigzLK/pull/171).
+PostgreSQL, Redis and Kafka were healthy throughout the check.
+
+| Service | Local joint-session evidence |
+| --- | --- |
+| Operations | The built JAR used the existing Operations test database. Liveness and database readiness returned HTTP 200 before and after the Auth smoke. |
+| Payment | `npm run start:prod` used the existing Payment test configuration. Liveness and database readiness returned HTTP 200 before and after the Auth smoke. |
+| Notification | `npm run start:prod` used the existing Notification test configuration. Liveness returned HTTP 200 before and after the Auth smoke. Message delivery remains unverified. |
+| Auth | The [repository smoke script](../../services/auth/ci-smoke.sh) ran with disposable PostgreSQL while all three host services stayed up. Liveness returned HTTP 200. Readiness returned HTTP 503 before migration, HTTP 200 after all 11 migrations, HTTP 503 during a database stop, and HTTP 200 after restart. |
+
+This run verifies concurrent startup, individual health probes and Auth
+database recovery. The temporary processes and Auth smoke resources
+were stopped after verification. The existing Auth database was left
+untouched. Shared Auth startup still needs its local database URL file
+and migrations. Live Gateway-to-Auth, the frontend entry point,
+assignment and session authority, Notification delivery, and the
+worker-to-payment flow still require separate verification.
 ## Scope behind the demo flow
 
 - **P1 if required for acceptance.** Reminder delivery, live attendance
