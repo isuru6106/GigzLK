@@ -274,3 +274,26 @@ shape is for this foundation. An external event contract, worker identity
 disclosure, broker setup, consumer integration and retention still need
 review. A persistently failing check-in blocks its corresponding
 check-out until an operational recovery policy is agreed.
+
+## Isolated work submission and approval
+
+Flyway V12 stores a single submission per assignment and verified worker.
+The internal submission action records an opaque work reference and a
+database timestamp. A repeat with the same reference returns the existing
+record. A different reference conflicts. Revision and resubmission
+require an agreed workflow.
+
+Approval targets the exact submission ID. Operations verifies the
+publisher again after the row lock, rejects self-approval and requires
+explicit permission against the locked submission. Authorized repeats by
+the recorded publisher return the saved approval. Concurrent approvals
+serialize on the submission row. The runtime authorization adapter
+denies both actions.
+
+A future Payment handoff needs a reviewed, authenticated way to verify
+the approved submission ID and its binding to the authoritative
+assignment, worker, publisher, and applicable contract revision. An
+opaque work reference carries no evidence authority. Payment retains
+funding, holds, and release decisions. Live assignment and session
+authorization, evidence storage, HTTP exposure, and Payment integration
+remain pending.
