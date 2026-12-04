@@ -17,6 +17,11 @@ RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build npm run build
 
 FROM node:24-bookworm-slim AS runtime
 
+# Apply available Debian updates for packages reported by the runtime scan.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libpam-modules libzstd1 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV NODE_ENV=production
 ENV PORT=3006
 
