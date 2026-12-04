@@ -15,12 +15,36 @@ before wiring the providers. The host owns the pool lifecycle.
   the original application. A changed message returns conflict.
 
 The caller must supply a principal derived from verified Auth claims through a
-trusted adapter. These providers expose no HTTP routes. Publisher and worker
+trusted adapter. The providers can also be mounted through the internal HTTP adapter below. Publisher and worker
 profile eligibility, job drafts and closure, withdrawal, selection, Contract
 creation, funding, and BFF integration are subsequent work. Job and Application
 share a database in this slice to enforce the job relationship transactionally.
 The service layout, limits, currency, and downstream payloads require team
 review before public integration.
+
+## Internal HTTP adapter
+
+A Nest host can import `MarketplaceHttpModule.withOptions({ pool, issuer, keys,
+writeAuthority })` to mount:
+
+- `POST /internal/v1/marketplace/jobs` with `requestId`, `title`,
+  `description`, and `budgetMinor` in the JSON body.
+- `POST /internal/v1/marketplace/jobs/:jobId/applications` with `message`.
+
+Both routes accept a single bearer token in the Auth Marketplace RS256
+profile, derive account identity from the verified subject, and return 201
+with the persisted record on success, including exact retries. Body-supplied
+identities and unexpected fields are rejected. Responses carry
+`Cache-Control: no-store`.
+
+The host must supply a trusted Auth key resolver and write authority. The
+resolver must enforce the Auth key freshness and rotation contract. Its
+authoritative unknown-key result yields 401, and verification infrastructure
+failure yields 503. The write authority must enforce current account and
+session eligibility and operation-specific permission. Token claims alone
+do not grant write access. The test uses a local signing key and synthetic
+write authority. Live adapters, route review, and BFF wiring are still
+required before deployment.
 
 ## Verify
 

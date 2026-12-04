@@ -1,0 +1,100 @@
+import {
+  BadRequestException, Body, Controller, DynamicModule, Header, HttpException,
+  Inject, Module, Param, Post, Req, ServiceUnavailableException,
+} from '@nestjs/common';
+import type { IncomingMessage } from 'node:http';
+import type { Pool } from 'pg';
+import {
+  MarketplaceAccessVerifier, type MarketplaceAccessKeys, type MarketplaceWriteAuthority,
+} from './marketplace-access';
+import { MarketplaceModule } from './marketplace.module';
+import { ApplicationSubmission, JobPublication } from './marketplace';
+
+const writeAuthority = Symbol('MarketplaceWriteAuthority');
+
+function exactBody(
+  body: unknown,
+  keys: readonly string[],
+): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).length !== keys.length || !keys.every(key => Object.hasOwn(body, key))) {
+    throw new BadRequestException('Invalid request body');
+  }
+  return body as Record<string, unknown>;
+}
+
+@Controller('internal/v1/marketplace/jobs')
+class MarketplaceWriteController {
+  constructor(
+    @Inject(MarketplaceAccessVerifier) private readonly access: MarketplaceAccessVerifier,
+    @Inject(writeAuthority) private readonly authority: MarketplaceWriteAuthority,
+    @Inject(JobPublication) private readonly jobs: JobPublication,
+    @Inject(ApplicationSubmission) private readonly applications: ApplicationSubmission,
+  ) {}
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  async publish(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const principal = await this.authorize(request, 'PUBLISH_JOB');
+    const { requestId, title, description, budgetMinor } =
+      exactBody(body, ['requestId', 'title', 'description', 'budgetMinor']);
+    if (typeof requestId !== 'string' || typeof title !== 'string' ||
+        typeof description !== 'string' || typeof budgetMinor !== 'number') {
+      throw new BadRequestException('Invalid job publication');
+    }
+    return this.jobs.publish(principal, { requestId, title, description, budgetMinor });
+  }
+
+  @Post(':jobId/applications')
+  @Header('Cache-Control', 'no-store')
+  async submit(
+    @Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown,
+  ) {
+    const principal = await this.authorize(request, 'SUBMIT_APPLICATION');
+    const { message } = exactBody(body, ['message']);
+    if (typeof message !== 'string') throw new BadRequestException('Invalid application');
+    return this.applications.submit(principal, { jobId, message });
+  }
+
+  private async authorize(
+    request: IncomingMessage,
+    operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1],
+  ) {
+    const principal = await this.access.verifyAuthorization(
+      request.headersDistinct.authorization ?? [],
+    );
+    try {
+      await this.authority.requireWrite(principal, operation);
+    } catch (error) {
+      if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) {
+        throw error;
+      }
+      throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE', message: 'Authentication unavailable' });
+    }
+    return principal;
+  }
+}
+
+@Module({})
+export class MarketplaceHttpModule {
+  static withOptions(options: {
+    pool: Pool;
+    issuer: string;
+    keys: MarketplaceAccessKeys;
+    writeAuthority: MarketplaceWriteAuthority;
+  }): DynamicModule {
+    if (typeof options.keys?.get !== 'function' ||
+        typeof options.writeAuthority?.requireWrite !== 'function') {
+      throw new Error('Marketplace Auth keys and write authority are required');
+    }
+    return {
+      module: MarketplaceHttpModule,
+      imports: [MarketplaceModule.withPool(options.pool)],
+      controllers: [MarketplaceWriteController],
+      providers: [
+        { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },
+        { provide: writeAuthority, useValue: options.writeAuthority },
+      ],
+    };
+  }
+}
