@@ -71,6 +71,7 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 - [ ] Implement trusted publisher approval.
 - [ ] Publish durable completion/approval events where required.
 - [x] Verify isolated approved completion lookup by submission, assignment, worker, and publisher. Local Maven verify passed 170 tests, including five lookup cases.
+- [x] Verify the fixture-backed completion-to-Payment rehearsal. Local run passed 171 Operations tests and 26 Payment integration tests.
 - [ ] Connect reviewed completion authority to Payment eligibility.
 - [ ] Test duplicate, rejected and concurrent approval attempts.
 - [ ] Complete frontend and end-to-end integration.

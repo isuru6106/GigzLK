@@ -1,5 +1,10 @@
 package lk.gigzlk.operations.completion;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -30,7 +35,7 @@ class WorkCompletionServiceTests {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
 
-    private final String assignment = "synthetic-completion-" + UUID.randomUUID();
+    private final String assignment = UUID.randomUUID().toString();
     private final TestAuthorization authorization = new TestAuthorization();
 
     @AfterEach
@@ -123,6 +128,61 @@ class WorkCompletionServiceTests {
         assertEquals(1, submissionCount());
     }
 
+    @Test
+    void exportsVerifiedSyntheticCompletionForPaymentRehearsal() throws IOException {
+        var worker = new ScheduleVerifiedPrincipal("synthetic-service", UUID.randomUUID().toString());
+        var publisher = new ScheduleVerifiedPrincipal("synthetic-service", UUID.randomUUID().toString());
+        String otherWorker = UUID.randomUUID().toString();
+        authorization.worker = worker;
+        authorization.publisher = publisher;
+        var service = service();
+        var submission = service.submit(assignment, WORK_REFERENCE);
+        var lookup = new ApprovedCompletionService(jdbc, new ApprovedCompletionAuthorization() {
+            @Override
+            public ScheduleVerifiedPrincipal requireAuthorizedLookup(ApprovedCompletionQuery query) {
+                assertEquals(assignment, query.assignmentId());
+                return publisher;
+            }
+
+            @Override
+            public void requireAuthorizedDisclosure(
+                    ScheduleVerifiedPrincipal principal, ApprovedCompletionQuery query,
+                    Optional<ApprovedCompletion> result
+            ) {
+                assertEquals(publisher, principal);
+            }
+        });
+        var expected = new ApprovedCompletionQuery(
+                submission.id(), assignment, worker.accountIdentity(), publisher.accountIdentity());
+        boolean beforeApproval = lookup.findApproved(expected).isPresent();
+        assertFalse(beforeApproval);
+
+        var approved = service.approve(submission.id());
+        boolean wrongWorkerApproved = lookup.findApproved(new ApprovedCompletionQuery(
+                submission.id(), assignment, otherWorker, publisher.accountIdentity())).isPresent();
+        assertFalse(wrongWorkerApproved);
+        var verified = lookup.findApproved(expected).orElseThrow();
+        assertEquals(approved.approvedAt(), verified.approvedAt());
+
+        String output = System.getenv("MEMBER3_COMPLETION_FIXTURE");
+        if (output != null) {
+            // Every interpolated identity is a generated UUID and the approval time is an Instant.
+            Files.writeString(Path.of(output), """
+                    {
+                      "assignmentId": "%s",
+                      "submissionId": "%s",
+                      "workerId": "%s",
+                      "otherWorkerId": "%s",
+                      "publisherId": "%s",
+                      "beforeApproval": %s,
+                      "wrongWorkerApproved": %s,
+                      "approvedAt": "%s"
+                    }
+                    """.formatted(assignment, verified.submissionId(), worker.accountIdentity(), otherWorker,
+                    publisher.accountIdentity(), beforeApproval, wrongWorkerApproved, verified.approvedAt()),
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        }
+    }
     private int submissionCount() {
         return jdbc.queryForObject("SELECT count(*) FROM work_submission WHERE assignment_id = ?",
                 Integer.class, assignment);
