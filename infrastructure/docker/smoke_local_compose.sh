@@ -60,6 +60,36 @@ SQL
     echo "PostgreSQL login and role isolation passed for $database."
 done
 
+postgres_ml() {
+    "${compose[@]}" exec -T postgres sh -ec '
+        PGPASSWORD="$ML_DB_PASSWORD" exec "$@" -h 127.0.0.1 -U gigzlk_ml -w
+    ' sh "$@"
+}
+
+postgres_ml psql -Xq -v ON_ERROR_STOP=1 -d gigzlk_ml <<'SQL'
+CREATE TABLE public.member4_restore_fixture (id integer PRIMARY KEY, payload text NOT NULL);
+INSERT INTO public.member4_restore_fixture VALUES
+    (1, 'restore-first'),
+    (2, 'restore-second');
+SQL
+
+"${compose[@]}" exec -T postgres sh -ec '
+    PGPASSWORD="$POSTGRES_PASSWORD" exec createdb -h 127.0.0.1 -U "$POSTGRES_USER" \
+        -w --owner gigzlk_ml gigzlk_ml_restore
+'
+
+postgres_ml pg_dump --format=custom --table=public.member4_restore_fixture -d gigzlk_ml |
+    postgres_ml pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+        -d gigzlk_ml_restore
+
+restored=$(postgres_ml psql -XAt -v ON_ERROR_STOP=1 -d gigzlk_ml_restore \
+    -c 'SELECT id, payload FROM public.member4_restore_fixture ORDER BY id;')
+if [[ $restored != $'1|restore-first\n2|restore-second' ]]; then
+    echo "PostgreSQL restore did not recover the expected fixture rows." >&2
+    exit 1
+fi
+echo "PostgreSQL restored both fixture rows into a separate database."
+
 redis_authenticated() {
     "${compose[@]}" exec -T redis sh -ec '
         REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli --raw "$@"
