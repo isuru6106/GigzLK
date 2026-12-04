@@ -572,6 +572,36 @@ class DisputeOutboxPublicationIT {
         assertBacklog(0, 0, 0, 0, 0, Optional.empty());
     }
 
+    @Test
+    void backlogReadsCommittedLeaseWhileConcurrentUpdateHoldsRowLock() throws Exception {
+        openFixture();
+        var claimed = claim();
+        var oldest = Optional.of(claimed.occurredAt());
+        var active = new DisputeOutboxPublicationRepository.BacklogSnapshot(0, 0, 0, 1, 0, oldest);
+
+        try (var reader = Executors.newSingleThreadExecutor();
+             var writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try (var update = writer.prepareStatement("""
+                UPDATE dispute.dispute_outbox_publication
+                SET lease_expires_at = statement_timestamp() - interval '1 second'
+                WHERE event_id = ?
+                """)) {
+                update.setObject(1, claimed.eventId());
+                assertEquals(1, update.executeUpdate());
+
+                var pendingRead = reader.submit(publications::backlogSnapshot);
+                assertEquals(active, pendingRead.get(8, TimeUnit.SECONDS));
+                writer.commit();
+            } finally {
+                // Release the row lock before waiting for the reader on a failed assertion.
+                writer.rollback();
+            }
+        }
+
+        assertBacklog(0, 0, 0, 0, 1, oldest);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {1_000, 10_000})
     void measuresBacklogAtSyntheticScale(int eventsPerState) {
