@@ -297,3 +297,21 @@ opaque work reference carries no evidence authority. Payment retains
 funding, holds, and release decisions. Live assignment and session
 authorization, evidence storage, HTTP exposure, and Payment integration
 remain pending.
+
+## Isolated approved completion lookup
+
+The internal lookup checks a submission ID against the expected assignment,
+worker, and publisher. An exact approved match returns only the submission
+ID and approval timestamp. Missing, pending, and mismatched rows produce
+the same empty result. A different worker's approved submission in the
+same assignment cannot satisfy the lookup.
+
+The service authorizes the exact lookup before reading storage. It checks
+the principal again and authorizes disclosure even for empty results.
+Runtime authorization defaults to denial.
+
+Payment currently stores an assignment UUID and its completion port asks
+about that assignment alone. A live handoff needs a reviewed assignment
+identity mapping and authoritative expected worker, publisher, submission,
+and contract revision. The lookup does not establish contract freshness.
+It exposes no HTTP route and leaves Payment's live client fail-closed.
