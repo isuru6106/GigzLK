@@ -83,5 +83,13 @@ synthetic cache entry disappears, as expected with snapshots and append-only
 persistence disabled. Application behavior after a cold cache still needs
 separate verification.
 
+[PR #175](https://github.com/isuru6106/GigzLK/pull/175) merged at `5717e62`.
+The [hosted Redis check](https://github.com/isuru6106/GigzLK/actions/runs/47299210662/job/144926223147)
+confirmed authenticated access after restart and loss of the synthetic entry.
+No implemented Redis runtime consumer was found in tracked application code.
+The independent Auth overlay check validates rendered internal networking,
+no published Auth ports, and restricted database secret mounts using synthetic
+configuration. Runtime and live integration verification remain separate.
+
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
