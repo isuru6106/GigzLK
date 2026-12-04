@@ -145,6 +145,34 @@ temporary Payment test schema. The fixture is a test bridge between
 processes. The run does not establish live assignment, session, or
 completion transport, and sends no funds. The authorized product
 workflow, frontend, and Notification delivery remain open.
+
+## December 4 Notification delivery verification
+
+Verified against main `929e6c3` using the existing local
+`gigzlk_notification_test` configuration with the background worker
+stopped. Prisma schema validation and client generation, source and
+test lint, and the NestJS build passed. Existing suites passed 109 unit
+tests, 23 HTTP tests with synthetic dependencies, and 26 PostgreSQL
+repository integration tests.
+
+The repository tests cover encrypted acceptance, concurrent duplicate
+suppression, request conflict detection, caller-scoped status lookup,
+local worker processing, definite retryable failures, uncertain
+delivery, expired-claim recovery, cancellation races and retention.
+The worker test processes a real encrypted database record through
+`LocalVerificationDelivery` and records its simulated acceptance.
+
+For a bounded demo rehearsal, use the repository integration suites
+described in the Notification CI workflow. Keep the background worker
+stopped while they run. The [local worker guide](../deployment/notification-worker-local.md)
+documents how to start the continuously polling simulator with the
+matching encryption key. This verification exercised the worker through
+tests. The standalone polling process was not exercised.
+
+Real email delivery, Auth submission, verification links from the
+frontend, and live service authorization remain pending. The HTTP suite
+uses synthetic dependencies. Simulator acceptance provides no evidence
+of delivery to an email provider or inbox.
 ## Scope behind the demo flow
 
 - **P1 if required for acceptance.** Reminder delivery, live attendance
