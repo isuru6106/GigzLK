@@ -119,6 +119,12 @@ draft alone. Never blindly replay a state-changing business request.
 
 ## Current-state checks
 
+Auth provides an internal Marketplace database check for claims supplied by
+a trusted token-verification boundary. It checks the session and owning
+account in one PostgreSQL statement and uses database time for deadlines.
+It is a point-in-time check. The internal HTTP route, caller and audience
+wiring, and cross-service authorization rules remain proposed.
+
 Proposed request:
 { "accessToken": "<credential>" }
 
