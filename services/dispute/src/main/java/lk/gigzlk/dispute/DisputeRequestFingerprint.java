@@ -96,6 +96,18 @@ public final class DisputeRequestFingerprint {
         );
     }
 
+    public static String lifecycle(DisputeLifecycleMutation command, String actorAccountId) {
+        Objects.requireNonNull(command, "command");
+        requireText(actorAccountId, "actorAccountId");
+        return fingerprint(
+            "gigzlk-dispute-request", "1", command.operation().name(),
+            command.caseId().toString(), Long.toString(command.expectedVersion()),
+            actorAccountId,
+            command.responseRequestId() == null ? "" : command.responseRequestId().toString(),
+            command.text(), command.outcomeCode() == null ? "" : command.outcomeCode()
+        );
+    }
+
     private static String fingerprint(String... fields) {
         MessageDigest digest;
 

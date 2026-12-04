@@ -862,9 +862,11 @@ Remaining verification and implementation:
 - [x] Implement internal per-operation authorization boundaries and
   reauthorization before saved-result disclosure.
 - [ ] Integrate authoritative assignment eligibility and live permissions.
-- [ ] Implement requestResponse, respond, resolve, withdraw, close and
-  list/history reads with migrations, authorization boundaries, tests and
-  mutation idempotency. Internal implementation is unblocked.
+- [x] Implement requestResponse with V6 through merged PR #202 at 3d1a4ae.
+  Hosted verification passed 101 ordinary and 83 persistence tests.
+- [ ] Verify and merge remaining internal respond, resolve, withdraw, close
+  and bounded assignment-list/history reads. Implementation and V7 are on
+  this feature branch; hosted verification is pending.
 - [ ] Implement participant/admin disclosure allowlists and action permissions.
 - [ ] Enable business HTTP operations only after their prerequisites are tested.
 - [ ] Complete event-vocabulary coverage, transport envelopes and publication.
@@ -937,6 +939,15 @@ internal domain logic or isolated offline baselines. Further CI, security
 scans, runbooks and platform infrastructure are outside this work plan.
 No implementation begins in this documentation PR. Wait for the user's
 merge confirmation before the next code milestone. Related to #98.
+
+## Internal lifecycle follow-up after PR #202
+
+PR #202 completed the internal response-request operation. The remaining
+lifecycle implementation is on this feature branch and awaits hosted
+verification and review. Its scope includes response request answering,
+immutable resolution, opener withdrawal, closure, durable replay and
+bounded authorized list/history pages. External authority and complete
+live Dispute acceptance remain pending. Related to #98.
 
 ## Evidence reconciliation through PR #199
 

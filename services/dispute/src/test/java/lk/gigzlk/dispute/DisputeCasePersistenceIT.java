@@ -200,11 +200,11 @@ class DisputeCasePersistenceIT {
     }
 
     @Test
-    void runtimeCannotReadOrWritePrivateResponses() throws SQLException {
+    void runtimeCannotAlterOrDeleteResponses() throws SQLException {
         try (Connection connection = transaction();
              PreparedStatement statement = connection.prepareStatement("""
-                 SELECT has_table_privilege(current_user, relation, 'SELECT,INSERT,UPDATE,DELETE')
-                     OR has_any_column_privilege(current_user, relation, 'SELECT,INSERT,UPDATE')
+                 SELECT has_table_privilege(current_user, relation, 'UPDATE,DELETE')
+                     OR has_any_column_privilege(current_user, relation, 'UPDATE')
                  FROM (VALUES ('dispute.dispute_response'))
                      AS tables_to_check(relation)
                  """);

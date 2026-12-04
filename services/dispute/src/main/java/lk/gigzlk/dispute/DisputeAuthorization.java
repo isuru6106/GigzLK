@@ -100,7 +100,11 @@ public interface DisputeAuthorization {
     enum Operation {
         OPEN_CASE,
         START_REVIEW,
-        REQUEST_RESPONSE
+        REQUEST_RESPONSE,
+        RESPOND,
+        RESOLVE,
+        WITHDRAW,
+        CLOSE
     }
 
     /**

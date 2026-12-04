@@ -14,7 +14,7 @@ and [unified architecture](../architecture/unified-architecture.md).
 | P0 · Week 1 · Durable internal core | Implemented with historical local verification. Flyway V1–V4, open case, start review, atomic history and events, replay storage, separate authorization callbacks, review authorization after lock wait, and summary reads. Candidate principal scope exists. | Retain the invariants in regression checks. Review stable scope derivation, HTTP keys, result retention, and recovery before live use. |
 | P0 · Week 1 · Isolated outbox worker | Implemented and verified locally on 3 December 2026. The eight targeted tests passed, followed by 96 ordinary and 69 PostgreSQL regression tests. Runtime permissions and JAR packaging passed. Merged in [PR #127](https://github.com/isuru6106/GigzLK/pull/127) at `7251158c3cbd87d1a2f111012b545ba5d1066f5d`. | Hosted [build and smoke](https://github.com/isuru6106/GigzLK/actions/runs/47059365047/job/144090667187) and [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47059365000/job/144090667002) passed on `c83006587cca0247c8dae1b8c150dec1392ae030`. Live adapter and consumer policy remain pending. |
 | P0 · Weeks 1–3 · Identity, policy and exposure | Internal authorization boundaries are implemented and tested. Live identity, policy and exposure are blocked by reviewed upstream contracts tracked in Issue #98. Defaults deny unavailable authority. | Review service identity, audience/permissions, delegated session validity, assignment membership/state/revision, admin permission/MFA, and freshness/revocation races with Auth and assignment owners. Verify exact read/replay disclosure, participant/admin allowlists and action permissions. Enable HTTP only after contract and negative-path checks pass. |
-| P0 · Weeks 2–3 · Remaining case lifecycle | Open, start-review and summary are implemented. V5 adds private storage and same-case checks for response requests and responses. V1–V5 applied on isolated PostgreSQL 17. All 74 persistence tests, 96 ordinary tests, runtime permission checks and JAR packaging passed. [PR #147](https://github.com/isuru6106/GigzLK/pull/147) merged at `864a013` after hosted [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47123103398/job/144312068642) and [service smoke](https://github.com/isuru6106/GigzLK/actions/runs/47123103448/job/144312068417) passed. Runtime access and response operations are not implemented. Internal lifecycle work is unblocked. [API proposal](../api/disputes-v1.md) lists remaining operations. | Next implement requestResponse, respond, resolve, withdraw, close and list/history reads with migrations, authorization boundaries, tests and mutation idempotency. Record internal rules and isolate external authority adapters. Live policy acceptance, reopen rules and frontend disclosure remain separately tracked. |
+| P0 · Weeks 2–3 · Remaining case lifecycle | Open, start-review and summary are implemented. V5 adds private storage and same-case checks for response requests and responses. V1–V5 applied on isolated PostgreSQL 17. All 74 persistence tests, 96 ordinary tests, runtime permission checks and JAR packaging passed. [PR #147](https://github.com/isuru6106/GigzLK/pull/147) merged at `864a013` after hosted [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47123103398/job/144312068642) and [service smoke](https://github.com/isuru6106/GigzLK/actions/runs/47123103448/job/144312068417) passed. PR #202 merged at 3d1a4ae and completed requestResponse with V6. This branch implements respond, resolve, withdraw, close and bounded assignment-list/history reads with V7; hosted verification is pending. [API proposal](../api/disputes-v1.md) lists remaining operations. | Review the remaining internal lifecycle implementation and its migration, authorization boundaries, tests and mutation idempotency. Record internal rules and isolate external authority adapters. Live policy acceptance, reopen rules and frontend disclosure remain separately tracked. |
 | P0 · Weeks 2–3 · Financial coordination | Blocked by reviewed Payment contract. Only a proposal exists. | Member 3 owns financial authority and holds. Verify idempotent coordination, unknown-outcome reconciliation and independent payment-release authority. |
 | P0 · Weeks 2–3 · Events and notifications | Internal event storage/tracking and worker exist. Live adapter, Notification delivery and production recovery remain blocked. | Review event vocabulary, wire schema, topic, broker permissions, retention, consumer deduplication and version-gap recovery. Test restart around acknowledgement, quarantine, replay and recipient privacy. |
 | P1 · Week 3 · Evidence, UI and operations | Evidence upload disabled. Participant/Admin interactions and live Dispute deployment unverified. | Review storage, scanning, authorization and retention. Work with Member 1 on list, detail, history, action, conflict and unavailable flows. Verify database provisioning, recovery, monitoring and complete authorized workflow. |
@@ -93,6 +93,31 @@ executes no application tests and establishes no live integration.
 - ML source and frontend owners. Agree the canonical identifiers, revisions,
   visibility checks and ranking/empty-result policy. Review what data can be
   collected and the separate user-facing pay targets before live serving.
+
+## Internal lifecycle implementation after PR #202
+
+Root main was fast-forwarded to 3d1a4ae67a157f968656c794ec6b0650b9d47f6e,
+the verified merge of PR #202. That milestone completed requestResponse,
+recipient authorization, durable replay and the V6 transition to
+AWAITING_RESPONSE. Its hosted checks passed 101 ordinary and 83 PostgreSQL
+tests, plus runtime permissions.
+[PR #202 evidence](https://github.com/isuru6106/GigzLK/pull/202)
+
+The current branch adds respond, resolve, withdraw, close and bounded
+assignment-scoped list/history reads. V7 adds immutable decisions and
+withdrawal/closure rationale storage, extends lifecycle constraints, and
+grants the response access needed by the internal operations. Applied
+migrations remain unchanged. Hosted verification is pending.
+
+The implementation follows the existing proposed transition table. Opaque
+outcome codes are bounded to 100 code points. Reopening, deadlines,
+active-case uniqueness, live identity/permissions, financial execution,
+Notification and evidence integrations remain pending. Business routes
+remain disabled. The default authorization adapters report unavailable.
+
+Wait for this milestone's merge confirmation before starting the next
+implementation. Isolated offline ML baselines remain next in the sequence.
+Related to #98.
 
 ## Session handover
 

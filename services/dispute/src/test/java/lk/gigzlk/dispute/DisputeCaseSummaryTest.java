@@ -98,7 +98,7 @@ class DisputeCaseSummaryTest {
     void rejectsUnsupportedLifecycleState() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> summary("RESOLVED", 1L, CREATED_AT)
+            () -> summary("REOPENED", 1L, CREATED_AT)
         );
     }
 
