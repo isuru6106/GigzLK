@@ -88,5 +88,12 @@ the persistence profile and fresh PostgreSQL. It checks database-backed
 readiness and confirms the Dispute API stays closed before the integration
 and runtime-permission tests run. Staging access remains pending.
 
+[PR #190](https://github.com/isuru6106/GigzLK/pull/190) through
+[PR #193](https://github.com/isuru6106/GigzLK/pull/193) are merged. Their
+combined hosted persistence check passed packaged startup, database outage
+and recovery, liveness during the outage, and runtime restart with unchanged
+Flyway history. The [Dispute recovery runbook](../deployment/dispute-runtime-recovery.md)
+records reproduction, troubleshooting and remaining staging acceptance.
+
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
