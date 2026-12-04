@@ -64,6 +64,7 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 ## Work submission and completion
 
 - [ ] Agree ownership and contracts with Member 2.
+- [x] Verify isolated work submission and publisher approval. Local Maven verify passed 165 tests, including five work-completion cases.
 - [ ] Implement authorized work submission.
 - [ ] Implement secure completion evidence.
 - [ ] Implement revision/resubmission workflow.
