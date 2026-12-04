@@ -62,6 +62,47 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
           ignore-unfixed: 'false'
-          format: table
+          format: json
+          output: shared-image-report.json
           exit-code: '0'
           cache: 'false'
+
+      - name: Summarize findings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+
+          with open("shared-image-report.json", encoding="utf-8") as source:
+              report = json.load(source)
+          lines = [
+              f"## {report['ArtifactName']}",
+              "",
+              f"Image ID: {report['Metadata'].get('ImageID', 'unavailable')}",
+              "",
+              "| Target | Severity | Findings | With a fixed version |",
+              "| --- | --- | ---: | ---: |",
+          ]
+          for result in report.get("Results", []):
+              vulnerabilities = result.get("Vulnerabilities") or []
+              for severity in ("HIGH", "CRITICAL"):
+                  findings = [item for item in vulnerabilities if item["Severity"] == severity]
+                  fixed = sum(bool(item.get("FixedVersion")) for item in findings)
+                  target = result["Target"].replace("|", "&#124;").replace("\n", " ")
+                  lines.append(f"| {target} | {severity} | {len(findings)} | {fixed} |")
+          lines.extend(["", "Counts reflect package findings. Fixed versions require compatibility review before updates.", ""])
+          summary = "\n".join(lines)
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write(summary)
+          PY
+
+      - name: Upload vulnerability report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: shared-image-report-${{ matrix.service }}
+          path: shared-image-report.json
+          if-no-files-found: error
+          retention-days: 14
