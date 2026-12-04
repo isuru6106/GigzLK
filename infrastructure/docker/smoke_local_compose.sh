@@ -73,3 +73,21 @@ if ! grep -Eq 'PartitionCount:[[:space:]]+1([[:space:]]|$)' <<< "$description"; 
     exit 1
 fi
 echo "Kafka topic creation and metadata lookup passed on both listeners."
+
+payload=gigzlk-kafka-restart-smoke
+printf '%s\n' "$payload" | "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+    --bootstrap-server kafka:29092 --topic "$topic" \
+    --producer-property acks=all --producer-property delivery.timeout.ms=15000 \
+    --producer-property request.timeout.ms=10000 --producer-property max.block.ms=15000
+
+"${compose[@]}" stop kafka
+"${compose[@]}" up -d --no-recreate --wait --wait-timeout 150 kafka
+
+received=$("${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
+    --bootstrap-server 127.0.0.1:9092 --topic "$topic" \
+    --from-beginning --max-messages 1 --timeout-ms 20000)
+if [[ $received != "$payload" ]]; then
+    echo "Kafka record did not survive the broker restart." >&2
+    exit 1
+fi
+echo "Kafka delivered the expected record after restarting the broker."

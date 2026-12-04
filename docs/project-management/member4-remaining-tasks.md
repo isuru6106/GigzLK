@@ -75,17 +75,13 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #165](https://github.com/isuru6106/GigzLK/pull/165) merged at `9bdc89b`.
-The hosted Auth scan confirmed the multer finding cleared. Stable Prisma
-still pins effect 3.20.0, pending its upstream update. The
-[runtime and hosted CI inventory](member4-runtime-inventory.md) records
-packaging, check coverage, and the remaining evidence gaps.
-
-[PR #167](https://github.com/isuru6106/GigzLK/pull/167) merged at `4ce3ab2`.
-Its [hosted smoke test](https://github.com/isuru6106/GigzLK/actions/runs/47287638381/job/144888080962)
-verified liveness, readiness before migration, and readiness after all Prisma
-migrations. The follow-up checks that Auth stays alive and becomes unready when
-PostgreSQL stops, then becomes ready again without restarting Auth.
+[PR #169](https://github.com/isuru6106/GigzLK/pull/169) merged at `da7b479`.
+Its [hosted check](https://github.com/isuru6106/GigzLK/actions/runs/47289647554/job/144894694527)
+verified Auth stayed live, became unready during a PostgreSQL outage, and
+recovered readiness in the same container. The independent shared-runtime
+follow-up publishes a synthetic Kafka record, restarts the disposable
+single broker, and checks delivery from its existing data volume. Live
+consumer recovery and production broker resilience remain separate.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
