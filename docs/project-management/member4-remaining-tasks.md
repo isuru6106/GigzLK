@@ -75,16 +75,16 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #162](https://github.com/isuru6106/GigzLK/pull/162) merged at `f7af648`.
-The [Auth scan](https://github.com/isuru6106/GigzLK/actions/runs/47273703125/job/144842228716)
-confirmed the 19 npm-bundled tar findings cleared. The four remaining Node
-findings were body-parser, cross-spawn, effect, and multer.
+[PR #163](https://github.com/isuru6106/GigzLK/pull/163) merged at `101d7e2`.
+Its hosted scan confirmed the cross-spawn and body-parser findings cleared.
+The two remaining Node findings were effect and multer.
 
-This follow-up refreshes the Auth lockfile within the existing parent ranges.
-It resolves body-parser 2.4.0 for CVE-2026-111181 and cross-spawn 7.1.2 for
-CVE-2026-137199. Verify both against the hosted runtime scan. The existing
-Prisma and NestJS parent packages pin effect and multer, respectively.
-Review compatible parent releases for those two findings next.
+This Auth lockfile update aligns NestJS common, core, platform-express, and
+testing on 11.2.12 within the current version ranges. The Express adapter
+now resolves multer 2.5.0 for CVE-2026-113872. Verify it in the hosted image scan.
+The latest stable Prisma configuration package (7.10.1 at review time) still
+pins effect 3.20.0. Track the [upstream Prisma issue](https://github.com/prisma/orm/issues/31125)
+for a stable release with the effect fix.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
