@@ -75,13 +75,13 @@ integration remain separate evidence.
 
 ## Session handover
 
-[PR #177](https://github.com/isuru6106/GigzLK/pull/177) merged at `346269d`.
-The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47300148368/job/144929362988)
-verified the rendered Auth overlay's private network and secret mounts. This
-follow-up dumps a synthetic table and restores it into a separate disposable
-PostgreSQL database as the ML service role, then checks both restored rows.
-This exercises a table-level logical restore. Full database backups, ownership
-and grant restoration, and staging recovery remain to be verified.
+[PR #178](https://github.com/isuru6106/GigzLK/pull/178) merged at `36200af`.
+The [hosted Compose check](https://github.com/isuru6106/GigzLK/actions/runs/47300887299/job/144931841449)
+verified a table-level restore. This follow-up restores a full logical dump
+of the disposable ML database and checks the rows through a restored view,
+the table owner, and the reader's recovered SELECT grant. Roles and the
+target database's CONNECT policy are provisioned separately. Staging
+recovery and restoration of cluster-wide roles remain unverified.
 
 The deadline remains 23 December 2026. Wait for merge confirmation before
 starting the next milestone.
