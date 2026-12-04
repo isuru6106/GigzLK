@@ -80,6 +80,36 @@ untouched. Shared Auth startup still needs its local database URL file
 and migrations. Live Gateway-to-Auth, the frontend entry point,
 assignment and session authority, Notification delivery, and the
 worker-to-payment flow still require separate verification.
+
+## Fixture-backed completion-to-payment rehearsal
+
+Run from the repository root on Windows with Java 21, Node 24, local
+PostgreSQL on port 5433, Payment dependencies and generated Prisma
+client, the local Docker environment file, and Payment's local test
+environment file.
+
+```powershell
+.\infrastructure\member3\completion-payment-rehearsal.ps1
+```
+
+Operations runs Maven verify and exports a temporary synthetic result
+from the approved-completion lookup. The three tested outcomes are
+pending work, a different worker on the same assignment, and the
+correct approved submission. The runner passes the file to the Payment
+repository integration suite and removes it afterward.
+
+Payment exercises its real approval service, release service, and
+PostgreSQL journal using test-only session, assignment, and completion
+adapters. It checks that pending or mismatched completion blocks
+approval and early release. It then verifies a single release and a
+balanced journal for LKR 10,000.00, including LKR 1,000.00 commission
+and LKR 9,000.00 worker payable.
+
+This rehearsal uses synthetic identities, a funded test record and a
+temporary Payment test schema. The fixture is a test bridge between
+processes. The run does not establish live assignment, session, or
+completion transport, and sends no funds. The authorized product
+workflow, frontend, and Notification delivery remain open.
 ## Scope behind the demo flow
 
 - **P1 if required for acceptance.** Reminder delivery, live attendance

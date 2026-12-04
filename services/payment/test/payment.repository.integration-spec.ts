@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +10,7 @@ import { PaymentRepository } from '../src/payments/payment.repository';
 import { PaymentReleaseService } from '../src/payments/payment-release.service';
 import * as releaseJournalFactory from '../src/payments/release-journal';
 import { PaymentApprovalRepository } from '../src/payments/payment-approval.repository';
+import { PaymentApprovalService } from '../src/payments/payment-approval.service';
 import { SimulatedPayoutService } from '../src/payments/simulated-payout.service';
 describe('Payment repository with PostgreSQL', () => {
   let database: DatabaseService;
@@ -88,6 +90,125 @@ describe('Payment repository with PostgreSQL', () => {
     }
   }, 30_000);
 
+  const fixturePath = process.env.MEMBER3_COMPLETION_FIXTURE;
+  if (fixturePath) {
+    it('rehearses Operations completion through Payment approval and release', async () => {
+      const fixture: {
+        assignmentId: string;
+        submissionId: string;
+        workerId: string;
+        otherWorkerId: string;
+        publisherId: string;
+        beforeApproval: boolean;
+        wrongWorkerApproved: boolean;
+        approvedAt: string;
+      } = JSON.parse(readFileSync(fixturePath, 'utf8'));
+
+      const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+      for (const id of [
+        fixture.assignmentId,
+        fixture.submissionId,
+        fixture.workerId,
+        fixture.otherWorkerId,
+        fixture.publisherId,
+      ]) {
+        expect(id).toMatch(uuid);
+      }
+      expect(fixture.otherWorkerId).not.toBe(fixture.workerId);
+      expect(fixture.publisherId).not.toBe(fixture.workerId);
+      expect(fixture.beforeApproval).toBe(false);
+      expect(fixture.wrongWorkerApproved).toBe(false);
+      expect(Number.isFinite(Date.parse(fixture.approvedAt))).toBe(true);
+
+      const payment = await repository.createForAssignment(
+        fixture.assignmentId,
+        1_000_000,
+      );
+      expect(await repository.markFunded(payment.id)).toBe(true);
+      const releases = new PaymentReleaseService(database);
+      const releaseKey = randomUUID();
+      const approvalKey = randomUUID();
+      const fixtureToken = 'synthetic-rehearsal-session';
+      let completionResult = fixture.beforeApproval;
+
+      // Test-only bridge. Payment's current live port accepts an assignment ID only.
+      const approvals = new PaymentApprovalService(
+        {
+          async checkSession(token) {
+            expect(token).toBe(fixtureToken);
+            return { accountId: fixture.publisherId };
+          },
+        },
+        {
+          async canReadPayment() {
+            return false;
+          },
+          async canApprovePayment(accountId, assignmentId) {
+            return (
+              accountId === fixture.publisherId &&
+              assignmentId === fixture.assignmentId
+            );
+          },
+        },
+        {
+          async isCompleted(assignmentId) {
+            return assignmentId === fixture.assignmentId && completionResult;
+          },
+        },
+        repository,
+        new PaymentApprovalRepository(database),
+      );
+
+      await expect(
+        approvals.approve(payment.id, fixtureToken, approvalKey),
+      ).rejects.toMatchObject({ status: 409 });
+      completionResult = fixture.wrongWorkerApproved;
+      await expect(
+        approvals.approve(payment.id, fixtureToken, approvalKey),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        releases.release(payment.id, fixture.publisherId, releaseKey),
+      ).rejects.toThrow('Payment is not eligible for release');
+      expect((await repository.findById(payment.id))?.approvedAt).toBeNull();
+
+      completionResult = Number.isFinite(Date.parse(fixture.approvedAt));
+      const approved = await approvals.approve(
+        payment.id,
+        fixtureToken,
+        approvalKey,
+      );
+      expect(
+        await approvals.approve(payment.id, fixtureToken, approvalKey),
+      ).toEqual(approved);
+      const journal = await releases.release(
+        payment.id,
+        fixture.publisherId,
+        releaseKey,
+      );
+      expect(
+        await releases.release(payment.id, fixture.publisherId, releaseKey),
+      ).toEqual(journal);
+      expect(journal.grossMinor).toBe(1_000_000n);
+      expect(journal.commissionMinor).toBe(100_000n);
+      expect(journal.netMinor).toBe(900_000n);
+      const total = (side: 'DEBIT' | 'CREDIT') =>
+        journal.entries
+          .filter((entry) => entry.side === side)
+          .reduce((sum, entry) => sum + entry.amountMinor, 0n);
+      expect(total('DEBIT')).toBe(1_000_000n);
+      expect(total('CREDIT')).toBe(total('DEBIT'));
+      expect(
+        await database.releaseJournal.count({
+          where: { paymentId: payment.id },
+        }),
+      ).toBe(1);
+      expect(
+        await database.outboxEvent.count({
+          where: { aggregateId: payment.id, eventType: 'PAYMENT_RELEASED' },
+        }),
+      ).toBe(1);
+    });
+  }
   it('saves and retrieves a payment with its initial state', async () => {
     const created = await repository.createForAssignment(
       assignmentId,
