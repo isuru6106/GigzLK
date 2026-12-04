@@ -727,6 +727,9 @@ The runtime permission checks passed.
 
 ## Runtime image vulnerability report
 
+See the [packaged runtime recovery runbook](../../docs/deployment/dispute-runtime-recovery.md)
+for the disposable startup, database outage, liveness and restart checks.
+
 After tests and the container smoke check pass, Dispute CI scans the
 locally built runtime image with Trivy. The job log lists high and critical
 findings for operating-system packages and application libraries, including
