@@ -200,12 +200,12 @@ class DisputeCasePersistenceIT {
     }
 
     @Test
-    void runtimeCannotReadOrWritePrivateResponseTables() throws SQLException {
+    void runtimeCannotReadOrWritePrivateResponses() throws SQLException {
         try (Connection connection = transaction();
              PreparedStatement statement = connection.prepareStatement("""
                  SELECT has_table_privilege(current_user, relation, 'SELECT,INSERT,UPDATE,DELETE')
                      OR has_any_column_privilege(current_user, relation, 'SELECT,INSERT,UPDATE')
-                 FROM (VALUES ('dispute.dispute_response_request'), ('dispute.dispute_response'))
+                 FROM (VALUES ('dispute.dispute_response'))
                      AS tables_to_check(relation)
                  """);
              ResultSet rows = statement.executeQuery()) {
@@ -214,7 +214,7 @@ class DisputeCasePersistenceIT {
                 assertFalse(rows.getBoolean(1));
                 checked++;
             }
-            assertEquals(2, checked);
+            assertEquals(1, checked);
             connection.rollback();
         }
     }

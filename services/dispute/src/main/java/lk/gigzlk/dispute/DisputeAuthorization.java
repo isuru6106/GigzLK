@@ -84,9 +84,23 @@ public interface DisputeAuthorization {
         UUID resultCaseId
     );
 
+    /**
+     * Validate that the requested account is an eligible recipient for this case.
+     * Runs inside the mutation transaction after the case-row lock.
+     */
+    default void authorizeResponseRecipient(
+            ProofReference proof,
+            UUID caseId,
+            AuthorizedCaller caller,
+            String requestedAccountId) {
+
+        throw new UnavailableException();
+    }
+
     enum Operation {
         OPEN_CASE,
-        START_REVIEW
+        START_REVIEW,
+        REQUEST_RESPONSE
     }
 
     /**

@@ -711,6 +711,24 @@ or latency under a concurrent workload.
 
 ## Private response storage (V5)
 
+### Internal response requests (V6)
+
+The internal application service now supports requestResponse from
+UNDER_REVIEW to AWAITING_RESPONSE with a matching expected version.
+The case update, recipient request, history, event and idempotent result
+commit atomically. The request ID equals the newly created event ID, so an
+identical retry recovers the same request identity.
+
+V6 permits runtime SELECT/INSERT on request records and enforces one open
+request per case. Existing response text remains private. New-mutation and
+recipient authorization run after the case-row lock. Attempt and result
+disclosure authorization also apply to saved-result replay. The default
+recipient adapter reports unavailable.
+
+This internal milestone follows the proposed transition without adding a
+deadline or timeout policy. Live administrator/participant authority and
+HTTP integration remain subject to reviewed external contracts.
+
 Flyway V5 adds two private tables for response requests and participant
 responses. A response may stand alone or reference a request on the same
 case. The schema rejects cross-case links, blank or oversized response

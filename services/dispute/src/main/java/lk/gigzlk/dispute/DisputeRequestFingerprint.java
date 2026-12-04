@@ -75,6 +75,27 @@ public final class DisputeRequestFingerprint {
         );
     }
 
+    public static String requestResponse(
+            UUID caseId,
+            long expectedVersion,
+            String actorAccountId,
+            String requestedAccountId) {
+
+        Objects.requireNonNull(caseId, "caseId");
+        requireText(actorAccountId, "actorAccountId");
+        if (expectedVersion < 1 || expectedVersion == Long.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                "expectedVersion is outside the supported range"
+            );
+        }
+        requireText(requestedAccountId, "requestedAccountId");
+        return fingerprint(
+            "gigzlk-dispute-request", "1", "REQUEST_RESPONSE",
+            caseId.toString(), Long.toString(expectedVersion),
+            actorAccountId, requestedAccountId
+        );
+    }
+
     private static String fingerprint(String... fields) {
         MessageDigest digest;
 

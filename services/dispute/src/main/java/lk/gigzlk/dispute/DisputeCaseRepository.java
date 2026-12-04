@@ -139,6 +139,75 @@ public class DisputeCaseRepository {
         }));
     }
 
+    public MutationResult requestResponse(
+            UUID caseId,
+            long expectedVersion,
+            String actorAccountId,
+            String requestedAccountId,
+            UUID correlationId) {
+
+        Objects.requireNonNull(caseId, "caseId");
+        Objects.requireNonNull(correlationId, "correlationId");
+        requireText(actorAccountId, "actorAccountId");
+        requireText(requestedAccountId, "requestedAccountId");
+
+        if (expectedVersion < 1 || expectedVersion == Long.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                "expectedVersion is outside the supported range"
+            );
+        }
+
+        return Objects.requireNonNull(transactions.execute(transaction -> {
+            List<OffsetDateTime> timestamps = jdbc.query("""
+                UPDATE dispute.dispute_case
+                SET status = 'AWAITING_RESPONSE',
+                    version = version + 1,
+                    updated_at = GREATEST(updated_at, CURRENT_TIMESTAMP)
+                WHERE id = ?
+                  AND version = ?
+                  AND status = 'UNDER_REVIEW'
+                RETURNING updated_at
+                """,
+                (result, rowNumber) ->
+                    result.getObject("updated_at", OffsetDateTime.class),
+                caseId, expectedVersion
+            );
+
+            if (timestamps.isEmpty()) {
+                throw new CaseMutationConflictException();
+            }
+
+            UUID eventId = UUID.randomUUID();
+            long nextVersion = expectedVersion + 1;
+
+            jdbc.update("""
+                INSERT INTO dispute.dispute_response_request (
+                    id, dispute_id, requested_account_id,
+                    requested_by_account_id, status, requested_at
+                )
+                VALUES (?, ?, ?, ?, 'OPEN', ?)
+                """,
+                eventId, caseId, requestedAccountId, actorAccountId,
+                timestamps.getFirst()
+            );
+
+            appendHistoryAndEvent(
+                caseId,
+                nextVersion,
+                actorAccountId,
+                correlationId,
+                eventId,
+                timestamps.getFirst(),
+                "REQUEST_RESPONSE",
+                "DISPUTE_RESPONSE_REQUESTED"
+            );
+
+            return new MutationResult(
+                caseId, nextVersion, "AWAITING_RESPONSE", eventId
+            );
+        }));
+    }
+
     private void appendHistoryAndEvent(
             UUID caseId,
             long version,

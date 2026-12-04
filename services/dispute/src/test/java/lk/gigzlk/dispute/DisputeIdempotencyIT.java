@@ -79,6 +79,14 @@ class DisputeIdempotencyIT {
                     """);
 
                 delete(connection, """
+                    DELETE FROM dispute.dispute_response_request
+                    WHERE dispute_id IN (
+                        SELECT id FROM dispute.dispute_case
+                        WHERE assignment_id = ?
+                    )
+                    """);
+
+                delete(connection, """
                     DELETE FROM dispute.dispute_outbox
                     WHERE aggregate_id IN (
                         SELECT id FROM dispute.dispute_case
@@ -344,6 +352,109 @@ class DisputeIdempotencyIT {
         return component.openCase(
             scope, key, assignment, "synthetic-actor",
             "SYNTHETIC_TEST", description, UUID.randomUUID()
+        );
+    }
+
+
+    @Test
+    void responseRequestReplaysWithoutDuplicatingRecords() {
+        var opened = open(mutations, callerScope, UUID.randomUUID(), "Synthetic description");
+        var review = repository.startReview(opened.caseId(), 1, "admin", UUID.randomUUID());
+        UUID key = UUID.randomUUID();
+        var result = request(review.caseId(), 2, key, "recipient", () -> { });
+        assertEquals("AWAITING_RESPONSE", result.status());
+        assertEquals(3, result.version());
+        assertEquals(result, request(review.caseId(), 2, key, "recipient",
+            () -> { throw new AssertionError("Replay applied a new mutation"); }));
+        assertEquals(1, count("""
+            SELECT count(*) FROM dispute.dispute_response_request
+            WHERE dispute_id = ? AND id = ? AND requested_account_id = 'recipient'
+            """, result.caseId(), result.eventId()));
+        assertEquals(1, savedKeyCount(key, "REQUEST_RESPONSE"));
+        assertThrows(DisputeIdempotentMutations.IdempotencyConflictException.class,
+            () -> request(review.caseId(), 2, key, "other", () -> { }));
+        assertRows(1, 3, 3, 2);
+    }
+
+    @Test
+    void responseRequestRejectsWrongStateAndStaleVersion() {
+        var opened = open(mutations, callerScope, UUID.randomUUID(), "Synthetic description");
+        assertThrows(DisputeCaseRepository.CaseMutationConflictException.class,
+            () -> request(opened.caseId(), 1, UUID.randomUUID(), "recipient", () -> { }));
+        repository.startReview(opened.caseId(), 1, "admin", UUID.randomUUID());
+        assertThrows(DisputeCaseRepository.CaseMutationConflictException.class,
+            () -> request(opened.caseId(), 1, UUID.randomUUID(), "recipient", () -> { }));
+        assertRows(1, 2, 2, 1);
+    }
+
+    @Test
+    void responseRequestDenialLeavesKeyReusable() {
+        var opened = open(mutations, callerScope, UUID.randomUUID(), "Synthetic description");
+        repository.startReview(opened.caseId(), 1, "admin", UUID.randomUUID());
+        UUID key = UUID.randomUUID();
+        assertThrows(DisputeAuthorization.DeniedException.class,
+            () -> request(opened.caseId(), 2, key, "recipient",
+                () -> { throw new DisputeAuthorization.DeniedException(); }));
+        assertEquals(0, savedKeyCount(key, "REQUEST_RESPONSE"));
+        assertRows(1, 2, 2, 1);
+        assertEquals(3, request(opened.caseId(), 2, key, "recipient", () -> { }).version());
+    }
+
+
+    @Test
+    void responseRequestSavedResultFailureRollsBackAllWrites() {
+        var opened = open(mutations, callerScope, UUID.randomUUID(), "Synthetic description");
+        repository.startReview(opened.caseId(), 1, "admin", UUID.randomUUID());
+        JdbcTemplate failingJdbc = new JdbcTemplate(dataSource) {
+            @Override
+            public int update(String sql, Object... arguments) {
+                if (sql.contains("INSERT INTO dispute.dispute_idempotency")) {
+                    throw new DataAccessResourceFailureException("Synthetic saved-result failure");
+                }
+                return super.update(sql, arguments);
+            }
+        };
+        var failing = new DisputeIdempotentMutations(failingJdbc, repository, transactionManager);
+        UUID key = UUID.randomUUID();
+        assertThrows(DataAccessResourceFailureException.class,
+            () -> failing.requestResponse(callerScope, key, opened.caseId(), 2,
+                "admin", "recipient", UUID.randomUUID(), () -> { }));
+        assertRows(1, 2, 2, 1);
+        assertEquals(0, count("SELECT count(*) FROM dispute.dispute_response_request WHERE dispute_id = ?", opened.caseId()));
+        assertEquals(3, request(opened.caseId(), 2, key, "recipient", () -> { }).version());
+    }
+
+    @Test
+    void concurrentResponseRequestsCommitOnlyOneTransition() throws Exception {
+        var opened = open(mutations, callerScope, UUID.randomUUID(), "Synthetic description");
+        repository.startReview(opened.caseId(), 1, "admin", UUID.randomUUID());
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> attempt = () -> {
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                try {
+                    request(opened.caseId(), 2, UUID.randomUUID(), "recipient", () -> { });
+                    return true;
+                }
+                catch (DisputeCaseRepository.CaseMutationConflictException conflict) {
+                    return false;
+                }
+            };
+            var first = executor.submit(attempt);
+            var second = executor.submit(attempt);
+            start.countDown();
+            assertNotEquals(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+        }
+        assertEquals(1, count("SELECT count(*) FROM dispute.dispute_response_request WHERE dispute_id = ?", opened.caseId()));
+        assertRows(1, 3, 3, 2);
+    }
+
+    private DisputeCaseRepository.MutationResult request(
+            UUID caseId, long version, UUID key, String recipient, Runnable authorize) {
+
+        return mutations.requestResponse(
+            callerScope, key, caseId, version, "admin", recipient,
+            UUID.randomUUID(), authorize
         );
     }
 
