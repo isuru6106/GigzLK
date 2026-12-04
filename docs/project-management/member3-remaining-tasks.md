@@ -4,6 +4,8 @@ Dispute implementation belongs to Member 4 and is excluded.
 Tick a task only when its stated work is completed and verified.
 Update this checklist in each relevant feature PR.
 
+See the [December 20 delivery plan](member3-december-delivery-plan.md) for the order of work and demo acceptance checks.
+
 ## Current task — Scheduling principal scope
 
 - [x] Commit the principal-scope helper and tests; local suite: 59 passed.
