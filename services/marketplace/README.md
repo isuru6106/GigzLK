@@ -112,8 +112,8 @@ profiles remain eligible. Missing or withdrawn profiles return
 
 The host must supply a fresh assertion authorized by User for eligibility
 reads. Provisioning and verifying that service identity in the User host
-still require runtime wiring. The integration test uses a labelled
-synthetic service credential. The lookup is a point-in-time decision;
+still require runtime wiring. The integration test uses the Marketplace signer and User assertion adapter
+with a generated RSA key and real PostgreSQL replay storage. The lookup is a point-in-time decision;
 withdrawal racing a subsequent Marketplace commit remains an open policy.
 
 Build services/user and services/marketplace, then set USER_TEST_DATABASE_URL
