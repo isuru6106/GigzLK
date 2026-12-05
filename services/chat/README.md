@@ -9,7 +9,9 @@ DATABASE_URL and optionally PORT before starting it.
 Run npm ci and npm run build from services/chat. Apply
 migrations/001_chat.sql once to an empty Chat schema before startup.
 Run npm start and check GET /health/live and GET /health/ready.
-All other HTTP paths return 403.
+All other HTTP paths return 403. Readiness returns 503 when the database
+or required schema is unavailable; liveness remains available during a
+database outage and readiness recovers when PostgreSQL returns.
 
 For PostgreSQL tests set CHAT_TEST_DATABASE_URL to the local gigzlk_chat
 database and run npm test. Tests create and remove only a random schema.
@@ -79,3 +81,39 @@ only the generated schema. Verified December 5, 2026.
 This is an automated backend demonstration with synthetic request
 credentials and assignment context. A browser interface and live
 identity and participant adapters remain pending.
+
+## Container startup
+
+Build from the repository root:
+
+```powershell
+docker build -t gigzlk-chat:member3-check services/chat
+./services/chat/test/container-smoke.ps1
+```
+
+The smoke test requires Docker and PowerShell. It creates a uniquely named
+network and PostgreSQL container with its own temporary volume, applies the migration,
+and checks HTTP health, business-route denial, non-root execution,
+database outage/recovery and the Docker healthcheck. It cleans up only
+its generated containers, anonymous database volume and network. Chat CI runs this check too.
+
+For a persistent local instance, provision a separate Chat database and
+apply migrations/001_chat.sql once to an empty schema before starting Chat.
+The image includes the SQL but does not run migrations automatically.
+Create an untracked environment file using .env.example as a guide. Supply
+DATABASE_URL with a database hostname reachable from the container (not
+the container's own localhost). Set HOST=0.0.0.0 in that file for Docker.
+
+```powershell
+docker run --rm --name gigzlk-chat --env-file services/chat/.env.docker -p 127.0.0.1:3012:3012 gigzlk-chat:member3-check
+```
+
+The image uses production dependencies and a non-root user. It defaults
+to HOST=0.0.0.0 so port mapping works; standalone Node keeps its loopback
+default. HOST accepts only 127.0.0.1 or 0.0.0.0. Publish ports on loopback
+for local use. Environment files and local build output are excluded
+from the Docker build context.
+
+This packages the health-only executable. It does not enable live Chat
+business routes or establish reviewed authentication/assignment policy.
+Shared Compose integration, deployment and browser messaging remain pending.

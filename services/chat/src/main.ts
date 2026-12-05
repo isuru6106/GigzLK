@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { Controller, Get, Module, Inject } from "@nestjs/common";
+import { Controller, Get, Module, Inject, ServiceUnavailableException } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Pool } from "pg";
 
@@ -10,7 +10,11 @@ class Health {
     return { status: "UP", service: "chat" };
   }
   @Get("ready") async ready() {
-    await this.pool.query("SELECT id FROM chat_conversation LIMIT 0");
+    try {
+      await this.pool.query("SELECT id FROM chat_conversation LIMIT 0");
+    } catch {
+      throw new ServiceUnavailableException("Chat database unavailable");
+    }
     return { status: "UP", service: "chat" };
   }
 }
@@ -19,11 +23,14 @@ class Health {
   providers: [
     {
       provide: Pool,
-      useFactory: () =>
-        new Pool({
+      useFactory: () => {
+        const pool = new Pool({
           connectionString: process.env.DATABASE_URL,
           connectionTimeoutMillis: 2000,
-        }),
+        });
+        pool.on("error", () => console.error("Chat database connection unavailable"));
+        return pool;
+      },
     },
   ],
 })
@@ -49,7 +56,10 @@ async function main() {
     },
   );
   app.enableShutdownHooks();
-  await app.listen(port, "127.0.0.1");
+  const host = process.env.HOST ?? "127.0.0.1";
+  if (!["127.0.0.1", "0.0.0.0"].includes(host))
+    throw new Error("Invalid host");
+  await app.listen(port, host);
 }
 void main().catch(() => {
   console.error("Chat startup failed");
