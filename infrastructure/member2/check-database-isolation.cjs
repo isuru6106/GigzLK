@@ -9,7 +9,7 @@ const run = randomBytes(8).toString('hex');
 const prefix = 'm2iso_' + run + '_';
 const services = [
   { name: 'user', tables: ['user_profile', 'user_service_assertion_replay'], app: 'createUserApp' },
-  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff'], app: 'createMarketplaceApp' },
+  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff', 'marketplace_job_draft'], app: 'createMarketplaceApp' },
   { name: 'contract', tables: ['accepted_contract', 'contract_service_assertion_replay'], app: 'createContractApp' },
 ].map(service => ({ ...service, database: prefix + service.name,
   migrator: prefix + service.name + '_m', runtime: prefix + service.name + '_r',

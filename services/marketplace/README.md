@@ -16,7 +16,7 @@ before wiring the providers. The host owns the pool lifecycle.
 
 The caller must supply a principal derived from verified Auth claims through a
 trusted adapter. The providers can also be mounted through the internal HTTP adapter below. Publisher and worker
-profile eligibility, job drafts, withdrawal, selection, Contract
+profile eligibility, withdrawal, selection, Contract
 creation, funding, and BFF integration are subsequent work. Job and Application
 share a database in this slice to enforce the job relationship transactionally.
 The service layout, limits, currency, and downstream payloads require team
@@ -156,8 +156,8 @@ Applications store the job revision seen at submission. An exact saved
 application retry remains recoverable after closure. New applications to a
 closed job return conflict. Submission holds a shared job lock through its
 transaction, while closure acquires the update lock. Existing applications
-survive closure. This implements OPEN and CLOSED only; drafts, cancellation,
-expiry, hiring capacity, terms history and contract acceptance remain pending.
+survive closure. Published jobs implement OPEN and CLOSED. Private drafts use
+a separate table as described below; cancellation and expiry remain pending.
 
 ## Application management
 
@@ -300,15 +300,15 @@ funding or operational readiness. The process closes its pool on shutdown.
 
 ### Migration history
 
-The explicit migration command applies migrations 001 through 004 in one
+The explicit migration command applies migrations 001 through 005 in one
 PostgreSQL transaction. It serializes concurrent runners with an advisory lock
 and records names/SHA-256 checksums in `marketplace_schema_migration`. CRLF is
 normalized to LF before hashing so Windows/Linux checkouts agree. Identical
 reruns verify history, while changed/unknown history fails. Failed migration work
 rolls back, including earlier migrations in the same run.
 
-Readiness needs SELECT on the ledger and required Job, Application, Offer and
-handoff columns; it does not need schema-write privileges. Runtime role/grant
+Readiness needs SELECT on the ledger and required Job, Application, Offer,
+handoff and draft columns; it does not need schema-write privileges. Runtime role/grant
 provisioning, restore verification and full schema-integrity auditing remain
 deployment work.
 
@@ -396,3 +396,73 @@ The test creates a unique schema in the disposable `gigzlk_marketplace_test`
 database and retains it for inspection. No migration or production data is
 changed by this feature. Substring queries can scan OPEN jobs; large-volume
 indexing/capacity measurements remain separate work.
+
+## Private Publisher job drafts
+
+Migration `005_job_drafts.sql` adds a separate `marketplace_job_draft` table.
+It does not change existing published jobs or their OPEN/CLOSED lifecycle.
+The tracked migration command applies it after 004; previously manually migrated
+databases still require the reviewed baseline/adoption process described above.
+The runtime readiness and disposable role-isolation checks include this table.
+Coordinate migration 005 with the new runtime build: older builds intentionally
+reject migration history containing versions they do not recognize.
+
+Every draft HTTP operation requires the existing `PUBLISH_JOB` authority chain,
+including current session checks and Publisher profile eligibility when using
+the supplied Auth/User adapters. Every owner query/mutation also binds the
+verified account in SQL. An account ID or a request ID is not authority.
+These checks remain required for reads and identical retries; profile withdrawal
+can therefore prevent recovery until eligibility/permission is restored.
+
+All paths below are under `/internal/v1/marketplace/job-drafts` and use no-store.
+
+| Method/path | Body or query | Result |
+| --- | --- | --- |
+| POST / | requestId, title, description, budgetMinor | 201 private DRAFT at revision 1; identical creation retry returns its current record |
+| GET / | Optional limit and after, matching existing pagination rules | Current publisher's DRAFT/PUBLISHED history only |
+| GET /:draftId | None | Owner draft snapshot; missing/other owner returns 404 |
+| PATCH /:draftId | expectedRevision, title, description, budgetMinor | Edit only DRAFT at the matching revision; increment revision |
+| POST /:draftId/publish | expectedRevision | 200 published job with the same UUID; concurrent/identical retry creates no second job |
+
+Creation requires a stable UUID requestId. Title/description are nonblank trimmed
+strings with the existing 120/4000 UTF-16-unit limits; malformed Unicode and NUL
+are rejected. Budget is a positive integer LKR minor-unit value up to 2147483647.
+Drafts must contain these complete valid fields; partial drafts are not supported.
+HTTP bodies reject unexpected fields, including caller-supplied publisher IDs.
+
+Original normalized creation fields and request identity are immutable. Retrying
+the same creation request after edits/publication returns the current draft only
+if the original fields match; changed request reuse returns 409. Internal snapshot
+and publication request identifiers are not included in draft responses.
+
+Publishing locks the owner draft and inserts the OPEN job using the draft's final
+fields and UUID, then marks the draft PUBLISHED in the same transaction. A private
+server-generated publication request ID avoids reusing the creation request's
+namespace in the existing direct-publication endpoint. A conflicting publication
+identity rejects without adopting another job. Row locks and revision checks
+serialize edits/publication. Wrong-owner, stale or incompatible mutations return
+409 without revealing another publisher's draft contents.
+
+After publication the draft is immutable history with a jobId and publishedAt.
+Ordinary published-job editing/closure continues through the existing job APIs.
+Repeating publish with its original expectedRevision returns the same job's
+current record, which may now be edited or CLOSED; it never reopens or republishes
+it. A different publication revision conflicts. After a timeout/lost response,
+retain the draft ID and original expectedRevision for authorized recovery. An
+edit has no saved-result journal: read the owner draft to reconcile an uncertain
+edit before deciding another mutation.
+
+Drafts have no row in `marketplace_job` until publication. They stay out of public
+browsing/search, and application submission against an unpublished draft UUID
+returns 404. The existing direct job-publication API remains supported. There
+is no draft deletion, automatic expiry or cleanup route in this milestone;
+PUBLISHED draft history is retained. Listing is a live UUID traversal, not a
+snapshot, and includes retained publication history.
+
+The default test command includes real PostgreSQL and generated-key HTTP draft
+checks, including upgrade from tracked migration 004, concurrency, ownership,
+privacy, invalid inputs, atomic rollback and simulated lost commit acknowledgement.
+HTTP key lookup and Publisher policy remain synthetic test fixtures. External
+session/profile changes are not atomically fenced through the draft transaction;
+the shared authorization freshness/race agreements still apply. The standalone
+runtime continues blocking business routes; frontend/live integration is pending.

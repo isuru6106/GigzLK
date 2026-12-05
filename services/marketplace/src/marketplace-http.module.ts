@@ -11,6 +11,7 @@ import { MarketplaceModule } from './marketplace.module';
 import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
 import { Offers } from './offers';
+import { JobDrafts } from './job-drafts';
 
 const writeAuthority = Symbol('MarketplaceWriteAuthority');
 
@@ -115,6 +116,68 @@ class MarketplaceWriteController {
     operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1],
   ) {
     return authorizeWrite(request, this.access, this.authority, operation);
+  }
+}
+
+@Controller('internal/v1/marketplace/job-drafts')
+class JobDraftController {
+  constructor(
+    @Inject(MarketplaceAccessVerifier) private readonly access: MarketplaceAccessVerifier,
+    @Inject(writeAuthority) private readonly authority: MarketplaceWriteAuthority,
+    @Inject(JobDrafts) private readonly drafts: JobDrafts,
+  ) {}
+
+  private authorize(request: IncomingMessage) {
+    // Draft reads and retries also require current Publisher authorization.
+    return authorizeWrite(request, this.access, this.authority, 'PUBLISH_JOB');
+  }
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  async create(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const principal = await this.authorize(request);
+    const input = exactBody(body, ['requestId', 'title', 'description', 'budgetMinor']);
+    if (typeof input.requestId !== 'string' || typeof input.title !== 'string' ||
+        typeof input.description !== 'string' || typeof input.budgetMinor !== 'number') throw new BadRequestException('Invalid draft');
+    return this.drafts.create(principal, { requestId: input.requestId, title: input.title,
+      description: input.description, budgetMinor: input.budgetMinor });
+  }
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
+    const principal = await this.authorize(request);
+    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+        (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
+        (query.after !== undefined && typeof query.after !== 'string')) throw new BadRequestException('Invalid draft pagination');
+    return this.drafts.list(principal, query.limit === undefined ? 20 : Number(query.limit), query.after as string | undefined);
+  }
+
+  @Get(':draftId')
+  @Header('Cache-Control', 'no-store')
+  async read(@Req() request: IncomingMessage, @Param('draftId') id: string) {
+    return this.drafts.read(await this.authorize(request), id);
+  }
+
+  @Patch(':draftId')
+  @Header('Cache-Control', 'no-store')
+  async edit(@Req() request: IncomingMessage, @Param('draftId') id: string, @Body() body: unknown) {
+    const principal = await this.authorize(request);
+    const input = exactBody(body, ['expectedRevision', 'title', 'description', 'budgetMinor']);
+    if (typeof input.expectedRevision !== 'number' || typeof input.title !== 'string' ||
+        typeof input.description !== 'string' || typeof input.budgetMinor !== 'number') throw new BadRequestException('Invalid draft');
+    return this.drafts.edit(principal, id, input.expectedRevision, {
+      title: input.title, description: input.description, budgetMinor: input.budgetMinor });
+  }
+
+  @Post(':draftId/publish')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async publish(@Req() request: IncomingMessage, @Param('draftId') id: string, @Body() body: unknown) {
+    const principal = await this.authorize(request);
+    const input = exactBody(body, ['expectedRevision']);
+    if (typeof input.expectedRevision !== 'number') throw new BadRequestException('Invalid draft revision');
+    return this.drafts.publish(principal, id, input.expectedRevision);
   }
 }
 
@@ -245,7 +308,7 @@ export class MarketplaceHttpModule {
     return {
       module: MarketplaceHttpModule,
       imports: [MarketplaceModule.withPool(options.pool)],
-      controllers: [MarketplaceWriteController, ApplicationManagementController, OffersController],
+      controllers: [MarketplaceWriteController, ApplicationManagementController, OffersController, JobDraftController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },
         { provide: writeAuthority, useValue: options.writeAuthority },

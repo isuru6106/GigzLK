@@ -49,7 +49,7 @@ schema USAGE plus explicit SELECT on the current readiness tables:
 | Service | Runtime SELECT allowlist |
 | --- | --- |
 | User | user_schema_migration, user_profile, user_service_assertion_replay |
-| Marketplace | marketplace_schema_migration, marketplace_job, marketplace_application, marketplace_offer, marketplace_contract_handoff |
+| Marketplace | marketplace_schema_migration, marketplace_job, marketplace_application, marketplace_offer, marketplace_contract_handoff, marketplace_job_draft |
 | Contract | contract_schema_migration, accepted_contract, contract_service_assertion_replay |
 
 No default grant gives runtime access to future tables. A separate migrator-owned
