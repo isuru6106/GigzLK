@@ -5,12 +5,14 @@ on:
     paths:
       - "services/marketplace/**"
       - "services/auth/**"
+      - "services/user/**"
       - ".github/workflows/marketplace-service.yml"
   push:
     branches: [main]
     paths:
       - "services/marketplace/**"
       - "services/auth/**"
+      - "services/user/**"
       - ".github/workflows/marketplace-service.yml"
   workflow_dispatch:
 
@@ -106,3 +108,89 @@ jobs:
       - name: Verify assertions, caller permissions and replay protection
         working-directory: services/marketplace
         run: node --test test/service-assertion-auth.cjs
+
+  user-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      USER_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_user_test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_user_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_user_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            services/user/package-lock.json
+      - name: Install User dependencies
+        working-directory: services/user
+        run: npm ci
+      - name: Build and test User profiles and service authentication
+        working-directory: services/user
+        run: npm test
+
+  user-eligibility-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      USER_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_user_test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_user_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_user_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            services/user/package-lock.json
+            services/marketplace/package-lock.json
+      - name: Install User dependencies
+        working-directory: services/user
+        run: npm ci
+      - name: Build User
+        working-directory: services/user
+        run: npm run build
+      - name: Install Marketplace dependencies
+        working-directory: services/marketplace
+        run: npm ci
+      - name: Build Marketplace
+        working-directory: services/marketplace
+        run: npm run build
+      - name: Verify signed profile eligibility integration
+        working-directory: services/marketplace
+        run: node --test test/user-profile-integration.cjs
