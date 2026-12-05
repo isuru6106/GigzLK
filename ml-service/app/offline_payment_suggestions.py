@@ -2,12 +2,12 @@
 
 from collections import Counter
 from datetime import date
-from statistics import mean, median
+from statistics import mean
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.payment_baseline import MIN_CATEGORY_RECORDS, TARGET, supported_category_median
+from app.payment_baseline import MIN_CATEGORY_RECORDS, TARGET, median, supported_category_median
 from app.payment_candidate_policy import CATEGORIES
 from app.matching_schemas import NonEmptyString
 
