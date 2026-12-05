@@ -24,17 +24,29 @@ export class InternalAuthHttpService {
   private readonly marketplaceServiceIssuer =
     process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
 
+  private readonly operationsServiceIssuer =
+    process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
+
   constructor(private readonly admission: AssertionAdmissionService) {
-    const serviceIssuer = this.marketplaceServiceIssuer;
+    const serviceIssuers = [
+      this.marketplaceServiceIssuer,
+      this.operationsServiceIssuer,
+    ].filter((issuer): issuer is string => issuer !== undefined);
+    const bffIssuers = [
+      this.marketplaceIssuer,
+      process.env.AUTH_ADMIN_BFF_ISSUER,
+    ];
     if (
-      serviceIssuer !== undefined &&
-      (!serviceIssuer ||
-        serviceIssuer.trim() !== serviceIssuer ||
-        serviceIssuer.length > 255 ||
-        serviceIssuer === this.marketplaceIssuer ||
-        serviceIssuer === process.env.AUTH_ADMIN_BFF_ISSUER)
+      new Set(serviceIssuers).size !== serviceIssuers.length ||
+      serviceIssuers.some(
+        (issuer) =>
+          !issuer ||
+          issuer.trim() !== issuer ||
+          issuer.length > 255 ||
+          bffIssuers.includes(issuer),
+      )
     ) {
-      throw new Error('Invalid Marketplace service issuer configuration');
+      throw new Error('Invalid domain service issuer configuration');
     }
     const marketplaceIssuer = this.marketplaceIssuer;
     const adminIssuer = process.env.AUTH_ADMIN_BFF_ISSUER;
@@ -72,7 +84,8 @@ export class InternalAuthHttpService {
 
     if (
       isAllowed === undefined &&
-      this.marketplaceServiceIssuer === undefined
+      this.marketplaceServiceIssuer === undefined &&
+      this.operationsServiceIssuer === undefined
     ) {
       throw new ServiceUnavailableException({
         code: 'AUTH_UNAVAILABLE',
@@ -83,12 +96,14 @@ export class InternalAuthHttpService {
     return this.admission.execute(
       token,
       (issuer) =>
-        (issuer === this.marketplaceServiceIssuer
+        (issuer === this.marketplaceServiceIssuer ||
+        issuer === this.operationsServiceIssuer
           ? target === '/internal/v1/auth/session/check'
           : (isAllowed?.(issuer, target) ?? false)) &&
         (requiredAudience !== 'marketplace' ||
           issuer === this.marketplaceIssuer ||
-          issuer === this.marketplaceServiceIssuer),
+          issuer === this.marketplaceServiceIssuer ||
+          issuer === this.operationsServiceIssuer),
       operation,
     );
   }

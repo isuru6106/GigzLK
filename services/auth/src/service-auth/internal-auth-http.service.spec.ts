@@ -26,8 +26,14 @@ describe('InternalAuthHttpService', () => {
 
   let previousMarketplace: string | undefined;
   let previousAdmin: string | undefined;
+  let previousOperations: string | undefined;
+  let previousService: string | undefined;
 
   beforeEach(() => {
+    previousOperations = process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
+    previousService = process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
+    delete process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
+    delete process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
     previousMarketplace = process.env.AUTH_MARKETPLACE_BFF_ISSUER;
     previousAdmin = process.env.AUTH_ADMIN_BFF_ISSUER;
 
@@ -37,6 +43,12 @@ describe('InternalAuthHttpService', () => {
   });
 
   afterEach(() => {
+    if (previousOperations === undefined)
+      delete process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
+    else process.env.AUTH_OPERATIONS_SERVICE_ISSUER = previousOperations;
+    if (previousService === undefined)
+      delete process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
+    else process.env.AUTH_MARKETPLACE_SERVICE_ISSUER = previousService;
     if (previousMarketplace === undefined) {
       delete process.env.AUTH_MARKETPLACE_BFF_ISSUER;
     } else {
@@ -117,6 +129,62 @@ describe('InternalAuthHttpService', () => {
 
     expect(() => new InternalAuthHttpService(admission)).toThrow(
       'Invalid BFF permission configuration.',
+    );
+  });
+
+  it.each([
+    '/internal/v1/auth/session/check',
+    '/internal/v1/auth/login',
+    '/internal/v1/auth/refresh',
+    '/internal/v1/auth/logout',
+    '/internal/v1/auth/logout-all',
+    '/internal/v1/auth/mfa/challenge',
+  ])('limits Operations permission on %s', async (path) => {
+    const operationsIssuer = 'urn:gigzlk:local:service:operations';
+    process.env.AUTH_OPERATIONS_SERVICE_ISSUER = operationsIssuer;
+    const service = new InternalAuthHttpService(admission);
+    await service.execute(
+      { ...request, originalUrl: path },
+      operation,
+      'marketplace',
+    );
+    const allowed = execute.mock.calls[0][1];
+    expect(allowed(operationsIssuer)).toBe(
+      path === '/internal/v1/auth/session/check',
+    );
+    expect(allowed('unregistered-service')).toBe(false);
+    expect(allowed(adminIssuer)).toBe(false);
+  });
+
+  it('supports Operations registration without enabling BFF operations', async () => {
+    delete process.env.AUTH_MARKETPLACE_BFF_ISSUER;
+    delete process.env.AUTH_ADMIN_BFF_ISSUER;
+    process.env.AUTH_OPERATIONS_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:operations';
+    const service = new InternalAuthHttpService(admission);
+    await service.execute(
+      { ...request, originalUrl: '/internal/v1/auth/session/check' },
+      operation,
+      'marketplace',
+    );
+    const allowed = execute.mock.calls[0][1];
+    expect(allowed('urn:gigzlk:local:service:operations')).toBe(true);
+    expect(allowed(marketplaceIssuer)).toBe(false);
+  });
+
+  it.each([
+    '',
+    ' operations ',
+    'a'.repeat(256),
+    marketplaceIssuer,
+    adminIssuer,
+    'urn:gigzlk:local:service:marketplace',
+  ])('rejects invalid or overlapping Operations registration %s', (issuer) => {
+    process.env.AUTH_MARKETPLACE_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:marketplace';
+    process.env.AUTH_OPERATIONS_SERVICE_ISSUER = issuer;
+    expect(() => new InternalAuthHttpService(admission)).toThrow(
+      'Invalid domain service issuer configuration',
     );
   });
 
