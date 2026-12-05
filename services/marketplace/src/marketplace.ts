@@ -32,7 +32,7 @@ interface SubmittedApplication {
   applicantId: string;
   message: string;
   submittedAt: Date;
-  state: 'SUBMITTED' | 'SHORTLISTED' | 'REJECTED' | 'WITHDRAWN';
+  state: 'SUBMITTED' | 'SHORTLISTED' | 'REJECTED' | 'WITHDRAWN' | 'ACCEPTED';
   revision: number;
   jobRevision: number;
 }

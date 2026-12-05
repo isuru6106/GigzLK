@@ -2,17 +2,20 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { Pool } from 'pg';
 import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
+import { Offers } from './offers';
+
 @Module({})
 export class MarketplaceModule {
   static withPool(pool: Pool): DynamicModule {
     return {
       module: MarketplaceModule,
       providers: [
+        { provide: Offers, useFactory: () => new Offers(pool) },
         { provide: ApplicationManagement, useFactory: () => new ApplicationManagement(pool) },
         { provide: JobPublication, useFactory: () => new JobPublication(pool) },
         { provide: ApplicationSubmission, useFactory: () => new ApplicationSubmission(pool) },
       ],
-      exports: [JobPublication, ApplicationSubmission, ApplicationManagement],
+      exports: [JobPublication, ApplicationSubmission, ApplicationManagement, Offers],
     };
   }
 }
