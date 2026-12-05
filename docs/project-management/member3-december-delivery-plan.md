@@ -175,6 +175,16 @@ Real email delivery, Auth submission, verification links from the
 frontend, and live service authorization remain pending. The HTTP suite
 uses synthetic dependencies. Simulator acceptance provides no evidence
 of delivery to an email provider or inbox.
+## December 5 Gateway-to-Auth check
+
+The isolated [real Auth routing smoke](../../infrastructure/gateway/README.md#real-auth-routing-smoke)
+passed after migrating disposable PostgreSQL. HTTPS requests reached
+real Auth through NGINX. Auth returned JSON 404 for the private login
+path because its current runtime has no corresponding controller.
+The Gateway rejected missing credentials and denied public and
+unlisted paths. Successful login and session validation remain a P0
+dependency for the Auth and Gateway owners to resolve with reviewed
+service permissions.
 ## Scope behind the demo flow
 
 - **P1 if required for acceptance.** Reminder delivery, live attendance

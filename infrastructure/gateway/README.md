@@ -168,3 +168,27 @@ Live authentication integration remains disconnected.
 - Exactly 8192-byte JSON bodies pass with fixed-length and chunked framing.
 - 8193-byte bodies receive HTTP 413 with `Cache-Control: no-store`.
 - Oversized requests do not increment the mock operation counter.
+## Real Auth routing smoke
+
+Run from the repository root using Git Bash or Bash, with the local
+Auth runtime and migration images already built:
+
+```bash
+bash infrastructure/gateway/real-auth-smoke.sh
+```
+
+The script uses disposable PostgreSQL, Auth, NGINX, development
+certificates and an internal Docker network. It reuses the Gateway
+configuration with real Auth under the upstream alias and publishes
+no host ports. Cleanup removes only the smoke resources.
+
+Verified December 5, 2026: Auth readiness passed after 11 migrations.
+The HTTPS login request reached Auth and returned its JSON 404
+because the current Auth build has no private login controller.
+Missing authorization was rejected by the Gateway with 401, and
+public and disallowed paths returned 404. Responses used no-store.
+
+This is routing and denial evidence. Successful login, service assertion
+validation on private routes, and session checks remain blocked on Auth
+HTTP integration and reviewed service permissions. The test expects
+the current missing-route result and needs revision when Auth adds it.
