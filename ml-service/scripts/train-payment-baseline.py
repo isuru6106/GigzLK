@@ -8,36 +8,28 @@ import argparse
 import csv
 import hashlib
 import json
+import sys
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import mean, median
 
 
-def positive(value):
-    try:
-        x = Decimal(value)
-    except (InvalidOperation, TypeError):
-        raise ValueError("Invalid numeric label") from None
-    if not x.is_finite() or x <= 0:
-        raise ValueError("Labels and hours must be finite and positive")
-    return x
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.payment_baseline import (
+    MIN_CATEGORY_RECORDS,
+    TARGET,
+    candidate_hourly_target,
+    supported_category_median,
+)
 
 
 def load_candidates(path):
     rows = []
     with path.open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            if r.get("source_type") != "SURVEY_SELF_REPORTED":
-                raise ValueError("Only self-reported actual-pay records are accepted")
-            if r.get("pilot_actual_eligible") != "true":
-                raise ValueError("Input contains a record held for review")
-            if r.get("recency_status") != "WITHIN_WINDOW_BY_MONTH":
-                raise ValueError("Input contains an unresolved or out-of-window date")
-            if r.get("payment_status") != "PAID_IN_FULL" or r.get("pay_recipient_basis") != "PER_WORKER":
-                raise ValueError("Input payment is not individual and settled")
-            y = positive(r["actual_received_lkr"]) / positive(r["paid_hours"])
-            rows.append({"record_id": r["record_id"], "category": r["category"], "target": float(y)})
+            y = candidate_hourly_target(r)
+            rows.append({"record_id": r["record_id"], "category": r["category"], "target": y})
     if len(rows) < 3:
         raise ValueError("At least three pilot candidates are needed for this diagnostic")
     if len({r["record_id"] for r in rows}) != len(rows):
@@ -49,8 +41,10 @@ def predict(train, category, policy):
     if not train:
         raise ValueError("No training records")
     selected = [r["target"] for r in train if r["category"] == category]
-    if policy == "category_with_global_fallback" and len(selected) >= 3:
-        return median(selected), "CATEGORY_MEDIAN"
+    if policy == "category_with_global_fallback":
+        category_median = supported_category_median(selected)
+        if category_median is not None:
+            return category_median, "CATEGORY_MEDIAN"
     return median(r["target"] for r in train), "GLOBAL_MEDIAN"
 
 
@@ -76,13 +70,13 @@ def fit_and_evaluate(rows):
         grouped[r["category"]].append(r["target"])
     model = {"model_version": "received-hourly-median-pilot-v1",
              "purpose": "OFFLINE_EXPLORATORY_ONLY", "production_ready": False,
-             "target": "SELF_REPORTED_WORK_PAYMENT_RECEIVED_PER_ACTUAL_HOUR_LKR",
+             "target": TARGET,
              "target_excludes": ["separate reimbursements", "separate tips/bonuses per survey instruction"],
              "target_is_not": ["advertised salary", "gross employer budget", "net earnings after unreimbursed costs"],
              "prediction_features": ["category"], "label_denominator_not_a_feature": "actual hours",
              "primary_policy": "global_median", "fitted_record_count": len(rows),
              "global_median_lkr_per_hour": round(median(r["target"] for r in rows), 4),
-             "candidate_category_policy_minimum_records": 3,
+             "candidate_category_policy_minimum_records": MIN_CATEGORY_RECORDS,
              "category_medians": {k: {"count": len(v), "median_lkr_per_hour": round(median(v), 4)}
                                   for k, v in sorted(grouped.items())},
              "allowed_live_inference": False}
