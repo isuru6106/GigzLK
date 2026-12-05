@@ -258,3 +258,46 @@ jobs:
       - name: Verify offer acceptance and recoverable Contract handoff
         working-directory: services/marketplace
         run: node --test test/offer-contract-integration.cjs
+
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/marketplace
+    env:
+      MARKETPLACE_RUNTIME_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_marketplace_runtime_test
+      MARKETPLACE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_marketplace_runtime_test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_marketplace_runtime_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_marketplace_runtime_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/marketplace/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify runtime and migration behavior against PostgreSQL
+        run: npm run test:runtime
+      - name: Build non-root runtime image
+        run: docker build -t gigzlk-marketplace:ci .
+      - name: Verify container migrations, startup and blocked Marketplace business routes
+        run: bash ./ci-smoke.sh gigzlk-marketplace:ci
