@@ -200,3 +200,54 @@ must handle the added operation names. Deployment wiring is still pending.
 Shortlisting is an expression of publisher interest. Offers, negotiation,
 acceptance, capacity reservation, Contract creation, notifications and
 transition audit events remain pending.
+
+## Binding offers and Contract handoff
+
+Apply 004_offers.sql after the application management migration. New and
+existing jobs have a default capacity of one accepted worker. Capacity is a
+persisted server-side value with a supported range of 1 to 1000. Capacity
+configuration has no client route in this slice. Keep the default until
+multi-worker job requirements are agreed.
+
+| Method | Internal Marketplace offer path | Body |
+| --- | --- | --- |
+| POST | /offers | requestId, applicationId, expectedJobRevision, expectedApplicationRevision, terms, grossMinor, currency, expiresAt |
+| GET | /offers/:offerId | Participant read |
+| POST | /offers/:offerId/decision | expectedRevision and action ACCEPT or DECLINE |
+
+All paths use /internal/v1/marketplace. A publisher can offer on their own
+job's SUBMITTED or SHORTLISTED application. Amounts are positive integer
+minor-unit decimal strings up to 2147483647, with explicit LKR currency.
+Terms are trimmed and bounded to 4000 UTF-16 code units. expiresAt is an
+explicit timestamp. Reusing requestId with the same normalized terms returns
+the original offer; changed terms conflict. Terms cannot be edited in place.
+
+Only the offered worker can accept or decline. Acceptance requires the
+current offer, job and application revisions, an open job, an eligible
+application and an unexpired offer under PostgreSQL time. Job, application
+and offer locks serialize capacity checks. Accepted offers consume job
+capacity and move the application to ACCEPTED. Later application withdrawal
+or publisher rejection cannot reverse an accepted engagement.
+
+Expired PENDING offers are ineligible for decisions and reads expose expired.
+The expiry deadline never moves on retries. The final SQL statement checks
+the deadline; physical COMMIT-before-deadline remains outside this guarantee.
+DECLINED and ACCEPTED are terminal, and identical decisions with their
+original expected revision return the existing result. Read access and
+decline use current Auth state without requiring an active profile.
+Offer creation requires Publisher eligibility and acceptance Worker
+eligibility. Saved-result authorization still follows those host policies.
+
+Acceptance atomically stores immutable evidence in marketplace_contract_handoff.
+Contract resolves that evidence through a trusted source adapter and allocates
+the assignment in its separate database. Offer acceptance alone returns no
+assignment ID and does not claim a Contract import succeeded. Replaying
+Contract import recovers the same assignment after an outage or lost commit
+acknowledgement. Handoff transport, automatic processing and scheduling are
+pending. Accepted handoff records are retained.
+
+Worker schedule overlap, cancellations, replacement, amendments, funding,
+source events and downstream permission policies remain open integration work.
+New Contract service trust ports must be wired before enabling service lookups.
+The cross-service regression command and test limits are documented in
+services/contract/README.md. It runs separately from default Marketplace CI.

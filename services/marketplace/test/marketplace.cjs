@@ -32,6 +32,7 @@ test('publishes and accepts applications with exact retries and authorization ch
       original_description: 'Existing description', original_budget_minor: 100 });
     await pool.query('DELETE FROM marketplace_job WHERE id = $1', [legacyId]);
     await pool.query(readFileSync(join(__dirname, '../migrations/003_application_management.sql'), 'utf8'));
+    await pool.query(readFileSync(join(__dirname, '../migrations/004_offers.sql'), 'utf8'));
     const jobs = new JobPublication(pool);
     const applications = new ApplicationSubmission(pool);
     const publisher = { accountId: randomUUID(), audience: 'MARKETPLACE' };

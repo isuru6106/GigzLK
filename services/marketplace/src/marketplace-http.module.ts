@@ -10,6 +10,8 @@ import {
 import { MarketplaceModule } from './marketplace.module';
 import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
+import { Offers } from './offers';
+
 const writeAuthority = Symbol('MarketplaceWriteAuthority');
 
 function exactBody(
@@ -170,6 +172,51 @@ async function authorizeWrite(
   return principal;
 }
 
+@Controller('internal/v1/marketplace/offers')
+class OffersController {
+  constructor(
+    @Inject(MarketplaceAccessVerifier) private readonly access: MarketplaceAccessVerifier,
+    @Inject(writeAuthority) private readonly authority: MarketplaceWriteAuthority,
+    @Inject(Offers) private readonly offers: Offers,
+  ) {}
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  async create(@Req() request: IncomingMessage, @Body() body: unknown) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'REVIEW_APPLICATIONS');
+    const input = exactBody(body, ['requestId', 'applicationId', 'expectedJobRevision',
+      'expectedApplicationRevision', 'terms', 'grossMinor', 'currency', 'expiresAt']);
+    if (typeof input.requestId !== 'string' || typeof input.applicationId !== 'string' ||
+        typeof input.expectedJobRevision !== 'number' || typeof input.expectedApplicationRevision !== 'number' ||
+        typeof input.terms !== 'string' || typeof input.grossMinor !== 'string' ||
+        input.currency !== 'LKR' || typeof input.expiresAt !== 'string') throw new BadRequestException('Invalid offer');
+    return this.offers.create(principal, {
+      requestId: input.requestId, applicationId: input.applicationId,
+      expectedJobRevision: input.expectedJobRevision, expectedApplicationRevision: input.expectedApplicationRevision,
+      terms: input.terms, grossMinor: input.grossMinor, currency: input.currency, expiresAt: input.expiresAt,
+    });
+  }
+
+  @Get(':offerId')
+  @Header('Cache-Control', 'no-store')
+  async read(@Req() request: IncomingMessage, @Param('offerId') offerId: string) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_APPLICATIONS');
+    return this.offers.read(principal, offerId);
+  }
+
+  @Post(':offerId/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async decide(@Req() request: IncomingMessage, @Param('offerId') offerId: string, @Body() body: unknown) {
+    const input = exactBody(body, ['expectedRevision', 'action']);
+    if (typeof input.expectedRevision !== 'number' ||
+        (input.action !== 'ACCEPT' && input.action !== 'DECLINE')) throw new BadRequestException('Invalid decision');
+    const principal = await authorizeWrite(request, this.access, this.authority,
+      input.action === 'ACCEPT' ? 'SUBMIT_APPLICATION' : 'WITHDRAW_APPLICATION');
+    return this.offers.decide(principal, offerId, input.expectedRevision, input.action);
+  }
+}
+
 @Module({})
 export class MarketplaceHttpModule {
   static withOptions(options: {
@@ -185,7 +232,7 @@ export class MarketplaceHttpModule {
     return {
       module: MarketplaceHttpModule,
       imports: [MarketplaceModule.withPool(options.pool)],
-      controllers: [MarketplaceWriteController, ApplicationManagementController],
+      controllers: [MarketplaceWriteController, ApplicationManagementController, OffersController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },
         { provide: writeAuthority, useValue: options.writeAuthority },
