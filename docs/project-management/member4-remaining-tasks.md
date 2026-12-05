@@ -24,10 +24,10 @@ and [unified architecture](../architecture/unified-architecture.md).
 | Priority and target | Status and repository evidence | Next action and acceptance |
 | --- | --- | --- |
 | P0 · Weeks 1–2 · Explainable matching | Implemented in FastAPI rules-v1. The tracked ML suite passed 531 tests locally on 3 December 2026, with historical CI evidence. | Preserve unknown versus explicit zero, warnings and explanations during integration. Score denotes suitability. The live caller and disclosure contract needs review. |
-| P0 · Weeks 1–3 · Semantic search and recommendations | Synthetic pgvector, bidirectional assessment, visibility/revision checks, race tests, relevance reports, optional mismatch filters and frontend mocks implemented. Offline no-match reporting added. All 533 tracked ML tests passed locally. The offline v2 run returned results on 2 of 2 no-match queries for both methods. [PR #130](https://github.com/isuru6106/GigzLK/pull/130) merged at `129ac46`. Hosted [test/build](https://github.com/isuru6106/GigzLK/actions/runs/47065253321/job/144110483400) and [vector checks](https://github.com/isuru6106/GigzLK/actions/runs/47065253313/job/144110484174) passed. Offline score floors are available for controlled comparisons. All 537 tracked ML tests passed locally. In the offline v2 run, a 1.0 floor removed results for both no-match queries and all eight queries with judged matches for both methods. [PR #135](https://github.com/isuru6106/GigzLK/pull/135) merged at `2b1ab5c`. The hosted [ML build](https://github.com/isuru6106/GigzLK/actions/runs/47067570771/job/144118401623) and [vector database checks](https://github.com/isuru6106/GigzLK/actions/runs/47067570883/job/144118402146) passed on `87f2a9f`. Live API, ranking policy and ingestion blocked. | Review English/Sinhala judgments independently, add held-out/no-match cases, validate model license/resources and Linux lock, agree ranking, filters, abstention and budgets. Review live IDs, revisions, pagination and freshness. Verify live authorization and disclosure with source owners and Member 1. Member 3 coordinates emergency replacement, while Member 4 retrieves candidates subject to authoritative checks and acceptance. |
+| P0 · Weeks 1–3 · Semantic search and recommendations | Synthetic pgvector, bidirectional assessment, visibility/revision checks, race tests, relevance reports, optional mismatch filters and frontend mocks implemented. Offline no-match reporting added. All 533 tracked ML tests passed locally. The offline v2 run returned results on 2 of 2 no-match queries for both methods. [PR #130](https://github.com/isuru6106/GigzLK/pull/130) merged at `129ac46`. Hosted [test/build](https://github.com/isuru6106/GigzLK/actions/runs/47065253321/job/144110483400) and [vector checks](https://github.com/isuru6106/GigzLK/actions/runs/47065253313/job/144110484174) passed. Offline score floors are available for controlled comparisons. All 537 tracked ML tests passed locally. In the offline v2 run, a 1.0 floor removed results for both no-match queries and all eight queries with judged matches for both methods. [PR #135](https://github.com/isuru6106/GigzLK/pull/135) merged at `2b1ab5c`. The hosted [ML build](https://github.com/isuru6106/GigzLK/actions/runs/47067570771/job/144118401623) and [vector database checks](https://github.com/isuru6106/GigzLK/actions/runs/47067570883/job/144118402146) passed on `87f2a9f`. The offline recommendation decision now reuses assessment and mismatch filters. Live API, ranking policy and ingestion blocked. | Review English/Sinhala judgments independently, add held-out/no-match cases, validate model license/resources and Linux lock, agree ranking, filters, abstention and budgets. Review live IDs, revisions, pagination and freshness. Verify live authorization and disclosure with source owners and Member 1. Member 3 coordinates emergency replacement, while Member 4 retrieves candidates subject to authoritative checks and acceptance. |
 | P0 · Weeks 1–3 · Pay data and estimation | Survey import, private review, dataset preparation, policy export and offline received-pay baseline have historical evidence. Production target, independently reviewed data and live estimation blocked. | Resolve provenance, permissible use, categories, retention/deletion and pay-hours interpretation. Collect approved independent records. Separate advertised budget and received-pay labels. Evaluate grouped/time-held-out baselines and regression, subgroup error and range coverage. Define unsupported cases, uncertainty and serving contract before publisher/worker integration. |
 | P1 · Weeks 2–3 · Model and source operations | Synthetic source updates and publication checks exist. Live ingestion, rebuild/switch, reconciliation and model operation remain unimplemented. | Test snapshots, duplicate/late events, authorized withdrawal and index recovery. Version inputs/models/contracts, validate point-in-time features, train against approved data and define quality gates, promotion, drift and rollback. |
-| P1 · Weeks 2–3 · Handbook AI features | Isolated job quality, English review sentiment/themes, fake-review signals and activity risk heuristics implemented. The tracked suite passed 556 tests, including 19 new synthetic cases. Dependency integrity and app creation passed. Local Docker engine was unavailable. | Implement chronological demand forecasting. Review language coverage, source contracts and threshold calibration before live review use. Structured drafting, admin reporting, optional hiring-likelihood and churn remain outside this plan. |
+| P1 · Weeks 2–3 · Handbook AI features | Isolated job quality, English review sentiment/themes, fake-review signals and activity risk heuristics implemented. The tracked suite passed 556 tests, including 19 new synthetic cases. Dependency integrity and app creation passed. Local Docker engine was unavailable. | The weekly demand baseline and chronological comparison are implemented offline. Obtain approved point-in-time posting history before measuring real-world performance. Review language coverage, source contracts and threshold calibration before live review use. Structured drafting, admin reporting, optional hiring-likelihood and churn remain outside this plan. |
 
 ## Platform engineering
 
@@ -44,9 +44,30 @@ The current plan was set on 4 December 2026. The delivery target remains
 23 December 2026. Completion depends on implementation and verification.
 
 1. Internal Dispute lifecycle merged in PR #203.
-2. Offline job quality, review analysis, fake-review and activity risk heuristics implemented.
-3. Next after merge confirmation, chronological demand forecasting and offline job recommendations.
-4. Then offline payment suggestions and evaluation with approved data.
+2. Offline job quality, review analysis, fake-review and activity risk heuristics
+   merged in PR #204. Root main was fast-forwarded to
+   `2137da05bd7b7eb6c74c1876952288d560b5a644`.
+3. Weekly demand forecasting and offline job recommendations implemented.
+4. Offline payment suggestions and evaluation with approved data after merge confirmation.
+
+### Demand and recommendations milestone
+
+The forecast uses four closed Monday-start weeks to estimate one week of
+first job publications per category and location. Missing observations cause
+abstention. Chronological evaluation compares trailing mean and last-week
+MAE on identical observed targets. Approved point-in-time job history with
+coverage and stable taxonomy is pending.
+
+The recommendation decision consumes existing synthetic vector results and
+matching assessments. It applies known mismatch filters and independent
+relevance and suitability floors, and distinguishes empty, incomplete and
+no-match outcomes. Live source revisions, visibility, eligibility, ranking
+acceptance and API contracts remain pending.
+
+Local verification passed all 580 tracked tests (24 new synthetic cases)
+and dependency integrity. The vector database check includes an end-to-end
+synthetic retrieval-to-selection assertion. The synthetic evidence covers
+behavior only. Payment suggestions are queued for the next milestone.
 
 The CI, security-scan, runbook and platform infrastructure phase is finished
 for this work plan through PR #199. Further work in that phase is outside
@@ -60,7 +81,7 @@ Status terms used in this tracker:
 - **Implemented, verification pending** means the implementation exists but
   required acceptance evidence is missing, such as real Auth/gateway
   composition and prototype model resource/language acceptance.
-- **Not implemented** covers demand forecasting and the remaining offline recommendation and pay work.
+- **Not implemented** covers remaining offline payment work and unfinished live features.
 - **Blocked by a dependency** covers live identity, assignment, financial,
   notification, frontend and source contracts, approved data and staging access.
 - **Outside the current work plan** preserves unfinished platform,

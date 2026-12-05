@@ -542,7 +542,8 @@ Current plan agreed on 4 December 2026 follows internal Dispute lifecycle
 with isolated offline baselines for job quality, review sentiment/themes,
 fake reviews, fraud/risk signals and demand forecasting, including unit tests.
 The job quality, review analysis, fake-review and activity risk heuristics
-now have offline implementations. Demand forecasting remains next.
+now have offline implementations. Weekly demand forecasting and job
+recommendation decisions also have isolated offline implementations.
 Structured drafting and admin model-quality reporting remain requirements
 outside the current work plan. Live data, serving and integration acceptance
 remain separately dependent on reviewed contracts and data.
@@ -928,9 +929,10 @@ entire feature. Checklist counts are not a weighted completion percentage.
 ## Current implementation order
 
 1. Internal Dispute lifecycle merged in PR #203.
-2. Offline job quality, review analysis, fake-review and activity risk heuristics.
-3. Chronological demand forecasting and offline job recommendations.
-4. Offline payment suggestions and evaluation with approved data.
+2. Offline job quality, review analysis, fake-review and activity risk heuristics
+   merged in PR #204 at `2137da05bd7b7eb6c74c1876952288d560b5a644`.
+3. Chronological demand forecasting and offline job recommendations implemented.
+4. Offline payment suggestions and evaluation with approved data after merge confirmation.
 
 Each ML milestone waits for merge confirmation before the next code milestone.
 External contracts and approved data remain dependencies for live integration.
@@ -949,6 +951,23 @@ Local Docker engine was unavailable. Hosted CI supplies image build and smoke ch
 Approved language and activity samples, threshold calibration, source contracts
 and human review acceptance remain pending.
 See [offline heuristic behavior](../../ml-service/README.md#offline-review-heuristics).
+
+### Offline demand and job recommendations
+
+- [x] Forecast next-week first publications per category and location using
+  four preceding closed weeks. Handle gaps, short history and explicit zero.
+- [x] Compare trailing-mean and last-week MAE on common chronological holdouts.
+- [x] Reuse candidate assessment and mismatch filters, require separate
+  similarity and suitability floors, and preserve deterministic rank.
+- [x] Distinguish empty pools, insufficient information and known no-match.
+
+All 580 tracked tests passed locally, including 24 new synthetic cases.
+`pip check` found no broken requirements. The existing hosted vector job
+assessment script now also checks selection from its retrieved candidate pool.
+Real-world forecast accuracy and recommendation quality remain unmeasured.
+Approved posting history with coverage metadata and authoritative source,
+visibility, eligibility and API contracts remain pending.
+See [forecasting and recommendation behavior](../../ml-service/README.md#offline-demand-forecasting).
 
 ## Internal lifecycle follow-up after PR #202
 
