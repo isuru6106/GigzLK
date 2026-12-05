@@ -7,6 +7,8 @@ import {
   type SignedMarketplaceAccessToken,
 } from './sign-marketplace-access-token';
 
+import { verifyMarketplaceAccessToken } from './verify-marketplace-access-token';
+
 @Injectable()
 export class AccessSigningKeyService {
   private readonly signingKey: AccessSigningKey | undefined;
@@ -23,6 +25,14 @@ export class AccessSigningKeyService {
     );
 
     this.signingKey = isConfigured ? loadAccessSigningKey(config) : undefined;
+  }
+
+  verifyMarketplaceToken(token: string) {
+    return verifyMarketplaceAccessToken(
+      token,
+      process.env.AUTH_ACCESS_TOKEN_ISSUER,
+      this.signingKey,
+    );
   }
 
   getPublicJwks() {

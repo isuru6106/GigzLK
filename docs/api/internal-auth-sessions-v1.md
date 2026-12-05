@@ -122,8 +122,13 @@ draft alone. Never blindly replay a state-changing business request.
 Auth provides an internal Marketplace database check for claims supplied by
 a trusted token-verification boundary. It checks the session and owning
 account in one PostgreSQL statement and uses database time for deadlines.
-It is a point-in-time check. The internal HTTP route, caller and audience
-wiring, and cross-service authorization rules remain proposed.
+It is a point-in-time check. The private HTTP route accepts a Marketplace BFF
+service assertion in the Authorization header and an `accessToken` in the
+JSON body. Auth verifies the token using its current signing key and the
+explicit `AUTH_ACCESS_TOKEN_ISSUER` configuration. Missing signing or issuer
+configuration denies the request with `503 AUTH_UNAVAILABLE`. A previous
+signing key is not accepted by this route after key replacement. Admin
+checks, gateway exposure, and cross-service authorization remain pending.
 
 Proposed request:
 { "accessToken": "<credential>" }

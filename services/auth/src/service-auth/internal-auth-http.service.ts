@@ -19,8 +19,10 @@ export class InternalAuthHttpService {
   private readonly isAllowed:
     ReturnType<typeof buildBffPermissions> | undefined;
 
+  private readonly marketplaceIssuer = process.env.AUTH_MARKETPLACE_BFF_ISSUER;
+
   constructor(private readonly admission: AssertionAdmissionService) {
-    const marketplaceIssuer = process.env.AUTH_MARKETPLACE_BFF_ISSUER;
+    const marketplaceIssuer = this.marketplaceIssuer;
     const adminIssuer = process.env.AUTH_ADMIN_BFF_ISSUER;
 
     if (marketplaceIssuer === undefined && adminIssuer === undefined) {
@@ -37,6 +39,7 @@ export class InternalAuthHttpService {
   execute<T>(
     request: InternalAuthRequest,
     operation: (issuer: string) => T | Promise<T>,
+    requiredAudience?: 'marketplace',
   ): Promise<T> {
     const target = resolveInternalAuthOperation(
       request.method,
@@ -62,7 +65,10 @@ export class InternalAuthHttpService {
 
     return this.admission.execute(
       token,
-      (issuer) => isAllowed(issuer, target),
+      (issuer) =>
+        isAllowed(issuer, target) &&
+        (requiredAudience !== 'marketplace' ||
+          issuer === this.marketplaceIssuer),
       operation,
     );
   }
