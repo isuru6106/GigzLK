@@ -58,3 +58,8 @@ jobs:
         run: node test/rehearsal.cjs
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=high
+      - name: Build Chat container
+        run: docker build -t gigzlk-chat:member3-check .
+      - name: Verify container health, denial and database recovery
+        shell: pwsh
+        run: ./test/container-smoke.ps1
