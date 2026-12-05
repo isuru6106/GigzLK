@@ -1,6 +1,7 @@
 """Synthetic fixtures for the offline payment suggestion policy."""
 
 from datetime import date
+import json
 
 import pytest
 from pydantic import ValidationError
@@ -13,6 +14,15 @@ from app.offline_payment_suggestions import (
 
 CUTOFF = date(2026, 11, 1)
 CATEGORY = "EVENTS_PROMOTIONS"
+
+
+def test_large_finite_rates_keep_estimate_and_holdout_metrics_serializable():
+    rows = [synthetic_row(index, 1e308) for index in range(4)]
+    rows += [synthetic_row(index, 1e308, test=True) for index in range(4, 8)]
+    suggestion, report = run(rows)
+    assert suggestion.amount_lkr_per_actual_hour == 1e308
+    assert report.category_mae_lkr_per_hour == report.global_mae_lkr_per_hour == 0
+    json.dumps([suggestion.model_dump(), report.model_dump()], default=str, allow_nan=False)
 
 
 def synthetic_row(index, rate, *, category=CATEGORY, test=False, late=False):

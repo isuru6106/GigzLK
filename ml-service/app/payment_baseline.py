@@ -2,7 +2,7 @@
 
 from decimal import Decimal, InvalidOperation
 from math import isfinite
-from statistics import median
+from statistics import median as statistics_median
 
 TARGET = "SELF_REPORTED_WORK_PAYMENT_RECEIVED_PER_ACTUAL_HOUR_LKR"
 MIN_CATEGORY_RECORDS = 3
@@ -38,3 +38,8 @@ def candidate_hourly_target(record):
 
 def supported_category_median(targets):
     return median(targets) if len(targets) >= MIN_CATEGORY_RECORDS else None
+
+
+def median(values):
+    """Compute a finite midpoint without overflowing float addition."""
+    return float(statistics_median([Decimal(str(value)) for value in values]))

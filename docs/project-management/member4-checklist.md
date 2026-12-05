@@ -1174,3 +1174,20 @@ Git history.
 Login issuance, refresh and live integration are not approved by this checklist.
 
 Their status is governed by the relevant reviewed contracts and implementation.
+
+## Review after PR #207
+
+PR #207 merged at 5f57667668d4e2097e36fb19216327e02fd0cb48.
+Root main was fast-forwarded to 87a14f61af52b5e077f1dbd067905add68b3bc05.
+
+| Status | Verified scope or remaining requirement |
+| --- | --- |
+| Implemented internal/offline | Dispute lifecycle and bounded list/history, job quality findings, English sentiment/themes, explainable review/risk signals, weekly forecast and chronological comparison, synthetic job recommendations, received-pay suggestions and holdout. Historical Dispute evidence remains scoped to PR #203. |
+| Concrete gap fixed | Large finite payment rates could overflow the median midpoint. Shared Decimal midpoint calculation keeps the category/global baseline and suggestions finite. A synthetic end-to-end holdout regression covers serialization and error metrics. |
+| Real-data validation | Language and threshold calibration, representative job relevance judgments, point-in-time demand coverage, and independent approved payment samples remain pending. The private payment run produced no estimate or accuracy metric, with 0 train, 0 holdout and 9 late records. |
+| External dependencies | Reviewed identity, assignment, visibility, eligibility, disclosure, source freshness and API contracts, event/notification and Payment coordination remain open. Member 3 retains financial authority. |
+| Next decision | Agree approved data collection and reviewed live contracts before live implementation. Structured drafting, admin reporting and optional analytics require new scope authorization. |
+
+The tracked ML suite passed 601 tests and dependency integrity passed.
+Synthetic fixtures establish behavior only. This review adds no live exposure.
+Both stashes, 40 existing worktrees and the unrelated evaluation report are preserved.
