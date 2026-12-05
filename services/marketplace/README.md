@@ -98,3 +98,28 @@ node --test test/service-assertion-auth.cjs
 The test checks real Auth assertion validation, caller permission and
 PostgreSQL replay storage. Full HTTP deployment, key provisioning and
 profile permissions still require runtime integration.
+
+## User profile eligibility
+
+Use UserProfileWriteAuthority(userEligibilityUrl, issueUserAssertion) as
+the domain permissions provider passed to AuthSessionWriteAuthority.
+This composes the current Auth session check with a role-specific User
+lookup. PUBLISH_JOB requires an active PUBLISHER profile and
+SUBMIT_APPLICATION requires an active WORKER profile. Hidden active
+profiles remain eligible. Missing or withdrawn profiles return
+403 PROFILE_INELIGIBLE. Unavailable User or an invalid response returns
+503 USER_UNAVAILABLE.
+
+The host must supply a fresh assertion authorized by User for eligibility
+reads. Provisioning and verifying that service identity in the User host
+still require runtime wiring. The integration test uses a labelled
+synthetic service credential. The lookup is a point-in-time decision;
+withdrawal racing a subsequent Marketplace commit remains an open policy.
+
+Build services/user and services/marketplace, then set USER_TEST_DATABASE_URL
+to a fresh disposable gigzlk_user_test database and run from
+services/marketplace:
+
+node --test test/user-profile-integration.cjs
+
+This separate integration test is outside the default Marketplace CI job.
