@@ -14,12 +14,16 @@ import { MarketplaceSessionService } from './sessions/marketplace-session.servic
 import { AccessSigningKeyService } from './access-tokens/access-signing-key.service';
 import { AccessJwksController } from './access-tokens/access-jwks.controller';
 
+import { MarketplaceSessionCheckController } from './sessions/marketplace-session-check.controller';
+import { MarketplaceSessionStateService } from './sessions/marketplace-session-state.service';
+
 @Module({
   controllers: [
     AppController,
     RegistrationController,
     EmailVerificationController,
     AccessJwksController,
+    MarketplaceSessionCheckController,
   ],
 
   providers: [
@@ -33,6 +37,7 @@ import { AccessJwksController } from './access-tokens/access-jwks.controller';
     AssertionReplayService,
     AssertionKeysService,
     MarketplaceSessionService,
+    MarketplaceSessionStateService,
   ],
 })
 export class AppModule {}
