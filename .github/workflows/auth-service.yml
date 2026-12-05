@@ -76,6 +76,9 @@ jobs:
       - name: Apply migrations to the temporary Auth database
         run: npx --no-install prisma migrate deploy
 
+      - name: Run Operations HTTP checks against PostgreSQL
+        run: node scripts/check-operations-session-http.cjs
+
       - name: Run PostgreSQL admission and retention checks
         run: |
           node scripts/check-auth-admission.cjs
