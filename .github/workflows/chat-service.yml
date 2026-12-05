@@ -56,6 +56,8 @@ jobs:
 
       - name: Run two-participant rehearsal
         run: node test/rehearsal.cjs
+      - name: Verify isolated browser demo host
+        run: node --test test/browser-demo.cjs
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Build Chat container
