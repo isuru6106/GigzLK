@@ -49,6 +49,23 @@ do not grant write access. The test uses a local signing key and synthetic
 write authority. A live write-authority adapter, route review, and BFF wiring are still
 required before deployment.
 
+## Auth state adapter
+
+Supply `AuthSessionWriteAuthority(endpoint, serviceAssertion, permissions)`
+as the HTTP module's write authority. The callback must issue a fresh
+Marketplace BFF service assertion for each Auth check. The adapter sends the
+access token to the configured private session-check endpoint, checks the
+returned account/session binding and deadline, then calls the domain
+permission provider. It performs no automatic retries.
+
+Auth rejection returns 401 SESSION_INVALID. Network failures, malformed
+responses and unavailable Auth return 503 AUTH_UNAVAILABLE. Retrieval has a
+three-second deadline and an 8192-byte response limit. Domain permission
+checks still need an implementation backed by profile eligibility.
+Service-assertion signing, runtime wiring and gateway routing remain pending.
+The Auth check establishes state at the instant of lookup. A later
+revocation racing a domain commit still requires an agreed policy.
+
 ## Verify
 
 Use Node 24. Set `MARKETPLACE_TEST_DATABASE_URL` to an empty disposable

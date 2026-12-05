@@ -64,7 +64,7 @@ class MarketplaceWriteController {
       request.headersDistinct.authorization ?? [],
     );
     try {
-      await this.authority.requireWrite(principal, operation);
+      await this.authority.requireWrite(principal, operation, request.headersDistinct.authorization![0].slice(7));
     } catch (error) {
       if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) {
         throw error;
