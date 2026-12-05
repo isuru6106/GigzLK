@@ -162,6 +162,7 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 ## Chat and files
 
 - [ ] Agree job/assignment conversation boundaries.
+- [x] Verify isolated NestJS Chat storage, participant checks, duplicate-send protection and paginated history with PostgreSQL.
 - [ ] Implement persistent text messages.
 - [ ] Enforce membership authorization.
 - [ ] Implement message pagination.
