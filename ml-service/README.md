@@ -198,3 +198,36 @@ This is a report-only baseline. Vulnerability findings do not fail the job,
 but a build, test, or scanner error still fails it. The image stays on the
 runner. CI does not push an image or deploy it. Source scanning, other images
 and a vulnerability gate are separate work.
+## Offline review heuristics
+
+The functions in `app.offline_review_signals` accept validated snapshots for
+offline review. They use fixed rules without model training. The test
+fixtures are synthetic and measure rule behavior.
+
+- `check_job_quality` reports completeness, schedule consistency and a
+  short-description heuristic (fewer than eight whitespace-delimited words).
+  Findings identify the affected field and rule. Use them to guide draft review.
+- `analyze_review` uses a small English lexicon for explicitly tagged English
+  text, including `en-LK`. It recognizes immediate negation and returns
+  positive, negative, mixed or unknown with a reason. Themes are keyword
+  matches for communication, payment, punctuality and work quality. Missing
+  language, unsupported tags such as Sinhala and Tamil, empty text and
+  unmatched sentiment terms return unknown. Accuracy for dialect, sarcasm,
+  code-switching and longer negation patterns is unmeasured.
+- `detect_fake_review_signals` uses candidate and historical reviews for one
+  target, through the candidate timestamp. It reports normalized exact text
+  reuse across authors for text of at least 30 characters, three or more other
+  authors in the trailing hour, and extreme rating/text disagreements. An
+  empty list means the supplied observations did not trigger a rule. Incomplete
+  history can hide signals. Shared wording or busy periods can trigger them.
+- `assess_activity_risk` accepts distinct job posts, applications and failed
+  payments counted in the same completed trailing 24-hour window. Example
+  thresholds are 20, 50 and 5 respectively. The score counts triggered rules
+  from zero to three when all metrics are present. Partial input keeps the
+  score unknown and can still surface observed threshold crossings. The
+  category indicates review, insufficient data or no observed signals.
+
+Each signal exposes its observation, threshold and comparison. Human reviewers
+need the surrounding context before drawing conclusions. These functions
+provide no routes or automated decisions. Live use requires reviewed source
+contracts, representative approved data and independent threshold validation.

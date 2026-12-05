@@ -14,7 +14,7 @@ and [unified architecture](../architecture/unified-architecture.md).
 | P0 · Week 1 · Durable internal core | Implemented with historical local verification. Flyway V1–V4, open case, start review, atomic history and events, replay storage, separate authorization callbacks, review authorization after lock wait, and summary reads. Candidate principal scope exists. | Retain the invariants in regression checks. Review stable scope derivation, HTTP keys, result retention, and recovery before live use. |
 | P0 · Week 1 · Isolated outbox worker | Implemented and verified locally on 3 December 2026. The eight targeted tests passed, followed by 96 ordinary and 69 PostgreSQL regression tests. Runtime permissions and JAR packaging passed. Merged in [PR #127](https://github.com/isuru6106/GigzLK/pull/127) at `7251158c3cbd87d1a2f111012b545ba5d1066f5d`. | Hosted [build and smoke](https://github.com/isuru6106/GigzLK/actions/runs/47059365047/job/144090667187) and [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47059365000/job/144090667002) passed on `c83006587cca0247c8dae1b8c150dec1392ae030`. Live adapter and consumer policy remain pending. |
 | P0 · Weeks 1–3 · Identity, policy and exposure | Internal authorization boundaries are implemented and tested. Live identity, policy and exposure are blocked by reviewed upstream contracts tracked in Issue #98. Defaults deny unavailable authority. | Review service identity, audience/permissions, delegated session validity, assignment membership/state/revision, admin permission/MFA, and freshness/revocation races with Auth and assignment owners. Verify exact read/replay disclosure, participant/admin allowlists and action permissions. Enable HTTP only after contract and negative-path checks pass. |
-| P0 · Weeks 2–3 · Remaining case lifecycle | Open, start-review and summary are implemented. V5 adds private storage and same-case checks for response requests and responses. V1–V5 applied on isolated PostgreSQL 17. All 74 persistence tests, 96 ordinary tests, runtime permission checks and JAR packaging passed. [PR #147](https://github.com/isuru6106/GigzLK/pull/147) merged at `864a013` after hosted [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47123103398/job/144312068642) and [service smoke](https://github.com/isuru6106/GigzLK/actions/runs/47123103448/job/144312068417) passed. PR #202 merged at 3d1a4ae and completed requestResponse with V6. This branch implements respond, resolve, withdraw, close and bounded assignment-list/history reads with V7; hosted verification passed on code commit 377e7d3. [API proposal](../api/disputes-v1.md) lists remaining operations. | Review the remaining internal lifecycle implementation and its migration, authorization boundaries, tests and mutation idempotency. Record internal rules and isolate external authority adapters. Live policy acceptance, reopen rules and frontend disclosure remain separately tracked. |
+| P0 · Weeks 2–3 · Remaining case lifecycle | Open, start-review and summary are implemented. V5 adds private storage and same-case checks for response requests and responses. V1–V5 applied on isolated PostgreSQL 17. All 74 persistence tests, 96 ordinary tests, runtime permission checks and JAR packaging passed. [PR #147](https://github.com/isuru6106/GigzLK/pull/147) merged at `864a013` after hosted [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47123103398/job/144312068642) and [service smoke](https://github.com/isuru6106/GigzLK/actions/runs/47123103448/job/144312068417) passed. PR #202 delivered requestResponse and V6. [PR #203](https://github.com/isuru6106/GigzLK/pull/203) merged respond, resolve, withdraw, close and bounded assignment-list/history reads with V7 at `fba1636`. | Live policy acceptance, reopen rules and frontend disclosure remain pending. |
 | P0 · Weeks 2–3 · Financial coordination | Blocked by reviewed Payment contract. Only a proposal exists. | Member 3 owns financial authority and holds. Verify idempotent coordination, unknown-outcome reconciliation and independent payment-release authority. |
 | P0 · Weeks 2–3 · Events and notifications | Internal event storage/tracking and worker exist. Live adapter, Notification delivery and production recovery remain blocked. | Review event vocabulary, wire schema, topic, broker permissions, retention, consumer deduplication and version-gap recovery. Test restart around acknowledgement, quarantine, replay and recipient privacy. |
 | P1 · Week 3 · Evidence, UI and operations | Evidence upload disabled. Participant/Admin interactions and live Dispute deployment unverified. | Review storage, scanning, authorization and retention. Work with Member 1 on list, detail, history, action, conflict and unavailable flows. Verify database provisioning, recovery, monitoring and complete authorized workflow. |
@@ -27,7 +27,7 @@ and [unified architecture](../architecture/unified-architecture.md).
 | P0 · Weeks 1–3 · Semantic search and recommendations | Synthetic pgvector, bidirectional assessment, visibility/revision checks, race tests, relevance reports, optional mismatch filters and frontend mocks implemented. Offline no-match reporting added. All 533 tracked ML tests passed locally. The offline v2 run returned results on 2 of 2 no-match queries for both methods. [PR #130](https://github.com/isuru6106/GigzLK/pull/130) merged at `129ac46`. Hosted [test/build](https://github.com/isuru6106/GigzLK/actions/runs/47065253321/job/144110483400) and [vector checks](https://github.com/isuru6106/GigzLK/actions/runs/47065253313/job/144110484174) passed. Offline score floors are available for controlled comparisons. All 537 tracked ML tests passed locally. In the offline v2 run, a 1.0 floor removed results for both no-match queries and all eight queries with judged matches for both methods. [PR #135](https://github.com/isuru6106/GigzLK/pull/135) merged at `2b1ab5c`. The hosted [ML build](https://github.com/isuru6106/GigzLK/actions/runs/47067570771/job/144118401623) and [vector database checks](https://github.com/isuru6106/GigzLK/actions/runs/47067570883/job/144118402146) passed on `87f2a9f`. Live API, ranking policy and ingestion blocked. | Review English/Sinhala judgments independently, add held-out/no-match cases, validate model license/resources and Linux lock, agree ranking, filters, abstention and budgets. Review live IDs, revisions, pagination and freshness. Verify live authorization and disclosure with source owners and Member 1. Member 3 coordinates emergency replacement, while Member 4 retrieves candidates subject to authoritative checks and acceptance. |
 | P0 · Weeks 1–3 · Pay data and estimation | Survey import, private review, dataset preparation, policy export and offline received-pay baseline have historical evidence. Production target, independently reviewed data and live estimation blocked. | Resolve provenance, permissible use, categories, retention/deletion and pay-hours interpretation. Collect approved independent records. Separate advertised budget and received-pay labels. Evaluate grouped/time-held-out baselines and regression, subgroup error and range coverage. Define unsupported cases, uncertainty and serving contract before publisher/worker integration. |
 | P1 · Weeks 2–3 · Model and source operations | Synthetic source updates and publication checks exist. Live ingestion, rebuild/switch, reconciliation and model operation remain unimplemented. | Test snapshots, duplicate/late events, authorized withdrawal and index recovery. Version inputs/models/contracts, validate point-in-time features, train against approved data and define quality gates, promotion, drift and rollback. |
-| P1 · Weeks 2–3 · Handbook AI features | Job quality, structured drafting, sentiment/themes, fake reviews, fraud/risk signals, demand forecasting and admin model-quality reporting remain unimplemented. | After internal Dispute, implement isolated offline job quality, review sentiment/themes, fake-review detection, fraud/risk signals and demand forecasting baselines with unit tests. This isolated work is unblocked. Preserve labelled fixtures, human-review boundaries, language limits and time-based evaluation. Structured drafting, admin reporting, optional hiring-likelihood and churn remain outside the current work plan. |
+| P1 · Weeks 2–3 · Handbook AI features | Isolated job quality, English review sentiment/themes, fake-review signals and activity risk heuristics implemented. The tracked suite passed 556 tests, including 19 new synthetic cases. Dependency integrity and app creation passed. Local Docker engine was unavailable. | Implement chronological demand forecasting. Review language coverage, source contracts and threshold calibration before live review use. Structured drafting, admin reporting, optional hiring-likelihood and churn remain outside this plan. |
 
 ## Platform engineering
 
@@ -43,12 +43,10 @@ and [unified architecture](../architecture/unified-architecture.md).
 The current plan was set on 4 December 2026. The delivery target remains
 23 December 2026. Completion depends on implementation and verification.
 
-1. Internal Dispute lifecycle, unblocked. Implement requestResponse, respond,
-   resolve, withdraw, close and list/history reads. Include migrations,
-   authorization boundaries, tests and mutation idempotency.
-2. Isolated offline ML baselines, unblocked. Implement the job quality checker,
-   review sentiment/themes, fake-review detection, fraud/risk signals and
-   demand forecasting, with unit tests.
+1. Internal Dispute lifecycle merged in PR #203.
+2. Offline job quality, review analysis, fake-review and activity risk heuristics implemented.
+3. Next after merge confirmation, chronological demand forecasting and offline job recommendations.
+4. Then offline payment suggestions and evaluation with approved data.
 
 The CI, security-scan, runbook and platform infrastructure phase is finished
 for this work plan through PR #199. Further work in that phase is outside
@@ -62,8 +60,7 @@ Status terms used in this tracker:
 - **Implemented, verification pending** means the implementation exists but
   required acceptance evidence is missing, such as real Auth/gateway
   composition and prototype model resource/language acceptance.
-- **Not implemented** covers the remaining internal Dispute operations and
-  five isolated ML baselines. Both are unblocked for the sequence above.
+- **Not implemented** covers demand forecasting and the remaining offline recommendation and pay work.
 - **Blocked by a dependency** covers live identity, assignment, financial,
   notification, frontend and source contracts, approved data and staging access.
 - **Outside the current work plan** preserves unfinished platform,
@@ -103,7 +100,9 @@ AWAITING_RESPONSE. Its hosted checks passed 101 ordinary and 83 PostgreSQL
 tests, plus runtime permissions.
 [PR #202 evidence](https://github.com/isuru6106/GigzLK/pull/202)
 
-The current branch adds respond, resolve, withdraw, close and bounded
+Root main was fast-forwarded to the PR #203 merge at
+`fba1636a421f5976967f3f3de3a7f8826d0e73fb`.
+The merge adds respond, resolve, withdraw, close and bounded
 assignment-scoped list/history reads. V7 adds immutable decisions and
 withdrawal/closure rationale storage, extends lifecycle constraints, and
 grants the response access needed by the internal operations. Applied
@@ -115,15 +114,12 @@ active-case uniqueness, live identity/permissions, financial execution,
 Notification and evidence integrations remain pending. Business routes
 remain disabled. The default authorization adapters report unavailable.
 
-Wait for this milestone's merge confirmation before starting the next
-implementation. Isolated offline ML baselines remain next in the sequence.
-Related to #98.
+Live Dispute dependencies remain tracked in #98.
 
 Verification for PR #203 passed on code commit 377e7d3. Local Maven verify
 passed 105 ordinary tests and packaged the JAR. Hosted persistence passed
 92 PostgreSQL tests with zero failures, errors or skips, and runtime permission
-checks. Hosted service build and container smoke passed. Review/merge remains
-pending. The following documentation-only update records those existing results.
+checks. Hosted service build and container smoke passed.
 [Persistence](https://github.com/isuru6106/GigzLK/actions/runs/47375032343/job/145187755139),
 [service](https://github.com/isuru6106/GigzLK/actions/runs/47375032387/job/145187755518)
 

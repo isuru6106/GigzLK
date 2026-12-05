@@ -541,7 +541,8 @@ Estimates are advisory. Payment Service owns actual commission and payouts.
 Current plan agreed on 4 December 2026 follows internal Dispute lifecycle
 with isolated offline baselines for job quality, review sentiment/themes,
 fake reviews, fraud/risk signals and demand forecasting, including unit tests.
-These baselines are not implemented and are unblocked for isolated work.
+The job quality, review analysis, fake-review and activity risk heuristics
+now have offline implementations. Demand forecasting remains next.
 Structured drafting and admin model-quality reporting remain requirements
 outside the current work plan. Live data, serving and integration acceptance
 remain separately dependent on reviewed contracts and data.
@@ -866,7 +867,7 @@ Remaining verification and implementation:
   Hosted verification passed 101 ordinary and 83 persistence tests.
 - [x] Implement and verify respond, resolve, withdraw, close and bounded
   assignment-list/history reads with V7 on code commit 377e7d3.
-- [ ] Review and merge the remaining internal lifecycle through PR #203.
+- [x] Merge the remaining internal lifecycle through [PR #203](https://github.com/isuru6106/GigzLK/pull/203) at `fba1636a421f5976967f3f3de3a7f8826d0e73fb`.
 - [ ] Implement participant/admin disclosure allowlists and action permissions.
 - [ ] Enable business HTTP operations only after their prerequisites are tested.
 - [ ] Complete event-vocabulary coverage, transport envelopes and publication.
@@ -926,34 +927,41 @@ entire feature. Checklist counts are not a weighted completion percentage.
 
 ## Current implementation order
 
-1. Internal Dispute lifecycle, unblocked. Implement requestResponse, respond,
-   resolve, withdraw, close and list/history reads, including migrations,
-   authorization boundaries, tests and mutation idempotency.
-2. Isolated offline ML baselines, unblocked. Implement job quality checking,
-   review sentiment/themes, fake-review detection, fraud/risk signals and
-   demand forecasting with unit tests.
+1. Internal Dispute lifecycle merged in PR #203.
+2. Offline job quality, review analysis, fake-review and activity risk heuristics.
+3. Chronological demand forecasting and offline job recommendations.
+4. Offline payment suggestions and evaluation with approved data.
 
-External Auth, assignment, Payment, Notification, frontend and source
-contracts remain dependencies for live integration. They do not block
-internal domain logic or isolated offline baselines. Further CI, security
-scans, runbooks and platform infrastructure are outside this work plan.
-No implementation begins in this documentation PR. Wait for the user's
-merge confirmation before the next code milestone. Related to #98.
+Each ML milestone waits for merge confirmation before the next code milestone.
+External contracts and approved data remain dependencies for live integration.
+
+### Offline review heuristics
+
+- [x] Report missing draft fields, invalid schedule order and short descriptions.
+- [x] Return English lexicon sentiment and review themes with explicit unknown outcomes.
+- [x] Surface copied text, review bursts and rating/text disagreement for review.
+- [x] Report activity thresholds and missing fields for a completed 24-hour window.
+
+The existing feature-level boxes retain live scope. Nineteen synthetic cases
+exercise these rules. The tracked suite passed 556 tests with Python 3.13.14
+and pytest 9.1.1. Dependency integrity and ASGI application creation passed.
+Local Docker engine was unavailable. Hosted CI supplies image build and smoke checks.
+Approved language and activity samples, threshold calibration, source contracts
+and human review acceptance remain pending.
+See [offline heuristic behavior](../../ml-service/README.md#offline-review-heuristics).
 
 ## Internal lifecycle follow-up after PR #202
 
 PR #202 completed the internal response-request operation. The remaining
-lifecycle implementation is on this feature branch and is verified, with
-merge review pending. Its scope includes response request answering,
-immutable resolution, opener withdrawal, closure, durable replay and
+lifecycle implementation merged in PR #203 at `fba1636`. Its scope includes
+response request answering, immutable resolution, opener withdrawal, closure, durable replay and
 bounded authorized list/history pages. External authority and complete
 live Dispute acceptance remain pending. Related to #98.
 
 Verification for PR #203 passed on code commit 377e7d3. Local Maven verify
 passed 105 ordinary tests and packaged the JAR. Hosted persistence passed
 92 PostgreSQL tests with zero failures, errors or skips, and runtime permission
-checks. Hosted service build and container smoke passed. Review/merge remains
-pending. The following documentation-only update records those existing results.
+checks. Hosted service build and container smoke passed.
 [Persistence](https://github.com/isuru6106/GigzLK/actions/runs/47375032343/job/145187755139),
 [service](https://github.com/isuru6106/GigzLK/actions/runs/47375032387/job/145187755518)
 
