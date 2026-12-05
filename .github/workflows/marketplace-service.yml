@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "services/marketplace/**"
+      - "services/auth/**"
       - ".github/workflows/marketplace-service.yml"
   push:
     branches: [main]
     paths:
       - "services/marketplace/**"
+      - "services/auth/**"
       - ".github/workflows/marketplace-service.yml"
   workflow_dispatch:
 
@@ -53,3 +55,54 @@ jobs:
         run: npm ci
       - name: Build and run Auth adapter and PostgreSQL tests
         run: npm test
+
+  auth-assertion-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_auth_ci
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_auth_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_auth_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            services/auth/package-lock.json
+            services/marketplace/package-lock.json
+      - name: Install Auth dependencies
+        working-directory: services/auth
+        run: npm ci
+      - name: Build Auth
+        working-directory: services/auth
+        run: npm run build
+      - name: Apply migrations to temporary Auth database
+        working-directory: services/auth
+        run: npx --no-install prisma migrate deploy
+      - name: Install Marketplace dependencies
+        working-directory: services/marketplace
+        run: npm ci
+      - name: Build Marketplace
+        working-directory: services/marketplace
+        run: npm run build
+      - name: Verify assertions, caller permissions and replay protection
+        working-directory: services/marketplace
+        run: node --test test/service-assertion-auth.cjs
