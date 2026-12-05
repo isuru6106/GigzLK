@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
 import { Offers } from './offers';
+import { JobDrafts } from './job-drafts';
 
 @Module({})
 export class MarketplaceModule {
@@ -10,12 +11,13 @@ export class MarketplaceModule {
     return {
       module: MarketplaceModule,
       providers: [
+        { provide: JobDrafts, useFactory: () => new JobDrafts(pool) },
         { provide: Offers, useFactory: () => new Offers(pool) },
         { provide: ApplicationManagement, useFactory: () => new ApplicationManagement(pool) },
         { provide: JobPublication, useFactory: () => new JobPublication(pool) },
         { provide: ApplicationSubmission, useFactory: () => new ApplicationSubmission(pool) },
       ],
-      exports: [JobPublication, ApplicationSubmission, ApplicationManagement, Offers],
+      exports: [JobPublication, ApplicationSubmission, ApplicationManagement, Offers, JobDrafts],
     };
   }
 }
