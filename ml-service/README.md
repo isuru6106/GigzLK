@@ -231,3 +231,50 @@ Each signal exposes its observation, threshold and comparison. Human reviewers
 need the surrounding context before drawing conclusions. These functions
 provide no routes or automated decisions. Live use requires reviewed source
 contracts, representative approved data and independent threshold validation.
+
+## Offline demand forecasting
+
+`app.demand_forecasting` forecasts how many distinct jobs will first be
+published in one category and location in the next Monday-to-Sunday week
+(Asia/Colombo). The caller supplies one series of counts, bucketed by first
+publication time, as available at the close of each week. The forecast week
+is the first week beyond the observation cutoff. Reposts or edits of the
+same job do not increment the original posting count.
+
+The forecast is the mean of the four immediately preceding closed weeks.
+An explicit zero contributes to the mean. A short history or a gap causes
+abstention, with missing dates reported when the history spans the required
+window. Duplicate, current and future observations are rejected.
+Walk-forward evaluation compares mean absolute error in jobs per week
+against the last-week count on the same observed targets. It reports skips
+for missing targets and missing lookbacks. Later observations never enter
+an earlier prediction. The caller must supply historical as-of counts since
+the baseline cannot detect retrospective source revisions.
+
+Tests use synthetic counts and establish rule behavior. Production evaluation
+requires approved, point-in-time posting records, stable category and
+location identifiers, and source coverage that distinguishes zero from
+missing periods. The baseline returns a point estimate.
+
+## Offline job recommendations
+
+`app.offline_job_recommendations.recommend_retrieved_jobs` takes the existing
+`SyntheticJobRequest` built from retrieved vector candidates and structured
+snapshots. It reuses the matching assessment and known availability/location
+mismatch filters. The caller chooses independent, positive floors for
+cosine similarity (up to 1) and rules-based suitability (up to 100).
+Candidates at either floor pass that floor. Selected results retain
+semantic similarity descending, then job ID, with contiguous ranks.
+
+An empty retrieval pool returns `empty_pool`. When there are no results,
+`insufficient_information` indicates a candidate passed the relevance floor
+and known-mismatch checks but has an incomplete assessment. `no_match`
+means every candidate in the supplied pool failed a known check. Known
+zero scores keep their meaning. The response counts removals by first
+applicable reason, in mismatch, similarity, then assessment order.
+
+Synthetic vector fixtures exercise retrieval through selection. Live use
+requires canonical IDs and revisions, authoritative visibility, freshness
+and worker eligibility, pagination and candidate budgets, independently
+judged ranking thresholds, and frontend/API empty-result and disclosure
+contracts. A recommendation confers no permission to view or apply.
