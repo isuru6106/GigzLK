@@ -95,6 +95,10 @@ that no session was created.
 
 ## Refresh
 
+The [Marketplace refresh proposal](marketplace-refresh-v1.md) separates candidate
+Auth credential/hash design from the unresolved BFF concurrency/recovery choices.
+It does not implement this endpoint or approve the request shape below.
+
 Proposed request:
 { "refreshToken": "<opaque credential>" }
 
