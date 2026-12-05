@@ -17,6 +17,20 @@ test('publishes and accepts applications with exact retries and authorization ch
     assert.equal(database.name, 'gigzlk_marketplace_test');
     await pool.query(readFileSync(join(__dirname, '../migrations/001_job_publication_application_submission.sql'), 'utf8'));
 
+    // Verify the additive migration against a row created by the older writer.
+    const legacyId = randomUUID();
+    await pool.query(
+      'INSERT INTO marketplace_job (id, publisher_id, request_id, title, description, budget_minor) VALUES ($1, $2, $3, $4, $5, $6)',
+      [legacyId, randomUUID(), randomUUID(), 'Legacy job', 'Existing description', 100],
+    );
+    await pool.query(readFileSync(join(__dirname, '../migrations/002_job_lifecycle.sql'), 'utf8'));
+    const legacy = (await pool.query(
+      'SELECT state, revision, original_title, original_description, original_budget_minor FROM marketplace_job WHERE id = $1',
+      [legacyId],
+    )).rows[0];
+    assert.deepEqual(legacy, { state: 'OPEN', revision: 1, original_title: 'Legacy job',
+      original_description: 'Existing description', original_budget_minor: 100 });
+    await pool.query('DELETE FROM marketplace_job WHERE id = $1', [legacyId]);
     const jobs = new JobPublication(pool);
     const applications = new ApplicationSubmission(pool);
     const publisher = { accountId: randomUUID(), audience: 'MARKETPLACE' };
@@ -136,6 +150,78 @@ test('publishes and accepts applications with exact retries and authorization ch
         'SELECT (SELECT count(*)::int FROM marketplace_job) AS jobs, (SELECT count(*)::int FROM marketplace_application) AS applications',
       );
       assert.deepEqual(final.rows[0], { jobs: 2, applications: 2 });
+      const edited = await jobs.update(publisher, firstJob.id, {
+        expectedRevision: 1, title: 'Updated poster', description: publication.description, budgetMinor: 400000,
+      });
+      assert.equal(edited.revision, 2);
+      const retry = await jobs.publish(publisher, publication);
+      assert.equal(retry.id, firstJob.id);
+      assert.equal(retry.title, 'Updated poster');
+      assert.equal(Object.hasOwn(retry, 'originalTitle'), false);
+      await assert.rejects(() => jobs.update(applicant, firstJob.id, {
+        expectedRevision: 2, title: 'Stolen', description: publication.description, budgetMinor: 1,
+      }), status(409));
+      const edits = await Promise.allSettled([
+        jobs.update(publisher, firstJob.id, { expectedRevision: 2, title: 'Version three', description: 'New details', budgetMinor: 400000 }),
+        jobs.update(publisher, firstJob.id, { expectedRevision: 2, title: 'Other version', description: 'New details', budgetMinor: 400000 }),
+      ]);
+      assert.equal(edits.filter(r => r.status === 'fulfilled').length, 1);
+      assert.equal(edits.find(r => r.status === 'rejected').reason.getStatus(), 409);
+
+      const page1 = await jobs.list(applicant, 1);
+      assert.equal(page1.items.length, 1);
+      assert.ok(page1.nextCursor);
+      const page2 = await jobs.list(applicant, 1, page1.nextCursor);
+      assert.equal(page2.items.length, 1);
+      assert.notEqual(page1.items[0].id, page2.items[0].id);
+      assert.equal(page2.nextCursor, null);
+      await assert.rejects(() => jobs.list(applicant, 101), status(400));
+
+      const listResponse = await fetch(endpoint + '?limit=1', { headers: { Authorization: 'Bearer ' + token() } });
+      assert.equal(listResponse.status, 200);
+      assert.equal((await listResponse.json()).items.length, 1);
+      const closeResponse = await post(endpoint + '/' + job.id + '/close', { expectedRevision: 1 }, token());
+      assert.equal(closeResponse.status, 200);
+      assert.equal((await closeResponse.json()).state, 'CLOSED');
+      assert.equal((await post(endpoint + '/' + job.id + '/applications',
+        { message: 'Late' }, token({ ...claims, sub: randomUUID() }))).status, 409);
+      // A saved application remains recoverable after closure.
+      assert.equal((await post(endpoint + '/' + job.id + '/applications',
+        { message: command.message }, token({ ...claims, sub: applicant.accountId }))).status, 201);
+
+      // Hold the real closure transaction open while a new submission waits.
+      const writer = await pool.connect();
+      let pending;
+      try {
+        await writer.query('BEGIN');
+        const transactionalJobs = new JobPublication({ query: writer.query.bind(writer) });
+        await transactionalJobs.close(publisher, firstJob.id, 3);
+        const blocker = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        pending = applications.submit({ accountId: randomUUID(), audience: 'MARKETPLACE' },
+          { jobId: firstJob.id, message: 'Racing closure' })
+          .then(value => ({ value }), error => ({ error }));
+        let blocked = false;
+        const deadline = Date.now() + 2000;
+        while (Date.now() < deadline) {
+          const result = await pool.query(
+            'SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))) AS blocked',
+            [blocker],
+          );
+          if (result.rows[0].blocked) { blocked = true; break; }
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(blocked, true);
+        await writer.query('COMMIT');
+        assert.equal((await pending).error.getStatus(), 409);
+      } finally {
+        await writer.query('ROLLBACK');
+        writer.release();
+        await pending;
+      }
+      assert.deepEqual(await applications.submit(applicant, command), firstApplication);
+      assert.equal((await jobs.list(applicant)).items.length, 0);
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM marketplace_application')).rows[0].n, 2);
+
     } finally {
       await http.close();
     }
