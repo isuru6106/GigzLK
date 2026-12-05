@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test test/chat.cjs"
+    "test": "npm run build && node --test test/chat.cjs",
+    "demo:chat": "npm run build && node test/rehearsal.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",

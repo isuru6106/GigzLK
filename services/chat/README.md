@@ -60,3 +60,22 @@ The default executable continues to expose health only. Live credential
 verification, assignment authority and frontend wiring are still pending.
 The PostgreSQL test mounts a real Nest HTTP server with synthetic request
 credentials to verify sends, polling, retries and denial.
+
+## Two-participant rehearsal
+
+With dependencies installed, set CHAT_TEST_DATABASE_URL to the local
+gigzlk_chat database, then run from services/chat:
+
+```powershell
+npm.cmd run demo:chat
+```
+
+The runner builds Chat, applies the migration to a random temporary
+schema, and mounts the HTTP adapter on an ephemeral loopback port.
+It prints the worker send, publisher reply, cursor polling, duplicate
+retry and outsider denial steps. Finally it stops the host and removes
+only the generated schema. Verified December 5, 2026.
+
+This is an automated backend demonstration with synthetic request
+credentials and assignment context. A browser interface and live
+identity and participant adapters remain pending.

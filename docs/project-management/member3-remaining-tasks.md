@@ -177,6 +177,7 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 - [ ] Integrate reviewed moderation and escalation.
 - [ ] Add moderation audit records.
 - [ ] Publish message-notification events.
+- [x] Verify the two-participant Chat HTTP rehearsal with PostgreSQL, duplicate recovery and outsider denial.
 - [ ] Complete access, failure and frontend integration tests.
 
 ## Reviews and reputation
