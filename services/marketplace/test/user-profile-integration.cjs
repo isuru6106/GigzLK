@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { generateKeyPairSync, randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { Pool } = require('pg');
-const { NestFactory } = require('@nestjs/core');
-const { ForbiddenException, UnauthorizedException } = require('@nestjs/common');
+const { NestFactory } = require('../../user/node_modules/@nestjs/core');
+const { UnauthorizedException } = require('../../user/node_modules/@nestjs/common');
 const { UserHttpModule } = require('../../user/dist/user-http.module');
 const { Profiles } = require('../../user/dist/profiles');
+const { UserServiceAuthority } = require('../../user/dist/user-service-authority');
+const { MarketplaceServiceAssertionSigner } = require('../dist/marketplace-service-assertion-signer');
 const { UserProfileWriteAuthority } = require('../dist/user-profile-write-authority');
 
 test('Marketplace eligibility observes User profile withdrawal through HTTP and PostgreSQL', async () => {
@@ -15,24 +17,42 @@ test('Marketplace eligibility observes User profile withdrawal through HTTP and 
   let app;
   try {
     await pool.query(readFileSync('../user/migrations/001_profiles.sql', 'utf8'));
+    await pool.query(readFileSync('../user/migrations/002_service_assertion_replay.sql', 'utf8'));
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const identity = { issuer: 'marketplace', subject: 'marketplace', audience: 'user', kid: 'test' };
+    const signer = new MarketplaceServiceAssertionSigner(identity, privateKey);
+    const trusted = { ...identity, keys: new Map([['test', publicKey]]) };
     const profiles = new Profiles(pool);
     const principal = { accountId: randomUUID(), audience: 'MARKETPLACE' };
     const state = { expectedRevision: 0, displayName: 'Test', biography: '',
       state: 'ACTIVE', discoverable: false };
     app = await NestFactory.create(UserHttpModule.withOptions({
       pool,
-      authority: {
-        async authenticate() { throw new UnauthorizedException(); },
-        async requireEligibilityRead(req) {
-          if (req.headers.authorization !== 'Bearer fixture.service.assertion') throw new ForbiddenException();
-        },
-      },
+      authority: new UserServiceAuthority(pool, trusted,
+        async () => { throw new UnauthorizedException(); }),
     }), { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     const authority = new UserProfileWriteAuthority(
       (await app.getUrl()) + '/internal/v1/users/eligibility',
-      async () => 'fixture.service.assertion',
+      signal => signer.issue(signal),
     );
+    const endpoint = (await app.getUrl()) + '/internal/v1/users/eligibility';
+    const replayedToken = await signer.issue(new AbortController().signal);
+    const check = async token => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: principal.accountId, kind: 'WORKER' }),
+      });
+      const body = await response.json();
+      return { status: response.status, body };
+    };
+    assert.equal((await check(replayedToken)).status, 200);
+    const replay = await check(replayedToken);
+    assert.equal(replay.status, 401);
+    assert.equal(replay.body.code, 'SERVICE_AUTH_INVALID');
+    const wrongAudience = new MarketplaceServiceAssertionSigner({ ...identity, audience: 'auth' }, privateKey);
+    assert.equal((await check(await wrongAudience.issue(new AbortController().signal))).status, 401);
     const denied = e => e.getStatus() === 403;
     await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB'), denied);
     await profiles.save(principal, 'PUBLISHER', state);
