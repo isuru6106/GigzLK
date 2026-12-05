@@ -122,7 +122,7 @@ draft alone. Never blindly replay a state-changing business request.
 Auth provides an internal Marketplace database check for claims supplied by
 a trusted token-verification boundary. It checks the session and owning
 account in one PostgreSQL statement and uses database time for deadlines.
-It is a point-in-time check. The private HTTP route accepts a Marketplace BFF
+It is a point-in-time check. The private HTTP route accepts an authorized Marketplace BFF or domain-service
 service assertion in the Authorization header and an `accessToken` in the
 JSON body. Auth verifies the token using its current signing key and the
 explicit `AUTH_ACCESS_TOKEN_ISSUER` configuration. Missing signing or issuer
@@ -264,3 +264,59 @@ Before implementation:
 
 This draft does not enable live integration, transparent refresh,
 verification resend or Notification delivery.
+
+## Operations session-check registration
+
+Auth supports the optional AUTH_OPERATIONS_SERVICE_ISSUER setting. It grants
+the configured Operations identity only POST /internal/v1/auth/session/check.
+The value must be nonblank, trimmed, at most 255 characters and distinct
+from the Marketplace service issuer and both BFF issuers. Leaving it absent
+grants Operations no permission. All other internal Auth operations remain
+denied to that identity.
+
+For the confirmed local development setup, register:
+
+| Setting or claim | Local value |
+| --- | --- |
+| AUTH_OPERATIONS_SERVICE_ISSUER | urn:gigzlk:local:service:operations |
+| Service assertion iss | urn:gigzlk:local:service:operations |
+| Service assertion sub | urn:gigzlk:local:service:operations |
+| Service assertion aud | urn:gigzlk:local:auth |
+| Delegated access token aud | marketplace |
+
+AUTH_ASSERTION_KEYS_FILE points to the existing trusted issuer registration
+file. Add an entry with issuer, subject and audience matching the service
+claims above and keys containing the agreed kid and public PEM. Provision
+only the public key to Auth through the approved runtime secret/configuration
+process. Operations keeps its private key. Staging and production require
+separate explicit identities and key registration.
+
+Operations proposed these outbound configuration names:
+OPERATIONS_AUTH_SESSION_CHECK_URL,
+OPERATIONS_SERVICE_ASSERTION_ISSUER,
+OPERATIONS_SERVICE_ASSERTION_SUBJECT,
+OPERATIONS_SERVICE_ASSERTION_AUDIENCE,
+OPERATIONS_SERVICE_ASSERTION_KEY_ID and
+OPERATIONS_SERVICE_ASSERTION_PRIVATE_KEY_FILE.
+They belong to Operations; this Auth change does not implement its client.
+
+Send Authorization: Bearer <service assertion> and a JSON body containing
+only accessToken. Operations uses fresh 30-second RS256 assertions of type
+gigzlk-service-assertion+jwt, a registered kid, an RSA key of at least
+2048 bits, and a new 32-character lowercase hexadecimal jti on every attempt.
+Auth's existing maximum lifetime, clock allowance and PostgreSQL replay
+protection also apply. Retries require a new service assertion.
+
+Errors retain separate meanings:
+- 401 SERVICE_AUTH_INVALID for invalid or replayed service proof.
+- 403 SERVICE_ACCESS_DENIED for a verified caller without operation permission.
+- 401 SESSION_INVALID for invalid user proof or inactive session/account state.
+- 503 AUTH_UNAVAILABLE for missing required configuration or unavailable
+  authoritative/replay storage.
+
+Successful state checks establish identity and current session validity at
+lookup time. Operations still enforces assignment membership and domain
+permissions. Authorization freshness, mutation races, schedule permissions
+and completion approval binding remain open agreements. Public-key
+registration, Operations client startup and gateway/network verification
+remain deployment steps.
