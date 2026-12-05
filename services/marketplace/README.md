@@ -250,4 +250,10 @@ Worker schedule overlap, cancellations, replacement, amendments, funding,
 source events and downstream permission policies remain open integration work.
 New Contract service trust ports must be wired before enabling service lookups.
 The cross-service regression command and test limits are documented in
-services/contract/README.md. It runs separately from default Marketplace CI.
+services/contract/README.md. Marketplace CI runs it in the separate
+`offer-contract-integration` job when Marketplace, Contract, Auth, User or the
+workflow changes. That job builds both services and provisions fresh, separate
+Marketplace and Contract PostgreSQL service containers. The test applies its
+own migrations and does not share databases with other jobs. It remains outside
+the default `npm test` command. Its synthetic authorization and in-process source
+adapter do not establish live service integration.
