@@ -38,9 +38,9 @@ freshness must be agreed before live integration.
 `ContractHttpModule.withOptions({ pool, authority })` exposes only
 `GET /internal/v1/contracts/assignments/{assignmentId}`. The host must supply a
 Contract PostgreSQL pool, apply migrations 001 and 002 once through its migration
-process, and supply an `OperationsAssignmentAuthority`. No standalone bootstrap,
-runtime environment loader, Gateway route or live Operations connection is
-enabled by this module.
+process, and supply an `OperationsAssignmentAuthority`. The module itself does
+not enable a Gateway route or live Operations connection. The standalone runtime
+below deliberately does not wire an accepting authorization adapter.
 
 Construct `OperationsAssignmentAuthority(pool, trusted, allowResource)` with
 `trusted = { issuer, subject, audience, keys: new Map([[kid, publicKey]]) }`.
@@ -141,3 +141,90 @@ require fresh databases or isolated empty schemas in the named test databases.
 This CI job is separate from Contract's lookup-transport tests and Marketplace's
 default `npm test`. It does not enable handoff workers, network transport or
 production authority adapters.
+
+## Standalone runtime
+
+The standalone listener provides persistence health checks and keeps assignment
+authorization unavailable. It does not use the optional accepting adapters in
+the isolated tests. There is no environment switch to grant all assignments.
+Service/public-key registration and the reviewed resource policy must be wired
+in a later change before live Operations access.
+
+| Setting | Behavior |
+| --- | --- |
+| CONTRACT_DATABASE_URL | Required PostgreSQL URL for Contract's own database |
+| HOST | Defaults to 127.0.0.1; supports 0.0.0.0 or ::1 explicitly |
+| PORT | Integer 1-65535; defaults to 3010 |
+
+Supply these through the process environment; `.env` is not loaded automatically.
+`.env.example` documents placeholder configuration only. Do not commit credentials.
+
+After `npm ci` and `npm run build`, run `npm run migrate` explicitly using
+authorized migration credentials, then run `npm start` with runtime credentials.
+Startup does not execute migrations or create tables. It can start while
+persistence is unavailable; readiness remains down until checks pass.
+
+| Route | Meaning |
+| --- | --- |
+| GET /health/live | Listener is running; no database requirement |
+| GET /health/ready | Migration history/checksums and required table columns are available; otherwise 503 |
+| GET /internal/v1/contracts/assignments/{assignmentId} | Valid IDs return 503 CONTRACT_UNAVAILABLE because runtime authorization is not enabled |
+
+Health responses use no-store and exclude database errors/credentials. Ready
+responses explicitly include `businessRoutes: DISABLED`. Readiness checks
+persistence for this build; it is not proof of business authorization, Payment
+funding or work readiness. Gateway exposure and live integration remain pending.
+The process handles shutdown signals and closes its database pool.
+
+### Migration history and existing databases
+
+The explicit migration command applies the ordered SQL files in one PostgreSQL
+transaction, serializes concurrent runners with a transaction advisory lock and
+records names/SHA-256 checksums in `contract_schema_migration`. CRLF is normalized
+to LF before hashing for consistent Windows/Linux checkouts. Identical reruns
+verify history without repeating migrations; changed or unknown history fails.
+The command rolls back failed migration work and reports a safe generic error.
+
+The runtime checks the recorded history, not just SELECT 1. It needs SELECT on
+the migration ledger and required tables, without schema-write privileges. Role
+provisioning/grants and backup/restore verification still need deployment review.
+
+Previously manually migrated databases have no ledger. This command deliberately
+does not adopt them automatically, reset them or claim their schema matches.
+Use a fresh local database for this milestone. A reviewed baseline/adoption path
+with verification and backups is required before using existing populated data.
+Do not point the command at another service's database.
+
+### Container
+
+Build from `services/contract` with `docker build -t gigzlk-contract:dev .`.
+The image runs as the non-root node user and starts Node directly, without npm
+or npx in the runtime image. Source, tests, local environment files and private
+keys are excluded from the runtime image. SQL migrations accompany the build.
+
+For explicit migration, run the image with `node dist/migrate.js` and provide
+`CONTRACT_DATABASE_URL` through your approved environment setup. Start a separate
+container with its default command, an appropriate Docker network, and a
+loopback host port mapping such as `127.0.0.1:3010:3010`. The image defaults HOST
+to 0.0.0.0 so mapped ports work; if using a host environment file, override its
+HOST accordingly. A host's 127.0.0.1 database address is not the container's
+database address. No Compose or Gateway service is added by this slice.
+
+The Docker healthcheck probes readiness. A fresh/unmigrated database keeps the
+container unhealthy until the separate migration command succeeds.
+
+### Runtime verification
+
+Set `CONTRACT_RUNTIME_TEST_DATABASE_URL` to a disposable PostgreSQL database named
+`gigzlk_contract_runtime_test`, then run `npm run test:runtime`. The tests create
+unique schemas and retain them for inspection, leaving existing schemas intact.
+They verify missing/invalid configuration, no automatic migration, liveness versus
+readiness, concurrent/idempotent migration, changed-history refusal, rollback on
+pre-existing tables, unavailable database, disabled assignment access, and the
+real child-process entry point. Windows terminates test children directly;
+Unix shutdown-hook behavior is additionally checked by the container smoke test.
+
+The separate Contract CI runtime job runs these tests and `ci-smoke.sh`, checking
+the built image's non-root user, absent npm/npx, explicit repeatable migrations,
+readiness, disabled lookup and termination without a forced kill. These checks
+do not establish production credential, network or business-integration readiness.
