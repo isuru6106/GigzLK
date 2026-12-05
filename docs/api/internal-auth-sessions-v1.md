@@ -320,3 +320,35 @@ permissions. Authorization freshness, mutation races, schedule permissions
 and completion approval binding remain open agreements. Public-key
 registration, Operations client startup and gateway/network verification
 remain deployment steps.
+
+### Operations HTTP PostgreSQL verification
+
+After building Auth and applying its migrations to an isolated disposable test
+database, run `node scripts/check-operations-session-http.cjs` from
+`services/auth`. The script accepts only databases named
+`gigzlk_auth_operations_test` or `gigzlk_auth_ci` through `DATABASE_URL`.
+Do not run it against shared development data or alongside other tests/workers:
+its unavailable-storage scenarios temporarily acquire exclusive table locks.
+Auth CI runs this check after migrations, before the existing admission checks.
+
+The check starts the real Nest application on loopback with an ephemeral port.
+It uses generated test keys, the normal key-file loaders, real JWT verification,
+Prisma session/account queries and PostgreSQL assertion replay storage, without
+provider overrides. It verifies active sessions, expired user proof, account and
+session bindings, persisted expiry/revocation, disabled/unverified accounts,
+service/user audience separation, invalid service proof, denied service permission,
+concurrent replay rejection, replay after application recreation and fresh retries.
+Successful and failed HTTP checks must return `Cache-Control: no-store`.
+
+Unavailable-state cases simulate a session-table or replay-table timeout using
+a separate PostgreSQL transaction; these are controlled failure simulations,
+not evidence of production outage recovery. They verify `503 AUTH_UNAVAILABLE`
+and recovery after releasing the lock, including that a service assertion already
+consumed before a session-state failure cannot be reused.
+
+Only the run's random account/session fixtures and tracked assertion IDs are
+removed. Generated temporary key/configuration files are deleted; configured
+runtime keys and `.env` files are not edited. No application behavior, service
+grant or live Operations wiring is changed. This verifies the local Auth HTTP
+boundary with persisted state; joint verification using the real Operations
+adapter, deployed public keys and network configuration remains pending.
