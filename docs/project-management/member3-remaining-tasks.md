@@ -165,6 +165,7 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 - [x] Verify isolated NestJS Chat storage, participant checks, duplicate-send protection and paginated history with PostgreSQL.
 - [ ] Implement persistent text messages.
 - [ ] Enforce membership authorization.
+- [x] Verify internal Chat HTTP send and polling history with request-local test authority and PostgreSQL.
 - [ ] Implement message pagination.
 - [ ] Implement authenticated real-time delivery.
 - [ ] Implement reconnect handling.

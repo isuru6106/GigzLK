@@ -65,6 +65,107 @@ test("Chat PostgreSQL foundation", async () => {
     const next = await chat.history(id, page.at(-1).sequence);
     assert.equal(next.length, 3);
     assert.equal(new Set([...page, ...next].map((x) => x.sequence)).size, 53);
+    require("reflect-metadata");
+    const { NestFactory } = require("@nestjs/core");
+    const { ForbiddenException } = require("@nestjs/common");
+    const { ChatHttpModule } = require("../dist/chat-http.module.js");
+    let revoked = false;
+    const app = await NestFactory.create(
+      ChatHttpModule.withOptions(pool, {
+        forRequest(request) {
+          const token = request.headers.authorization;
+          const who =
+            token === "Bearer worker"
+              ? "worker"
+              : token === "Bearer publisher"
+                ? "publisher"
+                : "outsider";
+          return {
+            async verify() {
+              if (revoked || !token)
+                throw new ForbiddenException("Synthetic denial");
+              return { serviceId: "synthetic-service", accountId: who };
+            },
+            async requireConversation(p, assignmentId) {
+              return {
+                assignmentId,
+                workerId: "worker",
+                publisherId: "publisher",
+              };
+            },
+          };
+        },
+      }),
+      { logger: false },
+    );
+    try {
+      await app.listen(0, "127.0.0.1");
+      const base = await app.getUrl();
+      const call = (path, who, body) =>
+        fetch(base + "/internal/v1/chat/conversations" + path, {
+          method: body ? "POST" : "GET",
+          headers: {
+            ...(who ? { Authorization: "Bearer " + who } : {}),
+            "Content-Type": "application/json",
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      const opened = await call("", "worker", {
+        assignmentId: "http-assignment",
+      });
+      assert.equal(opened.status, 201);
+      assert.equal(opened.headers.get("cache-control"), "no-store");
+      const conversation = (await opened.json()).conversationId;
+      const path = "/" + conversation + "/messages";
+      const requestId = randomUUID();
+      const sent = await call(path, "worker", {
+        requestId,
+        text: "HTTP hello",
+      });
+      assert.equal(sent.status, 201);
+      const message = await sent.json();
+      assert.equal(message.sender_id, "worker");
+      const repeated = await call(path, "worker", {
+        requestId,
+        text: "HTTP hello",
+      });
+      assert.deepEqual(await repeated.json(), message);
+      assert.equal(
+        (await call(path, "worker", { requestId, text: "different" })).status,
+        409,
+      );
+      await call(path, "publisher", {
+        requestId: randomUUID(),
+        text: "HTTP reply",
+      });
+      const history = await call(path, "publisher");
+      assert.deepEqual(
+        (await history.json()).map((x) => x.body),
+        ["HTTP hello", "HTTP reply"],
+      );
+      const polled = await call(path + "?after=" + message.sequence, "worker");
+      assert.deepEqual(
+        (await polled.json()).map((x) => x.body),
+        ["HTTP reply"],
+      );
+      assert.equal((await call(path, "outsider")).status, 403);
+      assert.equal((await call(path, null)).status, 403);
+      assert.equal(
+        (
+          await call(path, "worker", {
+            requestId: randomUUID(),
+            text: "bad",
+            senderId: "publisher",
+          })
+        ).status,
+        400,
+      );
+      assert.equal((await call(path + "?after=-1", "worker")).status, 400);
+      revoked = true;
+      assert.equal((await call(path, "worker")).status, 403);
+    } finally {
+      await app.close();
+    }
   } finally {
     if (pool) await pool.end();
     await admin.query('DROP SCHEMA "' + schema + '" CASCADE');

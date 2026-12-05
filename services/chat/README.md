@@ -39,3 +39,24 @@ permission revocation, concurrent retries, conflicts and pagination.
 The runtime exposes health only. Authorized HTTP polling, live Auth and
 assignment adapters, frontend integration, WebSocket delivery, attachments,
 moderation and message retention remain pending.
+## Internal HTTP adapter
+
+A trusted Nest host can import ChatHttpModule.withOptions(pool, authority).
+The authority factory receives each HTTP request and must return a
+request-local ChatAuthority that independently verifies its credentials
+and resolves current participant access on every check.
+
+- POST /internal/v1/chat/conversations accepts only assignmentId.
+- POST /internal/v1/chat/conversations/:id/messages accepts only requestId
+  and text. The verified account supplies the sender identity.
+- GET /internal/v1/chat/conversations/:id/messages accepts an optional
+  after sequence cursor. Responses contain at most 50 messages.
+  Poll again using the last returned sequence.
+
+Responses carry Cache-Control: no-store. Invalid bodies and cursors return
+400, denied access returns 403, conflicting request reuse returns 409,
+and unexpected operation failures return a safe 503.
+The default executable continues to expose health only. Live credential
+verification, assignment authority and frontend wiring are still pending.
+The PostgreSQL test mounts a real Nest HTTP server with synthetic request
+credentials to verify sends, polling, retries and denial.
