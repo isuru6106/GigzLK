@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/profiles.cjs"
+    "test": "npm run build && node --test test/profiles.cjs test/service-authority.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.7",
@@ -12,7 +12,8 @@
     "@nestjs/platform-express": "11.2.7",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "jsonc-parser": "3.3.1"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
