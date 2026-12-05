@@ -1,0 +1,22 @@
+import type { PoolConfig } from 'pg';
+
+export function databaseConfig(env: NodeJS.ProcessEnv = process.env): PoolConfig {
+  const value = env.USER_DATABASE_URL;
+  try {
+    if (!value || value.trim() !== value) throw new Error();
+    const url = new URL(value);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname ||
+        url.pathname.length < 2) throw new Error();
+  } catch { throw new Error('USER_DATABASE_URL must identify a PostgreSQL database'); }
+  return { connectionString: value, max: 5, connectionTimeoutMillis: 2000,
+    query_timeout: 5000, statement_timeout: 4000 };
+}
+
+export function runtimeConfig(env: NodeJS.ProcessEnv = process.env) {
+  const database = databaseConfig(env);
+  const port = env.PORT ?? '3002';
+  if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) throw new Error('Invalid User PORT');
+  const host = env.HOST ?? '127.0.0.1';
+  if (!['127.0.0.1', '0.0.0.0', '::1'].includes(host)) throw new Error('Invalid User HOST');
+  return { database, port: Number(port), host };
+}

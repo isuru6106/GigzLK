@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+*.pem
+*.key
+*.crt
+.git
+test

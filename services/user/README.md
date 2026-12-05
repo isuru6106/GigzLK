@@ -21,7 +21,8 @@ The authentication adapter must verify credentials and current Auth state
 before returning a Marketplace principal. The eligibility-read adapter must
 independently verify a service caller and its permission for this operation.
 Both adapters are mandatory. Tests use explicitly synthetic adapters. The
-module is available for host wiring and has no standalone listener.
+module is available for host wiring. The standalone runtime described below
+deliberately leaves both authentication paths unavailable.
 
 | Method | Internal path | Behavior |
 | --- | --- | --- |
@@ -58,7 +59,8 @@ racing a subsequent business commit require integration work.
 
 Canonical skill and location identifiers, availability, experience evidence,
 moderation, deletion and tombstones, events, ML source contracts, frontend
-integration, runtime authentication adapters, Docker and CI remain pending.
+integration and live runtime authentication adapters remain pending. Runtime
+packaging and CI are described below; they do not complete those domain features.
 This slice uses NestJS/TypeScript and PostgreSQL following the current
 Marketplace implementation. The separate User database preserves domain
 ownership and is accessed by other services through the eligibility API.
@@ -97,3 +99,84 @@ Runtime trust provisioning, Marketplace host wiring, gateway policy and
 rotation procedures remain pending. Restart with an updated trusted public
 key map to change the configured keys. This implementation requires reliable
 clock synchronization for its assertion timing checks.
+
+## Standalone runtime
+
+The listener provides health checks and keeps all profile and eligibility access
+unavailable. It does not use accepting test authorities or treat headers as
+identity. There is no environment switch granting access. Live delegated-session
+validation and Marketplace service trust must be reviewed and wired separately.
+
+| Setting | Behavior |
+| --- | --- |
+| USER_DATABASE_URL | Required PostgreSQL URL for User's own database |
+| HOST | Defaults to 127.0.0.1; also accepts 0.0.0.0 or ::1 |
+| PORT | Integer 1-65535; defaults to the architecture's User port 3002 |
+
+Supply values through the process environment; `.env` is not loaded automatically.
+The example contains placeholders only. Do not commit credentials or use Auth's
+database credentials for User. After `npm ci` and `npm run build`, run
+`npm run migrate` explicitly with authorized migration credentials, then
+`npm start` with runtime credentials. Startup never executes migrations.
+
+| Route | Meaning |
+| --- | --- |
+| GET /health/live | Listener running; database access is not required |
+| GET /health/ready | Expected migration history/checksums and required columns are available; otherwise 503 |
+| Profile reads/writes and POST /internal/v1/users/eligibility | 503 AUTH_UNAVAILABLE until runtime authentication is enabled |
+
+Ready responses include `businessRoutes: DISABLED`. Readiness checks persistence,
+not current user authority, service grants, eligibility or full integration.
+Health checks return no-store and do not expose database errors or credentials.
+Shutdown signals close the PostgreSQL pool. No Compose or Gateway service is added.
+
+### Explicit migration history
+
+The migration command applies 001 and 002 in one transaction, serializes concurrent
+runners with a PostgreSQL transaction advisory lock and records names/SHA-256
+checksums in `user_schema_migration`. CRLF is normalized to LF before hashing.
+Identical reruns verify history; changed or unknown history fails. Failed work
+rolls back. The CLI returns a generic failure without database credentials/errors.
+
+The runtime needs SELECT on the ledger, profile and replay tables to check
+readiness, without schema-write privileges. Deployment role/grant provisioning
+and backup/restore verification remain pending.
+
+Existing manually migrated tables have no ledger and are not automatically
+adopted, reset or certified as matching. Use a fresh database for this milestone.
+Populated databases require a separately reviewed baseline/adoption procedure
+with verification and backups. Never run this command against another service's
+database.
+
+### Container and verification
+
+Build from `services/user` using `docker build -t gigzlk-user:dev .`. The image
+runs as non-root, starts Node directly and omits runtime npm/npx. Runtime contents
+include compiled code and migrations; local environment files and private keys
+are excluded. Explicitly run the image with `node dist/migrate.js` and the
+approved migration environment before starting the listener with runtime
+credentials.
+
+The container defaults HOST to 0.0.0.0 so a loopback mapping such as
+`127.0.0.1:3002:3002` works. Override HOST if a host environment file sets it to
+127.0.0.1. Use an appropriate Docker network/database address; the host's loopback
+address is not the container's database address. The Docker healthcheck probes
+readiness, so an unmigrated/unavailable database keeps the container unhealthy.
+
+Set `USER_RUNTIME_TEST_DATABASE_URL` to a disposable PostgreSQL database named
+`gigzlk_user_runtime_test` and run `npm run test:runtime`. Tests create unique
+schemas and retain them for inspection, leaving existing data intact. They check
+configuration, no automatic migration, liveness/readiness, concurrent and repeated
+migration, history mismatch, safe refusal/rollback on manually created tables,
+unavailable persistence, blocked profile/eligibility access and real startup.
+Windows terminates child processes directly; Linux container smoke checks verify
+shutdown without forced kill as well as non-root execution and migrations.
+
+The separate User runtime CI workflow runs these checks and builds/tests the
+image. Marketplace CI continues running existing profile, service-assertion and
+eligibility integration regressions. Test authorities remain synthetic and
+neither workflow establishes deployed identity/network integration.
+
+The HTTP adapter is pinned to the patched 11.2.12 release to address the Multer
+advisory found while packaging this runtime. Other service dependencies are
+unchanged by this milestone.
