@@ -33,12 +33,17 @@ jobs:
             -t gigzlk-dispute:persistence-tests \
             ./services/dispute
 
-      - name: Verify persistence against a fresh database
+      - name: Build packaged runtime image
+        run: docker build --progress=plain -t gigzlk-dispute:persistence-runtime ./services/dispute
+
+      - name: Verify packaged startup, database recovery, restart, and persistence
         shell: bash
         run: |
           set -euo pipefail
 
           compose_file="services/dispute/compose.persistence-test.yaml"
+          runtime_container=
+          database_paused=false
 
           export DISPUTE_TEST_DB_PASSWORD
           export DISPUTE_MIGRATION_PASSWORD
@@ -55,8 +60,17 @@ jobs:
           cleanup() {
             result=$?
             trap - EXIT
+            if [[ "$database_paused" == true ]]; then
+              docker unpause "$container_id" >/dev/null || true
+            fi
             if [ "$result" -ne 0 ]; then
               docker compose -f "$compose_file" logs --tail 100 || true
+            fi
+            if [[ -n "$runtime_container" ]]; then
+              if [[ "$result" != 0 ]]; then
+                docker logs --tail 100 "$runtime_container" || true
+              fi
+              docker rm -f "$runtime_container" >/dev/null 2>&1 || true
             fi
             docker compose -f "$compose_file" down --volumes \
               >/dev/null 2>&1 || true
@@ -95,6 +109,119 @@ jobs:
 
           export DISPUTE_DB_USERNAME=dispute_runtime
           export DISPUTE_MIGRATION_USERNAME=dispute_migrator
+
+          invalid_migration_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$invalid_migration_password"
+          runtime_container="$(docker run -d \
+            --network gigzlk-dispute-persistence-test_default \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e SPRING_PROFILES_ACTIVE=persistence \
+            -e 'DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test?connectTimeout=3&socketTimeout=3' \
+            -e DISPUTE_DB_USERNAME -e DISPUTE_DB_PASSWORD \
+            -e DISPUTE_MIGRATION_USERNAME \
+            -e DISPUTE_MIGRATION_PASSWORD="$invalid_migration_password" \
+            gigzlk-dispute:persistence-runtime)"
+          exited=false
+          for attempt in {1..30}; do
+            if [[ "$(docker inspect --format '{{.State.Status}}' "$runtime_container")" == exited ]]; then
+              exited=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$exited" != true ]] \
+            || [[ "$(docker inspect --format '{{.State.ExitCode}}' "$runtime_container")" == 0 ]]; then
+            echo "Dispute must fail startup with invalid migration credentials."
+            exit 1
+          fi
+          if ! docker logs "$runtime_container" 2>&1 | grep -F 'password authentication failed for user "dispute_migrator"'; then
+            echo "Dispute exited without the expected migration authentication failure."
+            exit 1
+          fi
+          docker rm "$runtime_container" >/dev/null
+          runtime_container=
+          echo "Packaged Dispute rejected invalid migration credentials."
+
+          runtime_container="$(docker run -d \
+            --network gigzlk-dispute-persistence-test_default \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -p '127.0.0.1::8080' \
+            -e SPRING_PROFILES_ACTIVE=persistence \
+            -e 'DISPUTE_DB_URL=jdbc:postgresql://postgres:5432/gigzlk_dispute_test?connectTimeout=3&socketTimeout=3' \
+            -e DISPUTE_DB_USERNAME -e DISPUTE_DB_PASSWORD \
+            -e DISPUTE_MIGRATION_USERNAME -e DISPUTE_MIGRATION_PASSWORD \
+            gigzlk-dispute:persistence-runtime)"
+          runtime_url="http://$(docker port "$runtime_container" 8080/tcp)"
+          wait_for_readiness() {
+            local expected_code="$1" expected_body="$2" attempt response
+            for attempt in {1..30}; do
+              if response="$(curl --silent --connect-timeout 2 --max-time 12 \
+                --write-out '%{http_code}' "$runtime_url/actuator/health/readiness")" \
+                && [[ "$response" == "${expected_body}${expected_code}" ]]; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Expected Dispute readiness HTTP $expected_code with $expected_body. Last response: $response"
+            return 1
+          }
+
+          wait_for_readiness 200 '{"status":"UP"}'
+          echo "Packaged Dispute runtime returned database-backed readiness UP."
+
+          # Pausing preserves the migrated database on the test container's tmpfs.
+          docker pause "$container_id" >/dev/null
+          database_paused=true
+          wait_for_readiness 503 '{"status":"DOWN"}'
+          echo "Packaged Dispute readiness returned DOWN while PostgreSQL was paused."
+
+          liveness="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+            --write-out '%{http_code}' "$runtime_url/actuator/health/liveness")"
+          if [[ "$liveness" != '{"status":"UP"}200' ]]; then
+            echo "Expected Dispute liveness HTTP 200 with status UP while PostgreSQL was paused. Actual response: $liveness"
+            exit 1
+          fi
+          echo "Packaged Dispute liveness stayed UP while PostgreSQL was paused."
+
+          docker unpause "$container_id" >/dev/null
+          database_paused=false
+          wait_for_readiness 200 '{"status":"UP"}'
+          echo "The running Dispute container recovered readiness after PostgreSQL resumed."
+
+          migration_history() {
+            docker exec "$container_id" psql -X -At -v ON_ERROR_STOP=1 \
+              -U dispute_test_admin -d gigzlk_dispute_test \
+              -c 'SELECT to_jsonb(history) FROM dispute.flyway_schema_history AS history ORDER BY installed_rank'
+          }
+
+          history_before_restart="$(migration_history)"
+          if [[ -z "$history_before_restart" ]]; then
+            echo "Packaged startup did not record any Flyway migrations."
+            exit 1
+          fi
+
+          docker restart "$runtime_container" >/dev/null
+          runtime_url="http://$(docker port "$runtime_container" 8080/tcp)"
+          wait_for_readiness 200 '{"status":"UP"}'
+
+          history_after_restart="$(migration_history)"
+          if [[ "$history_after_restart" != "$history_before_restart" ]]; then
+            echo "Flyway migration history changed during the packaged runtime restart."
+            exit 1
+          fi
+          echo "Packaged Dispute recovered after restart with its Flyway history intact."
+
+          status="$(curl --silent --show-error --connect-timeout 2 --max-time 5 \
+            --output /dev/null --write-out '%{http_code}' "$runtime_url/api/v1/disputes")"
+          if [[ "$status" != 403 ]]; then
+            echo "Packaged Dispute API returned $status instead of 403."
+            exit 1
+          fi
+          echo "Packaged Dispute API stayed closed in the persistence profile."
+          docker rm -f "$runtime_container" >/dev/null
+          runtime_container=
 
           docker run --rm --network host \
             -e DISPUTE_DB_URL \

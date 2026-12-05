@@ -1,18 +1,24 @@
 # Member 4 delivery checklist
 
+See the [remaining-work tracker](member4-remaining-tasks.md) for current
+implementation status, acceptance gates and the current implementation order.
+
 Owner: Member 4 - AI/ML, Platform Engineering and Dispute
 
-Evidence update: 1 December 2026.
+Evidence update: 4 December 2026.
 
-Latest confirmed local main: bdf15ca, including Dispute PR #106.
+Verified baseline and safely fast-forwarded local main: `88a0258`,
+the merge of PR #199. Historical results below retain their original scope.
 
 Hosted ML verification: ML service CI run #39 passed at 012838e.
 
-Latest local Dispute verification: 32 ordinary tests and 30 database
+Historical PR #106 local Dispute verification: 32 ordinary tests and 30 database
 
 integration tests passed.
 
-Hosted Dispute CI results remain unconfirmed in this evidence record.
+Hosted Dispute service and persistence checks are verified for PR #127 and
+PR #147. The packaged persistence sequence passed at PR #196. See the
+evidence reconciliation below for tested commits, merge commits and links.
 
 This checklist tracks the team-handbook scope and agreed follow-up work.
 
@@ -37,7 +43,8 @@ are distinct.
 - [x] Verify hosted ML test-and-build execution on main at 012838e
   through successful manually triggered ML service CI run #39.
 
-Latest reported local ML suite: 531 tests passed.
+Historical local ML suite at the earlier baseline: 531 tests passed.
+Later score-floor verification recorded 537 tests.
 
 The payment data pipeline includes:
 
@@ -521,6 +528,24 @@ The nine candidates support pipeline exploration, not a production model.
 
 Estimates are advisory. Payment Service owns actual commission and payouts.
 
+### 5.3 Offline category suggestions and chronological holdout
+
+- [x] Reuse source-bound review and candidate checks, hourly label conversion,
+  and the existing category median.
+- [x] Validate category, currency and unit. Return provenance and explicit
+  abstentions for unsupported or sparse categories.
+- [x] Freeze training before the work-month and submission cutoff, check
+  duplicate IDs and answers, and evaluate paired held-out targets.
+- [x] Keep source data and aggregate reports under ignored private paths.
+
+All 600 tracked ML tests passed locally, including 20 new synthetic cases.
+`pip check` found no broken requirements. The existing source-bound survey
+run at 2026-11-01 produced 0 training records, 0 holdout records and 9 late
+training candidates. It abstained without producing error metrics.
+Production approval, representative samples, respondent/employer
+independence, calibrated ranges and a live contract remain open.
+[Offline payment policy](../ml/payment-baseline-v1.md#offline-category-suggestions-and-chronological-evaluation).
+
 ## 6. Remaining handbook AI backlog
 
 - [ ] Job quality checker.
@@ -531,7 +556,15 @@ Estimates are advisory. Payment Service owns actual commission and payouts.
 - [ ] Demand forecasting by category/location.
 - [ ] Admin model-quality reporting.
 
-Delivery priorities and scope require explicit team agreement.
+Current plan agreed on 4 December 2026 follows internal Dispute lifecycle
+with isolated offline baselines for job quality, review sentiment/themes,
+fake reviews, fraud/risk signals and demand forecasting, including unit tests.
+The job quality, review analysis, fake-review and activity risk heuristics
+now have offline implementations. Weekly demand forecasting and job
+recommendation decisions also have isolated offline implementations.
+Structured drafting and admin model-quality reporting remain requirements
+outside the current work plan. Live data, serving and integration acceptance
+remain separately dependent on reviewed contracts and data.
 
 ## 7. ML pipelines and operations
 
@@ -608,6 +641,20 @@ Contract feedback and merged isolated drafts do not approve browser
 continuity, credential storage or delivery mechanisms.
 
 ## 9. Shared infrastructure and deployment
+
+The CI, security-scan, runbook and platform infrastructure phase is finished
+for the current work plan on 4 December 2026. The unchecked requirements below
+remain preserved outside this plan. Deployment and integration verification
+remain pending. Report-only scan success establishes execution, while
+vulnerability remediation remains incomplete.
+
+- [x] Shared Compose rendering, loopback validation and isolated dependency
+  smoke/recovery checks implemented.
+- [x] Runtime image reports for ML, Auth and Dispute implemented.
+- [x] Shared PostgreSQL, Redis and Kafka reports, JSON artifacts and summaries
+  verified through PR #199.
+- [x] Disposable PostgreSQL logical restore and conflict rollback rehearsals
+  implemented, with recovery runbooks recorded.
 
 - [ ] Integrate remaining service and frontend containers.
 - [ ] Verify Kafka/Redis access, configuration and failure handling.
@@ -740,8 +787,9 @@ service databases.
 - [x] Verify commit, rollback, missing-record and conflicting-binding behavior.
 - [x] Include case-schema tests in persistence CI.
 - [ ] Finalize any active-case uniqueness rule with domain owners.
-- [ ] Implement publication state, leases and recovery when the outbox
-  publisher contract is agreed.
+- [x] Implement internal publication state and leases through PR #121 and
+  the single-attempt worker through PR #127.
+- [ ] Verify live publisher recovery against the agreed external contract.
 
 This schema milestone supports OPEN and UNDER_REVIEW only.
 
@@ -749,9 +797,8 @@ It does not implement the complete proposed lifecycle.
 
 The persisted outbox contains minimal event facts.
 
-Event publication, complete transport envelopes and Notification delivery
-
-remain unimplemented.
+Internal tracking and the isolated worker are implemented. Live publication,
+complete transport envelopes and Notification delivery remain pending.
 
 ### 11.5 Atomic internal case mutations - merged in PR #105
 
@@ -792,7 +839,9 @@ must be enforced through the reviewed application boundary.
 - [x] Verify saved-result failure rolls back the mutation and permits recovery.
 - [x] Include idempotency integration tests in persistence CI.
 - [ ] Finalize HTTP key syntax and trusted caller-scope derivation.
-- [ ] Enforce current authorization before accessing or replaying saved results.
+- [x] Enforce separate internal attempt, new-mutation and saved-result
+  authorization callbacks through PR #110 and PR #111.
+- [ ] Connect these callbacks to trusted live identity and authority adapters.
 - [ ] Agree idempotency retention, expiry and recovery behavior.
 
 UUID operation-key syntax is currently internal.
@@ -807,7 +856,18 @@ business concurrency checks.
 
 ### 11.7 Latest verification and remaining delivery
 
-Latest recorded local verification:
+- [x] Internal attempt/new-mutation/result authorization callbacks and
+  review authorization after row-lock waits (#110, #111, #120).
+- [x] Authorized internal summary reads and candidate stable principal
+  scope encoding (#116, #118), with live authority adapters pending.
+- [x] Durable publication tracking and isolated single-attempt outbox
+  worker (#121, #127), with live transport pending.
+- [x] Private same-case response/request storage in V5 (#147), with runtime
+  access and lifecycle operations pending.
+- [x] Internal outbox outcome counters, backlog snapshot and synthetic
+  scale/concurrent-read checks (#154, #155, #157, #158).
+
+Historical local verification at PR #106:
 
 - [x] Pass 32 ordinary tests: 20 HTTP security and 12 fingerprint tests.
 - [x] Pass 30 database integration tests: six persistence-foundation,
@@ -816,12 +876,17 @@ Latest recorded local verification:
 
 Remaining verification and implementation:
 
-- [ ] Record hosted service and persistence CI run links, outcomes and
+- [x] Record hosted service and persistence CI run links, outcomes and
   exact tested commits.
 - [ ] Implement trusted authentication and caller context.
-- [ ] Implement assignment eligibility and per-operation authorization.
-- [ ] Reauthorize access before idempotent replay.
-- [ ] Implement the remaining reviewed case lifecycle.
+- [x] Implement internal per-operation authorization boundaries and
+  reauthorization before saved-result disclosure.
+- [ ] Integrate authoritative assignment eligibility and live permissions.
+- [x] Implement requestResponse with V6 through merged PR #202 at 3d1a4ae.
+  Hosted verification passed 101 ordinary and 83 persistence tests.
+- [x] Implement and verify respond, resolve, withdraw, close and bounded
+  assignment-list/history reads with V7 on code commit 377e7d3.
+- [x] Merge the remaining internal lifecycle through [PR #203](https://github.com/isuru6106/GigzLK/pull/203) at `fba1636a421f5976967f3f3de3a7f8826d0e73fb`.
 - [ ] Implement participant/admin disclosure allowlists and action permissions.
 - [ ] Enable business HTTP operations only after their prerequisites are tested.
 - [ ] Complete event-vocabulary coverage, transport envelopes and publication.
@@ -881,24 +946,159 @@ entire feature. Checklist counts are not a weighted completion percentage.
 
 ## Current implementation order
 
-1. Record completed Dispute milestones and distinguish local/hosted evidence.
-2. Agree authentication, authorization, assignment eligibility and disclosure.
-3. Implement and test the application boundary before exposing business routes.
-4. Complete the remaining reviewed Dispute lifecycle and event handling.
-5. Coordinate Payment holds and Notification interfaces with their owners.
-6. Continue payment-data review and live recommendation/source contracts.
-7. Build agreed ML ingestion, training orchestration and evaluation gates.
-8. Complete integrated deployment, monitoring, recovery and demonstration.
+1. Internal Dispute lifecycle merged in PR #203.
+2. Offline job quality, review analysis, fake-review and activity risk heuristics
+   merged in PR #204 at `2137da05bd7b7eb6c74c1876952288d560b5a644`.
+3. Chronological demand forecasting and offline job recommendations merged
+   in PR #205 at `0169485351a451f40e4affdf6747bdbe42f253f9`.
+4. Offline payment suggestions and chronological evaluation implemented.
 
-## Immediate next steps
+Each ML milestone waits for merge confirmation before the next code milestone.
+External contracts and approved data remain dependencies for live integration.
 
-1. Review and merge this progress update.
-2. Record Dispute CI run links, outcomes and exact tested commits.
-3. Update Issue #98 with completed internal milestones and remaining blockers.
-4. Coordinate assignment context and authorization requirements with Member 2.
-5. Confirm frontend disclosure and action permissions with Member 1.
-6. Track Payment hold and Notification dependencies with Member 3.
-7. Preserve unresolved ML data-quality and production-delivery work.
+### Offline review heuristics
+
+- [x] Report missing draft fields, invalid schedule order and short descriptions.
+- [x] Return English lexicon sentiment and review themes with explicit unknown outcomes.
+- [x] Surface copied text, review bursts and rating/text disagreement for review.
+- [x] Report activity thresholds and missing fields for a completed 24-hour window.
+
+The existing feature-level boxes retain live scope. Nineteen synthetic cases
+exercise these rules. The tracked suite passed 556 tests with Python 3.13.14
+and pytest 9.1.1. Dependency integrity and ASGI application creation passed.
+Local Docker engine was unavailable. Hosted CI supplies image build and smoke checks.
+Approved language and activity samples, threshold calibration, source contracts
+and human review acceptance remain pending.
+See [offline heuristic behavior](../../ml-service/README.md#offline-review-heuristics).
+
+### Offline demand and job recommendations
+
+- [x] Forecast next-week first publications per category and location using
+  four preceding closed weeks. Handle gaps, short history and explicit zero.
+- [x] Compare trailing-mean and last-week MAE on common chronological holdouts.
+- [x] Reuse candidate assessment and mismatch filters, require separate
+  similarity and suitability floors, and preserve deterministic rank.
+- [x] Distinguish empty pools, insufficient information and known no-match.
+
+All 580 tracked tests passed locally, including 24 new synthetic cases.
+`pip check` found no broken requirements. The existing hosted vector job
+assessment script now also checks selection from its retrieved candidate pool.
+Real-world forecast accuracy and recommendation quality remain unmeasured.
+Approved posting history with coverage metadata and authoritative source,
+visibility, eligibility and API contracts remain pending.
+See [forecasting and recommendation behavior](../../ml-service/README.md#offline-demand-forecasting).
+
+## Internal lifecycle follow-up after PR #202
+
+PR #202 completed the internal response-request operation. The remaining
+lifecycle implementation merged in PR #203 at `fba1636`. Its scope includes
+response request answering, immutable resolution, opener withdrawal, closure, durable replay and
+bounded authorized list/history pages. External authority and complete
+live Dispute acceptance remain pending. Related to #98.
+
+Verification for PR #203 passed on code commit 377e7d3. Local Maven verify
+passed 105 ordinary tests and packaged the JAR. Hosted persistence passed
+92 PostgreSQL tests with zero failures, errors or skips, and runtime permission
+checks. Hosted service build and container smoke passed.
+[Persistence](https://github.com/isuru6106/GigzLK/actions/runs/47375032343/job/145187755139),
+[service](https://github.com/isuru6106/GigzLK/actions/runs/47375032387/job/145187755518)
+
+## Evidence reconciliation through PR #199
+
+Evidence date is 4 December 2026. Repository inspection at main 88a0258
+confirms openCase/startReview and summary reads, Flyway V1–V5, internal
+authorization callbacks, caller scope, durable replay, outbox tracking,
+worker outcomes and backlog queries. V5 is private storage. The runtime role
+has no response-table access. requestResponse, respond, resolve, withdraw,
+close and list/history application operations remain unimplemented.
+
+**Implemented and verified** covers the bounded internal and synthetic
+milestones below, supported by code and historical test records.
+**Implemented, verification pending** covers real-environment acceptance
+of the existing prototypes and fixtures, including model Linux resource/
+language evaluation and real Auth/gateway composition.
+**Not implemented** covers the remaining internal lifecycle and five offline
+ML baselines. **Blocked by a dependency** applies to live contracts,
+approved data, credentials and integration acceptance. **Outside the current
+work plan** applies to further platform work and the preserved additional AI
+backlog. Existing implementation does not establish live verification.
+
+Material corrections replace the old blanket replay/outbox pending statuses
+with implemented internal boundaries and worker state. The historical
+32 ordinary/30 database result remains scoped to PR #106. Later recorded
+local worker regression passed 96 ordinary and 69 database tests. V5
+verification recorded 74 persistence tests. The backlog concurrency milestone
+recorded 78 local persistence tests. These counts are historical records,
+not new executions in this documentation update.
+
+Representative hosted evidence independently rechecked through GitHub:
+
+| Milestone | Tested head | Successful hosted evidence |
+| --- | --- | --- |
+| Worker #127 | c830065 | [service](https://github.com/isuru6106/GigzLK/actions/runs/47059365047/job/144090667187), [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47059365000/job/144090667002) |
+| Offline score floors #135 | 87f2a9f | [ML](https://github.com/isuru6106/GigzLK/actions/runs/47067570771/job/144118401623), [vector](https://github.com/isuru6106/GigzLK/actions/runs/47067570883/job/144118402146) |
+| Private V5 storage #147 | ea3185c | [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47123103398/job/144312068642), [service](https://github.com/isuru6106/GigzLK/actions/runs/47123103448/job/144312068417) |
+| Packaged runtime #196 | ba55a99 | [persistence](https://github.com/isuru6106/GigzLK/actions/runs/47362230696/job/145142550861) covers invalid migration credentials, startup, database outage/recovery, liveness, restart with unchanged Flyway history, API closure and existing persistence/permission checks |
+| Shared reports #198 | 15761f8 | [three scan jobs](https://github.com/isuru6106/GigzLK/actions/runs/47363220897) |
+| Report artifacts #199 | e2f7061 | [three scan, summary and upload jobs](https://github.com/isuru6106/GigzLK/actions/runs/47364052685) |
+
+Offline no-match reporting and score floors are implemented. The recorded
+v2 evaluation returned results for both no-match queries with both methods.
+A 1.0 floor removed results for those two queries and all eight queries with
+judged matches. This demonstrates a tradeoff in the synthetic development
+set. Independent judgments, Sinhala/English quality and live abstention
+policy remain pending. Historical full ML verification recorded 537 tests.
+
+The following merge ledger was checked against GitHub PR metadata and local
+first-parent history. It records milestones added since the older checklist.
+A merge entry alone establishes neither test success nor live acceptance.
+
+| PR | Merge commit | Recorded scope |
+| --- | --- | --- |
+| [#199](https://github.com/isuru6106/GigzLK/pull/199) | 88a0258 | ci(platform): retain shared image vulnerability reports |
+| [#198](https://github.com/isuru6106/GigzLK/pull/198) | 11de304 | ci(platform): report shared dependency image vulnerabilities |
+| [#196](https://github.com/isuru6106/GigzLK/pull/196) | 13f4949 | ci(dispute): reject invalid migration credentials |
+| [#195](https://github.com/isuru6106/GigzLK/pull/195) | 929e6c3 | docs(dispute): document packaged runtime recovery |
+| [#193](https://github.com/isuru6106/GigzLK/pull/193) | 4bed81e | ci(dispute): verify liveness during database outages |
+| [#192](https://github.com/isuru6106/GigzLK/pull/192) | 28949ca | ci(dispute): smoke-test packaged runtime restart |
+| [#191](https://github.com/isuru6106/GigzLK/pull/191) | 6475e2c | ci(dispute): smoke-test packaged database recovery |
+| [#190](https://github.com/isuru6106/GigzLK/pull/190) | 7cefade | ci(dispute): smoke-test the packaged persistence runtime |
+| [#186](https://github.com/isuru6106/GigzLK/pull/186) | 4bcf528 | docs(platform): document PostgreSQL recovery rehearsal |
+| [#184](https://github.com/isuru6106/GigzLK/pull/184) | 7d0a24d | ci(platform): verify PostgreSQL restore rolls back on conflict |
+| [#180](https://github.com/isuru6106/GigzLK/pull/180) | 8701464 | ci(platform): verify full PostgreSQL logical restore |
+| [#178](https://github.com/isuru6106/GigzLK/pull/178) | 36200af | ci(platform): exercise PostgreSQL logical restore in Compose |
+| [#177](https://github.com/isuru6106/GigzLK/pull/177) | 346269d | ci(platform): validate the private Auth Compose overlay |
+| [#175](https://github.com/isuru6106/GigzLK/pull/175) | 5717e62 | ci(platform): verify Redis cache behavior across restart |
+| [#174](https://github.com/isuru6106/GigzLK/pull/174) | cda7dc5 | ci(platform): verify PostgreSQL service role isolation |
+| [#172](https://github.com/isuru6106/GigzLK/pull/172) | fc164b1 | ci(platform): verify Kafka records survive a local broker restart |
+| [#169](https://github.com/isuru6106/GigzLK/pull/169) | da7b479 | ci(auth): verify readiness recovers after PostgreSQL restart |
+| [#167](https://github.com/isuru6106/GigzLK/pull/167) | 4ce3ab2 | ci(auth): smoke-test runtime readiness with PostgreSQL |
+| [#166](https://github.com/isuru6106/GigzLK/pull/166) | ec422f2 | docs(platform): inventory runtime packaging and hosted checks |
+| [#165](https://github.com/isuru6106/GigzLK/pull/165) | 9bdc89b | fix(auth): update NestJS to pick up patched multer |
+| [#163](https://github.com/isuru6106/GigzLK/pull/163) | 101d7e2 | fix(auth): update vulnerable transitive Node dependencies |
+| [#162](https://github.com/isuru6106/GigzLK/pull/162) | f7af648 | fix(auth): remove npm from the runtime image |
+| [#161](https://github.com/isuru6106/GigzLK/pull/161) | f170549 | fix(auth): apply available Bookworm runtime security updates |
+| [#160](https://github.com/isuru6106/GigzLK/pull/160) | fc6628b | ci(auth): report runtime image vulnerabilities |
+| [#159](https://github.com/isuru6106/GigzLK/pull/159) | 97d571f | ci(dispute): report runtime image vulnerabilities |
+| [#158](https://github.com/isuru6106/GigzLK/pull/158) | c12f719 | test(dispute): verify backlog reads during lease updates |
+| [#157](https://github.com/isuru6106/GigzLK/pull/157) | 48dc2e2 | test(dispute): measure outbox backlog at scale |
+| [#155](https://github.com/isuru6106/GigzLK/pull/155) | b75dc1b | feat(dispute): report unpublished outbox backlog |
+| [#154](https://github.com/isuru6106/GigzLK/pull/154) | 14c6597 | feat(dispute): count internal outbox outcomes |
+| [#147](https://github.com/isuru6106/GigzLK/pull/147) | 864a013 | feat(dispute): add private response storage |
+| [#146](https://github.com/isuru6106/GigzLK/pull/146) | 1229757 | fix(ml): address patchable runtime image findings |
+| [#145](https://github.com/isuru6106/GigzLK/pull/145) | b61e793 | fix(ml): move runtime image to Debian 13 |
+| [#144](https://github.com/isuru6106/GigzLK/pull/144) | b38b7e7 | ci(ml): report runtime image vulnerabilities |
+| [#141](https://github.com/isuru6106/GigzLK/pull/141) | 663808f | ci(platform): smoke-test shared Compose services |
+| [#138](https://github.com/isuru6106/GigzLK/pull/138) | 245573a | ci(platform): validate local Compose loopback bindings |
+| [#135](https://github.com/isuru6106/GigzLK/pull/135) | 2b1ab5c | test(ml): evaluate offline retrieval score floors |
+| [#130](https://github.com/isuru6106/GigzLK/pull/130) | 129ac46 | test(ml): report no-match retrieval outcomes |
+| [#127](https://github.com/isuru6106/GigzLK/pull/127) | 7251158 | feat(dispute): add isolated single-attempt outbox worker |
+| [#121](https://github.com/isuru6106/GigzLK/pull/121) | c37fb8d | feat(dispute): add durable outbox publication tracking |
+| [#120](https://github.com/isuru6106/GigzLK/pull/120) | 9174802 | fix(dispute): authorize review mutations after case row lock waits |
+| [#118](https://github.com/isuru6106/GigzLK/pull/118) | e044240 | feat(dispute): add candidate stable principal scope encoding |
+| [#116](https://github.com/isuru6106/GigzLK/pull/116) | 1262834 | feat(dispute): add isolated authorized case summary reads |
+| [#111](https://github.com/isuru6106/GigzLK/pull/111) | 6f61b6a | feat(dispute): separate new mutation and replay authorization |
+| [#110](https://github.com/isuru6106/GigzLK/pull/110) | 08884f2 | feat(dispute): add isolated authorization application boundary |
 
 ## Evidence references
 
@@ -931,8 +1131,8 @@ entire feature. Checklist counts are not a weighted completion percentage.
 - [Latest confirmed local main bdf15ca](https://github.com/isuru6106/GigzLK/commit/bdf15ca)
 - Hosted ML verification: run #39, manually triggered on main at 012838e;
   successful test-and-build job shown in the supplied screenshot.
-- Local Dispute verification: 32 ordinary tests and 30 database integration
-  tests passed; hosted Dispute run evidence remains pending.
+- Historical PR #106 local Dispute verification passed 32 ordinary and
+  30 database tests. Later hosted evidence is recorded in the reconciliation.
 - [Planning Issue #51](https://github.com/isuru6106/GigzLK/issues/51)
 - [Dispute tracking Issue #98](https://github.com/isuru6106/GigzLK/issues/98)
 
@@ -974,3 +1174,20 @@ Git history.
 Login issuance, refresh and live integration are not approved by this checklist.
 
 Their status is governed by the relevant reviewed contracts and implementation.
+
+## Review after PR #207
+
+PR #207 merged at 5f57667668d4e2097e36fb19216327e02fd0cb48.
+Root main was fast-forwarded to 87a14f61af52b5e077f1dbd067905add68b3bc05.
+
+| Status | Verified scope or remaining requirement |
+| --- | --- |
+| Implemented internal/offline | Dispute lifecycle and bounded list/history, job quality findings, English sentiment/themes, explainable review/risk signals, weekly forecast and chronological comparison, synthetic job recommendations, received-pay suggestions and holdout. Historical Dispute evidence remains scoped to PR #203. |
+| Concrete gap fixed | Large finite payment rates could overflow the median midpoint. Shared Decimal midpoint calculation keeps the category/global baseline and suggestions finite. A synthetic end-to-end holdout regression covers serialization and error metrics. |
+| Real-data validation | Language and threshold calibration, representative job relevance judgments, point-in-time demand coverage, and independent approved payment samples remain pending. The private payment run produced no estimate or accuracy metric, with 0 train, 0 holdout and 9 late records. |
+| External dependencies | Reviewed identity, assignment, visibility, eligibility, disclosure, source freshness and API contracts, event/notification and Payment coordination remain open. Member 3 retains financial authority. |
+| Next decision | Agree approved data collection and reviewed live contracts before live implementation. Structured drafting, admin reporting and optional analytics require new scope authorization. |
+
+The tracked ML suite passed 601 tests and dependency integrity passed.
+Synthetic fixtures establish behavior only. This review adds no live exposure.
+Both stashes, 40 existing worktrees and the unrelated evaluation report are preserved.

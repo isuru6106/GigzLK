@@ -1,0 +1,65 @@
+name: Local Compose checks
+
+on:
+  pull_request:
+    paths:
+      - "infrastructure/docker/compose.yaml"
+      - "infrastructure/docker/compose.auth.yaml"
+      - "infrastructure/docker/.env.example"
+      - "infrastructure/docker/*local_compose*.py"
+      - "infrastructure/docker/smoke_local_compose.sh"
+      - "infrastructure/docker/postgres/**"
+      - ".github/workflows/local-compose.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infrastructure/docker/compose.yaml"
+      - "infrastructure/docker/compose.auth.yaml"
+      - "infrastructure/docker/.env.example"
+      - "infrastructure/docker/*local_compose*.py"
+      - "infrastructure/docker/smoke_local_compose.sh"
+      - "infrastructure/docker/postgres/**"
+      - ".github/workflows/local-compose.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test the Compose boundary validator
+        run: python3 -m unittest discover -s infrastructure/docker -p test_check_local_compose.py
+
+      - name: Render all local profiles and check host bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp)"
+          trap 'rm -f "$fixture"' EXIT
+          sed -E 's/^([A-Z_]+_PASSWORD)=$/\1=compose-validation-only/' \
+            infrastructure/docker/.env.example > "$fixture"
+          docker compose --env-file "$fixture" -f infrastructure/docker/compose.yaml \
+            --profile '*' config --format json | python3 infrastructure/docker/check_local_compose.py
+      - name: Render Auth profiles and check the private overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp)"
+          trap 'rm -f "$fixture"' EXIT
+          sed -E 's/^([A-Z_]+_PASSWORD)=$/\1=compose-validation-only/' \
+            infrastructure/docker/.env.example > "$fixture"
+          docker compose --env-file "$fixture" -f infrastructure/docker/compose.yaml \
+            -f infrastructure/docker/compose.auth.yaml --profile auth --profile auth-tools \
+            config --format json | python3 infrastructure/docker/check_local_compose.py --auth-overlay
+      - name: Smoke-test PostgreSQL, Redis and Kafka
+        shell: bash
+        run: bash infrastructure/docker/smoke_local_compose.sh

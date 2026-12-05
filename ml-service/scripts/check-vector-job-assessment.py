@@ -12,6 +12,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.offline_job_recommendations import RecommendationThresholds, recommend_retrieved_jobs
 from app.synthetic_job_recommendations import (
     SyntheticJobRequest,
     assess_retrieved_jobs,
@@ -438,6 +439,20 @@ def main():
             print("PASS: assessed job results serialize without mutating inputs.")
 
             check_filtering(response, job_ids["zero"])
+            recommendations = recommend_retrieved_jobs(
+                request,
+                RecommendationThresholds(
+                    minimum_semantic_similarity=0.1,
+                    minimum_suitability=80,
+                ),
+            )
+            require(
+                recommendations.status == "recommended"
+                and recommendations.result.items == [experienced]
+                and recommendations.mismatch_summary.excluded_count == 1,
+                "Recommendation policy did not preserve the suitable retrieved result.",
+            )
+            print("PASS: recommendation policy consumes actual vector retrieval results.")
 
             require(
                 request.model_dump(mode="json") == request_before,

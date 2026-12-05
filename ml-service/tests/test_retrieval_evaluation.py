@@ -2,7 +2,11 @@ from math import log2
 
 import pytest
 
-from app.retrieval_evaluation import evaluate_ranking
+from app.retrieval_evaluation import (
+    evaluate_ranking,
+    rank_retrieval_scores,
+    summarize_match_presence,
+)
 
 
 def test_perfect_ranking():
@@ -108,3 +112,35 @@ def test_empty_judgment_dictionary_is_rejected():
 def test_invalid_id_is_rejected():
     with pytest.raises(ValueError):
         evaluate_ranking([""], {"": 3}, k=1)
+
+def test_match_presence_reports_false_returns_and_empty_results_separately():
+    outcomes = [(False, True), (False, False), (False, True), (True, True), (True, False)]
+    assert summarize_match_presence(outcomes) == {
+        "no_match_query_count": 3,
+        "no_match_with_results": 2,
+        "no_match_without_results": 1,
+        "no_match_result_rate": 2 / 3,
+        "match_with_results": 1,
+        "match_without_results": 1,
+    }
+
+
+def test_no_match_result_rate_is_undefined_without_no_match_queries():
+    summary = summarize_match_presence([(True, True)])
+    assert summary["no_match_query_count"] == 0
+    assert summary["no_match_result_rate"] is None
+
+
+@pytest.mark.parametrize(
+    ("floor", "expected"),
+    [
+        (None, ["top", "a", "b", "low"]),
+        (0.5, ["top", "a", "b"]),
+        (0.9, ["top"]),
+        (1.0, []),
+    ],
+)
+def test_rank_retrieval_scores_filters_inclusively_and_preserves_ties(floor, expected):
+    scores = {"b": 0.5, "top": 0.9, "low": -0.25, "a": 0.5}
+
+    assert rank_retrieval_scores(scores, score_floor=floor) == expected

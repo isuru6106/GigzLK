@@ -125,3 +125,49 @@ Tests use invented records and temporary files, not private responses.
 
 No live prediction route, frontend integration or production deployment
 is enabled by this baseline.
+
+## Offline category suggestions and chronological evaluation
+
+`ml-service/scripts/suggest-offline-payment.py` reruns the source-bound
+candidate policy against the original survey, normalized records and
+manual review. The existing exploratory exporter gates all observations.
+The workflow uses the same received-pay conversion and category median as
+the pilot. The category code is the only prediction feature. Currency and
+unit are fixed to LKR per actual hour. Requests for other currencies,
+units or outcome features fail validation.
+
+The `received-hourly-category-median-v1` policy supplies a historical point
+estimate when at least three eligible training observations support a
+recognized exporter category. Other labels return `unsupported_category`.
+sparse and unobserved categories return `insufficient_data`. There is no
+cross-category fallback for suggestions. The rate reflects received pay
+after deductions and before unreimbursed work costs. Advertised salary,
+publisher budgets and earnings after costs each require separate data and
+targets. The estimate is advisory and gives no guarantee of future pay.
+
+Choose a cutoff on the first day of a month in advance. Training uses work
+months and submissions strictly before that cutoff. Later reports about
+earlier work are excluded. Test records cover work in the cutoff month or
+later. Both medians use the frozen training split. The report compares the
+category and global MAE in LKR/hour on the same supported targets and reports
+abstentions. At least three paired targets are required to report metrics.
+The workflow checks unique source IDs and rejects repeated normalized source
+answers among eligible observations. The importer also flags potential
+duplicate answers. Modified responses and repeated respondents or employers
+cannot be identified reliably with the available data. The review is applied
+retrospectively and the source does not have dated review snapshots.
+
+The command takes `--source`, `--normalized`, `--review`,
+`--timestamp-format`, `--cutoff YYYY-MM-01`, `--category` and `--output`.
+All file paths must be under ignored `ml-service/data/`. The output file
+must be new and its parent must exist. It records the estimate or abstention,
+training cutoff and support, candidate policy, source hashes and aggregate
+evaluation. Row IDs, responses and fitted artifacts are omitted.
+
+The source-bound exploratory run at cutoff 2026-11-01 yielded zero training
+records, zero holdout records and nine late training candidates. The
+workflow abstained and emitted no error metrics. The available sample has
+zero production-approved records. The synthetic tests verify behavior.
+Representative, independent and approved records are still needed for
+real-world accuracy or range validation. Financial execution remains with
+Member 3.

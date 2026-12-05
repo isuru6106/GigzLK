@@ -147,6 +147,123 @@ public class DisputeCaseApplicationService {
         return result;
     }
 
+    public DisputeCaseRepository.MutationResult requestResponse(
+            DisputeAuthorization.ProofReference proof,
+            UUID idempotencyKey,
+            UUID caseId,
+            long expectedVersion,
+            String requestedAccountId,
+            UUID correlationId) {
+
+        requireProof(proof);
+        Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+        Objects.requireNonNull(caseId, "caseId");
+        Objects.requireNonNull(correlationId, "correlationId");
+
+        var operation = DisputeAuthorization.Operation.REQUEST_RESPONSE;
+        String targetId = caseId.toString();
+
+        var caller = requireCaller(
+            authorization.authorizeAttempt(
+                proof, operation, targetId
+            )
+        );
+
+        var result = Objects.requireNonNull(
+            mutations.requestResponse(
+                caller.callerScope(),
+                idempotencyKey,
+                caseId,
+                expectedVersion,
+                caller.accountId(),
+                requestedAccountId,
+                correlationId,
+                () -> {
+                    authorization.authorizeNewMutation(
+                        proof,
+                        operation,
+                        targetId,
+                        caller
+                    );
+                    authorization.authorizeResponseRecipient(
+                        proof, caseId, caller, requestedAccountId
+                    );
+                }
+            ),
+            "mutation result"
+        );
+
+        requireResultCase(result);
+
+        if (!caseId.equals(result.caseId())) {
+            throw new IllegalStateException(
+                "Mutation result does not match the requested case"
+            );
+        }
+
+        authorization.authorizeResult(
+            proof,
+            operation,
+            targetId,
+            caller,
+            result.caseId()
+        );
+
+        return result;
+    }
+
+    public DisputeCaseRepository.MutationResult respond(
+            DisputeAuthorization.ProofReference proof, UUID key, UUID caseId,
+            long version, UUID requestId, String text, UUID correlationId) {
+        return lifecycle(proof, key, new DisputeLifecycleMutation(
+            DisputeAuthorization.Operation.RESPOND, caseId, version, requestId, text, null
+        ), correlationId);
+    }
+
+    public DisputeCaseRepository.MutationResult resolve(
+            DisputeAuthorization.ProofReference proof, UUID key, UUID caseId,
+            long version, String outcomeCode, String rationale, UUID correlationId) {
+        return lifecycle(proof, key, new DisputeLifecycleMutation(
+            DisputeAuthorization.Operation.RESOLVE, caseId, version, null, rationale, outcomeCode
+        ), correlationId);
+    }
+
+    public DisputeCaseRepository.MutationResult withdraw(
+            DisputeAuthorization.ProofReference proof, UUID key, UUID caseId,
+            long version, String rationale, UUID correlationId) {
+        return lifecycle(proof, key, new DisputeLifecycleMutation(
+            DisputeAuthorization.Operation.WITHDRAW, caseId, version, null, rationale, null
+        ), correlationId);
+    }
+
+    public DisputeCaseRepository.MutationResult close(
+            DisputeAuthorization.ProofReference proof, UUID key, UUID caseId,
+            long version, String rationale, UUID correlationId) {
+        return lifecycle(proof, key, new DisputeLifecycleMutation(
+            DisputeAuthorization.Operation.CLOSE, caseId, version, null, rationale, null
+        ), correlationId);
+    }
+
+    private DisputeCaseRepository.MutationResult lifecycle(
+            DisputeAuthorization.ProofReference proof, UUID key,
+            DisputeLifecycleMutation command, UUID correlationId) {
+
+        requireProof(proof);
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(correlationId, "correlationId");
+        String target = command.caseId().toString();
+        var caller = requireCaller(authorization.authorizeAttempt(proof, command.operation(), target));
+        var result = Objects.requireNonNull(mutations.lifecycle(
+            caller.callerScope(), key, command, caller.accountId(), correlationId,
+            () -> authorization.authorizeNewMutation(proof, command.operation(), target, caller)
+        ), "mutation result");
+        if (!command.caseId().equals(result.caseId())) {
+            throw new IllegalStateException("Mutation result does not match the requested case");
+        }
+        authorization.authorizeResult(proof, command.operation(), target, caller, result.caseId());
+        return result;
+    }
+
     private static void requireProof(
             DisputeAuthorization.ProofReference proof) {
 

@@ -5,6 +5,7 @@ import csv
 import importlib.util
 import json
 import runpy
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -234,6 +235,41 @@ def test_valid_export_accounts_for_every_record(make_case):
     assert summary["production_training_approved_records"] == 0
     assert summary["respondent_truth_verified"] is False
     assert summary["production_ready"] is False
+
+
+def test_suggestion_reuses_bound_review_and_hourly_conversion(make_case):
+    workflow = runpy.run_path(str(ROOT / "scripts/suggest-offline-payment.py"))
+    case = make_case()
+    request = workflow["PaymentSuggestionRequest"](category="EVENTS_PROMOTIONS")
+    report = workflow["run"](
+        case["source"], case["normalized"], case["review"],
+        TIMESTAMP_FORMAT, date(2026, 12, 1), request,
+    )
+    assert report["suggestion"]["amount_lkr_per_actual_hour"] == 625
+    assert report["evaluation"]["status"] == "insufficient_data"
+    assert report["provenance"]["production_ready"] is False
+    assert "MUST_NOT_LEAK" not in json.dumps(report)
+
+    case["rows"][0]["review_decision"] = "EXCLUDE"
+    write_review(case["review"], case["rows"])
+    report = workflow["run"](
+        case["source"], case["normalized"], case["review"],
+        TIMESTAMP_FORMAT, date(2026, 12, 1), request,
+    )
+    assert report["suggestion"]["status"] == "insufficient_data"
+    assert report["suggestion"]["category_training_records"] == 2
+
+
+def test_source_bound_suggestion_keeps_duplicate_answers_out_of_fit(make_case):
+    workflow = runpy.run_path(str(ROOT / "scripts/suggest-offline-payment.py"))
+    case = make_case({1: {"agreed": "4000", "received": "4000"}})
+    request = workflow["PaymentSuggestionRequest"](category="EVENTS_PROMOTIONS")
+    report = workflow["run"](
+        case["source"], case["normalized"], case["review"],
+        TIMESTAMP_FORMAT, date(2026, 12, 1), request,
+    )
+    assert report["evaluation"]["train_records"] == 2
+    assert report["suggestion"]["status"] == "insufficient_data"
 
 
 def test_existing_baseline_can_read_export(make_case):

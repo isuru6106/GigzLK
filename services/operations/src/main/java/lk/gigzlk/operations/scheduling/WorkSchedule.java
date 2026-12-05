@@ -112,6 +112,23 @@ public class WorkSchedule {
     updatedAt = now;
     }
 
+    void reschedule(Instant startsAt, Instant endsAt, String timeZone, Instant now) {
+        if (status == Status.CANCELLED) {
+            throw new IllegalStateException("Cancelled schedules cannot be rescheduled");
+        }
+        if (this.startsAt.equals(startsAt)
+                && this.endsAt.equals(endsAt)
+                && this.timeZone.equals(timeZone)) {
+            return;
+        }
+
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+        this.timeZone = timeZone;
+        if (now.isAfter(updatedAt)) {
+            updatedAt = now;
+        }
+    }
     public UUID getId() {
         return id;
     }

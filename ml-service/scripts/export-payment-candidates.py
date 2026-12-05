@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.payment_candidate_policy import (
+    CATEGORIES,
     POLICY_VERSION,
     check_formatting_correction,
     classify_work_month,
@@ -80,18 +81,6 @@ NONBLOCKING_FLAGS = {
     "UNRECOGNIZED_DISTRICT",
     "UNRECOGNIZED_WORK_MODE",
     "UNRECOGNIZED_WORK_TYPE",
-}
-
-CATEGORIES = {
-    "EVENTS_PROMOTIONS",
-    "FOOD_HOSPITALITY",
-    "RETAIL_SALES",
-    "DELIVERY_TRANSPORT",
-    "EDUCATION",
-    "PHOTO_VIDEO",
-    "DESIGN_CONTENT",
-    "IT_SOFTWARE",
-    "ADMIN_DATA_ENTRY",
 }
 
 # Exact known source choices. Arbitrary Other text is not interpreted.
@@ -452,12 +441,7 @@ def evaluate_record(record, raw, review, timestamp_format):
     return candidate, outcome
 
 
-def export_candidates(
-    source, normalized, review, destination, timestamp_format
-):
-    if destination.exists():
-        raise ValueError("Output directory already exists.")
-
+def evaluate_bound_candidates(source, normalized, review, timestamp_format):
     # Require a complete, explicitly configured timestamp format.
     probe = "2026-11-23"
     if not isinstance(timestamp_format, str) or not all(
@@ -472,6 +456,7 @@ def export_candidates(
     records, reviews, raw_records, hashes = load_bound_inputs(
         source, normalized, review, validator
     )
+    hashes["validator_sha256"] = sha256(validator_path.read_bytes())
     reviews_by_id = {
         row["record_id"]: row
         for row in reviews
@@ -490,7 +475,21 @@ def export_candidates(
         outcomes.append(outcome)
 
         if candidate is not None:
-            candidates.append(candidate)
+            candidates.append((candidate, raw_records[record["record_id"]]))
+
+    return candidates, outcomes, hashes
+
+
+def export_candidates(
+    source, normalized, review, destination, timestamp_format
+):
+    if destination.exists():
+        raise ValueError("Output directory already exists.")
+
+    evaluated, outcomes, hashes = evaluate_bound_candidates(
+        source, normalized, review, timestamp_format
+    )
+    candidates = [candidate for candidate, _ in evaluated]
 
     status_counts = Counter(
         outcome["status"]
@@ -511,17 +510,16 @@ def export_candidates(
         "schema_version": "payment-candidate-export-v1",
         "policy_version": POLICY_VERSION,
         **hashes,
-        "validator_sha256": sha256(validator_path.read_bytes()),
         "policy_code_sha256": sha256(policy_path.read_bytes()),
         "policy_document_sha256": sha256(policy_doc.read_bytes()),
         "exporter_sha256": sha256(Path(__file__).read_bytes()),
         "timestamp_format": timestamp_format,
-        "records_read": len(records),
+        "records_read": len(outcomes),
         "candidate_records": len(candidates),
         "status_counts": dict(sorted(status_counts.items())),
         "reason_counts": dict(sorted(reason_counts.items())),
         "all_records_accounted_for": (
-            sum(status_counts.values()) == len(records)
+            sum(status_counts.values()) == len(outcomes)
         ),
         "production_training_approved_records": 0,
         "respondent_truth_verified": False,

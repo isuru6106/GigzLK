@@ -3,6 +3,7 @@ from copy import deepcopy
 import pytest
 from pydantic import ValidationError
 
+from app.offline_job_recommendations import RecommendationThresholds, recommend_retrieved_jobs
 from app.synthetic_job_recommendations import (
     SyntheticJobRequest,
     assess_retrieved_jobs,
@@ -43,6 +44,81 @@ def payload():
 def assess(payload):
     request = SyntheticJobRequest.model_validate(payload)
     return assess_retrieved_jobs(request)
+
+
+def recommend(payload):
+    return recommend_retrieved_jobs(
+        SyntheticJobRequest.model_validate(payload),
+        RecommendationThresholds(minimum_semantic_similarity=0.75, minimum_suitability=85),
+    )
+
+
+def test_offline_recommendations_keep_semantic_order_and_assessments(payload):
+    accepted = payload["candidates"][0]
+    for suffix, similarity, experience in (
+        ("b", 0.8, 6), ("c", 0.9, 5), ("unsuitable", 0.95, 0), ("irrelevant", 0.1, 12),
+        ("boundary", 0.75, 6),
+    ):
+        candidate = deepcopy(accepted)
+        candidate["job"]["job_id"] = f"synthetic-job-{suffix}"
+        candidate["semantic_similarity"] = similarity
+        candidate["relevant_experience_months"] = experience
+        payload["candidates"].insert(0, candidate)
+    result = recommend(payload)
+    assert result.status == "recommended"
+    assert result.below_suitability_count == result.below_similarity_count == 1
+    assert [(item.rank, item.job_id, item.semantic_similarity) for item in result.result.items] == [
+        (1, "synthetic-job-c", 0.9), (2, "synthetic-job-a", 0.8),
+        (3, "synthetic-job-b", 0.8), (4, "synthetic-job-boundary", 0.75),
+    ]
+    assert result.result.items[0].assessment.overall_score < result.result.items[1].assessment.overall_score
+    assert result.result.items[0].job_source_revision == 3
+    assert "OFFLINE_RECOMMENDATION_DOES_NOT_AUTHORIZE_VIEW_OR_APPLY" in result.result.warnings
+
+
+def test_relevant_candidate_with_unknown_information_causes_abstention(payload):
+    payload["candidates"][0].pop("relevant_experience_months")
+    result = recommend(payload)
+    assert result.status == "insufficient_information"
+    assert result.incomplete_assessment_count == 1
+    assert result.below_suitability_count == 0
+    assert result.result.items == []
+
+
+def test_empty_retrieval_pool_is_distinct_from_no_match(payload):
+    payload["candidates"].clear()
+    result = recommend(payload)
+    assert result.status == "empty_pool"
+    assert result.mismatch_summary.input_count == 0
+    assert result.result.items == []
+
+
+def test_known_mismatch_takes_precedence_over_missing_information(payload):
+    candidate = payload["candidates"][0]
+    candidate["job"]["location_id"] = "synthetic-location-other"
+    candidate.pop("relevant_experience_months")
+    result = recommend(payload)
+    assert result.status == "no_match"
+    assert result.mismatch_summary.excluded_location_mismatch_count == 1
+    assert result.incomplete_assessment_count == 0
+    assert result.result.items == []
+
+
+def test_irrelevant_candidate_with_missing_information_is_no_match(payload):
+    candidate = payload["candidates"][0]
+    candidate["semantic_similarity"] = 0.7
+    candidate.pop("relevant_experience_months")
+    result = recommend(payload)
+    assert result.status == "no_match"
+    assert result.below_similarity_count == 1
+    assert result.incomplete_assessment_count == 0
+    assert result.result.items == []
+
+
+@pytest.mark.parametrize("similarity,suitability", [(0, 85), (1.01, 85), (0.75, 0), (0.75, 101)])
+def test_offline_recommendation_thresholds_are_validated(similarity, suitability):
+    with pytest.raises(ValidationError):
+        RecommendationThresholds(minimum_semantic_similarity=similarity, minimum_suitability=suitability)
 
 
 def test_complete_assessment_preserves_metadata(payload):

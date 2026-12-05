@@ -104,8 +104,8 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 ## Container behavior
 
-- Python 3.13 slim base image
-- Runtime dependencies only; no pytest or test HTTP client installed
+- Python 3.13 slim base image on Debian 13 (Trixie)
+- Runtime dependencies only. The build checks them with pip, then removes pip from the image.
 - Runs as UID/GID 10001
 - Readiness-based Docker health check
 - No credentials or local virtual environment copied into the image
@@ -169,3 +169,112 @@ The matching endpoint currently has no caller authentication.
 Use synthetic data on loopback only until authorization is implemented.
 
 See ../docs/ml/matching-v1.md for the proposed contract and boundaries.
+
+## CI runtime image vulnerability report
+
+After building the ML runtime image, ML CI starts it without publishing a
+port, waits for its readiness check, and verifies non-root execution and
+basic SQLite and zlib operations. It records the installed OS package
+versions and removes the test container.
+
+The Debian 13 base addresses the Debian 12 image findings for
+[CVE-2025-7458](https://security-tracker.debian.org/tracker/CVE-2025-7458)
+and [CVE-2023-45853](https://security-tracker.debian.org/tracker/CVE-2023-45853).
+Debian notes that the latter involves MiniZip code that its Debian 12 zlib
+package does not build.
+
+The build upgrades `libzstd1` and requires at least Debian's fixed version
+for [CVE-2026-124851](https://security-tracker.debian.org/tracker/CVE-2026-124851).
+The smoke test verifies pip is absent from the running image. Removing
+the installer also removes the bundled copies of MessagePack, setuptools
+and urllib3 reported in the earlier image scan.
+
+CI then scans the image in the
+runner's local Docker engine with [Trivy](https://trivy.dev/docs/latest/target/container_image/).
+The job logs show known high and critical vulnerabilities in installed
+operating-system and Python packages, including entries without a fix.
+
+This is a report-only baseline. Vulnerability findings do not fail the job,
+but a build, test, or scanner error still fails it. The image stays on the
+runner. CI does not push an image or deploy it. Source scanning, other images
+and a vulnerability gate are separate work.
+## Offline review heuristics
+
+The functions in `app.offline_review_signals` accept validated snapshots for
+offline review. They use fixed rules without model training. The test
+fixtures are synthetic and measure rule behavior.
+
+- `check_job_quality` reports completeness, schedule consistency and a
+  short-description heuristic (fewer than eight whitespace-delimited words).
+  Findings identify the affected field and rule. Use them to guide draft review.
+- `analyze_review` uses a small English lexicon for explicitly tagged English
+  text, including `en-LK`. It recognizes immediate negation and returns
+  positive, negative, mixed or unknown with a reason. Themes are keyword
+  matches for communication, payment, punctuality and work quality. Missing
+  language, unsupported tags such as Sinhala and Tamil, empty text and
+  unmatched sentiment terms return unknown. Accuracy for dialect, sarcasm,
+  code-switching and longer negation patterns is unmeasured.
+- `detect_fake_review_signals` uses candidate and historical reviews for one
+  target, through the candidate timestamp. It reports normalized exact text
+  reuse across authors for text of at least 30 characters, three or more other
+  authors in the trailing hour, and extreme rating/text disagreements. An
+  empty list means the supplied observations did not trigger a rule. Incomplete
+  history can hide signals. Shared wording or busy periods can trigger them.
+- `assess_activity_risk` accepts distinct job posts, applications and failed
+  payments counted in the same completed trailing 24-hour window. Example
+  thresholds are 20, 50 and 5 respectively. The score counts triggered rules
+  from zero to three when all metrics are present. Partial input keeps the
+  score unknown and can still surface observed threshold crossings. The
+  category indicates review, insufficient data or no observed signals.
+
+Each signal exposes its observation, threshold and comparison. Human reviewers
+need the surrounding context before drawing conclusions. These functions
+provide no routes or automated decisions. Live use requires reviewed source
+contracts, representative approved data and independent threshold validation.
+
+## Offline demand forecasting
+
+`app.demand_forecasting` forecasts how many distinct jobs will first be
+published in one category and location in the next Monday-to-Sunday week
+(Asia/Colombo). The caller supplies one series of counts, bucketed by first
+publication time, as available at the close of each week. The forecast week
+is the first week beyond the observation cutoff. Reposts or edits of the
+same job do not increment the original posting count.
+
+The forecast is the mean of the four immediately preceding closed weeks.
+An explicit zero contributes to the mean. A short history or a gap causes
+abstention, with missing dates reported when the history spans the required
+window. Duplicate, current and future observations are rejected.
+Walk-forward evaluation compares mean absolute error in jobs per week
+against the last-week count on the same observed targets. It reports skips
+for missing targets and missing lookbacks. Later observations never enter
+an earlier prediction. The caller must supply historical as-of counts since
+the baseline cannot detect retrospective source revisions.
+
+Tests use synthetic counts and establish rule behavior. Production evaluation
+requires approved, point-in-time posting records, stable category and
+location identifiers, and source coverage that distinguishes zero from
+missing periods. The baseline returns a point estimate.
+
+## Offline job recommendations
+
+`app.offline_job_recommendations.recommend_retrieved_jobs` takes the existing
+`SyntheticJobRequest` built from retrieved vector candidates and structured
+snapshots. It reuses the matching assessment and known availability/location
+mismatch filters. The caller chooses independent, positive floors for
+cosine similarity (up to 1) and rules-based suitability (up to 100).
+Candidates at either floor pass that floor. Selected results retain
+semantic similarity descending, then job ID, with contiguous ranks.
+
+An empty retrieval pool returns `empty_pool`. When there are no results,
+`insufficient_information` indicates a candidate passed the relevance floor
+and known-mismatch checks but has an incomplete assessment. `no_match`
+means every candidate in the supplied pool failed a known check. Known
+zero scores keep their meaning. The response counts removals by first
+applicable reason, in mismatch, similarity, then assessment order.
+
+Synthetic vector fixtures exercise retrieval through selection. Live use
+requires canonical IDs and revisions, authoritative visibility, freshness
+and worker eligibility, pagination and candidate budgets, independently
+judged ranking thresholds, and frontend/API empty-result and disclosure
+contracts. A recommendation confers no permission to view or apply.

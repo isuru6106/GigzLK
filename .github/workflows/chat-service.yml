@@ -1,0 +1,67 @@
+name: Chat service CI
+
+on:
+  pull_request:
+    paths:
+      - "services/chat/**"
+      - ".github/workflows/chat-service.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/chat/**"
+      - ".github/workflows/chat-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/chat
+    env:
+      CHAT_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_chat
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_chat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_chat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/chat/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build and run Chat HTTP and PostgreSQL tests
+        run: npm test
+
+      - name: Run two-participant rehearsal
+        run: node test/rehearsal.cjs
+      - name: Verify isolated browser demo host
+        run: node --test test/browser-demo.cjs
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build Chat container
+        run: docker build -t gigzlk-chat:member3-check .
+      - name: Verify container health, denial and database recovery
+        shell: pwsh
+        run: ./test/container-smoke.ps1

@@ -44,6 +44,68 @@ References:
 - ../../docs/architecture/operations-persistence-v1.md
 - ../../docs/api/scheduling-authorization-v1.md
 
+## Isolated cancellation foundation
+
+The internal cancellation service uses Flyway V3 to save cancellation
+results atomically with schedule updates and recover them by request key.
+The application checks a verified principal and separate attempt, new
+cancellation and result disclosure permissions. The runtime adapter
+denies all cancellation attempts. Live authorization and lifecycle policy
+remain pending review.
+
+## Isolated rescheduling foundation
+
+Flyway V4 stores internal rescheduling requests and their saved versions.
+A new attempt may change the time interval and time zone of a scheduled
+row at its current version. The runtime authorization adapter denies
+rescheduling. Live policy and overlap enforcement remain pending.
+
+## Isolated reminder foundation
+
+The internal reminder service can materialize and read durable reminder
+candidates. Set operations.reminders.lead-time to an ISO-8601
+whole-second duration from PT1S through P7D. The default is PT30M.
+The current schedule version and status determine eligibility.
+Automatic materialization is disabled by default. Set
+`operations.reminders.materialization.enabled=true` to enable the job.
+The fixed delay is configured with
+`operations.reminders.materialization.delay` (default `PT30S`).
+`operations.reminders.materialization.look-ahead` controls how far ahead
+of the reminder due time to prepare candidates (default `PT15M`, range
+`PT0S` through `P7D`). Each run creates at most 100 candidates.
+Flyway V7 adds internal reminder claims with expiring PostgreSQL leases.
+A current token is required for completion or release. Completed
+candidates are excluded from due reads.
+
+Recipient preferences, retention, and Notification delivery
+remain pending.
+
+## Isolated attendance foundation
+
+Flyway V8 stores internal worker check-in and check-out timestamps.
+Each authorized repeat returns the timestamp already recorded. The
+runtime adapter denies attendance by default. Live authorization,
+attendance evidence, and timing rules remain pending.
+
+The internal worker history read uses a bounded, assignment-scoped
+window over recorded check-in times. It includes open and cancelled
+records and checks authority before lookup and disclosure. Runtime
+access defaults to denial.
+
+The isolated attendance timing evaluator classifies arrivals and elapsed
+grace from explicit inputs. Production grace policy and enforcement
+remain pending.
+
+Flyway V9 adds proof-consumption receipts for the isolated evidence-backed
+attendance path. The proof verifier and recovery policy default to denial.
+Live QR/GPS verification and evidence cutover remain pending.
+
+Flyway V10 adds durable local events for new attendance transitions.
+The event and transition commit together, including the proof receipt
+when evidence is used. Flyway V11 adds publication leases and status.
+An internal worker processes one event per call through a supplied
+transport. Live broker publishing and consumers remain pending.
+
 ## Build and test
 
 Run from services/operations with JDK 21 selected.

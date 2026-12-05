@@ -190,6 +190,86 @@ public class DisputeIdempotentMutations {
         );
     }
 
+    public DisputeCaseRepository.MutationResult requestResponse(
+            String callerScope,
+            UUID idempotencyKey,
+            UUID caseId,
+            long expectedVersion,
+            String actorAccountId,
+            String requestedAccountId,
+            UUID correlationId,
+            Runnable authorizeNewMutation) {
+
+        Objects.requireNonNull(correlationId, "correlationId");
+        Objects.requireNonNull(
+            authorizeNewMutation,
+            "authorizeNewMutation"
+        );
+
+        String fingerprint = DisputeRequestFingerprint.requestResponse(
+            caseId, expectedVersion, actorAccountId, requestedAccountId
+        );
+
+        return execute(
+            callerScope,
+            "REQUEST_RESPONSE",
+            idempotencyKey,
+            caseId.toString(),
+            fingerprint,
+            () -> {
+                // Runs only when no saved result exists.
+                //
+                // Acquire the case-row lock before checking current
+                // mutation authority. The transaction retains the lock
+                // through the mutation and commit or rollback.
+                //
+                // Do not filter by version/status here. The repository
+                // remains responsible for transition prerequisites.
+                jdbc.query(
+                    """
+                    SELECT id
+                    FROM dispute.dispute_case
+                    WHERE id = ?
+                    FOR NO KEY UPDATE
+                    """,
+                    (row, number) ->
+                        row.getObject("id", UUID.class),
+                    caseId
+                );
+
+                // Revalidate after any case-row lock wait.
+                // Missing cases still require authorization before the
+                // repository reports a mutation conflict.
+                authorizeNewMutation.run();
+            },
+            () -> repository.requestResponse(
+                caseId,
+                expectedVersion,
+                actorAccountId,
+                requestedAccountId,
+                correlationId
+            )
+        );
+    }
+
+    public DisputeCaseRepository.MutationResult lifecycle(
+            String callerScope, UUID key, DisputeLifecycleMutation command,
+            String actorAccountId, UUID correlationId, Runnable authorizeNewMutation) {
+
+        Objects.requireNonNull(correlationId, "correlationId");
+        Objects.requireNonNull(authorizeNewMutation, "authorizeNewMutation");
+        String fingerprint = DisputeRequestFingerprint.lifecycle(command, actorAccountId);
+        return execute(callerScope, command.operation().name(), key,
+            command.caseId().toString(), fingerprint,
+            () -> {
+                jdbc.query("""
+                    SELECT id FROM dispute.dispute_case WHERE id = ? FOR NO KEY UPDATE
+                    """, (row, number) -> row.getObject("id", UUID.class), command.caseId());
+                authorizeNewMutation.run();
+            },
+            () -> repository.lifecycle(command, actorAccountId, correlationId));
+    }
+
     private DisputeCaseRepository.MutationResult execute(
             String callerScope,
             String operation,

@@ -3,7 +3,7 @@
 ## Scope
 
 This setup runs PostgreSQL for local GigZLK development.
-Redis and Kafka are also available; see their sections below. Application containers are not included yet.
+Redis and Kafka are also available, and the ML container is optional under the `ml` profile.
 
 Requirements:
 - Docker Desktop running Linux containers
@@ -41,6 +41,28 @@ Check status:
 ```powershell
 docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/compose.yaml ps
 ```
+
+## Configuration checks in CI
+
+The Local Compose checks workflow renders the base configuration with
+all profiles enabled. It fills the example password slots with synthetic
+values in a temporary file and passes the rendered JSON directly to the
+loopback validator without printing it. Each published port must specify a
+loopback host IP, and host networking is rejected. Internal `expose` entries
+can remain container-only.
+
+The configuration check runs before the runtime smoke test. On the CI runner,
+the smoke test starts PostgreSQL, Redis and Kafka in a separate Compose
+project using synthetic credentials. It checks the ML database login and
+role isolation, confirms Redis rejects unauthenticated PING, and creates
+and describes a test topic through the Kafka broker's two listeners. Both
+Kafka probes run from inside the broker container. The smoke test removes
+only the project it created, including its test volumes.
+
+The PostgreSQL health check targets TCP so the temporary socket used during
+database initialization does not count as readiness. The ML service image,
+Auth and vector overlays, and real application integrations are outside
+this runtime smoke test.
 
 ## Connections
 
@@ -279,3 +301,8 @@ Do not use down -v unless intentionally deleting persistent local data.
 
 Business topic schemas, producers, consumers, retries and dead-letter
 handling remain separate integration work with the domain owners.
+
+## PostgreSQL recovery rehearsal
+
+Use the [PostgreSQL recovery rehearsal](postgres-recovery.md) for the
+disposable Compose restore and rollback checks and the staging handover.

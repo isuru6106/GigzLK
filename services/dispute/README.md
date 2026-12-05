@@ -612,10 +612,6 @@ Original event facts and case versions remain unchanged.
 Database lease fencing does not prevent late external sends or provide
 exactly-once broker delivery.
 
-No worker, scheduler or broker client is enabled. Retry classification,
-backoff, quarantine, broker integration and consumer recovery remain
-pending.
-
 Local verification on 3 December 2026 passed 88 ordinary tests and
 66 PostgreSQL integration tests, with no failures, errors or skipped
 tests. Packaging succeeded. Hosted verification remains pending.
@@ -624,3 +620,171 @@ See [the event proposal](../../docs/events/dispute-events-v1.md)
 for implementation details and remaining delivery requirements.
 
 Business routes and live integrations remain disabled.
+
+## Internal single-attempt worker
+
+The persistence profile wires an internal `DisputeOutboxWorker`. An explicit
+`processNext()` call claims at most one event for 60 seconds and invokes
+`DisputeOutboxTransport` on the calling thread, after the claim transaction
+ends. The default adapter reports unavailable. The transport gets the original
+event facts and no claim metadata.
+
+Only a confirmed destination acknowledgement triggers a publication write.
+Unacknowledged, unavailable and uncertain outcomes schedule a 30-second retry
+if the lease still belongs to the worker. A null outcome or transport exception
+is uncertain. The result reports delivery and bookkeeping separately. Lease
+loss and unconfirmed writes end the attempt without another send. A claim
+failure propagates before any send. Interruption preserves the thread's
+interrupt flag and leaves any active claim for expiry and recovery.
+
+A future adapter must bound its own delivery time. An expired lease or
+interrupted caller cannot cancel a send already accepted by the destination.
+Recovery may deliver the same event ID again, and broker arrival order can
+differ from database claim order. The 30-second delay is an internal testable
+default. Production retry classification, backoff, quarantine and alerting
+require review. Scheduling and broker delivery remain disabled.
+
+Local worker verification on 3 December 2026 passed 96 ordinary and 69
+PostgreSQL integration tests, with zero failures, errors or skips. The JAR
+packaged successfully and the isolated runtime role permission checks passed.
+Hosted CI remains pending.
+
+## Internal outbox metrics
+
+Each worker call that returns an outcome increments the Micrometer
+counter `dispute.outbox.polls`. Two fixed labels, `delivery` and
+`bookkeeping`, use the lower-case outcome names. For example,
+`delivery=acknowledged` with `bookkeeping=write_unconfirmed` means the
+destination accepted the event and publication bookkeeping is uncertain.
+An empty claim counts as `not_attempted` with `no_eligible_event`.
+Calls that throw before producing a result are outside this counter.
+
+This counter excludes case and event IDs, payloads and exception messages.
+A metrics write failure leaves the worker result available and emits a
+generic warning. The registry is internal. It adds no new HTTP endpoint,
+exporter, or delivery scheduler.
+
+### Read-only backlog snapshot
+
+The internal outbox repository can count unpublished events that are
+untracked, due and pending, delayed and pending, actively leased, or held by
+an expired lease. It also reports the oldest unpublished event timestamp when
+one exists. One database statement uses a shared timestamp for all counts.
+Published events are excluded.
+
+The read leaves tracking rows, event facts and leases untouched. Due pending
+events can still be blocked by an earlier case version, locks or exhausted
+attempts. The snapshot contains aggregate counts and a timestamp. It adds
+no endpoint, background polling or automatic metrics query. Periodic use
+requires a performance review because the snapshot scans outbox state.
+
+The PostgreSQL scale test seeds 6,000 and 60,000 synthetic events with
+equal groups for the five unpublished states and published events. It
+checks the exact counts and prints minimum, median and maximum durations
+for seven calls after a warm-up. The measurements include JDBC and
+transaction overhead and exclude fixture setup and assertion time.
+
+Use the existing isolated persistence-test database and run from the
+Dispute service directory:
+
+```powershell
+.\mvnw.cmd -B -ntp "-Dtest=DisputeOutboxPublicationIT#measuresBacklogAtSyntheticScale" test
+```
+
+Local PostgreSQL 17 run on 3 December 2026:
+
+| Total events | Unpublished | Minimum | Median | Maximum |
+| ---: | ---: | ---: | ---: | ---: |
+| 6,000 | 5,000 | 11.5 ms | 16.5 ms | 35.9 ms |
+| 60,000 | 50,000 | 82.6 ms | 100.8 ms | 126.8 ms |
+
+The test has no fixed speed threshold. It measures a fresh synthetic
+workload without concurrent workers. Review representative data and
+concurrency before setting a production collection interval.
+
+A separate concurrency test holds a publication row lock while updating
+its lease in an open transaction. Using another connection, the snapshot
+completes while the lock is still held and sees the committed lease.
+A later snapshot sees the expired lease after the writer commits.
+This verifies one row-lock scenario and does not benchmark throughput
+or latency under a concurrent workload.
+
+## Private response storage (V5)
+
+### Remaining internal lifecycle (V7)
+
+The application boundary supports respond, resolve, withdraw and close.
+Responses on OPEN or UNDER_REVIEW retain state. Answering the current open
+request requires its ID and recorded recipient, marks it ANSWERED and returns
+the case to UNDER_REVIEW. Resolution requires UNDER_REVIEW and creates one
+immutable decision. Withdrawal requires OPEN and the opener. Closure accepts
+RESOLVED or WITHDRAWN. Other transitions conflict.
+
+All mutations use an expected version and caller/operation-scoped durable
+idempotency. Case changes, response/decision records, history, outbox and
+saved results share one transaction. Mutation authorization follows the case
+lock, while attempt and result authorization apply to both new work and
+replay. Withdrawal and closure rationales are retained in history.
+
+Internal list reads are assignment-scoped, ordered by created_at and ID,
+with keyset cursors. History is ordered by case version with an exclusive
+afterVersion. Both require an explicit limit from 1 through 100 and current
+authorization of the query and exact page, including empty outcomes.
+These pages are independent database snapshots. History returns only
+version, action and timestamp. Live cursor serialization and disclosure
+contracts remain pending.
+
+V7 extends the existing schema without editing V1–V6. Decision records are
+append-only through runtime grants. Response text accepts up to 4000 code
+points, decision rationale up to 4000, withdrawal/closure rationale up to
+2000 and opaque internal outcome codes up to 100. Outcome vocabularies,
+deadlines, active-case uniqueness and reopening remain subject to review.
+Financial capability remains UNAVAILABLE. Business HTTP, live authority,
+Notification delivery and evidence integrations remain disabled.
+
+### Internal response requests (V6)
+
+The internal application service now supports requestResponse from
+UNDER_REVIEW to AWAITING_RESPONSE with a matching expected version.
+The case update, recipient request, history, event and idempotent result
+commit atomically. The request ID equals the newly created event ID, so an
+identical retry recovers the same request identity.
+
+V6 permits runtime SELECT/INSERT on request records and enforces one open
+request per case. Existing response text remains private. New-mutation and
+recipient authorization run after the case-row lock. Attempt and result
+disclosure authorization also apply to saved-result replay. The default
+recipient adapter reports unavailable.
+
+This internal milestone follows the proposed transition without adding a
+deadline or timeout policy. Live administrator/participant authority and
+HTTP integration remain subject to reviewed external contracts.
+
+Flyway V5 adds two private tables for response requests and participant
+responses. A response may stand alone or reference a request on the same
+case. The schema rejects cross-case links, blank or oversized response
+text, and inconsistent request answer timestamps. Existing case, event
+and publication data remain intact.
+
+Only the migration role owns the tables. The runtime role has no read
+or write grants. This milestone leaves response submission and disclosure,
+request deadlines, authorized state transitions, and live routes disabled.
+
+Verification on isolated PostgreSQL 17 applied V1 through V5 and passed
+all 74 persistence tests, including five new response-storage checks.
+The runtime permission checks passed.
+
+## Runtime image vulnerability report
+
+See the [packaged runtime recovery runbook](../../docs/deployment/dispute-runtime-recovery.md)
+for the disposable startup, database outage, liveness and restart checks.
+
+After tests and the container smoke check pass, Dispute CI scans the
+locally built runtime image with Trivy. The job log lists high and critical
+findings for operating-system packages and application libraries, including
+findings without a fix. Findings are reported for triage. A scanner error
+fails the workflow.
+
+The scan does not publish the image, deploy it, or change the persistence
+workflow. The report covers the built runtime image and its installed
+packages, so source scanning remains separate.

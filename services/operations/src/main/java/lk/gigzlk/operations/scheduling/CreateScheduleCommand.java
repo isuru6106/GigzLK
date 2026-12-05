@@ -21,6 +21,10 @@ public record CreateScheduleCommand(
             throw new IllegalArgumentException("requestId is required");
         }
 
+        requireInterval(startsAt, endsAt, timeZone);
+    }
+
+    static void requireInterval(Instant startsAt, Instant endsAt, String timeZone) {
         requireInstant(startsAt, "startsAt");
         requireInstant(endsAt, "endsAt");
 
@@ -37,7 +41,7 @@ public record CreateScheduleCommand(
         }
     }
 
-    private static void requireReference(
+    static void requireReference(
             String value,
             int maximumLength,
             String field

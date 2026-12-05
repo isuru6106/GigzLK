@@ -17,7 +17,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.retrieval_evaluation import evaluate_ranking
+from app.retrieval_evaluation import (
+    RELEVANT_GRADE_THRESHOLD,
+    evaluate_ranking,
+    rank_retrieval_scores,
+    summarize_match_presence,
+)
 
 
 MODEL_NAME = "intfloat/multilingual-e5-small"
@@ -200,6 +205,12 @@ def main():
     )
     parser.add_argument("--k", type=int, default=3)
     parser.add_argument(
+        "--keyword-score-floor", type=float, help="Offline Jaccard floor from 0 to 1."
+    )
+    parser.add_argument(
+        "--embedding-score-floor", type=float, help="Offline cosine floor from -1 to 1."
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         required=True,
@@ -209,6 +220,14 @@ def main():
 
     require(1 <= args.k <= 100, "K must be between 1 and 100.")
     require(not args.output.exists(), "Output already exists; choose a new path.")
+    score_floors = {
+        "keyword_jaccard": args.keyword_score_floor,
+        "embedding_cosine": args.embedding_score_floor,
+    }
+    for method, lower_bound in (("keyword_jaccard", 0), ("embedding_cosine", -1)):
+        floor = score_floors[method]
+        if floor is not None and not lower_bound <= floor <= 1:
+            parser.error(f"{method} score floor must be between {lower_bound} and 1.")
 
     dataset, dataset_hash = read_json(args.dataset)
     pools = validate_dataset(dataset)
@@ -301,13 +320,7 @@ def main():
             ("keyword_jaccard", keyword_scores),
             ("embedding_cosine", semantic_scores),
         ):
-            ranked = sorted(
-                scores,
-                key=lambda candidate_id: (
-                    -scores[candidate_id],
-                    candidate_id,
-                ),
-            )
+            ranked = rank_retrieval_scores(scores, score_floor=score_floors[method])
 
             metrics = evaluate_ranking(
                 ranked,
@@ -333,6 +346,10 @@ def main():
                 "kind": query["kind"],
                 "language": query["language"],
                 "candidate_count": len(pool),
+                "has_relevant_candidate": any(
+                    grade >= RELEVANT_GRADE_THRESHOLD
+                    for grade in query["relevance"].values()
+                ),
                 "methods": methods,
             }
         )
@@ -348,13 +365,13 @@ def main():
             )
 
     report = {
-        "report_schema_version": 1,
+        "report_schema_version": 3,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "dataset_id": dataset["dataset_id"],
         "dataset_sha256": dataset_hash,
         "judgment_status": dataset["judgment_status"],
         "k": args.k,
-        "relevant_grade_threshold": 2,
+        "relevant_grade_threshold": RELEVANT_GRADE_THRESHOLD,
         "candidate_count": len(candidates),
         "query_count": len(queries),
         "model_manifest_sha256": manifest_hash,
@@ -373,13 +390,21 @@ def main():
                 )
             },
         },
-        "ranking_policy": "Score descending; candidate ID breaks ties.",
+        "ranking_policy": "Apply optional method floor, then sort by score and candidate ID.",
+        "score_floors": score_floors,
         "keyword_policy": (
             "Jaccard overlap of casefolded Unicode word/number tokens; "
             "no stemming, synonyms or stop-word removal."
         ),
         "summary": {
             method: summarize(results, method)
+            for method in ("keyword_jaccard", "embedding_cosine")
+        },
+        "match_presence": {
+            method: summarize_match_presence([
+                (result["has_relevant_candidate"], bool(result["methods"][method]["top_results"]))
+                for result in results
+            ])
             for method in ("keyword_jaccard", "embedding_cosine")
         },
         "results": results,
