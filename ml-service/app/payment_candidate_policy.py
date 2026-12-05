@@ -13,6 +13,12 @@ from typing import NamedTuple
 
 POLICY_VERSION = "payment-candidate-policy-v1"
 
+CATEGORIES = frozenset({
+    "EVENTS_PROMOTIONS", "FOOD_HOSPITALITY", "RETAIL_SALES",
+    "DELIVERY_TRANSPORT", "EDUCATION", "PHOTO_VIDEO", "DESIGN_CONTENT",
+    "IT_SOFTWARE", "ADMIN_DATA_ENTRY",
+})
+
 NUMBER_PATTERN = (
     r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
     r"(?:\.[0-9]+)?"

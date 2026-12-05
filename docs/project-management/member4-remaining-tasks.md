@@ -47,8 +47,25 @@ The current plan was set on 4 December 2026. The delivery target remains
 2. Offline job quality, review analysis, fake-review and activity risk heuristics
    merged in PR #204. Root main was fast-forwarded to
    `2137da05bd7b7eb6c74c1876952288d560b5a644`.
-3. Weekly demand forecasting and offline job recommendations implemented.
-4. Offline payment suggestions and evaluation with approved data after merge confirmation.
+3. Weekly demand forecasting and offline job recommendations merged in PR
+   #205. Root main was fast-forwarded to `0169485351a451f40e4affdf6747bdbe42f253f9`.
+4. Offline payment suggestions and chronological evaluation implemented.
+
+### Offline payment suggestions
+
+The source-bound workflow returns an advisory category median for historical
+received pay in LKR per actual hour, with source provenance and abstention.
+Evaluation uses a frozen chronological split with submission availability
+and duplicate checks. It compares the category and global medians on the
+same supported holdout observations.
+
+All 600 tracked ML tests passed, including 20 new synthetic cases. Dependency
+integrity passed. The private source-bound survey run at cutoff 2026-11-01
+yielded zero training records, zero holdout records and nine late training
+candidates. The workflow abstained and produced no accuracy metrics.
+There are zero production-approved records. Independent respondents and
+employers, representative coverage, calibrated ranges and live approval
+remain unresolved. Financial execution remains with Member 3.
 
 ### Demand and recommendations milestone
 
@@ -67,7 +84,7 @@ acceptance and API contracts remain pending.
 Local verification passed all 580 tracked tests (24 new synthetic cases)
 and dependency integrity. The vector database check includes an end-to-end
 synthetic retrieval-to-selection assertion. The synthetic evidence covers
-behavior only. Payment suggestions are queued for the next milestone.
+behavior only.
 
 The CI, security-scan, runbook and platform infrastructure phase is finished
 for this work plan through PR #199. Further work in that phase is outside
@@ -81,7 +98,8 @@ Status terms used in this tracker:
 - **Implemented, verification pending** means the implementation exists but
   required acceptance evidence is missing, such as real Auth/gateway
   composition and prototype model resource/language acceptance.
-- **Not implemented** covers remaining offline payment work and unfinished live features.
+- **Not implemented** covers unfinished live features and separate pay targets
+  such as advertised pay and publisher budgets.
 - **Blocked by a dependency** covers live identity, assignment, financial,
   notification, frontend and source contracts, approved data and staging access.
 - **Outside the current work plan** preserves unfinished platform,

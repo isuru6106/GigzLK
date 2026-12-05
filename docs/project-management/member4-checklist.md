@@ -528,6 +528,24 @@ The nine candidates support pipeline exploration, not a production model.
 
 Estimates are advisory. Payment Service owns actual commission and payouts.
 
+### 5.3 Offline category suggestions and chronological holdout
+
+- [x] Reuse source-bound review and candidate checks, hourly label conversion,
+  and the existing category median.
+- [x] Validate category, currency and unit. Return provenance and explicit
+  abstentions for unsupported or sparse categories.
+- [x] Freeze training before the work-month and submission cutoff, check
+  duplicate IDs and answers, and evaluate paired held-out targets.
+- [x] Keep source data and aggregate reports under ignored private paths.
+
+All 600 tracked ML tests passed locally, including 20 new synthetic cases.
+`pip check` found no broken requirements. The existing source-bound survey
+run at 2026-11-01 produced 0 training records, 0 holdout records and 9 late
+training candidates. It abstained without producing error metrics.
+Production approval, representative samples, respondent/employer
+independence, calibrated ranges and a live contract remain open.
+[Offline payment policy](../ml/payment-baseline-v1.md#offline-category-suggestions-and-chronological-evaluation).
+
 ## 6. Remaining handbook AI backlog
 
 - [ ] Job quality checker.
@@ -931,8 +949,9 @@ entire feature. Checklist counts are not a weighted completion percentage.
 1. Internal Dispute lifecycle merged in PR #203.
 2. Offline job quality, review analysis, fake-review and activity risk heuristics
    merged in PR #204 at `2137da05bd7b7eb6c74c1876952288d560b5a644`.
-3. Chronological demand forecasting and offline job recommendations implemented.
-4. Offline payment suggestions and evaluation with approved data after merge confirmation.
+3. Chronological demand forecasting and offline job recommendations merged
+   in PR #205 at `0169485351a451f40e4affdf6747bdbe42f253f9`.
+4. Offline payment suggestions and chronological evaluation implemented.
 
 Each ML milestone waits for merge confirmation before the next code milestone.
 External contracts and approved data remain dependencies for live integration.
