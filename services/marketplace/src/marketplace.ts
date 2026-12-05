@@ -37,6 +37,12 @@ interface SubmittedApplication {
   jobRevision: number;
 }
 
+export type JobSearchFilters = Readonly<{
+  q?: string;
+  minBudgetMinor?: number;
+  maxBudgetMinor?: number;
+}>;
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const jobColumns = `id, publisher_id AS "publisherId", title, description,
   budget_minor AS "budgetMinor", published_at AS "publishedAt", state, revision`;
@@ -64,17 +70,36 @@ function requiredText(value: unknown, maxLength: number, name: string): string {
 export class JobPublication {
   constructor(private readonly pool: Pool) {}
 
-  async list(principal: MarketplacePrincipal, limit = 20, after?: string) {
+  async list(principal: MarketplacePrincipal, limit = 20, after?: string, filters: JobSearchFilters = {}) {
     accountId(principal);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
         (after !== undefined && !uuidPattern.test(after))) {
       throw new BadRequestException('Invalid pagination');
     }
+    if (!filters || typeof filters !== 'object' || Array.isArray(filters) ||
+        Object.keys(filters).some(key => !['q', 'minBudgetMinor', 'maxBudgetMinor'].includes(key))) {
+      throw new BadRequestException('Invalid job filters');
+    }
+    const q = filters.q === undefined ? undefined : requiredText(filters.q, 120, 'search query');
+    const { minBudgetMinor, maxBudgetMinor } = filters;
+    for (const budget of [minBudgetMinor, maxBudgetMinor]) {
+      if (budget !== undefined && (!Number.isInteger(budget) || budget < 1 || budget > 2_147_483_647)) {
+        throw new BadRequestException('Invalid budget filter');
+      }
+    }
+    if (minBudgetMinor !== undefined && maxBudgetMinor !== undefined && minBudgetMinor > maxBudgetMinor) {
+      throw new BadRequestException('Invalid budget range');
+    }
+    // An explicit escape character makes %, _ and ! literal user input.
+    const pattern = q === undefined ? null : '%' + q.replace(/[!%_]/g, '!$&') + '%';
     const result = await this.pool.query<PublishedJob>(
       `SELECT ${jobColumns} FROM marketplace_job
        WHERE state = 'OPEN' AND ($1::uuid IS NULL OR id > $1::uuid)
+         AND ($3::text IS NULL OR title ILIKE $3 ESCAPE '!' OR description ILIKE $3 ESCAPE '!')
+         AND ($4::integer IS NULL OR budget_minor >= $4)
+         AND ($5::integer IS NULL OR budget_minor <= $5)
        ORDER BY id LIMIT $2`,
-      [after ?? null, limit + 1],
+      [after ?? null, limit + 1, pattern, minBudgetMinor ?? null, maxBudgetMinor ?? null],
     );
     const items = result.rows.slice(0, limit);
     return {

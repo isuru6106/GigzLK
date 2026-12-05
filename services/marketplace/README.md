@@ -136,7 +136,8 @@ limit (1 to 100, default 20) and an optional after UUID from nextCursor.
 Results contain id, publisherId, title, description, budgetMinor, publishedAt,
 state and revision. Listing returns OPEN jobs ordered by immutable UUID.
 The cursor is a live traversal, so concurrent insertions and closures can
-change later pages. Search and skill/location filters remain pending.
+change later pages. Keyword and budget filters are described below;
+skill/location filters remain pending.
 
 Publishers can PATCH /internal/v1/marketplace/jobs/:jobId with exactly
 expectedRevision, title, description and budgetMinor. They can POST
@@ -352,3 +353,46 @@ The [runtime-role isolation rehearsal](../../docs/deployment/member2-runtime-rol
 verifies readiness with a separate restricted database login and denial of schema,
 data/history writes and connections to the other fixture service databases.
 It uses disposable roles/databases and does not provision development/deployment roles.
+
+## Job keyword and budget search
+
+The existing authenticated `GET /internal/v1/marketplace/jobs` accepts these
+optional query parameters in addition to `limit` and `after`:
+
+| Parameter | Meaning |
+| --- | --- |
+| q | Nonblank trimmed text, at most 120 UTF-16 code units; literal case-insensitive substring of title OR description |
+| minBudgetMinor | Inclusive minimum proposed LKR budget in integer minor units |
+| maxBudgetMinor | Inclusive maximum proposed LKR budget in integer minor units |
+
+Budget filters are positive integers 1 through 2147483647. HTTP values must be
+plain decimal digits without leading zeroes, signs, fractions or exponent forms.
+If both bounds are supplied, minimum must not exceed maximum. Invalid/repeated
+parameters and unknown keys return 400. Omit unused filters rather than sending
+empty strings. Malformed Unicode and NUL are rejected by the provider.
+
+For example, `?q=poster&minBudgetMinor=10000&maxBudgetMinor=20000&limit=20`
+selects OPEN jobs containing that text within the inclusive proposed-budget
+range. Text is one literal substring, not a tokenized/ranked or fuzzy query.
+Percent, underscore, exclamation mark and backslash are literal search input,
+not wildcard controls. SQL parameters bind all values.
+
+The response fields and immutable-UUID cursor format are unchanged. Filtering
+precedes pagination and CLOSED jobs stay excluded. Keep filters unchanged when
+following `nextCursor`; reset `after` when changing a filter. The cursor does not
+encode/fence a filter set or provide a snapshot. Concurrent edits/publications
+and closures can change later pages. Results are not sorted by relevance/budget.
+
+The application interface is `jobs.list(principal, limit, after, filters)`;
+existing three-argument calls retain their behavior. This preserves the existing
+read-token verification boundary and does not add current-session checks or new
+write permissions. The standalone runtime still blocks all business routes.
+Browser/BFF wiring remains pending.
+
+The default Marketplace test command now includes `test/job-search.cjs` with real
+PostgreSQL filtering/pagination and an HTTP host using generated RSA keys. Test
+key lookup and write authority are labelled fixtures, not live Auth integration.
+The test creates a unique schema in the disposable `gigzlk_marketplace_test`
+database and retains it for inspection. No migration or production data is
+changed by this feature. Substring queries can scan OPEN jobs; large-volume
+indexing/capacity measurements remain separate work.

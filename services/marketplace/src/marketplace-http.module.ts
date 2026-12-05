@@ -14,6 +14,14 @@ import { Offers } from './offers';
 
 const writeAuthority = Symbol('MarketplaceWriteAuthority');
 
+function budgetFilter(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,9}$/.test(value)) {
+    throw new BadRequestException('Invalid budget filter');
+  }
+  return Number(value);
+}
+
 function exactBody(
   body: unknown,
   keys: readonly string[],
@@ -38,13 +46,18 @@ class MarketplaceWriteController {
   @Header('Cache-Control', 'no-store')
   async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
     const principal = await this.access.verifyAuthorization(request.headersDistinct.authorization ?? []);
-    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+    if (Object.keys(query).some(key => !['limit', 'after', 'q', 'minBudgetMinor', 'maxBudgetMinor'].includes(key)) ||
         (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
-        (query.after !== undefined && typeof query.after !== 'string')) {
+        (query.after !== undefined && typeof query.after !== 'string') ||
+        (query.q !== undefined && typeof query.q !== 'string')) {
       throw new BadRequestException('Invalid pagination');
     }
     return this.jobs.list(principal, query.limit === undefined ? 20 : Number(query.limit),
-      query.after as string | undefined);
+      query.after as string | undefined, {
+        q: query.q as string | undefined,
+        minBudgetMinor: budgetFilter(query.minBudgetMinor),
+        maxBudgetMinor: budgetFilter(query.maxBudgetMinor),
+      });
   }
 
   @Patch(':jobId')
