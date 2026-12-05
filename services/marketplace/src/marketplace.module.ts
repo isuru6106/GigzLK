@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { Pool } from 'pg';
-import { ApplicationSubmission, JobPublication } from './marketplace';
+import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
 @Module({})
 export class MarketplaceModule {
@@ -8,10 +8,11 @@ export class MarketplaceModule {
     return {
       module: MarketplaceModule,
       providers: [
+        { provide: ApplicationManagement, useFactory: () => new ApplicationManagement(pool) },
         { provide: JobPublication, useFactory: () => new JobPublication(pool) },
         { provide: ApplicationSubmission, useFactory: () => new ApplicationSubmission(pool) },
       ],
-      exports: [JobPublication, ApplicationSubmission],
+      exports: [JobPublication, ApplicationSubmission, ApplicationManagement],
     };
   }
 }

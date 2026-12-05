@@ -25,9 +25,11 @@ export class UserProfileWriteAuthority implements MarketplaceWriteAuthority {
     const unavailable = () => new ServiceUnavailableException({
       code: 'USER_UNAVAILABLE', message: 'Profile eligibility unavailable',
     });
-    if (operation !== 'PUBLISH_JOB' && operation !== 'SUBMIT_APPLICATION') throw unavailable();
+    // Existing records remain accessible after profile withdrawal, subject to Auth.
+    if (operation === 'READ_APPLICATIONS' || operation === 'WITHDRAW_APPLICATION') return;
+    if (!['PUBLISH_JOB', 'SUBMIT_APPLICATION', 'REVIEW_APPLICATIONS'].includes(operation)) throw unavailable();
     const accountId = principal.accountId;
-    const kind = operation === 'PUBLISH_JOB' ? 'PUBLISHER' : 'WORKER';
+    const kind = operation === 'SUBMIT_APPLICATION' ? 'WORKER' : 'PUBLISHER';
     const signal = AbortSignal.timeout(3000);
     let eligible: boolean;
     try {
