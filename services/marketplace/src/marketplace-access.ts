@@ -17,7 +17,7 @@ export interface MarketplaceAccessKeys {
 export interface MarketplaceWriteAuthority {
   requireWrite(
     principal: VerifiedMarketplaceAccess,
-    operation: 'PUBLISH_JOB' | 'SUBMIT_APPLICATION',
+    operation: 'PUBLISH_JOB' | 'SUBMIT_APPLICATION' | 'READ_APPLICATIONS' | 'WITHDRAW_APPLICATION' | 'REVIEW_APPLICATIONS',
     accessToken?: string,
   ): Promise<void>;
 }

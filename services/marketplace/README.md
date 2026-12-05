@@ -157,3 +157,46 @@ closed job return conflict. Submission holds a shared job lock through its
 transaction, while closure acquires the update lock. Existing applications
 survive closure. This implements OPEN and CLOSED only; drafts, cancellation,
 expiry, hiring capacity, terms history and contract acceptance remain pending.
+
+## Application management
+
+Apply 003_application_management.sql after the job lifecycle migration.
+Existing applications become SUBMITTED at revision 1. Submission and saved
+submission retries return state, revision and the jobRevision captured when
+the application was originally created.
+
+| Method | Internal Marketplace path suffix | Body |
+| --- | --- | --- |
+| GET | /applications/me | limit and after as optional query parameters |
+| GET | /jobs/:jobId/applications | limit and after as optional query parameters |
+| POST | /applications/:applicationId/withdraw | expectedRevision |
+| POST | /applications/:applicationId/review | expectedRevision and action (SHORTLIST or REJECT) |
+
+Paths have the /internal/v1/marketplace prefix. Lists use the job-list cursor
+convention with a default of 20 and maximum of 100 rows. Workers see only
+their own applications. Publishers see applications only for jobs they own.
+A job that is missing or belongs to another publisher yields an empty list.
+Application messages and applicant IDs are disclosed only in those scoped
+lists. Successful responses carry no-store.
+
+SUBMITTED can become SHORTLISTED, REJECTED or WITHDRAWN. SHORTLISTED can become
+REJECTED or WITHDRAWN. Rejection and withdrawal are terminal in this slice.
+The applicant alone can withdraw, and the owning job publisher alone can
+shortlist or reject. Both actors must present the current revision.
+A stale revision, unavailable record or wrong owner returns 409. Concurrent
+review and withdrawal against one revision allow one update. After a lost
+response, read the scoped list to recover current state before retrying.
+Job closure preserves application history and these management operations.
+Reapplying cannot restore a terminal application.
+
+The HTTP layer uses READ_APPLICATIONS, WITHDRAW_APPLICATION and
+REVIEW_APPLICATIONS authority operations. Auth session validation applies to
+all three. UserProfileWriteAuthority skips profile eligibility for reading
+existing records and withdrawing, so profile withdrawal cannot prevent those
+operations. Publisher reviews require an active PUBLISHER profile. The
+database also checks job ownership for each review. Custom host authorities
+must handle the added operation names. Deployment wiring is still pending.
+
+Shortlisting is an expression of publisher interest. Offers, negotiation,
+acceptance, capacity reservation, Contract creation, notifications and
+transition audit events remain pending.

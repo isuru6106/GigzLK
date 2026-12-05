@@ -32,13 +32,16 @@ interface SubmittedApplication {
   applicantId: string;
   message: string;
   submittedAt: Date;
+  state: 'SUBMITTED' | 'SHORTLISTED' | 'REJECTED' | 'WITHDRAWN';
+  revision: number;
+  jobRevision: number;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const jobColumns = `id, publisher_id AS "publisherId", title, description,
   budget_minor AS "budgetMinor", published_at AS "publishedAt", state, revision`;
 const applicationColumns = `id, job_id AS "jobId", applicant_id AS "applicantId",
-  message, submitted_at AS "submittedAt"`;
+  message, submitted_at AS "submittedAt", state, revision, job_revision AS "jobRevision"`;
 
 function accountId(principal: MarketplacePrincipal): string {
   if (principal?.audience !== 'MARKETPLACE' || typeof principal.accountId !== 'string' ||
@@ -223,5 +226,73 @@ export class ApplicationSubmission {
     } finally {
       client.release(discardClient);
     }
+  }
+}
+
+export class ApplicationManagement {
+  constructor(private readonly pool: Pool) {}
+
+  async listOwn(principal: MarketplacePrincipal, limit = 20, after?: string) {
+    const applicantId = accountId(principal);
+    this.pagination(limit, after);
+    const result = await this.pool.query<SubmittedApplication>(
+      `SELECT ${applicationColumns} FROM marketplace_application
+       WHERE applicant_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
+       ORDER BY id LIMIT $3`,
+      [applicantId, after ?? null, limit + 1],
+    );
+    return this.page(result.rows, limit);
+  }
+
+  async listForJob(principal: MarketplacePrincipal, jobId: string, limit = 20, after?: string) {
+    const publisherId = accountId(principal);
+    this.pagination(limit, after);
+    if (!uuidPattern.test(jobId)) throw new BadRequestException('Invalid job ID');
+    const result = await this.pool.query<SubmittedApplication>(
+      `SELECT ${applicationColumns} FROM marketplace_application
+       WHERE job_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
+       AND EXISTS (SELECT 1 FROM marketplace_job j WHERE j.id = job_id AND j.publisher_id = $3)
+       ORDER BY id LIMIT $4`,
+      [jobId, after ?? null, publisherId, limit + 1],
+    );
+    return this.page(result.rows, limit);
+  }
+
+  async transition(
+    principal: MarketplacePrincipal, applicationId: string,
+    expectedRevision: number, action: 'WITHDRAW' | 'SHORTLIST' | 'REJECT',
+  ) {
+    const actor = accountId(principal);
+    if (!uuidPattern.test(applicationId) || !Number.isInteger(expectedRevision) ||
+        expectedRevision < 1 || expectedRevision >= 2_147_483_647 ||
+        !['WITHDRAW', 'SHORTLIST', 'REJECT'].includes(action)) {
+      throw new BadRequestException('Invalid application transition');
+    }
+    const state = { WITHDRAW: 'WITHDRAWN', SHORTLIST: 'SHORTLISTED', REJECT: 'REJECTED' }[action];
+    const result = await this.pool.query<SubmittedApplication>(
+      `UPDATE marketplace_application SET state = $4, revision = revision + 1
+       WHERE id = $1 AND revision = $2
+       AND (state = 'SUBMITTED' OR (state = 'SHORTLISTED' AND $4 <> 'SHORTLISTED'))
+       AND (
+         ($5::boolean AND applicant_id = $3::uuid)
+         OR (NOT $5::boolean AND EXISTS (
+           SELECT 1 FROM marketplace_job j WHERE j.id = job_id AND j.publisher_id = $3::uuid
+         ))
+       )
+       RETURNING ${applicationColumns}`,
+      [applicationId, expectedRevision, actor, state, action === 'WITHDRAW'],
+    );
+    if (!result.rows[0]) throw new ConflictException('Application unavailable or revision changed');
+    return result.rows[0];
+  }
+
+  private pagination(limit: number, after?: string) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        (after !== undefined && !uuidPattern.test(after))) throw new BadRequestException('Invalid pagination');
+  }
+
+  private page(rows: SubmittedApplication[], limit: number) {
+    const items = rows.slice(0, limit);
+    return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
   }
 }

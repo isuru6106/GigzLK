@@ -8,7 +8,7 @@ import {
   MarketplaceAccessVerifier, type MarketplaceAccessKeys, type MarketplaceWriteAuthority,
 } from './marketplace-access';
 import { MarketplaceModule } from './marketplace.module';
-import { ApplicationSubmission, JobPublication } from './marketplace';
+import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
 
 const writeAuthority = Symbol('MarketplaceWriteAuthority');
 
@@ -99,19 +99,75 @@ class MarketplaceWriteController {
     request: IncomingMessage,
     operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1],
   ) {
-    const principal = await this.access.verifyAuthorization(
-      request.headersDistinct.authorization ?? [],
-    );
-    try {
-      await this.authority.requireWrite(principal, operation, request.headersDistinct.authorization![0].slice(7));
-    } catch (error) {
-      if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) {
-        throw error;
-      }
-      throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE', message: 'Authentication unavailable' });
-    }
-    return principal;
+    return authorizeWrite(request, this.access, this.authority, operation);
   }
+}
+
+@Controller('internal/v1/marketplace')
+class ApplicationManagementController {
+  constructor(
+    @Inject(MarketplaceAccessVerifier) private readonly access: MarketplaceAccessVerifier,
+    @Inject(writeAuthority) private readonly authority: MarketplaceWriteAuthority,
+    @Inject(ApplicationManagement) private readonly applications: ApplicationManagement,
+  ) {}
+
+  private pagination(query: Record<string, unknown>) {
+    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+        (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
+        (query.after !== undefined && typeof query.after !== 'string')) throw new BadRequestException('Invalid pagination');
+    return { limit: query.limit === undefined ? 20 : Number(query.limit), after: query.after as string | undefined };
+  }
+
+  @Get('applications/me')
+  @Header('Cache-Control', 'no-store')
+  async own(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_APPLICATIONS');
+    const { limit, after } = this.pagination(query);
+    return this.applications.listOwn(principal, limit, after);
+  }
+
+  @Get('jobs/:jobId/applications')
+  @Header('Cache-Control', 'no-store')
+  async job(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Query() query: Record<string, unknown>) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_APPLICATIONS');
+    const { limit, after } = this.pagination(query);
+    return this.applications.listForJob(principal, jobId, limit, after);
+  }
+
+  @Post('applications/:applicationId/withdraw')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async withdraw(@Req() request: IncomingMessage, @Param('applicationId') id: string, @Body() body: unknown) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'WITHDRAW_APPLICATION');
+    const input = exactBody(body, ['expectedRevision']);
+    if (typeof input.expectedRevision !== 'number') throw new BadRequestException('Invalid revision');
+    return this.applications.transition(principal, id, input.expectedRevision, 'WITHDRAW');
+  }
+
+  @Post('applications/:applicationId/review')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async review(@Req() request: IncomingMessage, @Param('applicationId') id: string, @Body() body: unknown) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'REVIEW_APPLICATIONS');
+    const input = exactBody(body, ['expectedRevision', 'action']);
+    if (typeof input.expectedRevision !== 'number' ||
+        (input.action !== 'SHORTLIST' && input.action !== 'REJECT')) throw new BadRequestException('Invalid review');
+    return this.applications.transition(principal, id, input.expectedRevision, input.action);
+  }
+}
+
+async function authorizeWrite(
+  request: IncomingMessage, access: MarketplaceAccessVerifier, authority: MarketplaceWriteAuthority,
+  operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1],
+) {
+  const principal = await access.verifyAuthorization(request.headersDistinct.authorization ?? []);
+  try {
+    await authority.requireWrite(principal, operation, request.headersDistinct.authorization![0].slice(7));
+  } catch (error) {
+    if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) throw error;
+    throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE', message: 'Authentication unavailable' });
+  }
+  return principal;
 }
 
 @Module({})
@@ -129,7 +185,7 @@ export class MarketplaceHttpModule {
     return {
       module: MarketplaceHttpModule,
       imports: [MarketplaceModule.withPool(options.pool)],
-      controllers: [MarketplaceWriteController],
+      controllers: [MarketplaceWriteController, ApplicationManagementController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },
         { provide: writeAuthority, useValue: options.writeAuthority },

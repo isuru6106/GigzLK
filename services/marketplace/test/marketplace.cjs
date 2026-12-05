@@ -31,6 +31,7 @@ test('publishes and accepts applications with exact retries and authorization ch
     assert.deepEqual(legacy, { state: 'OPEN', revision: 1, original_title: 'Legacy job',
       original_description: 'Existing description', original_budget_minor: 100 });
     await pool.query('DELETE FROM marketplace_job WHERE id = $1', [legacyId]);
+    await pool.query(readFileSync(join(__dirname, '../migrations/003_application_management.sql'), 'utf8'));
     const jobs = new JobPublication(pool);
     const applications = new ApplicationSubmission(pool);
     const publisher = { accountId: randomUUID(), audience: 'MARKETPLACE' };
@@ -221,6 +222,68 @@ test('publishes and accepts applications with exact retries and authorization ch
       assert.deepEqual(await applications.submit(applicant, command), firstApplication);
       assert.equal((await jobs.list(applicant)).items.length, 0);
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM marketplace_application')).rows[0].n, 2);
+      const base = endpoint.slice(0, -'/jobs'.length);
+      const getAs = async (path, sub) => {
+        const response = await fetch(base + path, { headers: { Authorization: 'Bearer ' + token({ ...claims, sub }) } });
+        return { status: response.status, body: await response.json() };
+      };
+      const ownPage = await getAs('/applications/me?limit=1', applicant.accountId);
+      assert.equal(ownPage.status, 200);
+      assert.equal(ownPage.body.items.length, 1);
+      assert.ok(ownPage.body.nextCursor);
+      const ownNext = await getAs('/applications/me?limit=1&after=' + ownPage.body.nextCursor, applicant.accountId);
+      assert.equal(ownNext.body.items.length, 1);
+      assert.notEqual(ownPage.body.items[0].id, ownNext.body.items[0].id);
+      assert.equal(ownNext.body.nextCursor, null);
+      const strangerId = randomUUID();
+      assert.deepEqual((await getAs('/applications/me', strangerId)).body.items, []);
+      assert.deepEqual((await getAs('/jobs/' + job.id + '/applications', strangerId)).body.items, []);
+      const publisherApplications = await getAs('/jobs/' + job.id + '/applications', caller);
+      assert.equal(publisherApplications.body.items[0].message, command.message);
+      const applicationId = publisherApplications.body.items[0].id;
+      const review = (action, revision, sub = caller) => post(base + '/applications/' + applicationId + '/review',
+        { action, expectedRevision: revision }, token({ ...claims, sub }));
+      const forbiddenReview = await review('SHORTLIST', 1, strangerId);
+      assert.equal(forbiddenReview.status, 409);
+      await forbiddenReview.json();
+      const shortlisted = await review('SHORTLIST', 1);
+      assert.equal(shortlisted.status, 200);
+      const selected = await shortlisted.json();
+      assert.equal(selected.state, 'SHORTLISTED');
+      assert.equal(selected.revision, 2);
+      const stale = await review('REJECT', 1);
+      assert.equal(stale.status, 409);
+      await stale.json();
+      const notOwner = await post(base + '/applications/' + applicationId + '/withdraw',
+        { expectedRevision: 2 }, token({ ...claims, sub: strangerId }));
+      assert.equal(notOwner.status, 409);
+      await notOwner.json();
+      // Withdrawal and rejection compete for one revision. Exactly one wins.
+      const outcomes = await Promise.all([
+        post(base + '/applications/' + applicationId + '/withdraw',
+          { expectedRevision: 2 }, token({ ...claims, sub: applicant.accountId })),
+        review('REJECT', 2),
+      ]);
+      assert.deepEqual(outcomes.map(r => r.status).sort(), [200, 409]);
+      const outcomeBodies = await Promise.all(outcomes.map(r => r.json()));
+      const terminal = outcomeBodies[outcomes.findIndex(r => r.status === 200)];
+      assert.ok(['WITHDRAWN', 'REJECTED'].includes(terminal.state));
+      assert.equal(terminal.revision, 3);
+      const afterTerminal = await review('SHORTLIST', 3);
+      assert.equal(afterTerminal.status, 409);
+      await afterTerminal.json();
+      const replayApplication = await post(endpoint + '/' + job.id + '/applications',
+        { message: command.message }, token({ ...claims, sub: applicant.accountId }));
+      assert.equal((await replayApplication.json()).state, terminal.state);
+      // A publisher cannot use a different job's ownership to review an application.
+      const otherReview = await post(base + '/applications/' + firstApplication.id + '/review',
+        { action: 'REJECT', expectedRevision: 1 }, token());
+      assert.equal(otherReview.status, 409);
+      await otherReview.json();
+      const withdrawn = await post(base + '/applications/' + firstApplication.id + '/withdraw',
+        { expectedRevision: 1 }, token({ ...claims, sub: applicant.accountId }));
+      assert.equal(withdrawn.status, 200);
+      assert.equal((await withdrawn.json()).state, 'WITHDRAWN');
 
     } finally {
       await http.close();

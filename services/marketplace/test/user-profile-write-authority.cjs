@@ -45,6 +45,10 @@ test('binds eligibility to the account and operation and denies unavailable or i
   status = 503;
   await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB'),
     e => e.getStatus() === 503);
+  const beforeRecovery = calls.length;
+  await authority.requireWrite(principal, 'READ_APPLICATIONS');
+  await authority.requireWrite(principal, 'WITHDRAW_APPLICATION');
+  assert.equal(calls.length, beforeRecovery);
   status = 401;
   await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB'),
     e => e.getStatus() === 503);
