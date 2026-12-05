@@ -76,3 +76,25 @@ creates the two marketplace tables and fixtures in that database.
 npm.cmd ci
 npm.cmd test
 ```
+
+## Marketplace service assertions
+
+Create a MarketplaceServiceAssertionSigner with explicit issuer, subject,
+audience, kid and an RSA private key supplied by the runtime. Pass
+signal => signer.issue(signal) to AuthSessionWriteAuthority. Each call signs
+a fresh 30-second assertion with a random replay identifier.
+
+Configure AUTH_MARKETPLACE_SERVICE_ISSUER in Auth and register the matching
+public key and exact subject/audience in its trusted assertion key file.
+This dedicated identity can call only the private session-check operation.
+It must differ from both BFF identities.
+
+Build Auth and Marketplace before running the cross-service assertion test.
+Set DATABASE_URL to an empty disposable Auth database named gigzlk_auth_ci,
+apply Auth migrations, then run from services/marketplace:
+
+node --test test/service-assertion-auth.cjs
+
+The test checks real Auth assertion validation, caller permission and
+PostgreSQL replay storage. Full HTTP deployment, key provisioning and
+profile permissions still require runtime integration.

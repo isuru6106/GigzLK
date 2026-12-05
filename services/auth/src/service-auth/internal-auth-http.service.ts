@@ -21,7 +21,21 @@ export class InternalAuthHttpService {
 
   private readonly marketplaceIssuer = process.env.AUTH_MARKETPLACE_BFF_ISSUER;
 
+  private readonly marketplaceServiceIssuer =
+    process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
+
   constructor(private readonly admission: AssertionAdmissionService) {
+    const serviceIssuer = this.marketplaceServiceIssuer;
+    if (
+      serviceIssuer !== undefined &&
+      (!serviceIssuer ||
+        serviceIssuer.trim() !== serviceIssuer ||
+        serviceIssuer.length > 255 ||
+        serviceIssuer === this.marketplaceIssuer ||
+        serviceIssuer === process.env.AUTH_ADMIN_BFF_ISSUER)
+    ) {
+      throw new Error('Invalid Marketplace service issuer configuration');
+    }
     const marketplaceIssuer = this.marketplaceIssuer;
     const adminIssuer = process.env.AUTH_ADMIN_BFF_ISSUER;
 
@@ -56,7 +70,10 @@ export class InternalAuthHttpService {
     const token = extractServiceAssertion(request.rawHeaders);
     const isAllowed = this.isAllowed;
 
-    if (isAllowed === undefined) {
+    if (
+      isAllowed === undefined &&
+      this.marketplaceServiceIssuer === undefined
+    ) {
       throw new ServiceUnavailableException({
         code: 'AUTH_UNAVAILABLE',
         message: 'Authentication is temporarily unavailable.',
@@ -66,9 +83,12 @@ export class InternalAuthHttpService {
     return this.admission.execute(
       token,
       (issuer) =>
-        isAllowed(issuer, target) &&
+        (issuer === this.marketplaceServiceIssuer
+          ? target === '/internal/v1/auth/session/check'
+          : (isAllowed?.(issuer, target) ?? false)) &&
         (requiredAudience !== 'marketplace' ||
-          issuer === this.marketplaceIssuer),
+          issuer === this.marketplaceIssuer ||
+          issuer === this.marketplaceServiceIssuer),
       operation,
     );
   }
