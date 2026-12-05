@@ -347,3 +347,8 @@ The HTTP adapter is pinned to the patched 11.2.12 release for the Multer advisor
 matching the already verified User and Contract runtime adapter versions.
 Live Auth/JWKS, current-session and profile permission wiring, Gateway/BFF
 integration and downstream handoff remain pending.
+
+The [runtime-role isolation rehearsal](../../docs/deployment/member2-runtime-role-isolation.md)
+verifies readiness with a separate restricted database login and denial of schema,
+data/history writes and connections to the other fixture service databases.
+It uses disposable roles/databases and does not provision development/deployment roles.

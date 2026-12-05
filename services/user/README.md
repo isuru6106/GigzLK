@@ -180,3 +180,8 @@ neither workflow establishes deployed identity/network integration.
 The HTTP adapter is pinned to the patched 11.2.12 release to address the Multer
 advisory found while packaging this runtime. Other service dependencies are
 unchanged by this milestone.
+
+The [runtime-role isolation rehearsal](../../docs/deployment/member2-runtime-role-isolation.md)
+verifies readiness with a separate restricted database login and denial of schema,
+data/history writes and connections to the other fixture service databases.
+It uses disposable roles/databases and does not provision development/deployment roles.

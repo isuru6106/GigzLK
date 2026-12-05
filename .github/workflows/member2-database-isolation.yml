@@ -1,0 +1,69 @@
+name: Member 2 database isolation
+
+on:
+  pull_request:
+    paths:
+      - "services/user/**"
+      - "services/marketplace/**"
+      - "services/contract/**"
+      - "infrastructure/member2/**"
+      - ".github/workflows/member2-database-isolation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/user/**"
+      - "services/marketplace/**"
+      - "services/contract/**"
+      - "infrastructure/member2/**"
+      - ".github/workflows/member2-database-isolation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-role-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MEMBER2_ISOLATION_ADMIN_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_member2_isolation_test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_member2_isolation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_member2_isolation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            services/user/package-lock.json
+            services/marketplace/package-lock.json
+            services/contract/package-lock.json
+      - name: Install locked service dependencies
+        run: |
+          npm --prefix services/user ci
+          npm --prefix services/marketplace ci
+          npm --prefix services/contract ci
+      - name: Build service runtimes and migration commands
+        run: |
+          npm --prefix services/user run build
+          npm --prefix services/marketplace run build
+          npm --prefix services/contract run build
+      - name: Verify restricted logins and cross-service database isolation
+        run: node infrastructure/member2/check-database-isolation.cjs

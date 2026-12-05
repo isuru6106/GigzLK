@@ -228,3 +228,8 @@ The separate Contract CI runtime job runs these tests and `ci-smoke.sh`, checkin
 the built image's non-root user, absent npm/npx, explicit repeatable migrations,
 readiness, disabled lookup and termination without a forced kill. These checks
 do not establish production credential, network or business-integration readiness.
+
+The [runtime-role isolation rehearsal](../../docs/deployment/member2-runtime-role-isolation.md)
+verifies readiness with a separate restricted database login and denial of schema,
+data/history writes and connections to the other fixture service databases.
+It uses disposable roles/databases and does not provision development/deployment roles.
