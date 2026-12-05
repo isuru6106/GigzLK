@@ -257,3 +257,93 @@ Marketplace and Contract PostgreSQL service containers. The test applies its
 own migrations and does not share databases with other jobs. It remains outside
 the default `npm test` command. Its synthetic authorization and in-process source
 adapter do not establish live service integration.
+
+## Standalone runtime foundation
+
+This listener serves the combined Job, Application and Offer persistence slice.
+It is separate from the planned browser Marketplace/BFF application and does
+not redefine the architecture's separate service ownership or ports.
+
+The runtime mounts health endpoints only. Requests under
+`/internal/v1/marketplace` receive `503 AUTH_UNAVAILABLE` with no-store before
+domain controllers execute. It does not load accepting test authorities,
+authenticate users partially, call Auth/User, process Contract handoff or grant
+access through an environment flag. The existing importable HTTP module remains
+available for a later reviewed host with complete trust/permission wiring.
+
+| Setting | Behavior |
+| --- | --- |
+| MARKETPLACE_DATABASE_URL | Required PostgreSQL URL for this slice's own database |
+| PORT | Required integer 1-65535; no default, to avoid colliding with BFF/service ports |
+| HOST | Defaults to 127.0.0.1; also accepts 0.0.0.0 or ::1 |
+
+The example uses local port 3012 for isolated verification only, not as an agreed
+deployment port. Supply environment values explicitly; `.env` is not loaded
+automatically. Do not commit credentials or use another service's database.
+
+Run `npm ci`, `npm run build` and then the separate `npm run migrate` command
+using authorized migration credentials. Run `npm start` with runtime credentials
+and an explicitly configured port. Startup never applies migrations or creates
+tables and can start while persistence is unavailable.
+
+| Route | Meaning |
+| --- | --- |
+| GET /health/live | Listener running; no database requirement |
+| GET /health/ready | Expected migration history/checksums and required table columns are available; otherwise 503 |
+| /internal/v1/marketplace and descendants | Business integration unavailable, regardless of request method or supplied credential |
+
+Health responses use no-store and safe bodies without credentials/database errors.
+Ready responses include `businessRoutes: DISABLED`. Readiness confirms persistence
+for this build; it does not establish current user authority, profile eligibility,
+funding or operational readiness. The process closes its pool on shutdown.
+
+### Migration history
+
+The explicit migration command applies migrations 001 through 004 in one
+PostgreSQL transaction. It serializes concurrent runners with an advisory lock
+and records names/SHA-256 checksums in `marketplace_schema_migration`. CRLF is
+normalized to LF before hashing so Windows/Linux checkouts agree. Identical
+reruns verify history, while changed/unknown history fails. Failed migration work
+rolls back, including earlier migrations in the same run.
+
+Readiness needs SELECT on the ledger and required Job, Application, Offer and
+handoff columns; it does not need schema-write privileges. Runtime role/grant
+provisioning, restore verification and full schema-integrity auditing remain
+deployment work.
+
+Existing manually migrated tables are not automatically adopted, reset or
+certified by this runner. Use a fresh database for this milestone. Existing
+populated data requires a separately reviewed baseline/adoption procedure with
+verification and backups. Do not treat a missing ledger as permission to reset.
+
+### Container and tests
+
+Build from `services/marketplace` using
+`docker build -t gigzlk-marketplace:dev .`. The runtime image runs as non-root,
+starts Node directly and omits npm/npx. It contains compiled code and SQL
+migrations, excluding local environment files and private keys.
+
+Explicit migration uses the image command `node dist/migrate.js` with approved
+migration configuration. Start the listener separately with runtime credentials,
+an explicit PORT, appropriate Docker networking and a loopback host port mapping.
+The image defaults HOST to 0.0.0.0; a host environment file must not override it
+with loopback when mapped access is intended. The host's loopback database
+address is not the container's database address. No Compose or Gateway service is
+enabled here. Docker's healthcheck probes readiness and stays unhealthy while
+migrations or persistence are unavailable.
+
+Set `MARKETPLACE_RUNTIME_TEST_DATABASE_URL` to a disposable PostgreSQL database
+named `gigzlk_marketplace_runtime_test`, then run `npm run test:runtime`. Tests
+use unique schemas retained for inspection without removing existing data. They
+verify configuration/explicit port, no automatic migration, liveness/readiness,
+concurrent/repeated migrations, changed history, rollback when migration 004
+collides with a manually created table, unavailable database and blocked business
+paths. Child-process startup is checked on Windows; Linux container smoke tests
+also verify shutdown without forced kill.
+
+Marketplace CI adds a separate runtime job for these tests and the image smoke
+check. Existing provider/Auth/User/Contract integration jobs remain separate.
+The HTTP adapter is pinned to the patched 11.2.12 release for the Multer advisory,
+matching the already verified User and Contract runtime adapter versions.
+Live Auth/JWKS, current-session and profile permission wiring, Gateway/BFF
+integration and downstream handoff remain pending.
