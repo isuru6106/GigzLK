@@ -812,6 +812,10 @@ chosen and tested.
 
 ## Refresh prerequisites
 
+See [Marketplace refresh authority and lifecycle](marketplace-refresh-v1.md)
+for proposal revision 1 and Member 1's implementation/storage/recovery clarification.
+Those choices remain unapproved and enable no login/refresh integration.
+
 Do not advertise or invoke refresh before its lifecycle is implemented
 and reviewed.
 
