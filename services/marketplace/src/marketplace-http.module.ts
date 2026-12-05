@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, Controller, DynamicModule, Header, HttpException,
-  Inject, Module, Param, Post, Req, ServiceUnavailableException,
+  Inject, Module, Param, Post, Req, ServiceUnavailableException, Get, Query, Patch, HttpCode,
 } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import type { Pool } from 'pg';
@@ -31,6 +31,45 @@ class MarketplaceWriteController {
     @Inject(JobPublication) private readonly jobs: JobPublication,
     @Inject(ApplicationSubmission) private readonly applications: ApplicationSubmission,
   ) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
+    const principal = await this.access.verifyAuthorization(request.headersDistinct.authorization ?? []);
+    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+        (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
+        (query.after !== undefined && typeof query.after !== 'string')) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    return this.jobs.list(principal, query.limit === undefined ? 20 : Number(query.limit),
+      query.after as string | undefined);
+  }
+
+  @Patch(':jobId')
+  @Header('Cache-Control', 'no-store')
+  async edit(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {
+    const principal = await this.authorize(request, 'PUBLISH_JOB');
+    const input = exactBody(body, ['expectedRevision', 'title', 'description', 'budgetMinor']);
+    if (typeof input.expectedRevision !== 'number' || typeof input.title !== 'string' ||
+        typeof input.description !== 'string' || typeof input.budgetMinor !== 'number') {
+      throw new BadRequestException('Invalid job update');
+    }
+    return this.jobs.update(principal, jobId, {
+      expectedRevision: input.expectedRevision, title: input.title,
+      description: input.description, budgetMinor: input.budgetMinor,
+    });
+  }
+
+  @Post(':jobId/close')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async close(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {
+    const principal = await this.authorize(request, 'PUBLISH_JOB');
+    const input = exactBody(body, ['expectedRevision']);
+    if (typeof input.expectedRevision !== 'number') throw new BadRequestException('Invalid revision');
+    return this.jobs.close(principal, jobId, input.expectedRevision);
+  }
+
 
   @Post()
   @Header('Cache-Control', 'no-store')

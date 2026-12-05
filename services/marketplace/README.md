@@ -16,7 +16,7 @@ before wiring the providers. The host owns the pool lifecycle.
 
 The caller must supply a principal derived from verified Auth claims through a
 trusted adapter. The providers can also be mounted through the internal HTTP adapter below. Publisher and worker
-profile eligibility, job drafts and closure, withdrawal, selection, Contract
+profile eligibility, job drafts, withdrawal, selection, Contract
 creation, funding, and BFF integration are subsequent work. Job and Application
 share a database in this slice to enforce the job relationship transactionally.
 The service layout, limits, currency, and downstream payloads require team
@@ -123,3 +123,37 @@ services/marketplace:
 node --test test/user-profile-integration.cjs
 
 This separate integration test is outside the default Marketplace CI job.
+
+## Job browsing and lifecycle
+
+Apply 002_job_lifecycle.sql after the initial migration. Existing jobs become
+OPEN at revision 1. The migration snapshots their original publication fields
+for request-identity checking. Coordinate the writer rollout because earlier
+writers cannot populate the new required snapshot fields.
+
+Authenticated Marketplace callers can GET /internal/v1/marketplace/jobs with
+limit (1 to 100, default 20) and an optional after UUID from nextCursor.
+Results contain id, publisherId, title, description, budgetMinor, publishedAt,
+state and revision. Listing returns OPEN jobs ordered by immutable UUID.
+The cursor is a live traversal, so concurrent insertions and closures can
+change later pages. Search and skill/location filters remain pending.
+
+Publishers can PATCH /internal/v1/marketplace/jobs/:jobId with exactly
+expectedRevision, title, description and budgetMinor. They can POST
+/internal/v1/marketplace/jobs/:jobId/close with expectedRevision. Both routes
+use the existing PUBLISH_JOB authority check plus database owner matching.
+Updates increment revision atomically. A stale revision, closed job or wrong
+owner returns 409. Closed jobs cannot be reopened or edited in this slice.
+After an uncertain write outcome, use the returned revision when available
+and reconcile state before issuing another mutation.
+
+A publication retry with its original payload returns the same job ID and
+its current state, even after editing or closure. Reuse of the publication
+request ID with a different original payload still returns conflict.
+
+Applications store the job revision seen at submission. An exact saved
+application retry remains recoverable after closure. New applications to a
+closed job return conflict. Submission holds a shared job lock through its
+transaction, while closure acquires the update lock. Existing applications
+survive closure. This implements OPEN and CLOSED only; drafts, cancellation,
+expiry, hiring capacity, terms history and contract acceptance remain pending.
