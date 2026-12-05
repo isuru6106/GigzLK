@@ -18,6 +18,7 @@ export interface MarketplaceWriteAuthority {
   requireWrite(
     principal: VerifiedMarketplaceAccess,
     operation: 'PUBLISH_JOB' | 'SUBMIT_APPLICATION',
+    accessToken?: string,
   ): Promise<void>;
 }
 
