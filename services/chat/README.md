@@ -38,7 +38,7 @@ with the original request key.
 
 The PostgreSQL test verifies two-party messaging, outsider denial,
 permission revocation, concurrent retries, conflicts and pagination.
-The runtime exposes health only. Authorized HTTP polling, live Auth and
+The runtime exposes health only. Live authorized HTTP polling, live Auth and
 assignment adapters, frontend integration, WebSocket delivery, attachments,
 moderation and message retention remain pending.
 ## Internal HTTP adapter
@@ -79,7 +79,7 @@ retry and outsider denial steps. Finally it stops the host and removes
 only the generated schema. Verified December 5, 2026.
 
 This is an automated backend demonstration with synthetic request
-credentials and assignment context. A browser interface and live
+credentials and assignment context. The product browser interface and live
 identity and participant adapters remain pending.
 
 ## Container startup
@@ -116,4 +116,51 @@ from the Docker build context.
 
 This packages the health-only executable. It does not enable live Chat
 business routes or establish reviewed authentication/assignment policy.
-Shared Compose integration, deployment and browser messaging remain pending.
+Shared Compose integration, deployment and live browser messaging remain pending.
+
+## Isolated browser demonstration
+
+Set CHAT_TEST_DATABASE_URL to the local gigzlk_chat database, then run
+from services/chat with dependencies installed:
+
+```powershell
+npm.cmd run demo:browser
+```
+
+Open the printed URL (default http://127.0.0.1:3013). The worker and
+publisher panels share a synthetic assignment. Send in either panel;
+the other receives replies through two-second polling. History drains
+50-message pages and reconnects automatically after temporary failures.
+Messages render as plain text and allow at most 4000 Unicode code points.
+An unconfirmed send retains its original request ID and text: use Retry
+original send to avoid duplicates. It survives page reload in the same
+tab using session storage. Use demonstration text only; both synthetic
+identities are available to anyone who can access this local page.
+
+The separate host binds only to 127.0.0.1, checks Host and Origin, uses
+fresh random demo credentials each run and serves only bundled assets.
+It creates a random schema and removes that schema on normal shutdown
+with Ctrl+C. A process crash can leave its generated schema behind.
+No shared tables are migrated or removed. Restarting starts a new demo.
+CHAT_DEMO_PORT can choose another port. The runner is excluded from the
+runtime image and is not started by npm start. Normal business routes
+remain denied. This is separate from Member 1's product frontend and
+establishes no live authentication or assignment policy.
+
+After building, verify the demo host with node --test test/browser-demo.cjs.
+The optional real-browser test uses an existing Chrome/Edge executable:
+
+```powershell
+$env:CHAT_DEMO_BROWSER = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+node --test test/browser-ui.cjs
+```
+
+It verifies sends, polling, safe text rendering and recovery of a lost
+send response after reload. It creates and removes its own browser
+profile. Without CHAT_DEMO_BROWSER this optional test skips. The demo-host
+HTTP test runs in CI. No additional npm dependency is required.
+
+The essential isolated text-chat demo is implemented. Live Auth and
+assignment adapters, frontend/BFF integration, deployment, attachments,
+WebSockets, read receipts, moderation and notifications remain pending.
+This milestone does not mark the full Chat/files scope done.

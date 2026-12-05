@@ -228,3 +228,23 @@ Existing caller IDs are unchanged.
 Encoding review, trusted identity derivation and live authorization
 integration remain pending. SCH-05 stays unchecked.
 Score remains 31/95 (32.6%).
+
+## Chat isolated demo evidence — December 5, 2026
+
+CHT-01 remains partially implemented under the existing weighted rubric.
+Persistent text messages, synthetic participant authorization, HTTP sends,
+cursor history, duplicate protection and the two-participant rehearsal are
+implemented. Chat CI in merged PR #216 passed. Non-root Docker packaging,
+health and database outage recovery in merged PR #218 passed hosted CI.
+
+The browser-demo milestone adds a separate loopback-only host with worker
+and publisher views, polling, plain-text rendering and retained original
+send requests after an uncertain response or page reload. Local regression,
+demo-host HTTP and real Chrome interaction tests passed. This milestone is
+not yet merged at the time of writing; hosted verification remains pending.
+
+Live identity/session checks, reviewed assignment membership, frontend/BFF
+integration, attachments and other Chat/files requirements remain open.
+This entry does not award the full CHT-01 weight or recalculate the overall
+score. The 32.6% figure above is the December 2 baseline, not an updated
+estimate of all implemented work.

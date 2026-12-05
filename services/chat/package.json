@@ -6,7 +6,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "test": "npm run build && node --test test/chat.cjs",
-    "demo:chat": "npm run build && node test/rehearsal.cjs"
+    "demo:chat": "npm run build && node test/rehearsal.cjs",
+    "demo:browser": "npm run build && node demo/server.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",

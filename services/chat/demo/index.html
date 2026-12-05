@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>GigZLK · Chat demo</title>
+  <link rel="stylesheet" href="/demo.css"><script src="/demo.js" defer></script>
+</head>
+<body>
+  <main>
+    <p class="brand">GigZLK / Chat</p>
+    <h1>A conversation, from both sides.</h1>
+    <p class="intro">Send as a worker or publisher. Each view receives replies automatically.</p>
+    <aside><strong>Isolated demonstration</strong> · Synthetic participants and assignment. No live sign-in or assignment access. Messages last until the demo server closes.</aside>
+    <p id="connection" role="status">Opening demo conversation…</p>
+    <div class="panels">
+      <section data-role="worker" aria-label="Worker chat">
+        <header><span class="avatar">W</span><div><h2>Worker</h2><p>Speaking with the publisher</p></div></header>
+        <ol class="messages" aria-label="Worker message history"></ol>
+        <p class="status" role="status">Connecting…</p>
+        <form><label for="worker-text">Your message</label><textarea id="worker-text" rows="3" required placeholder="Write a message…"></textarea><div class="actions"><button type="submit" disabled>Send message</button><button type="button" class="retry" hidden>Retry original send</button></div></form>
+      </section>
+      <section data-role="publisher" aria-label="Publisher chat">
+        <header><span class="avatar publisher">P</span><div><h2>Publisher</h2><p>Speaking with the worker</p></div></header>
+        <ol class="messages" aria-label="Publisher message history"></ol>
+        <p class="status" role="status">Connecting…</p>
+        <form><label for="publisher-text">Your message</label><textarea id="publisher-text" rows="3" required placeholder="Write a reply…"></textarea><div class="actions"><button type="submit" disabled>Send message</button><button type="button" class="retry" hidden>Retry original send</button></div></form>
+      </section>
+    </div>
+    <p class="footnote">Updates every two seconds. A failed send keeps its original request ID for safe retry. Please use demonstration text only.</p>
+  </main>
+</body>
+</html>
