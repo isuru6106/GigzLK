@@ -131,3 +131,13 @@ and an in-process source adapter. It verifies job capacity races, offer
 ownership, original terms, expiry, withdrawal and closure checks, immutable
 accepted evidence, concurrent Contract imports and commit-acknowledgement
 recovery. Production service authentication and transport remain pending.
+
+Marketplace CI runs this existing test as `offer-contract-integration`, with
+locked installs and builds for both services. Changes under `services/contract`
+also trigger that workflow. The job starts fresh Marketplace and Contract
+PostgreSQL service containers on separate ports; no manual migration step is
+needed because this test applies its own migrations. Local reruns likewise
+require fresh databases or isolated empty schemas in the named test databases.
+This CI job is separate from Contract's lookup-transport tests and Marketplace's
+default `npm test`. It does not enable handoff workers, network transport or
+production authority adapters.
