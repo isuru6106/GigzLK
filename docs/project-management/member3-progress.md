@@ -28,7 +28,26 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current milestone is SCH-07.P2 on `c765eab` (#257 merge). All three #257
+Current work: REV-01.F1 on `f5b498c` (#259 merge). #259's Operations, real-authority
+rehearsal and container checks passed; merge/local main are verified. No existing
+Reviews service or confirmed review business policy was found. A separate Java 21/
+Spring Boot/Flyway/PostgreSQL foundation now provides minimal probes, deny-all
+business security, unavailable authorization/eligibility and technical metadata
+persistence/version checks. No rating scale, participant binding, business
+uniqueness, moderation/visibility state, public feed or reputation rule is encoded.
+These policy-dependent portions remain explicitly blocked, not removed from scope.
+See [Reviews README](../../services/reviews/README.md) for exact owners/decisions.
+
+Final verification passed 17 tests (9 domain/denial, 4 persistence, 4 runtime),
+with zero failures/errors/skips, packaging and actual JAR database-outage/
+readiness/liveness recovery using disposable PostgreSQL. A first runtime test
+exposed CSRF session-cookie creation on denied writes; Reviews-only stateless
+security was corrected and denial/cookie tests passed. Final checks verified a
+real optimistic-lock conflict and safe overriding of an inherited datasource.
+Runner syntax, CI YAML, local links and tracked/new-file whitespace checks passed.
+Only test-owned resources were removed. Hosted CI/review/merge/live delivery remain pending.
+
+Previous milestone was SCH-07.P2 on `c765eab` (#257 merge). All three #257
 source-head checks passed; merge/local main are verified. Member 2's latest
 user-forwarded error proposal is implemented as explicit source-aware mapping,
 not a runtime HTTP endpoint: inbound invalid proof 401, missing service operation
@@ -43,8 +62,9 @@ errors or skips against newly created PostgreSQL. The 20 new mapping cases cover
 status/code/no-store responses, stage guards, safe internal diagnostics and
 disclosure precedence. Runtime default-denial/HTTP security and all repository
 regressions passed. Local links and final tracked/new-file whitespace checks
-passed. Resources were cleaned up; no shared data/credentials changed. Review,
-hosted CI, commit/merge and local-main gates for P2 remain pending.
+passed. Resources were cleaned up; no shared data/credentials changed.
+SCH-07.P2 subsequently merged in #259; all three checks and local-main update
+are verified. Required independent review/policy acceptance remains Needs verification.
 
 Previous milestone was SCH-07.P1 on `f9f9ec3` (#252 merge). #252's Notification and
 container checks passed and local main includes it. The
@@ -138,7 +158,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `c765eab`, including #249, #252 and #257, before SCH-07.P2. |
+| Local main | Updated to `f5b498c`, including #249, #252, #257 and #259, before REV-01.F1. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
@@ -156,7 +176,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | Work Completion — SCH-10/11 | Isolated submission/approval and exact approved-submission lookup plus an optional fixture bridge to Payment. | Revision/resubmission, secure evidence, live worker/publisher authority, complete Contract/submission approval binding, durable completion events and frontend/Payment integration remain pending. The optional fixture is not exercised by ordinary Payment CI. |
 | Attendance — ATT-01–05 | Isolated check-in/out/history, pure timing evaluator, atomic proof-consumption replay protection, transactional outbox and leased worker with a test transport. | Trusted evidence issuance, live lifecycle/timing policy, consent/minimization, live broker and scheduling/emergency/UI integration remain pending. |
 | Emergency Replacement — EMR-01–05 | Attendance timing/event primitives are dependencies, not an implemented replacement workflow. | Detection/prompts, alerts, availability/conflict/incentive contracts, offers/acceptance/final assignment and audit/consequences remain pending. Member 4 matching does not authorize assignment. |
-| Reviews — REV-01–04 | No tracked Member 3 review/reputation service implementation found in this tree. Member 4's offline review heuristics are separate. | Eligibility, ratings/storage, duplicates/moderation, metrics/events, fair badges and Member 1/4 integration remain pending. |
+| Reviews — REV-01–04 | REV-01.F1 independent Java service, technical metadata/Flyway persistence, probes and default-denying ports. Member 4's offline heuristics remain separate. | Actual eligible/authored ratings and text, reviewer binding, duplicate limits, moderation/visibility, metrics/events, badges and live frontend/authority integration await reviewed rules. |
 | Shared delivery — DEL-01–06 | Domain CI, real-receiver rehearsal, Chat packaging and isolated demos exist. DEL-03 now adds Payment/Notification/Operations images, explicit Node migration targets and a disposable startup smoke. | Shared Compose deployment, reviewed roles/networking, product frontend, API/event schemas, observability/security and the connected journey remain incomplete. New container CI and required review/check policy remain acceptance gates. |
 
 ## Independently checked merge and CI references
@@ -211,7 +231,9 @@ transport and recipient/disclosure contracts remain acceptance work.
 ## How to continue
 
 Use the primary checklist's current milestone and ordered priorities. The user
-selected DEL-03 packaging, PAY-14.F1 and NOT-07.F1 before this SCH-07.P1 milestone.
+selected REV-01.F1 after DEL-03, PAY-14.F1, NOT-07.F1 and SCH-07.P1/P2.
+Finish the independent Reviews delivery gates, then obtain the concrete review
+eligibility/rating/binding/duplicate/moderation decisions listed in its README.
 The isolated schedule-read policy now makes participant permission, lifecycle,
 concealment and point-in-time disclosure explicit. P2 now implements the agreed
 source-aware proof/session/resource mapping. Remaining generic/local-context
