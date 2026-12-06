@@ -21,6 +21,8 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 
 ## Scheduling authorization and integration
 
+- [x] Implement explicit Java Auth-session and Contract-assignment outbound clients with audience-specific fresh assertions and bounded strict HTTP handling; local Maven verify passed 243 tests, including 72 new cases. Isolated verification only.
+- [ ] Register Operations public keys and verify the Java clients jointly against real Auth/Contract persistence.
 - [ ] Agree calling-service credentials, audience and operation scopes.
 - [ ] Implement the reviewed service-authentication adapter.
 - [ ] Implement delegated user/session validation and revocation checks.

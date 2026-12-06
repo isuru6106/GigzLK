@@ -248,3 +248,23 @@ integration, attachments and other Chat/files requirements remain open.
 This entry does not award the full CHT-01 weight or recalculate the overall
 score. The 32.6% figure above is the December 2 baseline, not an updated
 estimate of all implemented work.
+
+## Operations outbound authority clients — December 6, 2026
+
+SCH-05 remains partial. Explicit Java clients now consume the Auth session
+check and Contract exact-assignment lookup shapes from merged PRs #228
+and #229. The clients sign fresh audience-specific RS256 assertions and
+validate bounded HTTP responses. They are not wired into Spring or the
+business authorization ports; business routes still deny access.
+
+Verification uses local HTTP servers, generated test keys and synthetic
+responses. It checks real RSA signatures and client failure behavior,
+not real Auth/Contract state or replay persistence. Configuration examples
+contain no keys or credentials. Public-key registration, joint persistence
+verification, resource scope, action policy and commit-time authorization
+coordination remain pending. This milestone does not complete SCH-05 or
+recalculate the weighted score.
+
+Local Maven verify passed 243 tests, including 72 new authority-client and
+configuration cases, with no failures, errors or skips. Existing HTTP
+denial checks passed. Hosted CI and merge verification remain pending.

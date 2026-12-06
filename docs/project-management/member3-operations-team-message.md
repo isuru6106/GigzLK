@@ -1,6 +1,6 @@
 # Operations integration message — draft for the team
 
-Prepared December 5, 2026. Ready to copy into the team chat; not sent.
+Prepared December 5, 2026.
 
 Hi everyone, the isolated Operations foundations are working: scheduling,
 rescheduling/cancellation, attendance, work submission/approval and reminder
