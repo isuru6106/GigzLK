@@ -70,6 +70,32 @@ above refers to the final complete run, not the failed fixture.
 
 ## Evidence limits and next dependencies
 
+### Session-writer coordination follow-up
+
+MarketplaceSessionService, AttemptSessionService and both AuthSessionRecoveryService
+mutations now call the existing admission-control helper at transaction entry,
+before account/attempt/session discovery or locks. Missing/disabled/invalid control
+fails unavailable; test fixtures explicitly provision temporary control rather
+than application code silently enabling it. New reservations being paused remains
+separate from the helper's enabled control state.
+
+The expanded harness passed 18 local groups. It observes all four real service
+paths blocked on C and verifies disabled C produces no session/cancellation/
+revocation changes. It also runs the existing session, recovery and Operations
+HTTP PostgreSQL scripts. Test-only control setup is restricted to named loopback
+databases and deletes only a control record it created with its own random epoch.
+The Java Operations rehearsal host receives equivalent disposable fixture setup.
+After merging main `3c79f15` locally to resolve the fixture overlap, the full
+Java-to-Auth/Contract rehearsal passed: one integration test, zero failures/errors,
+with real receiver/replay persistence and explicitly synthetic inbound/resource policy.
+
+Fresh Auth checks: 688 unit tests and 82 HTTP tests passed; focused lint and
+production-source TypeScript passed. Earlier 16-group evidence above remains the
+original candidate-schema checkpoint. This follow-up changes no candidate SQL,
+migration, endpoint or production control registration. Other account/security
+writers, bulk membership, production authority and restore safety still require
+their own inventory/review; do not infer complete bulk-revocation readiness.
+
 Rotation, metadata lookup, disclosure permission and revocation transactions in
 the harness are synthetic review implementations, not production Auth operations.
 Fixtures contain synthetic account/context/attempt history. The control helper's

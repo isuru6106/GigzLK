@@ -404,6 +404,67 @@ async function main() {
         if (reservationRead) await reservationRead;
       }
     });
+    await check('all four actual legacy writer paths wait on control before resources', async () => {
+      const { MarketplaceSessionService } = require('../dist/sessions/marketplace-session.service.js');
+      const { AttemptSessionService } = require('../dist/sessions/attempt-session.service.js');
+      const { AuthSessionRecoveryService } = require('../dist/sessions/auth-session-recovery.service.js');
+      const calls = [];
+      for (const name of ['account', 'attempt', 'cancel', 'revoke']) {
+        const f = await transaction(c => fixture(c, { withoutFamily: true }));
+        const authority = { callerIssuer: caller, audience: 'MARKETPLACE', contextBinding: f.context };
+        const recovery = new AuthSessionRecoveryService(database);
+        let run;
+        if (name === 'account') run = () => new MarketplaceSessionService(database).createForAccount(f.account, new Date(), 1);
+        if (name === 'attempt') {
+          const attempt = randomUUID();
+          await pool.query(`INSERT INTO "AuthLoginAttempt" (id,"callerIssuer",audience,"contextBinding","issuanceExpiresAt","recoveryExpiresAt")
+            VALUES ($1,$2,'MARKETPLACE',$3,now()+interval '5 minutes',now()+interval '24 hours')`, [attempt, caller, f.context]);
+          run = () => new AttemptSessionService(database).createForAttempt(authority, attempt,
+            { accountId: f.account, credentialVersion: 1, authenticatedAt: new Date() });
+        }
+        if (name === 'cancel') run = () => recovery.cancelAttempt(authority, f.attempt);
+        if (name === 'revoke') run = () => recovery.revokeSession(authority, f.session);
+        calls.push(run);
+        const holder = await pool.connect();
+        let pending;
+        try {
+          await holder.query('BEGIN');
+          await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+          pending = run().then(value => ({ value }), error => ({ error }));
+          let waiter;
+          const deadline = Date.now() + 4000;
+          while (Date.now() < deadline) {
+            waiter = (await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+              AND $1::integer=ANY(pg_blocking_pids(pid)) AND query LIKE '%AuthAdmissionControl%'`, [holder.processID])).rows[0];
+            if (waiter) break;
+            await delay(20);
+          }
+          assert.ok(waiter, 'Expected real service to wait on control: ' + name);
+          await blocked({ processID: waiter.pid }, holder);
+          await holder.query('COMMIT');
+          assert.equal((await pending).error, undefined);
+        } finally {
+          await holder.query('ROLLBACK'); holder.release();
+          if (pending) await pending;
+        }
+      }
+      await pool.query(`UPDATE "AuthAdmissionControl" SET enabled=false WHERE id='admission'`);
+      const before = (await pool.query(`SELECT (SELECT count(*) FROM "AuthSession") AS sessions,
+        (SELECT count(*) FROM "AuthLoginAttempt" WHERE state='CANCELLED') AS cancelled,
+        (SELECT count(*) FROM "AuthSession" WHERE "revokedAt" IS NOT NULL) AS revoked`)).rows[0];
+      for (const run of calls) await assert.rejects(run,
+        error => error.getStatus() === 503 && error.getResponse().code === 'AUTH_UNAVAILABLE');
+      assert.deepEqual((await pool.query(`SELECT (SELECT count(*) FROM "AuthSession") AS sessions,
+        (SELECT count(*) FROM "AuthLoginAttempt" WHERE state='CANCELLED') AS cancelled,
+        (SELECT count(*) FROM "AuthSession" WHERE "revokedAt" IS NOT NULL) AS revoked`)).rows[0], before);
+      await pool.query(`UPDATE "AuthAdmissionControl" SET enabled=true WHERE id='admission'`);
+    });
+    await check('existing session, recovery and Operations HTTP PostgreSQL regressions', async () => {
+      for (const script of ['check-marketplace-session.cjs', 'check-auth-session-recovery.cjs', 'check-operations-session-http.cjs']) {
+        stage = 'regression ' + script;
+        await command(process.execPath, ['scripts/' + script], { env });
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

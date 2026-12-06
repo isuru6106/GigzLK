@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { sessionControlFixture } = require('./session-control-fixture.cjs');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { Client } = require('pg');
@@ -19,6 +20,7 @@ const accountId = randomUUID();
 const email = `session-check-${accountId}@example.invalid`;
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000;
 let credentialVersion = 1;
+let releaseControl;
 
 async function expectRejected(authenticatedAt, version = credentialVersion) {
   await assert.rejects(
@@ -165,6 +167,7 @@ async function checkConcurrentPasswordChange(authenticatedAt) {
 
 async function main() {
   try {
+    releaseControl = await sessionControlFixture(database);
     const account = await database.client.account.create({
       data: {
         id: accountId,
@@ -341,7 +344,8 @@ async function main() {
 
       console.log('PASS: temporary account and sessions removed.');
     } finally {
-      await database.onModuleDestroy();
+      try { if (releaseControl) await releaseControl(); }
+      finally { await database.onModuleDestroy(); }
     }
   }
 }

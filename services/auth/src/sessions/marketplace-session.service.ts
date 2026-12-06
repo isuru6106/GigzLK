@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import { lockAdmissionControl } from './auth-admission-lock';
 
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -47,6 +48,7 @@ export class MarketplaceSessionService {
       const authenticationTime = new Date(authenticatedAtMs);
 
       return await this.database.client.$transaction(async (transaction) => {
+        await lockAdmissionControl(transaction);
         const accounts = await transaction.$queryRaw<LockedAccount[]>`
           SELECT "id", "status", "emailVerifiedAt", "credentialVersion"
           FROM "Account"

@@ -1,5 +1,6 @@
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import * as admissionLock from './auth-admission-lock';
 import {
   AuthSessionRecoveryService,
   type AuthRecoveryAuthority,
@@ -54,6 +55,15 @@ describe('AuthSessionRecoveryService', () => {
   }
 
   beforeEach(() => {
+    jest
+      .spyOn(admissionLock, 'lockAdmissionControl')
+      .mockReset()
+      .mockResolvedValue({
+        epoch: 'test-epoch',
+        activeHour: 0n,
+        closedThroughHour: -1n,
+        now: new Date(),
+      });
     queryRaw.mockReset();
     findSession.mockReset();
     updateSessions.mockReset();
@@ -75,6 +85,51 @@ describe('AuthSessionRecoveryService', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it.each(['cancelAttempt', 'revokeSession'] as const)(
+    '%s denies before resource reads if control is unavailable',
+    async (method) => {
+      jest
+        .mocked(admissionLock.lockAdmissionControl)
+        .mockRejectedValue(admissionLock.admissionUnavailable());
+      await expect(
+        service[method](
+          authority,
+          method === 'cancelAttempt' ? attemptId : sessionId,
+        ),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(queryRaw).not.toHaveBeenCalled();
+      expect(findSession).not.toHaveBeenCalled();
+      expect(updateSessions).not.toHaveBeenCalled();
+      expect(updateAttempt).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes control before attempt locking and cancellation', async () => {
+    await service.cancelAttempt(authority, attemptId);
+    expect(admissionLock.lockAdmissionControl).toHaveBeenCalledWith(
+      transactionClient,
+    );
+    expect(
+      jest.mocked(admissionLock.lockAdmissionControl).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(queryRaw.mock.invocationCallOrder[0]);
+  });
+
+  it('takes control before initial revocation association discovery', async () => {
+    findSession
+      .mockResolvedValueOnce({ loginAttemptId: attemptId })
+      .mockResolvedValueOnce({
+        loginAttemptId: attemptId,
+        audience: 'MARKETPLACE',
+      });
+    queryRaw.mockResolvedValue([attempt('COMMITTED')]);
+    await service.revokeSession(authority, sessionId);
+    expect(
+      jest.mocked(admissionLock.lockAdmissionControl).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(findSession.mock.invocationCallOrder[0]);
   });
 
   it('cancels an admitted attempt without a session', async () => {
@@ -309,6 +364,7 @@ describe('AuthSessionRecoveryService', () => {
     supplied.callerIssuer = 'urn:gigzlk:test:changed-bff';
     supplied.contextBinding = 'changed-context';
 
+    await Promise.resolve();
     completeLookup([attempt('COMMITTED')]);
 
     await expect(pending).resolves.toEqual({ status: 'CANCELLED' });
@@ -350,6 +406,7 @@ describe('AuthSessionRecoveryService', () => {
     supplied.callerIssuer = 'urn:gigzlk:test:changed-bff';
     supplied.contextBinding = 'changed-context';
 
+    await Promise.resolve();
     completeLookup({ loginAttemptId: attemptId });
 
     await expect(pending).resolves.toEqual({ status: 'REVOKED' });
