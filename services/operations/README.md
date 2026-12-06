@@ -2,6 +2,16 @@
 
 Owner: Member 3.
 
+## Docker packaging
+
+Build with docker build -t gigzlk-operations:member3-check services/operations
+from the repository root. The Java 21 runtime uses UID/GID 10001, includes a
+JRE-based readiness probe and preserves the existing Flyway startup migration
+behavior. The image binds to 0.0.0.0; standalone default remains loopback.
+See the [container guide](../../docs/deployment/member3-service-containers.md)
+for required database configuration and the isolated three-service smoke.
+No business route or live authorization adapter is enabled by the image.
+
 ## Auth and Contract outbound clients
 
 The authority package provides explicitly constructed Java clients for

@@ -30,12 +30,12 @@ live feature remains unfinished.
 
 | Reference | Observed state |
 | --- | --- |
-| Working implementation HEAD | `fa6a38b`, PR #243 source. |
-| Fetched remote main | `30fdc90`, PR #243 merge. Relevant Member 3 implementation/workflow paths match inspected HEAD. |
-| Local main | `16c5040`, PR #242 merge. It does not yet contain PR #243's merge. |
+| Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
+| Packaging branch base / fetched main | `0ae33de`, PR #245 merge. DEL-03 adds packaging and explicit Node container binding on this base. |
+| Local main | Updated to `0ae33de`, including PRs #243 and #245, before the container branch was created. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
-| Documentation draft | Checklist reconciliation is DEL-06. Its review, required CI, PR merge and local-main gates remain pending. |
+| Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
 
 ## Evidence-backed implementation versus remaining delivery
 
@@ -51,14 +51,15 @@ live feature remains unfinished.
 | Attendance — ATT-01–05 | Isolated check-in/out/history, pure timing evaluator, atomic proof-consumption replay protection, transactional outbox and leased worker with a test transport. | Trusted evidence issuance, live lifecycle/timing policy, consent/minimization, live broker and scheduling/emergency/UI integration remain pending. |
 | Emergency Replacement — EMR-01–05 | Attendance timing/event primitives are dependencies, not an implemented replacement workflow. | Detection/prompts, alerts, availability/conflict/incentive contracts, offers/acceptance/final assignment and audit/consequences remain pending. Member 4 matching does not authorize assignment. |
 | Reviews — REV-01–04 | No tracked Member 3 review/reputation service implementation found in this tree. Member 4's offline review heuristics are separate. | Eligibility, ratings/storage, duplicates/moderation, metrics/events, fair badges and Member 1/4 integration remain pending. |
-| Shared delivery — DEL-01–06 | Domain CI definitions, real-receiver rehearsal, Chat packaging and isolated demo tools exist. | Product frontend, reviewed API/event schemas, remaining service images, deployment/observability/security and the connected authorized journey remain incomplete. Required review/check policy needs verification. |
+| Shared delivery — DEL-01–06 | Domain CI, real-receiver rehearsal, Chat packaging and isolated demos exist. DEL-03 now adds Payment/Notification/Operations images, explicit Node migration targets and a disposable startup smoke. | Shared Compose deployment, reviewed roles/networking, product frontend, API/event schemas, observability/security and the connected journey remain incomplete. New container CI and required review/check policy remain acceptance gates. |
 
 ## Independently checked merge and CI references
 
-Successful jobs below were observed through GitHub metadata during this audit.
-The current Payment/Notification/Chat source and workflow paths are unchanged
-from their cited tested heads. CI scope follows the inspected workflow commands,
-not an old terminal test count. These observations do not establish formal
+Successful jobs below were observed during DEL-06 reconciliation, when the
+Payment/Notification/Chat source and workflow paths matched their cited heads.
+DEL-03 subsequently changes Payment/Notification bootstrap binding and adds
+packaging; those older jobs do not verify the new container revision. CI scope
+follows inspected workflow commands, not a terminal test count. This does not establish formal
 independent review, required branch-check policy or live integration acceptance.
 
 | Source / PR | Merge verified | Observed successful CI |
@@ -68,7 +69,7 @@ independent review, required branch-check policy or live integration acceptance.
 | Chat `38be82f`, [#224](https://github.com/isuru6106/GigzLK/pull/224) | `c42398a` | [Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/47528124920/job/145699117893) — PostgreSQL/HTTP/rehearsal/demo-host and image health/recovery checks. |
 | Operations clients `97786ce`, [#240](https://github.com/isuru6106/GigzLK/pull/240) | `2d61657` | [Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/47614232144/job/145970596376). |
 | Authority rehearsal `c43e9b5`, [#242](https://github.com/isuru6106/GigzLK/pull/242) | `16c5040` | [Operations](https://github.com/isuru6106/GigzLK/actions/runs/47616367130/job/145977297050) and [rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/47616367136/job/145977296907). |
-| Read adapter `fa6a38b`, [#243](https://github.com/isuru6106/GigzLK/pull/243) | `30fdc90` | [Operations](https://github.com/isuru6106/GigzLK/actions/runs/47618104987/job/145982790011) and [real-authority rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/47618104889/job/145982789752). Local main remains behind this merge. |
+| Read adapter `fa6a38b`, [#243](https://github.com/isuru6106/GigzLK/pull/243) | `30fdc90` | [Operations](https://github.com/isuru6106/GigzLK/actions/runs/47618104987/job/145982790011) and [real-authority rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/47618104889/job/145982789752). Local main now includes this merge. |
 
 The latest rehearsal uses real Auth/Contract HTTP, RSA verification, session
 state and replay persistence. Accepted offers, the Contract resource whitelist,
@@ -103,9 +104,33 @@ transport and recipient/disclosure contracts remain acceptance work.
 
 ## How to continue
 
-Use the primary checklist's current milestone and ordered priorities.
-SCH-07.P1 is the next unblocked contract task: make schedule-read permission,
+Use the primary checklist's current milestone and ordered priorities. The user
+selected DEL-03 container packaging after the checklist merged. After that,
+SCH-07.P1 remains the next unblocked contract task: make schedule-read permission,
 states/history, concealment and point-in-time disclosure rules explicit for
 Member 2 review. Live registration/verifier implementation and Member 1 delivery
 follow only after their gates are satisfied. Update the primary checklist in
 each relevant feature PR and record supporting evidence here only when useful.
+
+## DEL-03 container packaging
+
+Payment, Notification and Operations now have non-root multi-stage Dockerfiles,
+context exclusions and safe configuration examples. Payment/Notification keep
+standalone loopback defaults and use explicit HOST=0.0.0.0 in their images.
+Operations keeps its existing Flyway startup migration behavior. The Node
+services have separate one-off Prisma migration targets; ordinary HTTP startup
+does not silently migrate their databases.
+
+See the [container guide](../deployment/member3-service-containers.md) and
+[disposable smoke](../../infrastructure/member3/service-containers-smoke.cjs).
+All three final runtime image builds and the disposable migration/startup smoke
+passed locally on December 6. Checks covered repeated explicit Prisma deployment,
+Flyway startup, table presence, non-root execution, existing access restrictions,
+invalid Node HOST rejection, restarts, Docker health and concurrent availability.
+The runner re-resolves Docker's ephemeral host port after restart. Normal cleanup
+completed; no shared database/credentials were used or changed. Node syntax,
+workflow YAML and git diff --check passed. Existing unit/HTTP/repository suites
+were not rerun locally; new container and affected service CI remain pending.
+Notification's default probe is liveness only, not database/email readiness.
+Payment's readiness checks database connectivity; the smoke checks schema
+migrations separately. Business authority and shared deployment remain gated.

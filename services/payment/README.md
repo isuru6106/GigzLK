@@ -1,3 +1,11 @@
+# GigZLK Payment
+
+For Docker builds, explicit Prisma migrations and local container verification,
+see the [Member 3 container guide](../../docs/deployment/member3-service-containers.md).
+The image runs node dist/src/main.js as a non-root user. Live session,
+assignment and completion authority remain unavailable; packaging enables no
+financial action or provider transfer.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
