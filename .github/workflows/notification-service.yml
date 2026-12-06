@@ -94,3 +94,13 @@ jobs:
 
       - name: Run standalone worker-process smoke with local delivery simulator
         run: timeout 120s node test/worker-process-smoke.cjs
+
+      - name: Run isolated durable inbox integration tests
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'notification-inbox\.integration-spec\.ts$'
+
+      - name: Verify durable inbox recovery after process exit
+        run: timeout 120s node test/notification-inbox-process-smoke.cjs
