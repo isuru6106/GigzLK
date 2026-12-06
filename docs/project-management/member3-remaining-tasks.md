@@ -11,12 +11,12 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — PAY-14.D1: isolated hold and recovery design
+## Current milestone — PAY-14.F1: isolated owned holds and recovery
 
-Baseline/local main: `6e90950` (PR #247 merge). PR #247's Payment,
-Notification and container checks all succeeded. PAY-05.CI / NOT-03.CI implementation,
-local checks, hosted CI, merge and local-main update are verified; required
-independent-review/branch-policy acceptance remains Needs verification.
+Baseline/local main: `aa76ee0` (PR #248 design merge). #248 had no reported
+hosted checks. PR #247's three source-head checks passed; its merge and
+local-main update are verified. Required review/branch-policy acceptance is
+Needs verification. F1 is isolated implementation, not live contract acceptance.
 
 - [x] Inspect Payment boolean holds, release/approval/payout transaction paths,
   Member 4 Dispute persistence and the coordination/authority proposals.
@@ -27,11 +27,23 @@ independent-review/branch-policy acceptance remains Needs verification.
   concurrency/failure acceptance matrix and owner-specific open decisions.
 - [x] PAY-14.D1 documentation verification: check local links, inspect final diff
   and run git diff --check. No application tests apply to this design-only change.
-- [ ] PAY-14.D1 delivery: independent review, required CI where applicable,
-  commit/PR merge and local-main update.
-- [ ] PAY-14.F1: implement schema/repository after resolving storage-affecting
-  duplicate-placement/removal and action-binding decisions. No schema or
-  application change is claimed in this design milestone.
+- [x] PAY-14.D1 merged as #248; local main includes it. Independent review and
+  required policy acceptance remain Needs verification, not implied by merge.
+- [x] PAY-14.F1: implement additive owned-hold and caller-scoped operation tables,
+  immutable bindings/history, exact removal and durable terminal retry results.
+- [x] Implement the user's isolated duplicate/removal semantics; preserve the
+  original operation identity and retain legacy restrictions without attribution.
+- [x] Serialize owned changes against release and update approval/payout/read
+  restriction checks. Register default-denying authority; add no hold routes.
+- [x] Meaningful local verification: schema validation/client generation/build,
+  88 unit, 32 HTTP, 25 existing Payment repository, 8 outbox repository and 24
+  hold integration tests passed against disposable PostgreSQL on December 6.
+  Legacy migration smoke preserved all pre-existing true/false fixture fields.
+- [x] Update design supplement/README/checklist/progress; full source/test lint,
+  workflow YAML, migration-smoke syntax, local links and final whitespace checks.
+- [ ] Independent review and live policy acceptance remain pending.
+- [ ] Hosted CI, commit/PR merge and local-main update for F1 remain pending.
+  Do not enable live authority, routes, dispatch or shared migration/cutover.
 
 ### Previous milestone — PAY-05.CI / NOT-03.CI
 
@@ -87,21 +99,21 @@ credentials or shared database configuration are changed; unrelated files stay e
 | Item | Readiness and repository evidence | Safe scope, dependency owner and rework risk |
 | --- | --- | --- |
 | PAY-05.CI / NOT-03.CI | Ready now: `services/payment/test/outbox.kafka.integration-spec.ts` and `services/notification/test/worker-process-smoke.cjs` already exercise real broker publication and a standalone simulated worker. | Member 3 owns workflow integration. No new Member 2 permission is needed for these synthetic fixtures. Keep resources job-local, migrate before execution, propagate failures and bound execution. This does not establish external delivery. |
-| PAY-14 | Partially ready: `services/payment/prisma/schema.prisma` still stores `holdActive`; `docs/api/dispute-payment-coordination-v1.md` remains PROPOSED. Member 4's `DisputeIdempotentMutations.java` persists case mutations, not a Payment operation receiver. | A separately reviewed isolated hold/recovery milestone can proceed without live Auth, preserving legacy restrictions without inventing owners. Before schema changes, specify owner/reference identity, exact removal, immutable caller-scoped requests, hidden/in-flight recovery, unresolved retention and release/refund serialization. Members 2/4 own action/binding authority and Dispute handoff. Treating legacy true values as removable Dispute holds risks silently unblocking funds. |
+| PAY-14 | Partial foundation: F1 now adds owned holds/operation recovery alongside untouched legacy `holdActive`. The coordination/authority documents remain PROPOSED; Member 4's case persistence is not a Payment receiver. | The user supplied isolated owner/reference and retry/removal semantics. PostgreSQL fixtures verify atomicity/concurrency and legacy preservation; no live Auth permission is needed for them. Members 2/4 still own the joint action/binding/freshness contract and Dispute handoff. Runtime authority denies, and reference issuance, retention and coordinated writer cutover are not accepted live policy. |
 | NOT-07 | Partially ready: Notification has verification-specific persistence; `docs/events/dispute-events-v1.md` is PROPOSED. Dispute currently emits `DISPUTE_RESOLVED` in `DisputeCaseRepository.java`, while the proposal names `DISPUTE_DECISION_RECORDED`. | Generic isolated inbox mechanics do not require Member 2 permission, but approved work mappings, canonical fingerprints, exact envelope bounds and gap/suppression rules are not established. Members 2/3/4 own their producer schemas; Member 4 owns broker ACL/retention; recipient/disclosure authority needs Member 2. Do not reuse email-verification work for arbitrary domain events. Mapping assumptions would cause schema/replay rework. Live consumption/dispatch stays disabled. |
 | REV-01 | Blocked for policy-dependent schema/rules: no tracked Member 3 review implementation found; the checklist still requires eligibility, rating values and moderation agreement. | Member 2 owns completed-assignment eligibility and cancellation/replacement authority; Member 1 supplies product/moderation requirements. Member 3 can draft decision questions independently. Do not invent rating bounds, edit/removal rules or moderation transitions in a migration. |
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
-PAY-05.CI / NOT-03.CI merged in #247. Current checkpoint: PAY-14.D1's
-isolated storage/legacy design; do not automatically enable or implement
+PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
+checkpoint: PAY-14.F1 isolated implementation; do not automatically enable
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
 missing/unauthorized responses and final point-in-time disclosure. Exact permission
 and response identifiers and repository policy acceptance still need recording;
 it does not authorize mutation races or enable business routes.
 
-1. **PAY-14.D1 (current design):** review independent holds, operation recovery
-   and legacy cutover; resolve storage-affecting decisions before PAY-14.F1.
+1. **PAY-14.F1 (current implementation):** finish review of isolated hold/recovery
+   persistence, concurrency and legacy migration evidence; pause before commit.
 2. **SCH-07.P1 (next policy work):** draft and review exact schedule-read
    states, participant/history permission, concealment and point-in-time disclosure
    rules with Member 2. This can proceed without enabling routes.
@@ -244,10 +256,25 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
   concurrency/failure acceptance checks and decisions by owner. This is design
   evidence only; no schema, live adapter or concurrency test is implemented here.
 
-- [ ] Replace the integration's single holdActive assumption with independently owned Payment-issued hold references; define legacy cutover.
-- [ ] Implement caller-scoped immutable operation identity, authorized lookup and atomic hold/operation persistence.
+- [x] PAY-14.F1 isolated persistence: owner/reference holds and caller/operation
+  identities, binding-versioned resource context, monotonic removal and saved outcomes.
+- [x] Isolated concurrency/failure coverage: multiple owners/holds, identical and
+  conflicting retries, reference rebinding, concurrent placement/removal, exact/unknown/
+  already-removed outcomes, both release race orders, rollback and post-commit
+  disclosure recovery; actual lock waits revalidate authority with synthetic adapters.
+- [x] Preserve legacy flags through additive migration; account for owned holds
+  in release/approval/payout/read paths. Removing a hold never invokes release.
+- [ ] Final F1 review/hosted CI/merge/local-main gates; live action/binding and
+  authorization-race contracts, registrations, retention and cutover acceptance.
+
+- [x] Implement isolated owner-scoped stable references per the user's explicit
+  semantics; live reference issuance and coordinated writer cutover remain unaccepted.
+- [x] Implement isolated caller-scoped immutable operation identity, current
+  lookup/disclosure hooks and atomic hold/operation persistence; default runtime denies.
 - [ ] Specify in-flight visibility, hidden/missing lookup, uncertain reconciliation and retention; preserve unresolved operation identities and never create replacement operations to recover a missing result.
-- [ ] Serialize hold placement/removal with release; test both commit orders and removal without clearing another restriction. Removing a hold never authorizes release.
+- [x] Serialize local hold placement/removal with release; real PostgreSQL tests
+  cover both commit orders and preservation of other restrictions. Live external
+  authority coordination still requires agreement; removal never authorizes release.
 - [ ] Review service/delegated/background authority and assignment/payment/dispute/decision binding jointly; Dispute service implementation remains Member 4's scope.
 
 ## 2. Commission
@@ -769,7 +796,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `6e90950`, including #243, #245, #246 and #247. PAY-14.D1
+Local main is `aa76ee0`, including #243, #245, #246, #247 and #248. PAY-14.F1
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |
@@ -787,7 +814,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | PAY-11 | P | P | P | P | P | P | P |
 | PAY-12 | P | P | P | P | P | P | P |
 | PAY-13 | P | P | P | P | P | P | P |
-| PAY-14 | P | P | P | P | P | P | P |
+| PAY-14 | F | F | F | P | P | P | P |
 | COM-01 | V | V | V | NV | NV | V | V |
 | COM-02 | V | V | V | NV | NV | V | V |
 | LED-01 | V | V | V | NV | NV | V | V |

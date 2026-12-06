@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client';
 import { calculateCommission } from './commission';
 import { createReleaseJournal } from './release-journal';
 import { randomUUID } from 'node:crypto';
+import { isPaymentTransactionConflict } from './payment-transaction-conflict';
 
 @Injectable()
 export class PaymentReleaseService {
@@ -41,8 +42,10 @@ export class PaymentReleaseService {
               return previous;
             }
 
+            await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE`;
             const payment = await tx.payment.findUnique({
               where: { id: paymentId },
+              include: { ownedHolds: { where: { removedAt: null } } },
             });
 
             if (!payment) {
@@ -53,6 +56,7 @@ export class PaymentReleaseService {
               !payment.fundedAt ||
               !payment.approvedAt ||
               payment.holdActive ||
+              payment.ownedHolds.length > 0 ||
               payment.releasedAt
             ) {
               throw new Error('Payment is not eligible for release');
@@ -71,6 +75,7 @@ export class PaymentReleaseService {
                 fundedAt: { not: null },
                 approvedAt: { not: null },
                 holdActive: false,
+                ownedHolds: { none: { removedAt: null } },
                 releasedAt: null,
               },
               data: {
@@ -138,9 +143,7 @@ export class PaymentReleaseService {
           },
         );
       } catch (error) {
-        const retryable =
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2034' || error.code === 'P2002');
+        const retryable = isPaymentTransactionConflict(error);
 
         if (!retryable || attempt === 2) {
           throw error;

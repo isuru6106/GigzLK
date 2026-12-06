@@ -134,3 +134,13 @@ jobs:
           ./node_modules/jest/bin/jest.js
           --config ./test/jest-e2e.json --runInBand
           --testRegex 'outbox\.kafka\.integration-spec\.ts$'
+
+      - name: Run owned-hold persistence and concurrency tests
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'payment-hold\.integration-spec\.ts$'
+
+      - name: Verify owned-hold migration preserves legacy restrictions
+        run: timeout 120s node test/payment-hold-migration-smoke.cjs
