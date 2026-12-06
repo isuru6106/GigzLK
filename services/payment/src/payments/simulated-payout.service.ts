@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
+import { isPaymentTransactionConflict } from './payment-transaction-conflict';
 
 type SimulatedOutcome = 'SUCCEEDED' | 'FAILED';
 
@@ -56,11 +57,13 @@ export class SimulatedPayoutService {
               return previous.response;
             }
 
+            await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE`;
             const payment = await tx.payment.findUnique({
               where: { id: paymentId },
               include: {
                 releaseJournal: true,
                 simulatedPayout: true,
+                ownedHolds: { where: { removedAt: null } },
               },
             });
 
@@ -79,6 +82,7 @@ export class SimulatedPayoutService {
               !payment.fundedAt ||
               !payment.approvedAt ||
               payment.holdActive ||
+              payment.ownedHolds.length > 0 ||
               !journal ||
               journal.paymentId !== payment.id ||
               journal.currency !== payment.currency ||
@@ -93,6 +97,7 @@ export class SimulatedPayoutService {
                 version: payment.version,
                 releasedAt: { not: null },
                 holdActive: false,
+                ownedHolds: { none: { removedAt: null } },
               },
               data: {
                 version: { increment: 1 },
@@ -158,9 +163,7 @@ export class SimulatedPayoutService {
           },
         );
       } catch (error) {
-        const retryable =
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2034' || error.code === 'P2002');
+        const retryable = isPaymentTransactionConflict(error);
 
         if (!retryable || attempt === 2) {
           throw error;

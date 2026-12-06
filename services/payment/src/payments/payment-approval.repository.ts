@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
 import { toPaymentResponse } from './payment-response';
+import { isPaymentTransactionConflict } from './payment-transaction-conflict';
 
 export class ApprovalConflictError extends Error {
   constructor(
@@ -62,8 +63,10 @@ export class PaymentApprovalRepository {
               return previous.response;
             }
 
+            await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE`;
             const payment = await tx.payment.findUnique({
               where: { id: paymentId },
+              include: { ownedHolds: { where: { removedAt: null } } },
             });
 
             if (!payment) {
@@ -75,7 +78,8 @@ export class PaymentApprovalRepository {
               !payment.fundedAt ||
               payment.approvedAt ||
               payment.releasedAt ||
-              payment.holdActive
+              payment.holdActive ||
+              payment.ownedHolds.length > 0
             ) {
               throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
             }
@@ -88,6 +92,7 @@ export class PaymentApprovalRepository {
                 approvedAt: null,
                 releasedAt: null,
                 holdActive: false,
+                ownedHolds: { none: { removedAt: null } },
               },
               data: {
                 approvedAt: new Date(),
@@ -101,6 +106,7 @@ export class PaymentApprovalRepository {
 
             const approved = await tx.payment.findUniqueOrThrow({
               where: { id: paymentId },
+              include: { ownedHolds: { where: { removedAt: null } } },
             });
 
             const response = toPaymentResponse(approved);
@@ -121,9 +127,7 @@ export class PaymentApprovalRepository {
           },
         );
       } catch (error) {
-        const retryable =
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2034' || error.code === 'P2002');
+        const retryable = isPaymentTransactionConflict(error);
 
         if (!retryable || attempt === 2) {
           throw error;

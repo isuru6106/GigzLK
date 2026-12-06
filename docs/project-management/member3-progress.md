@@ -28,15 +28,33 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current milestone: PAY-14.D1, documentation-only isolated hold/recovery design.
+Current work is PAY-14.F1 on `aa76ee0` (#248 merge). #248 had no reported hosted
+checks. The user authorized isolated stable owner/reference semantics; the
+implementation supplement records the distinction from D1's proposed reference
+issuance. Additive hold/operation persistence, immutable history, atomic recovery,
+owned/legacy restriction checks and default-denying authority are implemented.
+No live hold transport, financial dispatch, grants or external authority
+coordination is accepted or enabled. Historical D1 evidence below remains scoped.
+
+Local F1 verification: schema validation, generated client, migration and build
+passed against newly created PostgreSQL 17. Passed 88 unit, 32 HTTP, 25 existing
+Payment repository, 8 outbox repository and 24 owned-hold tests, plus the legacy
+migration smoke preserving every existing true/false fixture field. Initial
+regression failures identified internal read-shape exposure and adapter-wrapped
+raw-lock SQLSTATE handling; both were corrected before this passing run. Only
+test-owned containers/schemas were removed. F1 hosted CI, review, merge and
+local-main delivery gates remain pending; no current completion percentage is asserted.
+
+Previous milestone: PAY-14.D1, documentation-only isolated hold/recovery design.
 Local main advanced to `6e90950` after verifying #247 merged and all three
 source-head checks succeeded. The [design](../architecture/payment-hold-recovery-design-v1.md)
 records owner-scoped hold references, atomic terminal operation recovery,
 lock/revalidation order, financial writer coordination and conservative legacy
 restrictions. This is a proposal, with no application/migration changes or new
 runtime test claims. Storage-affecting duplicate and authority-binding decisions
-remain open before PAY-14.F1; live authority/routing remain gated. Review, CI as
-applicable, commit/merge and local-main delivery gates remain pending for D1.
+were open at D1. The user's isolated F1 semantics now resolve duplicate/removal
+behavior; live authority/routing remain gated. D1 merged in #248 and local main
+includes it; required independent review/policy acceptance is still Needs verification.
 
 Post-DEL-03 follow-up: PR #246 merged as `cd98df7`; source `bf476e9` passed
 all five hosted jobs (Payment, Notification, Operations, real-authority rehearsal
@@ -63,7 +81,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `6e90950`, including PRs #243, #245, #246 and #247, before PAY-14.D1. |
+| Local main | Updated to `aa76ee0`, including PRs #243, #245, #246, #247 and #248, before PAY-14.F1. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
@@ -72,10 +90,10 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 
 | Domain / queue IDs | Scoped implementation supported by current code and tests | Remaining live/acceptance boundary |
 | --- | --- | --- |
-| Payment — PAY-01–14 | PostgreSQL transitions, atomic release/journal/outbox, durable approval retries, protected read/approval HTTP foundation, payout simulator and claimed outbox/Kafka adapter. | Session/assignment/completion clients still report unavailable. Contract-bound creation, verified provider funding/payout, reconciliation, refunds, withdrawals, documents/reports and independently owned holds remain pending. Kafka broker execution needs separate current evidence. |
+| Payment — PAY-01–14 | PostgreSQL transitions, atomic release/journal/outbox, durable approval retries, protected read/approval HTTP foundation, payout simulator, outbox/Kafka adapter and F1 isolated owned-hold/recovery persistence. | Session/assignment/completion clients still report unavailable. Contract-bound creation, verified provider funding/payout, reconciliation, refunds, withdrawals and documents/reports remain pending. Owned-hold live authority/transport/cutover and final F1 delivery gates remain pending. Broker test CI is verified through #247. |
 | Commission — COM-01/02 | Integer 10% half-up calculation and persisted gross/commission/net journal split, including zero-rounded commission behavior. | This arithmetic foundation is not evidence that provider settlement, refunds or the product financial journey work. |
 | Ledger — LED-01–05 | Balanced atomic release entries and database mutation/complete-entry protections. | Settlement/refund/reversal accounting, trusted cross-domain linkage and authorized reconciliation/admin reporting remain pending. |
-| Notification — NOT-01–08 | Encrypted caller-scoped acceptance, simulated leased delivery/recovery/cancellation, retention routines and internal HTTP handlers with unavailable service auth. | Real service trust, runtime key-ring rotation, Auth/URL/email provider integration, business-event consumers, recipient authority and in-app/push delivery remain pending. Process-smoke execution is not established by the inspected CI workflow. |
+| Notification — NOT-01–08 | Encrypted caller-scoped acceptance, simulated leased delivery/recovery/cancellation, retention routines and internal HTTP handlers with unavailable service auth. | Real service trust, runtime key-ring rotation, Auth/URL/email provider integration, business-event consumers, recipient authority and in-app/push delivery remain pending. Process-smoke CI is verified through #247, not real email delivery. |
 | Chat — CHT-01–05 | Persistent text messages, request retries, pagination, synthetic participant checks, internal HTTP adapter, local two-panel demo and non-root image/recovery smoke. | Live Auth/assignment access, product BFF, attachments, authenticated real-time delivery, read/typing semantics, moderation and notification events remain pending. Optional Chrome execution needs separate current evidence. |
 | Scheduling — SCH-01–09/12 | Persistence/atomic retries, isolated cancellation/rescheduling/listing, stable principal helpers, reminder candidates/materialization/leases, outbound authority clients and request-bound read composition. | Reviewed live inbound/delegated authority, namespaces/compatibility, exact actions/states, overlap enforcement, revision/change policy, calendar/maps, reminder handoff, time-to-leave and race acceptance remain pending. |
 | Work Completion — SCH-10/11 | Isolated submission/approval and exact approved-submission lookup plus an optional fixture bridge to Payment. | Revision/resubmission, secure evidence, live worker/publisher authority, complete Contract/submission approval binding, durable completion events and frontend/Payment integration remain pending. The optional fixture is not exercised by ordinary Payment CI. |

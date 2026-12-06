@@ -45,6 +45,18 @@ describe('Payment HTTP endpoints', () => {
     await request(server()).get('/').expect(200).expect('Hello World!');
   });
 
+  it('does not expose internal hold mutation or recovery routes', async () => {
+    await request(server())
+      .post('/internal/v1/payments/holds')
+      .set('Authorization', 'Bearer synthetic-untrusted-proof')
+      .send({})
+      .expect(404);
+    await request(server())
+      .get('/internal/v1/payments/hold-operations/test')
+      .set('Authorization', 'Bearer synthetic-untrusted-proof')
+      .expect(404);
+  });
+
   it('reports readiness when the database responds', async () => {
     await request(server())
       .get('/health/ready')

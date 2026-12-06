@@ -104,3 +104,24 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Independently owned holds — isolated foundation
+
+`PaymentHoldService` is an internal application boundary with a default-denying
+authority adapter, not a live Dispute API. See the
+[design and implementation supplement](../../docs/architecture/payment-hold-recovery-design-v1.md).
+No new hold routes, service grants, external dispatch or refunds are enabled.
+
+After generating the client, building and applying migrations to a **disposable**
+loopback `gigzlk_payment_test` database, run:
+
+```sh
+node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --testRegex 'payment-hold\.integration-spec\.ts$'
+node test/payment-hold-migration-smoke.cjs
+```
+
+These tests retain append-only fixture history in that disposable database;
+discard only test-owned resources afterward. The migration smoke uses and removes
+its own unique schema and verifies existing true/false legacy holds unchanged.
+Do not run this against shared business data or roll back to boolean-only writers
+after owned holds exist. Coordinated cutover and live authority acceptance remain pending.

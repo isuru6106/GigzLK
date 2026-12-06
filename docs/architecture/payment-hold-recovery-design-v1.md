@@ -2,8 +2,61 @@
 
 Status: Member 3 design proposal, revision 1, December 6, 2026.
 Milestone: PAY-14.D1. Baseline: `6e90950` (PR #247 merge).
-This is a reviewable storage/transaction design, not implemented persistence,
-an accepted cross-service policy or permission to dispatch financial work.
+The original D1 design record is retained below. F1 now implements isolated
+persistence as described in the supplement; neither stage establishes accepted
+cross-service policy or permission to dispatch live financial work.
+
+## PAY-14.F1 isolated implementation supplement
+
+Implementation baseline: `aa76ee0` (#248 merge). The original D1 sections below
+are the design record; this supplement records the user's subsequently authorized
+isolated semantics. Cross-service review/live acceptance remains pending.
+
+- `PaymentHold` is keyed by verified owning service plus a stable UUID reference
+  supplied on placement. This refines D1's proposed Payment-generated reference:
+  no reviewed wire contract fixed issuance, and the user explicitly authorized
+  stable owner/reference identity for isolated work. A reference is accepted and
+  permanently reserved by Payment only when placement commits. Exact live issuance
+  and transport remain open with Member 4.
+- The immutable resource binding contains payment, assignment, Contract, distinct
+  assignment/accepted-Contract revisions, case and placement decision reference.
+  A removal's decision is saved in its operation binding, not substituted for the
+  original placement decision. Later lifecycle revisions must be revalidated by
+  future authority adapters; they must not overwrite the original bound context.
+- `PaymentHoldOperation` persists `(ownerScope, operationId)`, binding version 1,
+  immutable scalar business fields and the terminal execution snapshot. Updated
+  assertions/session IDs/transport credentials are neither persisted nor retry keys.
+  Durable delegated/background identity and approved renewal mechanisms remain
+  live-contract dependencies; the foundation implements service-owned scope only.
+- Exact operation retries recover saved results after current attempt/disclosure
+  checks. A new identical placement on an active reference is a no-op `PLACED`;
+  different resource/placement bindings conflict. A new placement on a removed
+  reference returns `HOLD_REMOVED`; a new hold requires a new reference.
+- Exact removal retries recover their saved result. New removal of a removed hold
+  returns `ALREADY_REMOVED` after current mutation checks. Unknown removal returns
+  `HOLD_NOT_FOUND`, saves only that operation's result and creates no hold tombstone.
+  Its later exact retry still returns the historical result, even after placement.
+- `PLACED`/`REMOVED` are isolated outcome codes, not approved HTTP vocabulary.
+  `PAYMENT_RELEASED` and `PAYMENT_BINDING_NOT_FOUND` do not confirm any hold change.
+  Historical saved outcomes never assert current hold state or release eligibility.
+- Reference bindings/removal history and operation outcomes are protected by
+  database triggers, including truncation protection. No expiry/purge is added.
+  Payment version changes only when an owned restriction actually changes.
+- Operation advisory lock then Payment row lock, serializable transactions,
+  three bounded conflict attempts and current checks after both lock waits protect
+  local atomicity. Prisma raw-lock serialization/deadlock SQLSTATEs are explicitly
+  classified. This is not external authorization atomicity through commit.
+- Release, approval, legacy approval primitive and simulated payout now account
+  for active owned holds as well as the unchanged legacy boolean. Read responses
+  preserve their existing shape and show the effective restriction. Removing an
+  owned hold never clears the legacy field or invokes release/refund/payout.
+- Runtime registers only a default-denying `PaymentHoldAuthority`; the accepting
+  authority exists only in tests. There is no hold HTTP controller or dispatcher.
+  The migration is additive; shared deployment/migration and mixed-binary cutover
+  remain gated. Never roll back to writers that only inspect the legacy boolean.
+
+Verification evidence is maintained in the primary Member 3 checklist. The
+future-test matrix in D1 below is not a claim that every live contract is tested.
 
 Related proposals: [coordination](../api/dispute-payment-coordination-v1.md)
 and [authority revision 1](../api/dispute-cross-service-authority-v1.md).

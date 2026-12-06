@@ -1,6 +1,8 @@
 import type { Payment } from '../generated/prisma/client';
 
-export function toPaymentResponse(payment: Payment) {
+export function toPaymentResponse(
+  payment: Payment & { ownedHolds?: { removedAt: Date | null }[] },
+) {
   return {
     paymentId: payment.id,
     assignmentId: payment.assignmentId,
@@ -8,7 +10,9 @@ export function toPaymentResponse(payment: Payment) {
     currency: payment.currency,
     fundedAt: payment.fundedAt?.toISOString() ?? null,
     approvedAt: payment.approvedAt?.toISOString() ?? null,
-    holdActive: payment.holdActive,
+    holdActive:
+      payment.holdActive ||
+      (payment.ownedHolds?.some((hold) => hold.removedAt === null) ?? false),
     releasedAt: payment.releasedAt?.toISOString() ?? null,
     version: payment.version,
     createdAt: payment.createdAt.toISOString(),

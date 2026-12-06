@@ -26,6 +26,30 @@ model Payment {
   updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
   releaseJournal  ReleaseJournal?
   simulatedPayout SimulatedPayout?
+  ownedHolds      PaymentHold[]
+}
+
+model PaymentHold {
+  ownerScope    String    @db.VarChar(200)
+  holdReference String    @db.Uuid
+  paymentId     String    @db.Uuid
+  binding       Json
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  removedAt     DateTime? @db.Timestamptz(3)
+  payment       Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@id([ownerScope, holdReference])
+  @@index([paymentId, removedAt])
+}
+
+model PaymentHoldOperation {
+  ownerScope    String   @db.VarChar(200)
+  operationId   String   @db.Uuid
+  binding       Json
+  result        Json
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([ownerScope, operationId])
 }
 
 enum AccountingSide {
