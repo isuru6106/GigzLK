@@ -137,6 +137,73 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       }
       assert.equal((await get('q=poster', false)).status, 401);
     });
+
+    await t.test('reads an exact open job without exposing private application or draft fields', async () => {
+      const expected = await jobs.read(principal, fixtures[0].id.toUpperCase());
+      assert.equal(expected.id, fixtures[0].id);
+      const response = await fetch(base + '/' + fixtures[0].id, {
+        headers: { Authorization: 'Bearer ' + accessToken },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const body = await response.json();
+      assert.deepEqual(body, { ...expected, publishedAt: expected.publishedAt.toISOString() });
+      assert.deepEqual(Object.keys(body).sort(), ['id', 'publisherId', 'title', 'description',
+        'budgetMinor', 'publishedAt', 'state', 'revision'].sort());
+    });
+    await t.test('conceals closed, draft and missing jobs, including from their publisher', async () => {
+      const draftOwner = { accountId: randomUUID(), audience: 'MARKETPLACE' };
+      const { JobDrafts } = require('../dist/job-drafts');
+      const draft = await new JobDrafts(pool).create(draftOwner, { requestId: randomUUID(),
+        title: 'Private detail', description: 'Must remain hidden', budgetMinor: 100 });
+      const closedOwner = (await pool.query('SELECT publisher_id FROM marketplace_job WHERE id=$1',
+        [fixtures[3].id])).rows[0].publisher_id;
+      await assert.rejects(() => jobs.read({ accountId: closedOwner, audience: 'MARKETPLACE' }, fixtures[3].id),
+        error => error.getStatus() === 404);
+      let missingBody;
+      for (const id of [randomUUID(), fixtures[3].id, draft.id]) {
+        const response = await fetch(base + '/' + id, { headers: { Authorization: 'Bearer ' + accessToken } });
+        assert.equal(response.status, 404);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        const body = await response.json();
+        if (missingBody) assert.deepEqual(body, missingBody);
+        missingBody = body;
+      }
+    });
+    await t.test('detail requests reject malformed IDs, query overrides and invalid access proof', async () => {
+      for (const suffix of ['/bad', '/' + fixtures[0].id + '?publisherId=' + principal.accountId,
+        '/' + fixtures[0].id + '?state=CLOSED', '/' + fixtures[0].id + '?q=a&q=b']) {
+        const response = await fetch(base + suffix, { headers: { Authorization: 'Bearer ' + accessToken } });
+        assert.equal(response.status, 400);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+      }
+      for (const token of [null, 'invalid', (() => {
+        const expired = encode({ alg: 'RS256', typ: 'at+jwt', kid: 'search-test' }) + '.' + encode({
+          iss: issuer, sub: principal.accountId, sid: randomUUID(), aud: 'marketplace',
+          jti: randomUUID().replaceAll('-', ''), iat: now - 300, exp: now - 1, auth_time: now - 301, amr: ['pwd'],
+        });
+        return expired + '.' + sign('sha256', Buffer.from(expired), privateKey).toString('base64url');
+      })()]) {
+        const response = await fetch(base + '/' + fixtures[0].id,
+          { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+        assert.equal(response.status, 401);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+      }
+    });
+    await t.test('detail validation precedes storage and database failures stay generic', async () => {
+      let queries = 0;
+      const unavailable = new JobPublication({ async query() { queries++; throw new Error('private database diagnostic'); } });
+      await assert.rejects(() => unavailable.read({ ...principal, audience: 'ADMIN' }, fixtures[0].id),
+        error => error.getStatus() === 401);
+      for (const id of [null, 1, 'bad', fixtures[0].id + "' OR 1=1 --"]) {
+        await assert.rejects(() => unavailable.read(principal, id), error => error.getStatus() === 400);
+      }
+      assert.equal(queries, 0);
+      await assert.rejects(() => unavailable.read(principal, fixtures[0].id), error =>
+        error.getStatus() === 503 && error.getResponse().code === 'MARKETPLACE_UNAVAILABLE' &&
+        !JSON.stringify(error.getResponse()).includes('private database diagnostic'));
+      assert.equal(queries, 1);
+    });
   } finally {
     if (app) await app.close();
     await pool.end();

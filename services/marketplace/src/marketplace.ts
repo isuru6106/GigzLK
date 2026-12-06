@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -69,6 +70,27 @@ function requiredText(value: unknown, maxLength: number, name: string): string {
 
 export class JobPublication {
   constructor(private readonly pool: Pool) {}
+
+  async read(principal: MarketplacePrincipal, jobId: string): Promise<PublishedJob> {
+    accountId(principal);
+    if (typeof jobId !== 'string' || !uuidPattern.test(jobId)) {
+      throw new BadRequestException('Invalid job ID');
+    }
+    let rows: PublishedJob[];
+    try {
+      ({ rows } = await this.pool.query<PublishedJob>(
+        `SELECT ${jobColumns} FROM marketplace_job WHERE id = $1::uuid AND state = 'OPEN'`,
+        [jobId.toLowerCase()],
+      ));
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'MARKETPLACE_UNAVAILABLE', message: 'Job lookup is unavailable',
+      });
+    }
+    // Closed, draft and missing identities are undiscoverable through this read.
+    if (!rows[0]) throw new NotFoundException('Job unavailable');
+    return rows[0];
+  }
 
   async list(principal: MarketplacePrincipal, limit = 20, after?: string, filters: JobSearchFilters = {}) {
     accountId(principal);

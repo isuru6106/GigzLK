@@ -49,6 +49,24 @@ do not grant write access. The test uses a local signing key and synthetic
 write authority. A live write-authority adapter, route review, and BFF wiring are still
 required before deployment.
 
+## Open-job detail increment
+
+`GET /internal/v1/marketplace/jobs/{jobId}` returns the same discovery fields as
+job listing: id, publisherId, title, description, budgetMinor, publishedAt, state
+and revision. It requires the existing Marketplace access-token verification,
+accepts a UUID job ID and no query parameters, and returns only OPEN jobs.
+Closed jobs, unpublished drafts and missing IDs have the same 404 response,
+including for the publisher; this is not a private owner-history endpoint.
+Malformed IDs/queries return 400, invalid access proof 401, and failed storage
+lookup 503 MARKETPLACE_UNAVAILABLE without database diagnostics. Responses,
+including handled failures, use no-store.
+
+This extends the isolated HTTP module, not the gated standalone runtime. Like
+job listing, the verifier establishes signed access proof rather than a live
+current-session check. Live session/disclosure policy, BFF wiring and frontend
+acceptance remain pending. Tests in test/job-search.cjs use real PostgreSQL and
+local signing keys; they do not establish browser or live Auth integration.
+
 ## Auth state adapter
 
 Supply `AuthSessionWriteAuthority(endpoint, serviceAssertion, permissions)`

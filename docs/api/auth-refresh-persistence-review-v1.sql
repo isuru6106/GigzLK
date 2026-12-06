@@ -1,4 +1,4 @@
--- REVIEW ONLY, revision 1, 6 December 2026. NOT an Auth migration.
+-- REVIEW ONLY, revision 2, 6 December 2026. NOT an Auth migration.
 -- Do not apply to shared/live databases. No grants, cleanup or runtime wiring.
 -- Companion: auth-refresh-persistence-review-v1.md.
 -- Candidate names/types/constraints await Member 4 review.
@@ -55,6 +55,8 @@ CREATE TABLE auth_refresh_credential (
   UNIQUE (family_id, generation),
   UNIQUE (id, family_id, generation),
   UNIQUE (id, family_id, generation, successor_id),
+  -- Deliberate equality: every credential uses the original family/session
+  -- deadline, not merely a deadline less than it. No separate idle expiry.
   FOREIGN KEY (family_id, expires_at) REFERENCES auth_refresh_family (id, expires_at)
     ON UPDATE RESTRICT ON DELETE RESTRICT,
   FOREIGN KEY (successor_id, family_id, successor_generation)
@@ -76,6 +78,8 @@ CREATE TABLE auth_refresh_operation (
   session_id uuid NOT NULL,
   family_id uuid NOT NULL,
   source_credential_id uuid NOT NULL UNIQUE,
+  -- Generation 2147483647 is terminal for NEW rotations. Existing-operation
+  -- lookup and revocation do not require source_generation < maximum.
   source_generation integer NOT NULL CHECK
     (source_generation >= 0 AND source_generation < 2147483647),
   target_generation integer NOT NULL CHECK (target_generation = source_generation + 1),
