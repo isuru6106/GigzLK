@@ -154,8 +154,8 @@ of unimplemented refresh or every scenario above. No rehearsals were rerun here.
 | --- | --- | --- |
 | Inventory of existing lock/write sequences | Member 2 | Recorded here from the stated source revision; engine traces pending |
 | Final combined order, transaction boundaries and retry policy | Member 2 / Member 4 | OPEN; no refresh persistence/rotation implementation approved |
-| Token format, purpose/version separation and SHA-256 versus HMAC | Member 2 / Member 4 | OPEN explicit review; refresh revision 2 recommendation is not final approval |
-| Retention, quotas, exhaustion, lookup-key lifecycle and restore fencing | Member 2 / Member 4 | OPEN; existing admission constants are not refresh capacity estimates |
+| Token format and purpose-separated SHA-256 | Member 2 / Member 4 | Member 4 explicitly supports the isolated primitive in the conversation-supplied review; no HMAC lookup key selected. Persistence uniqueness and collision handling still require review |
+| Retention, quotas, exhaustion and restore fencing | Member 2 / Member 4 | OPEN; existing admission constants are not refresh capacity estimates |
 | BFF continuity, operation custody and stale-result fencing | Member 1 / Member 2, platform review Member 4 | OPEN complete protocol; no verified BFF implementation inventory |
 | No retained Auth response recovery direction | Member 1 decision recorded in refresh revision 2 | Selected direction only; full fencing/revocation/re-login protocol still pending |
 

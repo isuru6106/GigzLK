@@ -1,10 +1,12 @@
 # Refresh persistence review packet v1
 
-Status: candidate DDL and ordering, not accepted or implemented persistence.
+Status: revision 2; candidate DDL and ordering, not accepted or implemented persistence.
 Owner: Member 2; reviewers: Members 4 and 1. Date: 6 December 2026.
 Local code baseline: `5f640bf`; fetched main reviewed: `30fdc90`.
 Auth/Contract source is unchanged between these baselines except the local token
-format helper. The digest helper is additional uncommitted work.
+format helper. Follow-up primitive commit `22523cb` is published in draft PR #251;
+the four revision-1 review artifacts merged in PR #250 at `30a23f2`. This revision
+records Member 4's supplied review; it does not claim another remote-source audit.
 
 Review artifacts:
 
@@ -23,7 +25,8 @@ to run it against a shared database. No route, grant, migration or cleanup is ad
 | Digest | Accepted SHA-256 purpose/zero-byte/token construction, version gr1-sha256-v1; unique version/digest | Primitive supported by Member 4; persistence constraints await review |
 | Operation identity | Primary key caller issuer + UUID operation ID; immutable binding, one operation per source | Members 1/2: UUID wire format still proposed |
 | Family | One per attempt-bound session; composite FKs bind account, audience, attempt, original expiry and caller/context | Members 2/4: constraints/index cost and populated-schema adoption |
-| Generations | Nonnegative PostgreSQL integer, no wrap; source must be below 2147483647, target exactly source+1 | Members 2/4: bound and exhaustion review |
+| Credential expiry | Equality with the original family/session expiry; no independent shorter refresh deadline or idle policy in this revision | Member 2 selects this candidate; Member 4 reviews the existing equality FK |
+| Generations | Nonnegative integer; generation 2147483647 denies NEW rotation, never wraps or automatically creates another family; authorized lookup/revocation remain possible | Member 2 selects terminal behavior; Member 4 reviews/test evidence pending |
 | Successor | Composite source/successor FKs enforce same family and next generation; one predecessor/operation per successor | Members 2/4: deferred checks and implicit waits need tests |
 | Security changes | Atomically revoke affected AuthSession rows and refresh families, including legacy sessions in scope | Members 2/4: bulk membership/order and legacy writers remain blockers |
 | Retention | No deletion supported in this candidate; preserve all identities and unresolved evidence | Members 1/2/4: bounded retention, quotas and release proof still OPEN |
@@ -88,7 +91,7 @@ refresh. Existing R writers/cleanup remain under their existing C coordination.
 | Interaction | Required analysis/test before acceptance |
 | --- | --- |
 | Namespace/reservation cleanup | Existing C/N/R/T paths plus new family references; RESTRICT must block unsafe deletion, never cascade away unresolved evidence |
-| Older attempt/session/recovery helpers | T/A/S without C; never request C after holding those rows. Decide coordination adoption or explicit compatible exclusion |
+| Older attempt/session/recovery helpers | Current T/A/S paths bypass C; selected prerequisite is C at transaction entry for every affected writer before enabling bulk operations; migration and blocking tests still pending |
 | Duplicate rotation | Serialize under C/F and source; exact committed O lookup before new-mutation eligibility; conflicting ID/binding cannot rotate |
 | Bulk revocation/password change | C, all relevant T in stable UUID order, A, S in stable order, F in stable order. Recheck membership; older writers bypassing C must be fenced/coordinated before this can be safe |
 | FK/index waits | Parent key checks, successor self-FKs, deferred current-generation checks, unique digest and caller/operation conflicts; trace actual locks and both commit orders |
@@ -101,13 +104,33 @@ calls while holding these locks without separate review.
 
 ## Existing-operation recovery
 
-Discover O by caller-scoped identity, validate current caller/context disclosure
-authority and its immutable binding, then acquire the compatible locks for its
-stored associations and reread. Return historical non-secret metadata separately
-from current session validity. Do not require the source to remain active, current
-or unexpired; it was consumed by the committed operation. Never replay successor
-credentials. Retained F/H/O rows support this candidate; post-cleanup lookup needs
-an approved tombstone/retention design before deletion is enabled.
+Proposed exact metadata path, including after expiry/revocation:
+
+1. Verify/admit the service assertion once. Require separately validated context
+   authority and a current outcome-disclosure grant; possession of an operation
+   ID is insufficient. Make an ordinary discovery read using callerIssuer and
+   operationId, without applying live-credential, expiry or generation eligibility.
+2. Copy the stored immutable associations. Acquire C through the existing helper
+   (including N rollover), then T, A, S, F, source H and O with FOR UPDATE in that
+   order. No lock is held on O during discovery; never acquire C after O.
+3. Reread O and all links. Compare the full original binding. Missing/inconsistent
+   parents, control disabled, or lock/storage failure produce unresolved/unavailable
+   processing, never a replacement rotation. This design deliberately fails
+   unavailable if C is disabled; maintenance lookup bypassing C is not approved.
+4. Recheck current disclosure permission through the reviewed bounded authority
+   adapter. Return only the stored historical outcome and a separately evaluated
+   current session status (including expired/revoked), not successor credentials.
+   Reconciliation authority after expiry/revocation must be an explicit worker
+   grant scoped to caller/context/session/family/operation; it must not require
+   pretending the original delegated user session is active.
+
+The worker grant, proof representation and final authorization time boundary are
+OPEN with Members 1/2. No accepting worker adapter is implemented. This candidate
+must not introduce external network calls while locks are held; if current grant
+verification requires them, the transaction/disclosure design needs revision.
+Retained F/H/O support the proposed path; post-cleanup lookup needs an approved
+tombstone/retention design before deletion is enabled. Generation exhaustion,
+source consumption and expiry never trigger new-mutation checks on this path.
 
 A missing, concealed, denied or unavailable O remains unresolved and grants no new
 rotation. Reconciliation-worker disclosure after expiry/revocation needs separate
@@ -133,6 +156,48 @@ Do not commit a partial batch while claiming logout-all/password revocation is
 complete. Exact workload limits, membership stability and all older issuance paths
 must be reviewed before implementing this candidate bulk transaction.
 
+### Selected coordination prerequisite
+
+Before enabling bulk security changes, bring every affected issuance, cancellation,
+revocation and deletion writer into the C-first protocol at transaction entry,
+including MarketplaceSessionService, AttemptSessionService and recovery helpers.
+Do not acquire C midway through an existing T/A/S transaction. This is a proposed
+code prerequisite, not a claim that the older helpers have been changed.
+
+With all relevant writers coordinated, hold C while discovering the affected
+account's sessions/attempts, lock all T by UUID, then A, all S by UUID and all F by
+UUID, and recheck the complete set before mutation. A writer can then occur only
+before or after that C boundary. Reject enabling bulk operations if any active
+writer, account-status/password writer or authorized delete path can bypass it.
+Direct administrative SQL requires separate reviewed maintenance controls.
+Migration of these writers and blocking traces remain Members 2/4's prerequisite;
+no stable-membership claim applies to the current code.
+
+## Exact binding and generation/expiry rules
+
+- The immutable request identity is callerIssuer + operationId. Immutable input
+  binding is audience, internal contextBinding, sessionId, familyId,
+  sourceCredentialId and sourceGeneration. UUID operation IDs remain a wire-format
+  candidate. Service subject/key/audience authentication must match the reviewed
+  registration; a valid assertion alone does not establish these resource links.
+- Immutable committed-result binding adds targetGeneration and successorCredentialId;
+  both credential IDs resolve fixed digest versions through their immutable rows.
+  Outcome and committedAt are immutable. The BFF cannot supply the successor as
+  authority: Auth allocates it atomically. Reused identity with changed input
+  binding conflicts without rotation or disclosing the other binding.
+- Assertion audience and delegated session audience remain separate protocol
+  values. Family/operation audience is MARKETPLACE, not the service-assertion
+  receiver audience. BFF selection generation and worker fencing remain local;
+  they are not added to Auth's immutable operation input in this revision.
+- Credential expiry EQUALS family/session expiry in this candidate. This narrows
+  the previous no-later-than bound. A shorter idle/credential policy needs another
+  reviewed constraint/protocol revision; rotation never moves the original deadline.
+- At generation 2147483647, reject a new rotation before entropy/signing/writes;
+  retain the existing family and history. No wrap, reset, replacement family or
+  automatic re-login. Authorized metadata lookup and revocation remain available
+  subject to their own grants, even at that generation. Capacity exhaustion is
+  also separate from maximum-generation handling.
+
 ## Retention, exhaustion and restore gates
 
 - Member 2 with Member 4: propose per-record byte/count caps and bounded admission;
@@ -146,12 +211,58 @@ must be reviewed before implementing this candidate bulk transaction.
 - Member 2: no cleanup SQL/worker until release/tombstone rules are accepted;
   indefinite preservation here is a review-stage gate, not a production capacity plan.
 
+| Required budget/lifecycle decision | Concrete review-stage behavior | Owner / remaining blocker |
+| --- | --- | --- |
+| Family/credential/operation count and bytes, per caller and global | New persistence writes stay disabled until caps and admission checks are reviewed; no invented traffic values | Member 2 proposes measured row/index estimates; Member 4 supplies capacity budget |
+| Unresolved operation/revocation work | Preserve original identities and all necessary associations; deny new work at a future cap rather than evict evidence | Members 1/2 provide unresolved-reference inventory and release proof |
+| Lookup under write exhaustion | Reserve execution/storage headroom for authorized reconciliation; do not turn failed lookup into absence | Members 2/4 must specify reserved budget and database failure behavior before enablement |
+| Session/attempt/account deletion | Refresh RESTRICT FKs and delete guards deliberately block ordinary linked deletion/cascade; do not disable constraints or promise deletion success | Members 1/2/4 must agree reference release, tombstones and privacy lifecycle before deletion is implemented |
+| Restore authority | Traffic stays denied after rollback until independently protected restore fencing is verified; restored C epoch alone is not authority | Member 4 defines external authority/ownership and runbook; Members 1/2 review credential/context invalidation |
+
+No released-record deletion is authorized by this packet. A future release must
+cover BFF stores/outboxes/retries/worker claims/backups, preserve duplicate identity
+protection and prevent late references from being recreated. Required numeric
+budgets and an independently protected restore authority remain explicit blockers,
+not decisions silently accepted by merging this document.
+
 ## Required verification, not yet performed
 
-Apply candidate DDL only in an explicitly authorized disposable review database
-against real base migrations; test constraints and rollback. Then use independent
-connections and barriers for cleanup, bulk revocation, password change, duplicate
-rotations, digest collisions, failures and both commit orders. Observe FK/index
-blocking, deferred-constraint failure and deadline-crossing waits. Test exact
-outcome lookup after source consumption and distinguish unavailable state from
-absence. This packet claims none of those results.
+1. Use a fresh, uniquely named, loopback-only PostgreSQL 17 database and dedicated
+   temporary roles. Apply all real [Auth base migrations](../../services/auth/prisma/migrations)
+   from `20261019105617_init_auth` through
+   `20261203_pause_new_auth_reservations` in tracked order; verify migration history
+   and existing session/account constraints. Do not replace them with lookalike tables.
+2. In a disposable harness only, load candidate DDL into an enclosing transaction
+   without its review-file transaction wrapper, execute fixtures/negative cases,
+   and SET CONSTRAINTS ALL IMMEDIATE to force deferred checks. Isolate negative
+   cases with transaction/savepoint rollback so one failure does not mask others.
+   Roll back afterward.
+   A separate disposable committed setup is required for two-connection races;
+   passing a rollback-only run is not evidence for COMMIT behavior.
+3. Reject wrong session/attempt/account/context/audience, shorter AND longer
+   credential expiry, malformed/duplicate digest version/value, cross-family or
+   skipped-generation successors, absent operation for consumed source, changed
+   operation binding, illegal updates and deletes. Verify atomic rollback and no
+   adoption of colliding rows. Test generation-zero/current-account-version rules
+   through transaction code, not by claiming the DDL enforces them.
+4. Use independent connections, explicit barriers and bounded waits for identical
+   and conflicting rotations (including same operation ID across families), both
+   rotation/revocation and rotation/password-change commit orders, older writer
+   coordination, namespace rollover, R-before-T cleanup and account cascade deletion.
+   Record pg_locks/pg_stat_activity wait relationships, unique-index/FK waits and
+   deferred checks. Do not infer the graph from timing-only sleeps.
+5. Verify metadata lookup after source consumption, expiry, revocation and maximum
+   generation under authorized/denied/unavailable worker policy. Verify new rotation
+   at maximum generation performs no mutation and never resets the family.
+6. Inject statement failure, deferred-constraint/commit failure, disconnect and
+   uncertain acknowledgement. Preserve operation identity; no password-verification
+   or rotation retry is inferred. Test deadline-crossing waits separately from
+   physical-COMMIT claims and verify no credential appears in reports.
+7. Once capacity/release/restore rules are accepted, exercise limits without losing
+   unresolved lookup, late work after cleanup, and restore from a pre-revocation
+   backup with traffic denied until protected fencing succeeds. Until then these
+   scenarios remain blocked rather than being represented by accepting doubles.
+
+No step above was executed for this revision. A future harness must identify its
+exact candidate SQL/source revision and distinguish real persistence/locking
+evidence from synthetic authority and unimplemented production orchestration.

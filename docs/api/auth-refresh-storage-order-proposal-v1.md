@@ -1,6 +1,6 @@
 # Auth refresh storage and transaction-order proposal v1
 
-Status: PROPOSED, revision 4, 6 December 2026. Not implementation approval.
+Status: PROPOSED, revision 5, 6 December 2026. Not implementation approval.
 Owner: Member 2. Reviewers: Member 4 (database, keys, limits and restore),
 Member 1 (BFF binding, custody and uncertainty handling).
 Source baseline: `c71dbd070ae9aa22d9f4d774cc7bf86d0a1b3d16`.
@@ -10,7 +10,13 @@ Read with the [actual lock inventory](auth-refresh-lock-review-v1.md) and
 types, constraints and ordering below are candidates. No migration, endpoint,
 worker, generated client or runtime configuration is added by this document.
 
-Revision 4 adds a [concrete DDL/combined-graph review packet](auth-refresh-persistence-review-v1.md)
+Revision 5 follows Member 4's review of the [concrete DDL/combined-graph packet](auth-refresh-persistence-review-v1.md).
+It selects credential/session expiry equality, terminal generation behavior and
+C-first legacy-writer coordination as candidates for review, and specifies a
+metadata-recovery path and PostgreSQL verification plan. Numeric budgets,
+worker disclosure grants, release/deletion and protected restore authority remain
+owner-assigned blockers; no database validation or implementation is claimed.
+Revision 4 added that packet
 and [unapplied candidate SQL](auth-refresh-persistence-review-v1.sql). Member 4's
 subsequent conversation-supplied confirmation accepts the purpose-separated
 SHA-256 credential primitive under its stated conditions. The local digest
@@ -45,8 +51,9 @@ session, generation or context identifier cannot establish ownership.
 | Session issuance binding | Persist the credential version at issuance, or use the family's immutable version with reviewed current-session semantics | Choose one authoritative rule for refresh and access/session checks. Do not backfill an unknown version as current |
 | Account/audience security fence | Durable version/epoch for logout-all if selected separately from password credentialVersion | Exact representation remains open. Password changes and audience-scoped logout-all have different scopes; do not accidentally revoke or preserve the wrong audience |
 
-Candidate timestamp invariants: credential expiry never exceeds family/session
-expiry; family expiry equals the original session deadline; successful refresh
+Candidate timestamp invariants: credential expiry equals family/session
+expiry, selecting equality from the earlier no-later-than bound; family expiry
+equals the original session deadline; successful refresh
 does not move authenticatedAt or extend that deadline. Timestamp equality denies
 new rotation. Proposed generation advancement is exactly one, conditional on the
 expected current generation and active source credential.
