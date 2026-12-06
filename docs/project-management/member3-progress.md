@@ -28,7 +28,25 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current milestone is SCH-07.P1 on `f9f9ec3` (#252 merge). #252's Notification and
+Current milestone is SCH-07.P2 on `c765eab` (#257 merge). All three #257
+source-head checks passed; merge/local main are verified. Member 2's latest
+user-forwarded error proposal is implemented as explicit source-aware mapping,
+not a runtime HTTP endpoint: inbound invalid proof 401, missing service operation
+grant 403, outbound Auth/Contract proof rejection dependency 503, authoritative
+user rejection 401 and post-admission/session concealed resource denial 404.
+Upstream proof/grant enum codes and dependency origin remain in internal typed
+diagnostics/safe warnings only. Unknown/local-context/storage errors remain
+unmapped pending agreement. The test-only HTTP host does not alter live routing;
+runtime verifier/permission/registration and joint integration gates remain open.
+Final Operations Maven verify/packaging passed 338 tests with zero failures,
+errors or skips against newly created PostgreSQL. The 20 new mapping cases cover
+status/code/no-store responses, stage guards, safe internal diagnostics and
+disclosure precedence. Runtime default-denial/HTTP security and all repository
+regressions passed. Local links and final tracked/new-file whitespace checks
+passed. Resources were cleaned up; no shared data/credentials changed. Review,
+hosted CI, commit/merge and local-main gates for P2 remain pending.
+
+Previous milestone was SCH-07.P1 on `f9f9ec3` (#252 merge). #252's Notification and
 container checks passed and local main includes it. The
 [isolated schedule-read policy](../api/schedule-read-policy-v1.md) implements the
 user-authorized Member 2 participant/permission/lifecycle/concealment direction
@@ -43,7 +61,8 @@ with zero failures/errors/skips and packaging, including 36 new real-policy case
 with synthetic authority, 38 request-bound cases, runtime non-registration and
 business HTTP denial. Documentation-link and final diff/whitespace checks passed.
 No real-authority joint acceptance, new HTTP mapping or hosted CI result is claimed;
-review/CI/merge/local-main gates for SCH-07.P1 remain pending.
+SCH-07.P1 merged as #257 with all three checks passed and local main updated;
+required independent review/policy acceptance remains Needs verification.
 
 Previous work was NOT-07.F1 on `e56a8da` (#249 merge). Both #249 hosted checks
 passed and local main includes it. The
@@ -119,7 +138,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `f9f9ec3`, including #249 and #252, before SCH-07.P1. |
+| Local main | Updated to `c765eab`, including #249, #252 and #257, before SCH-07.P2. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
@@ -194,8 +213,9 @@ transport and recipient/disclosure contracts remain acceptance work.
 Use the primary checklist's current milestone and ordered priorities. The user
 selected DEL-03 packaging, PAY-14.F1 and NOT-07.F1 before this SCH-07.P1 milestone.
 The isolated schedule-read policy now makes participant permission, lifecycle,
-concealment and point-in-time disclosure explicit. Remaining service-error mappings
-and live permission/admission adapters still require agreement and joint tests.
+concealment and point-in-time disclosure explicit. P2 now implements the agreed
+source-aware proof/session/resource mapping. Remaining generic/local-context
+mappings and live permission/admission adapters still require agreement and joint tests.
 Live registration/verifier implementation and Member 1 delivery
 follow only after their gates are satisfied. Update the primary checklist in
 each relevant feature PR and record supporting evidence here only when useful.

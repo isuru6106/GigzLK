@@ -8,6 +8,8 @@ import lk.gigzlk.operations.authority.AssignmentContextClient;
 import lk.gigzlk.operations.authority.AuthSessionClient;
 import lk.gigzlk.operations.authority.AuthorityClientException;
 import org.springframework.security.access.AccessDeniedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Explicit, single-use composition for one request. Not a Spring bean.
@@ -15,6 +17,7 @@ import org.springframework.security.access.AccessDeniedException;
  * between requests. The runtime's unavailable adapter remains unchanged.
  */
 public final class RequestBoundScheduleReadAuthorization implements ScheduleReadAuthorization {
+    private static final Logger LOG = LoggerFactory.getLogger(RequestBoundScheduleReadAuthorization.class);
     private final InboundScheduleReadVerifier inbound;
     private final AuthSessionClient auth;
     private final AssignmentContextClient assignments;
@@ -22,6 +25,10 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
     private final Clock clock;
     private boolean used;
     private Attempt attempt;
+    private ScheduleReadErrorMapper.Stage failureStage = ScheduleReadErrorMapper.Stage.BEFORE_INBOUND;
+
+    /** Request-local stage for explicit error mapping; not a reusable authorization grant. */
+    public synchronized ScheduleReadErrorMapper.Stage failureStage() { return failureStage; }
 
     public RequestBoundScheduleReadAuthorization(InboundScheduleReadVerifier inbound, AuthSessionClient auth,
             AssignmentContextClient assignments, ScheduleReadPolicy policy, Clock clock) {
@@ -52,10 +59,9 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
         List<ScheduleSummary> snapshot;
         try { snapshot = List.copyOf(results); }
         catch (RuntimeException invalid) { throw denied(); }
+        var current = resolve(query);
         for (var row : snapshot)
             if (row.id() == null || !query.assignmentId().equals(row.assignmentId())) throw new SchedulesNotFoundException();
-
-        var current = resolve(query);
         if (!current.principal().equals(original.context().principal())
                 || !current.session().sessionId().equals(original.context().session().sessionId())
                 || !sameBinding(original.context().assignment(), current.assignment())) throw new SchedulesNotFoundException();
@@ -64,15 +70,26 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
     }
 
     private ScheduleReadPolicy.Context resolve(ScheduleListQuery query) {
+        failureStage = ScheduleReadErrorMapper.Stage.BEFORE_INBOUND;
         if (query == null || !query.assignmentId().matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) throw denied();
         var proof = inbound.verify(query);
         if (proof == null) throw denied();
-        var session = auth.check(proof.delegatedAccessToken());
+        failureStage = ScheduleReadErrorMapper.Stage.SERVICE_VERIFIED;
+        AuthSessionClient.Session session;
+        try { session = auth.check(proof.delegatedAccessToken()); }
+        catch (AuthorityClientException failure) {
+            if (outboundProofFailure(failure))
+                throw dependencyFailure(ScheduleReadDependencyException.Dependency.AUTH, failure);
+            throw failure;
+        }
         requireLiveSession(session);
+        failureStage = ScheduleReadErrorMapper.Stage.SESSION_VERIFIED;
         var assignmentId = UUID.fromString(query.assignmentId());
         AssignmentContextClient.Assignment assignment;
         try { assignment = assignments.lookup(assignmentId); }
         catch (AuthorityClientException failure) {
+            if (outboundProofFailure(failure))
+                throw dependencyFailure(ScheduleReadDependencyException.Dependency.CONTRACT, failure);
             if (failure.kind() == AuthorityClientException.Kind.ASSIGNMENT_NOT_FOUND)
                 throw new SchedulesNotFoundException();
             throw failure;
@@ -105,5 +122,14 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
     }
 
     private static AccessDeniedException denied() { return new AccessDeniedException("Schedule read access denied"); }
+    private static boolean outboundProofFailure(AuthorityClientException failure) {
+        return failure.kind() == AuthorityClientException.Kind.SERVICE_AUTH_INVALID
+                || failure.kind() == AuthorityClientException.Kind.SERVICE_ACCESS_DENIED;
+    }
+    private static ScheduleReadDependencyException dependencyFailure(ScheduleReadDependencyException.Dependency dependency,
+            AuthorityClientException failure) {
+        LOG.warn("Schedule-read dependency proof/grant rejected: dependency={} upstreamCode={}", dependency, failure.kind());
+        return new ScheduleReadDependencyException(dependency, failure.kind());
+    }
     private record Attempt(ScheduleListQuery query, ScheduleReadPolicy.Context context) {}
 }
