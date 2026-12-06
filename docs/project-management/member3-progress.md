@@ -28,12 +28,23 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
+Current milestone: PAY-14.D1, documentation-only isolated hold/recovery design.
+Local main advanced to `6e90950` after verifying #247 merged and all three
+source-head checks succeeded. The [design](../architecture/payment-hold-recovery-design-v1.md)
+records owner-scoped hold references, atomic terminal operation recovery,
+lock/revalidation order, financial writer coordination and conservative legacy
+restrictions. This is a proposal, with no application/migration changes or new
+runtime test claims. Storage-affecting duplicate and authority-binding decisions
+remain open before PAY-14.F1; live authority/routing remain gated. Review, CI as
+applicable, commit/merge and local-main delivery gates remain pending for D1.
+
 Post-DEL-03 follow-up: PR #246 merged as `cd98df7`; source `bf476e9` passed
 all five hosted jobs (Payment, Notification, Operations, real-authority rehearsal
-and container startup). The current CI-only branch starts at that fetched main.
-Local main remains at `0ae33de`. PAY-05.CI / NOT-03.CI add the existing broker
-and standalone-process checks to their respective workflows. Hosted CI, review,
-commit/merge and local-main delivery gates for this follow-up remain pending.
+and container startup). The previous CI-only branch started at that fetched main.
+Local main was then at `0ae33de`. PAY-05.CI / NOT-03.CI added the existing broker
+and standalone-process checks to their respective workflows. Its hosted CI,
+merge and local-main update are now verified through #247; required independent
+review/branch-policy acceptance remains Needs verification.
 The primary checklist contains the scoped dependency assessment for PAY-14,
 NOT-07, REV-01 and EMR-01; none is treated as a completed live integration.
 
@@ -52,7 +63,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `0ae33de`, including PRs #243 and #245, before the container branch was created. |
+| Local main | Updated to `6e90950`, including PRs #243, #245, #246 and #247, before PAY-14.D1. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
