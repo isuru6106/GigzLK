@@ -1,8 +1,8 @@
 import {
   BadRequestException, Body, Controller, DynamicModule, Header, HttpException,
-  Inject, Module, Param, Post, Req, ServiceUnavailableException, Get, Query, Patch, HttpCode,
+  Inject, Module, Param, Post, Req, Res, ServiceUnavailableException, Get, Query, Patch, HttpCode,
 } from '@nestjs/common';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
 import {
   MarketplaceAccessVerifier, type MarketplaceAccessKeys, type MarketplaceWriteAuthority,
@@ -59,6 +59,17 @@ class MarketplaceWriteController {
         minBudgetMinor: budgetFilter(query.minBudgetMinor),
         maxBudgetMinor: budgetFilter(query.maxBudgetMinor),
       });
+  }
+
+  @Get(':jobId')
+  @Header('Cache-Control', 'no-store')
+  async read(@Req() request: IncomingMessage, @Param('jobId') jobId: string,
+    @Query() query: Record<string, unknown>, @Res({ passthrough: true }) response: ServerResponse) {
+    response.setHeader('Cache-Control', 'no-store');
+    // Same authenticated discovery boundary as job listing, not an owner grant.
+    const principal = await this.access.verifyAuthorization(request.headersDistinct.authorization ?? []);
+    if (Object.keys(query).length) throw new BadRequestException('Unexpected job query');
+    return this.jobs.read(principal, jobId);
   }
 
   @Patch(':jobId')
