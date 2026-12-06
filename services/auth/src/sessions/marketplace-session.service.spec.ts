@@ -42,6 +42,7 @@ describe('MarketplaceSessionService', () => {
         status: 'ACTIVE',
         emailVerifiedAt: new Date('2026-11-18T10:00:00.000Z'),
         credentialVersion,
+        marketplaceAuthGeneration: 1,
       },
     ];
   }
@@ -80,6 +81,7 @@ describe('MarketplaceSessionService', () => {
       accountId,
       authenticatedAt,
       credentialVersion,
+      1,
     );
     expect(admissionLock.lockAdmissionControl).toHaveBeenCalledWith(
       transactionClient,
@@ -90,12 +92,47 @@ describe('MarketplaceSessionService', () => {
     ).toBeLessThan(queryRaw.mock.invocationCallOrder[0]);
   });
 
+  it('rejects a validation result from before Marketplace revocation', async () => {
+    queryRaw.mockResolvedValue([
+      { ...eligibleAccounts()[0], marketplaceAuthGeneration: 2 },
+    ]);
+    await expect(
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 0, -1, 1.5, NaN, 2147483648])(
+    'rejects missing/invalid supplied generation %#',
+    async (generation) => {
+      await expect(
+        service.createForAccount(
+          accountId,
+          authenticatedAt,
+          credentialVersion,
+          generation as number,
+        ),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
+
   it('does not read accounts or create sessions when control is unavailable', async () => {
     jest
       .mocked(admissionLock.lockAdmissionControl)
       .mockRejectedValue(admissionLock.admissionUnavailable());
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(queryRaw).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
@@ -103,7 +140,12 @@ describe('MarketplaceSessionService', () => {
 
   it('persists authentication time and a seven-day absolute deadline', async () => {
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).resolves.toEqual({
       sessionId,
       audience: 'marketplace',
@@ -135,6 +177,7 @@ describe('MarketplaceSessionService', () => {
           status: 'PENDING_VERIFICATION',
           emailVerifiedAt: null,
           credentialVersion,
+          marketplaceAuthGeneration: 1,
         },
       ],
     ],
@@ -146,6 +189,7 @@ describe('MarketplaceSessionService', () => {
           status: 'DISABLED',
           emailVerifiedAt: new Date('2026-11-18T10:00:00.000Z'),
           credentialVersion,
+          marketplaceAuthGeneration: 1,
         },
       ],
     ],
@@ -157,6 +201,7 @@ describe('MarketplaceSessionService', () => {
           status: 'ACTIVE',
           emailVerifiedAt: null,
           credentialVersion,
+          marketplaceAuthGeneration: 1,
         },
       ],
     ],
@@ -164,7 +209,12 @@ describe('MarketplaceSessionService', () => {
     queryRaw.mockResolvedValue(accounts);
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
     expect(create).not.toHaveBeenCalled();
@@ -179,7 +229,12 @@ describe('MarketplaceSessionService', () => {
     ]);
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toMatchObject({
       response: {
         code: 'INVALID_CREDENTIALS',
@@ -204,6 +259,7 @@ describe('MarketplaceSessionService', () => {
       accountId,
       authenticatedAt,
       credentialVersion,
+      1,
     );
 
     const rejection = expect(pending).rejects.toBeInstanceOf(
@@ -228,7 +284,7 @@ describe('MarketplaceSessionService', () => {
     'rejects an invalid credential version before database work: %p',
     async (version) => {
       await expect(
-        service.createForAccount(accountId, authenticatedAt, version),
+        service.createForAccount(accountId, authenticatedAt, version, 1),
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
       expect(transaction).not.toHaveBeenCalled();
@@ -249,6 +305,7 @@ describe('MarketplaceSessionService', () => {
       accountId,
       authenticatedAt,
       credentialVersion,
+      1,
     );
 
     expect(create).not.toHaveBeenCalled();
@@ -272,6 +329,7 @@ describe('MarketplaceSessionService', () => {
       accountId,
       authenticatedAt,
       credentialVersion,
+      1,
     );
 
     expect(create).toHaveBeenCalledWith({
@@ -295,7 +353,7 @@ describe('MarketplaceSessionService', () => {
     ['future date', new Date('2026-11-19T10:00:00.001Z')],
   ])('rejects an authentication time with %s', async (_label, value) => {
     await expect(
-      service.createForAccount(accountId, value, credentialVersion),
+      service.createForAccount(accountId, value, credentialVersion, 1),
     ).rejects.toMatchObject({
       response: {
         code: 'AUTH_UNAVAILABLE',
@@ -311,7 +369,12 @@ describe('MarketplaceSessionService', () => {
     jest.setSystemTime(sessionExpiresAt);
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
     expect(create).not.toHaveBeenCalled();
@@ -324,7 +387,12 @@ describe('MarketplaceSessionService', () => {
     });
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
 
     expect(create).not.toHaveBeenCalled();
@@ -338,7 +406,12 @@ describe('MarketplaceSessionService', () => {
       return Promise.resolve(eligibleAccounts());
     });
 
-    await service.createForAccount(accountId, suppliedTime, credentialVersion);
+    await service.createForAccount(
+      accountId,
+      suppliedTime,
+      credentialVersion,
+      1,
+    );
 
     expect(create).toHaveBeenCalledWith({
       data: {
@@ -359,7 +432,12 @@ describe('MarketplaceSessionService', () => {
     queryRaw.mockRejectedValue(new Error('PRIVATE_DATABASE_DETAILS'));
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toMatchObject({
       response: {
         code: 'AUTH_UNAVAILABLE',
@@ -374,7 +452,12 @@ describe('MarketplaceSessionService', () => {
     create.mockRejectedValue(new Error('PRIVATE_INSERT_DETAILS'));
 
     await expect(
-      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+      service.createForAccount(
+        accountId,
+        authenticatedAt,
+        credentialVersion,
+        1,
+      ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

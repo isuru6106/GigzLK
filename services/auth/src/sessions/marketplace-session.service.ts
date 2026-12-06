@@ -13,6 +13,7 @@ type LockedAccount = {
   status: string;
   emailVerifiedAt: Date | null;
   credentialVersion: number;
+  marketplaceAuthGeneration: number;
 };
 
 @Injectable()
@@ -25,6 +26,7 @@ export class MarketplaceSessionService {
     accountId: string,
     authenticatedAt: Date,
     credentialVersion: number,
+    marketplaceAuthGeneration: number,
   ): Promise<{
     sessionId: string;
     audience: 'marketplace';
@@ -39,7 +41,10 @@ export class MarketplaceSessionService {
         authenticatedAtMs < 0 ||
         authenticatedAtMs > Date.now() ||
         !Number.isSafeInteger(credentialVersion) ||
-        credentialVersion < 1
+        credentialVersion < 1 ||
+        !Number.isSafeInteger(marketplaceAuthGeneration) ||
+        marketplaceAuthGeneration < 1 ||
+        marketplaceAuthGeneration > 2_147_483_647
       ) {
         throw new Error('Invalid credential validation result.');
       }
@@ -50,7 +55,7 @@ export class MarketplaceSessionService {
       return await this.database.client.$transaction(async (transaction) => {
         await lockAdmissionControl(transaction);
         const accounts = await transaction.$queryRaw<LockedAccount[]>`
-          SELECT "id", "status", "emailVerifiedAt", "credentialVersion"
+          SELECT "id", "status", "emailVerifiedAt", "credentialVersion", "marketplaceAuthGeneration"
           FROM "Account"
           WHERE "id" = ${accountId}::uuid
           FOR UPDATE
@@ -62,7 +67,8 @@ export class MarketplaceSessionService {
           !account ||
           account.status !== 'ACTIVE' ||
           account.emailVerifiedAt === null ||
-          account.credentialVersion !== credentialVersion
+          account.credentialVersion !== credentialVersion ||
+          account.marketplaceAuthGeneration !== marketplaceAuthGeneration
         ) {
           throw new UnauthorizedException({
             code: 'INVALID_CREDENTIALS',

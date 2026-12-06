@@ -414,13 +414,13 @@ async function main() {
         const authority = { callerIssuer: caller, audience: 'MARKETPLACE', contextBinding: f.context };
         const recovery = new AuthSessionRecoveryService(database);
         let run;
-        if (name === 'account') run = () => new MarketplaceSessionService(database).createForAccount(f.account, new Date(), 1);
+        if (name === 'account') run = () => new MarketplaceSessionService(database).createForAccount(f.account, new Date(), 1, 1);
         if (name === 'attempt') {
           const attempt = randomUUID();
           await pool.query(`INSERT INTO "AuthLoginAttempt" (id,"callerIssuer",audience,"contextBinding","issuanceExpiresAt","recoveryExpiresAt")
             VALUES ($1,$2,'MARKETPLACE',$3,now()+interval '5 minutes',now()+interval '24 hours')`, [attempt, caller, f.context]);
           run = () => new AttemptSessionService(database).createForAttempt(authority, attempt,
-            { accountId: f.account, credentialVersion: 1, authenticatedAt: new Date() });
+            { accountId: f.account, credentialVersion: 1, marketplaceAuthGeneration: 1, authenticatedAt: new Date() });
         }
         if (name === 'cancel') run = () => recovery.cancelAttempt(authority, f.attempt);
         if (name === 'revoke') run = () => recovery.revokeSession(authority, f.session);
@@ -489,6 +489,7 @@ async function main() {
       await assert.rejects(() => new MarketplaceSessionRevocationService(rollbackDb, authority).revoke(proof),
         error => error.getResponse().code === 'AUTH_UNAVAILABLE');
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthSession" WHERE "accountId"=$1 AND "revokedAt" IS NOT NULL', [f.account])).rows[0].n, 0);
+      assert.equal((await pool.query('SELECT "marketplaceAuthGeneration" FROM "Account" WHERE id=$1', [f.account])).rows[0].marketplaceAuthGeneration, 1);
       // Deterministically exercise a clock fraction that PostgreSQL rounds UP
       // when persisted at millisecond precision, while JS Date truncates it.
       // Replace the trusted clock expression in this fixture only, preserving
@@ -511,6 +512,8 @@ async function main() {
       const timestamps = (await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE "accountId"=$1', [f.account])).rows;
       assert.ok(timestamps.every(row => row.revokedAt.getTime() === result.revokedAt.getTime()));
       assert.equal(result.revokedAt.toISOString(), fixedClock.replace('.123789Z', '.124Z'));
+      assert.equal((await pool.query('SELECT "marketplaceAuthGeneration", "credentialVersion" FROM "Account" WHERE id=$1', [f.account])).rows[0].marketplaceAuthGeneration, 2);
+      assert.equal((await pool.query('SELECT "credentialVersion" FROM "Account" WHERE id=$1', [f.account])).rows[0].credentialVersion, 1);
       assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [other.session])).rows[0].revokedAt, null);
       const now = Math.floor(Date.now() / 1000);
       await assert.rejects(() => new MarketplaceSessionStateService(database).checkVerifiedClaims({
@@ -560,7 +563,7 @@ async function main() {
           const pid = (await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;
           const value = await run(tx); ready(pid); await gate; return value;
         }, { timeout: 15000 }) } };
-        const create = db => new MarketplaceSessionService(db).createForAccount(f.account, new Date(), 1);
+        const create = db => new MarketplaceSessionService(db).createForAccount(f.account, new Date(), 1, 1);
         const revoke = db => new MarketplaceSessionRevocationService(db, authority).revoke(Symbol('fixture'));
         const first = (writerFirst ? create(held) : revoke(held)).then(value => ({ value }), error => { ready(null); return { error }; });
         const pid = await entered;
@@ -577,13 +580,102 @@ async function main() {
           assert.ok(waiter); await blocked({processID:waiter.pid}, {processID:pid});
         } finally { release(); }
         const [one,two] = await Promise.all([first,second]);
-        assert.equal(one.error,undefined); assert.equal(two.error,undefined);
-        const created = writerFirst ? one.value : two.value;
-        const revoked = (await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [created.sessionId])).rows[0].revokedAt;
-        if (writerFirst) assert.ok(revoked); else assert.equal(revoked,null);
-        // Explicit limit: this primitive revokes existing sessions; it does NOT
-        // fence a credential verification that creates a later session.
+        assert.equal(one.error,undefined);
+        if (writerFirst) {
+          assert.equal(two.error,undefined);
+          assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [one.value.sessionId])).rows[0].revokedAt);
+        } else {
+          assert.equal(two.error?.getResponse().code, 'INVALID_CREDENTIALS');
+          // Synthetic fixture representing fresh validation after the fence.
+          const generation = (await pool.query('SELECT "marketplaceAuthGeneration" FROM "Account" WHERE id=$1', [f.account])).rows[0].marketplaceAuthGeneration;
+          const fresh = await new MarketplaceSessionService(database).createForAccount(f.account,new Date(),1,generation);
+          assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [fresh.sessionId])).rows[0].revokedAt,null);
+        }
       }
+    });
+    await check('real password verification paused across revocation fences all three issuance paths', async () => {
+      const argon = require('argon2');
+      const { CredentialsService } = require('../dist/credentials/credentials.service.js');
+      const { MarketplaceSessionService } = require('../dist/sessions/marketplace-session.service.js');
+      const { AttemptSessionService } = require('../dist/sessions/attempt-session.service.js');
+      const { AuthAdmissionSessionService } = require('../dist/sessions/auth-admission-session.service.js');
+      const { AuthAdmissionNamespaceService } = require('../dist/sessions/auth-admission-namespace.service.js');
+      const { AuthAdmissionReservationService } = require('../dist/sessions/auth-admission-reservation.service.js');
+      const { AuthAdmissionConsumptionService } = require('../dist/sessions/auth-admission-consumption.service.js');
+      const { AuthAdmissionVerificationService } = require('../dist/sessions/auth-admission-verification.service.js');
+      const { MarketplaceSessionRevocationService } = require('../dist/sessions/marketplace-session-revocation.service.js');
+      const f = await transaction(c => fixture(c, { withoutFamily:true }));
+      const password = 'synthetic-test-password-not-a-live-credential';
+      const hash = await argon.hash(password,{type:argon.argon2id,memoryCost:19456,timeCost:2,parallelism:1});
+      await pool.query('UPDATE "Account" SET "passwordHash"=$2 WHERE id=$1',[f.account,hash]);
+      const validator = new CredentialsService(database); await validator.onModuleInit();
+      const scope = {callerIssuer:caller+':fence:'+randomUUID(),audience:'MARKETPLACE',contextBinding:f.context};
+      const current = await new AuthAdmissionNamespaceService(database).current();
+      const request = {...scope,namespaceId:current.namespaceId,attemptComponent:randomUUID()};
+      const reservation = await new AuthAdmissionReservationService(database).reserve(request);
+      const admitted = await new AuthAdmissionConsumptionService(database).consume({...request,authorization:reservation.authorization});
+      assert.equal(admitted.status,'ADMITTED');
+      const admission = {...request,attemptId:admitted.attemptId,verificationClaim:admitted.verificationClaim};
+      await new AuthAdmissionVerificationService(database).start(admission);
+      const attempt = randomUUID();
+      await pool.query(`INSERT INTO "AuthLoginAttempt" (id,"callerIssuer",audience,"contextBinding","issuanceExpiresAt","recoveryExpiresAt")
+        VALUES ($1,$2,'MARKETPLACE',$3,now()+interval '5 minutes',now()+interval '24 hours')`,[attempt,scope.callerIssuer,f.context]);
+      const originalVerify=argon.verify;
+      let release,started;
+      const gate=new Promise(resolve=>{release=resolve;});
+      const entered=new Promise(resolve=>{started=resolve;});
+      let pending;
+      try {
+        argon.verify=async(...args)=>{started();await gate;return originalVerify(...args);};
+        pending=validator.validate({email:f.account+'@example.test',password}).then(value=>({value}),error=>({error}));
+        await entered;
+        await new MarketplaceSessionRevocationService(database,{
+          async resolve(){return {accountId:f.account,sessionId:f.session};},async requireCurrentPermission(){},
+        }).revoke(Symbol('fixture authority'));
+        release();
+        const result=await pending; assert.equal(result.error,undefined);
+        const stale=result.value; assert.equal(stale.marketplaceAuthGeneration,1);
+        const attempts=[
+          ()=>new MarketplaceSessionService(database).createForAccount(stale.accountId,stale.authenticatedAt,stale.credentialVersion,stale.marketplaceAuthGeneration),
+          ()=>new AttemptSessionService(database).createForAttempt(scope,attempt,stale),
+          ()=>new AuthAdmissionSessionService(database).create(admission,stale),
+        ];
+        for(const create of attempts)await assert.rejects(create,error=>error.getResponse().code==='INVALID_CREDENTIALS');
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthSession" WHERE "accountId"=$1',[f.account])).rows[0].n,1);
+        assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[admitted.attemptId])).rows[0].state,'ADMITTED');
+      }finally{release();argon.verify=originalVerify;if(pending)await pending;}
+      const fresh=await validator.validate({email:f.account+'@example.test',password});
+      assert.equal(fresh.marketplaceAuthGeneration,2); assert.equal(fresh.credentialVersion,1);
+      const created=await new MarketplaceSessionService(database).createForAccount(fresh.accountId,fresh.authenticatedAt,
+        fresh.credentialVersion,fresh.marketplaceAuthGeneration);
+      assert.ok(created.sessionId);
+    });
+    await check('generation maximum fails closed without revocation or password-version changes', async () => {
+      const { MarketplaceSessionRevocationService }=require('../dist/sessions/marketplace-session-revocation.service.js');
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+      await pool.query('UPDATE "Account" SET "marketplaceAuthGeneration"=2147483647 WHERE id=$1',[f.account]);
+      const service=new MarketplaceSessionRevocationService(database,{async resolve(){return {accountId:f.account,sessionId:f.session};},
+        async requireCurrentPermission(){assert.fail('Must deny before invoking permission port');}});
+      await assert.rejects(()=>service.revoke(Symbol('fixture')),error=>error.getResponse().code==='AUTH_UNAVAILABLE');
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt,null);
+      assert.equal((await pool.query('SELECT "marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[f.account])).rows[0].marketplaceAuthGeneration,2147483647);
+    });
+    await check('generation migration initializes populated accounts without changing password versions', async () => {
+      const upgradeName='gigzlk_auth_generation_upgrade';
+      await pool.query('CREATE DATABASE '+upgradeName);
+      const upgradeUrl=new URL(url);upgradeUrl.pathname='/'+upgradeName;
+      const upgrade=new Pool({connectionString:upgradeUrl.toString()});
+      try{
+        const names=readdirSync(resolve(root,'prisma/migrations')).filter(x=>/^\d/.test(x)).sort();
+        const latest='20261206_marketplace_auth_generation', index=names.indexOf(latest);assert.ok(index>=0);
+        for(const name of names.slice(0,index))await upgrade.query(readFileSync(resolve(root,'prisma/migrations',name,'migration.sql'),'utf8'));
+        const id=randomUUID();await upgrade.query(`INSERT INTO "Account"(id,email,"emailNormalized","passwordHash","credentialVersion","updatedAt")
+          VALUES ($1,'upgrade@example.test','upgrade@example.test','fixture-only',7,now())`,[id]);
+        await upgrade.query(readFileSync(resolve(root,'prisma/migrations',latest,'migration.sql'),'utf8'));
+        assert.deepEqual((await upgrade.query('SELECT "credentialVersion","marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[id])).rows[0],
+          {credentialVersion:7,marketplaceAuthGeneration:1});
+        await assert.rejects(()=>upgrade.query('UPDATE "Account" SET "marketplaceAuthGeneration"=0 WHERE id=$1',[id]),error=>error.code==='23514');
+      }finally{await upgrade.end();}
     });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {

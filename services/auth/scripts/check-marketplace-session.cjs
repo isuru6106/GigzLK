@@ -24,7 +24,7 @@ let releaseControl;
 
 async function expectRejected(authenticatedAt, version = credentialVersion) {
   await assert.rejects(
-    () => service.createForAccount(accountId, authenticatedAt, version),
+    () => service.createForAccount(accountId, authenticatedAt, version, 1),
     (error) => {
       assert.equal(error.getStatus(), 401);
       assert.equal(error.getResponse().code, 'INVALID_CREDENTIALS');
@@ -39,7 +39,7 @@ async function expectUnavailable(authenticatedAt) {
       service.createForAccount(
         accountId,
         authenticatedAt,
-        credentialVersion,
+        credentialVersion, 1,
       ),
     (error) => {
       assert.equal(error.getStatus(), 503);
@@ -88,7 +88,7 @@ async function checkConcurrentPasswordChange(authenticatedAt) {
 
     // Attach rejection handling immediately.
     pending = service
-      .createForAccount(accountId, authenticatedAt, credentialVersion)
+      .createForAccount(accountId, authenticatedAt, credentialVersion, 1)
       .then(
         (value) => ({ ok: true, value }),
         (error) => ({ ok: false, error }),
@@ -189,7 +189,7 @@ async function main() {
     const result = await service.createForAccount(
       accountId,
       authenticatedAt,
-      credentialVersion,
+      credentialVersion, 1,
     );
 
     const after = Date.now();
@@ -301,7 +301,7 @@ async function main() {
     await service.createForAccount(
       accountId,
       authenticatedAt,
-      credentialVersion,
+      credentialVersion, 1,
     );
     assert.equal(await sessionCount(), 2);
 
