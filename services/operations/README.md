@@ -73,6 +73,26 @@ and 19 configuration cases, with no failures, errors or skips. Existing
 HTTP tests confirm business routes remain denied. Hosted CI and joint
 Auth/Contract persistence verification are not established by this run.
 
+### Separate cross-service persistence rehearsal
+
+From the repository root, run:
+
+```powershell
+node infrastructure/member3/operations-authority-rehearsal.cjs
+```
+
+This opt-in runner verifies Java clients against the real Auth application
+and Contract HTTP module, with disposable PostgreSQL, temporary test keys,
+an explicitly whitelisted synthetic assignment and real session/replay
+persistence. It tests receiver recreation, concurrent replay, audience and
+permission denial, missing assignments and session revocation. It does not
+wire Operations authorization ports or enable business routes.
+
+See [the rehearsal guide](../../docs/deployment/operations-authority-rehearsal.md)
+for setup, cleanup and the distinction between fixture verification and live
+registration/resource-policy acceptance. Normal Maven verify does not run
+AuthorityRehearsalIT; the dedicated runner and workflow invoke it explicitly.
+
 ## Current status
 
 Operations uses Java 21, Spring Boot 4.1.3 and Maven Wrapper.
