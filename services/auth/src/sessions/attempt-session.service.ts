@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import { lockAdmissionControl } from './auth-admission-lock';
 import type { ValidatedCredentials } from '../credentials/credentials.service';
 import type { AuthRecoveryAuthority } from './auth-session-recovery.service';
 
@@ -91,6 +92,7 @@ export class AttemptSessionService {
 
     try {
       return await this.database.client.$transaction(async (transaction) => {
+        await lockAdmissionControl(transaction);
         const attempts = await transaction.$queryRaw<LockedAttempt[]>`
           SELECT
             "id",

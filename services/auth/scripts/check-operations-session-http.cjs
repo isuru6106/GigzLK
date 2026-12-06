@@ -1,6 +1,7 @@
 // Run after build and migrations, against an isolated test database only.
 require('reflect-metadata');
 const assert = require('node:assert/strict');
+const { sessionControlFixture } = require('./session-control-fixture.cjs');
 const {
   generateKeyPairSync,
   randomBytes,
@@ -36,6 +37,7 @@ const assertionIds = new Set();
 const files = [];
 let directory;
 let database;
+let releaseControl;
 let app;
 let endpoint;
 let stage = 'initialization';
@@ -164,7 +166,7 @@ async function main() {
   try {
     const url = new URL(process.env.DATABASE_URL);
     assert.ok(
-      ['/gigzlk_auth_operations_test', '/gigzlk_auth_ci'].includes(
+      ['/gigzlk_auth_operations_test', '/gigzlk_auth_ci', '/gigzlk_auth_refresh_review'].includes(
         url.pathname,
       ),
       'Use a dedicated migrated test database',
@@ -203,6 +205,7 @@ async function main() {
     );
 
     database = new DatabaseService();
+    releaseControl = await sessionControlFixture(database);
     await database.client.account.create({
       data: {
         id: accountId,
@@ -421,7 +424,8 @@ async function main() {
             );
             assert.equal(await replayCount(), 0);
           } finally {
-            await database.onModuleDestroy();
+            try { if (releaseControl) await releaseControl(); }
+            finally { await database.onModuleDestroy(); }
           }
         }
       } finally {

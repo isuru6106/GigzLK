@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import * as admissionLock from './auth-admission-lock';
 import { MarketplaceSessionService } from './marketplace-session.service';
 
 describe('MarketplaceSessionService', () => {
@@ -46,6 +47,15 @@ describe('MarketplaceSessionService', () => {
   }
 
   beforeEach(() => {
+    jest
+      .spyOn(admissionLock, 'lockAdmissionControl')
+      .mockReset()
+      .mockResolvedValue({
+        epoch: 'test-epoch',
+        activeHour: 0n,
+        closedThroughHour: -1n,
+        now: authenticatedAt,
+      });
     queryRaw.mockReset();
     create.mockReset();
     transaction.mockClear();
@@ -63,6 +73,32 @@ describe('MarketplaceSessionService', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('takes the control lock before the account lock', async () => {
+    await service.createForAccount(
+      accountId,
+      authenticatedAt,
+      credentialVersion,
+    );
+    expect(admissionLock.lockAdmissionControl).toHaveBeenCalledWith(
+      transactionClient,
+    );
+    expect(
+      jest.mocked(admissionLock.lockAdmissionControl).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(queryRaw.mock.invocationCallOrder[0]);
+  });
+
+  it('does not read accounts or create sessions when control is unavailable', async () => {
+    jest
+      .mocked(admissionLock.lockAdmissionControl)
+      .mockRejectedValue(admissionLock.admissionUnavailable());
+    await expect(
+      service.createForAccount(accountId, authenticatedAt, credentialVersion),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('persists authentication time and a seven-day absolute deadline', async () => {

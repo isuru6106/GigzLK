@@ -75,6 +75,11 @@ async function main() {
   const { ContractHttpModule } = contractRequire('./dist/contract-http.module.js');
   const { OperationsAssignmentAuthority } = contractRequire('./dist/operations-assignment-authority.js');
   database = new DatabaseService();
+  // Fresh disposable rehearsal database only; no live control state is changed.
+  const hour = BigInt(Math.floor(Date.now() / 3_600_000));
+  await database.client.authAdmissionControl.create({ data: {
+    id: 'admission', epoch: randomUUID(), enabled: true, activeHour: hour, closedThroughHour: hour - 1n,
+  } });
   const worker = randomUUID(), publisher = randomUUID(), missing = randomUUID();
   await database.client.account.create({ data: {
     id: worker, email: worker + '@example.invalid', emailNormalized: worker + '@example.invalid',
