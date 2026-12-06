@@ -1,220 +1,923 @@
-# Member 3 — Remaining Tasks
+# Member 3 milestone checklist
 
-Dispute implementation belongs to Member 4 and is excluded.
-Tick a task only when its stated work is completed and verified.
-Update this checklist in each relevant feature PR.
+Owner: Member 3. Evidence reconciliation: December 6, 2026 (Asia/Colombo).
+This existing file is the **primary work queue**. The [progress record](member3-progress.md)
+holds supporting evidence, not another checklist. The [delivery plan](member3-december-delivery-plan.md)
+provides planning context, not proof of implementation or agreed scope changes.
 
-See the [December 20 delivery plan](member3-december-delivery-plan.md) for the order of work and demo acceptance checks.
+Scope: Payment, Commission, Ledger, Notification, Chat/files, Scheduling,
+Work Completion, Attendance, Emergency Replacement and Reviews/reputation.
+Dispute implementation and Member 4's ML/platform implementation are excluded
+from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
+Notification consumers and Operations integration dependencies.
 
-## Current task — Scheduling principal scope
+## Current milestone — DEL-06: evidence-backed checklist reconciliation
 
-- [x] Commit the principal-scope helper and tests; local suite: 59 passed.
-- [x] Push the branch and create a PR.
-- [ ] Complete review and required CI checks.
-- [x] Merge the PR and update local main.
-- [ ] Review scope encoding and identity namespaces with Member 2.
-- [ ] Define compatibility rules for existing stored caller IDs.
-- [x] Derive caller scope from verified service/account identities.
-- [x] Reject caller-supplied identity substitution.
-- [x] Test stable-principal retries and service/account isolation through the application boundary using synthetic adapters; 72 tests passed.
-- [ ] Test refreshed-session retries with the reviewed live authentication adapter.
+- [x] Inspect ancestor/repository instructions, Member 4's checklist conventions,
+  current Member 3 code/tests/docs and relevant Git history. No applicable
+  AGENTS.md was found in the inspected ancestor directories or repository.
+- [x] Reconcile scoped implementation against observed CI and known merges;
+  distinguish isolated foundations, proposals and live delivery.
+- [x] Preserve existing scope, consolidate duplicate tasks and retain stable
+  IDs from the previous progress baseline. SCH-10/11 remain Work Completion IDs.
+- [x] Validate local links, milestone/gate coverage and git diff --check; inspect
+  the final diff. Documentation-only verification does not rerun application tests.
+- [ ] Obtain review and finish applicable CI/PR/merge/local-main gates when
+  authorized. This documentation draft is not yet delivered.
 
-## Scheduling authorization and integration
+Inspected code: HEAD `fa6a38b` (PR #243 code). Fetched remote main:
+`30fdc90` (PR #243 merge). Member 3 implementation/workflow paths match that
+remote revision. Local main is `16c5040` (PR #242); **PR #243 is not yet in local main**.
+No branch switch, application change or local-main update is performed by this audit.
+Unrelated untracked files are outside this checklist change.
 
-- [x] Implement explicit Java Auth-session and Contract-assignment outbound clients with audience-specific fresh assertions and bounded strict HTTP handling; local Maven verify passed 243 tests, including 72 new cases. Isolated verification only.
-- [x] Add an isolated Java-to-Auth/Contract rehearsal using real HTTP and PostgreSQL session/replay persistence, temporary keys and a fixture-only resource whitelist.
-- [x] Implement an explicit single-request schedule-list authorization adapter with fresh Auth/Contract checks, participant/binding validation and default-denying inbound/read-policy ports; runtime remains denied.
-- [ ] Agree and implement live inbound calling-service/delegation verification and schedule-read policy before mounting the adapter.
-- [ ] Register reviewed Operations public keys and verify live receiver configuration and approved resource policy.
-- [ ] Agree calling-service credentials, audience and operation scopes.
-- [ ] Implement the reviewed service-authentication adapter.
-- [ ] Implement delegated user/session validation and revocation checks.
-- [ ] Implement authoritative assignment/contract lookup.
-- [ ] Agree explicit schedule-creation permissions.
-- [ ] Agree eligible contract lifecycle states.
-- [ ] Bind assignment, contract, participants and revision consistently.
-- [ ] Agree freshness and unavailable-dependency behavior.
-- [ ] Agree lifecycle/revision changes during saved-result replay.
-- [ ] Implement actual-schedule disclosure authorization.
-- [ ] Resolve or explicitly agree remaining authorization-change races.
-- [ ] Test expired/revoked sessions and wrong audiences with the real adapters.
-- [ ] Complete cross-service authorization tests before enabling business routes.
+## Status, evidence and delivery rules
 
-## Scheduling workflows
+- `[x]` means the **narrowly stated subtask** is backed by inspected implementation,
+  documentation or observed verification. It does not close its containing feature.
+- `[ ]` means pending. **Needs verification** means evidence is insufficient:
+  do not treat unknown work as either delivered or conclusively absent.
+- A proposal, merged proposal or supported direction is not an accepted policy,
+  live adapter, successful delivery or permission to expose a route.
+- Synthetic authority and repository fixtures demonstrate their stated boundary
+  only. An immutable accepted Contract is not funding/readiness. Provider/broker
+  acceptance is not recipient delivery or external settlement.
+- Each milestone must satisfy **all applicable tasks and its delivery-gate row**
+  before being called delivered. Partial foundations retain their own checked items.
+- Preserve stable IDs. New work receives a new ID or a named child task such as
+  SCH-07.P1; do not renumber older milestones or count the same foundation twice.
+- No current percentage is asserted. Milestones/checkboxes are unequal work units;
+  source lines, test counts and proposal counts are not progress denominators.
+  Implementation evidence and end-to-end acceptance are recorded separately.
 
-- [ ] Create schedules from authoritative accepted contracts.
-- [x] Implement and verify isolated rescheduling with durable retries and default-denial authorization. Local Maven verify passed 117 tests, including 10 rescheduling cases.
-- [ ] Review rescheduling lifecycle and overlap policy, then integrate live authorization.
-- [x] Implement isolated schedule cancellation with durable retries and default-denial authorization.
-- [x] Verify isolated cancellation on PostgreSQL with Flyway V3. Local Maven verify passed 107 tests, including 10 cancellation cases, with no failures, errors or skips.
-- [ ] Review cancellation lifecycle and replay policy, then integrate live authorization.
-- [x] Draft the [Operations assignment revision proposal](../api/scheduling-assignment-revisions-v1.md).
-- [ ] Review the authoritative revision interface, lifecycle, freshness, and replay rules with the assignment owner.
-- [ ] Implement contract revision/change handling.
-- [ ] Agree overlap and worker-conflict rules.
-- [ ] Implement race-safe conflict enforcement across distinct request IDs.
-- [x] Implement isolated assignment/window schedule listing with default-denial authorization; 97 tests passed.
-- [ ] Integrate reviewed live listing authorization and calendar HTTP/frontend contracts.
-- [ ] Agree location/map data with Member 1.
-- [ ] Integrate calendar and schedule actions with the frontend.
-- [x] Implement configurable reminder candidate storage and due lookup.
-- [x] Verify reminder time-zone handling, duplicate suppression and schedule-change eligibility. Local Maven verify passed 122 tests, including five reminder cases.
-- [x] Implement and verify opt-in automatic candidate materialization. Local Maven verify passed 128 tests, including six new materialization cases.
-- [x] Implement and verify durable reminder claims with leases and stale-token rejection. Local Maven verify passed 133 tests, including five new claim cases.
-- [x] Draft the [schedule reminder delivery handoff proposal](../api/schedule-reminder-delivery-handoff-v1.md).
-- [ ] Review reminder recipient authority, preferences, handoff outcomes, and retention.
-- [ ] Integrate reminder delivery with Notification.
-- [ ] Implement time-to-leave support or record a reviewed scope decision.
+## Ordered next priorities
 
-## Work submission and completion
+1. **SCH-07.P1 (next unblocked work):** draft and review exact schedule-read
+   states, participant/history permission, concealment and point-in-time disclosure
+   rules with Member 2. This can proceed without enabling routes.
+2. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
+   with Members 2/4, register approved public keys and implement live read policy.
+   Verify joint access/revocation before Member 1 BFF/calendar exposure.
+3. **SCH-06 + ATT-01–03:** agree action/lifecycle/timing/evidence rules and
+   authorization races; implement authoritative schedule creation/conflicts and
+   authorized attendance without transferring old records to replacement assignments.
+4. **SCH-10/11 + PAY-06/07:** deliver exact revisioned submission/approval evidence
+   and independently verified Payment eligibility with Member 2.
+5. **PAY-14, PAY-08–13, LED-03–05, NOT-04–08, SCH-12:** complete financial/provider,
+   independently owned hold, notification/event and recipient integration contracts
+   and implementations. Member 4 owns Dispute, not our Payment/Notification side.
+6. **EMR-01–05, CHT-01–05, REV-01–04:** progress remaining replacement, Chat/files
+   and Reviews scope using the approved authority boundaries; keep all open scope visible.
+7. **DEL-02–05:** continuously integrate Member 1 screens, service packaging and
+   operational checks, then run the complete authorized user journey. Do not wait
+   until every isolated feature exists before testing integration.
 
-- [ ] Agree ownership and contracts with Member 2.
-- [x] Verify isolated work submission and publisher approval. Local Maven verify passed 165 tests, including five work-completion cases.
-- [ ] Implement authorized work submission.
-- [ ] Implement secure completion evidence.
-- [ ] Implement revision/resubmission workflow.
-- [ ] Implement trusted publisher approval.
-- [ ] Publish durable completion/approval events where required.
-- [x] Verify isolated approved completion lookup by submission, assignment, worker, and publisher. Local Maven verify passed 170 tests, including five lookup cases.
-- [x] Verify the fixture-backed completion-to-Payment rehearsal. Local run passed 171 Operations tests and 26 Payment integration tests.
-- [ ] Connect reviewed completion authority to Payment eligibility.
-- [ ] Test duplicate, rejected and concurrent approval attempts.
-- [ ] Complete frontend and end-to-end integration.
+## 1. Payment
 
-## Attendance
+Dependencies/ownership: Member 2: current sessions, authoritative assignment/Contract and action permissions. Member 4: service trust, broker/Gateway and Dispute authority. Member 1: financial screens/BFF. Member 3: financial execution and provider integration.
 
-- [ ] Agree assignment-bound check-in/out rules.
-- [x] Implement and verify isolated attendance check-in and check-out with default-denial authorization. Local Maven verify passed 138 tests, including five attendance cases.
-- [ ] Integrate reviewed live attendance authorization and lifecycle policy.
-- [x] Implement and verify isolated worker attendance history with default-denial authorization. Local Maven verify passed 143 tests, including five history cases.
-- [ ] Review live attendance history access for workers, publishers, and administrators.
-- [x] Draft the [attendance evidence contract proposal](../api/attendance-evidence-v1.md).
-- [ ] Agree QR/GPS evidence requirements.
-- [x] Implement and verify isolated proof consumption and replay protection. Local Maven verify passed 154 tests, including five new replay cases.
-- [ ] Integrate reviewed evidence issuers, verification, recovery policy, and legacy cutover.
-- [ ] Implement location consent and data minimization.
-- [x] Implement and verify an isolated arrival and grace evaluator with explicit timing inputs. Local Maven verify passed 149 tests, including six timing cases.
-- [ ] Agree production timing values, attendance enforcement, and the evidence required for no-show escalation.
-- [ ] Test timezone and boundary cases.
-- [x] Store attendance outbox events atomically with new transitions. Local Maven verify passed 155 tests.
-- [x] Verify isolated attendance outbox publication with leased retries and a test transport. Local Maven verify passed 160 tests, including five publication cases.
-- [ ] Publish durable attendance events through a reviewed live broker contract.
-- [ ] Integrate scheduling and emergency workflows.
-- [ ] Test authorization, duplicates and fraud/edge cases.
-- [ ] Complete frontend and end-to-end integration.
+### PAY-01 — Internal funding, approval and hold transitions
 
-## Emergency replacement
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [repository][pay-repo], [repository tests][pay-tests]; E-PAY.
 
-- [ ] Agree evidence-based late/no-show detection.
-- [ ] Implement grace period and worker response prompt.
-- [ ] Implement publisher alerts.
-- [ ] Implement authorized replacement requests.
-- [ ] Agree opt-in availability and travel-distance contracts.
-- [ ] Agree minimum payment and incentive rules.
-- [ ] Integrate matching with Member 4.
-- [ ] Implement urgent offers and explicit worker acceptance.
-- [ ] Implement race-safe final assignment confirmation.
-- [ ] Agree genuine-emergency handling and consequences.
-- [ ] Add audit records and integration tests.
+- [x] Isolated: persist one payment per assignment, validate amounts/IDs and use conditional versioned funding/approval/boolean-hold transitions.
+- [x] Verify duplicate funding, held/unfunded approval and released-state rejection through the repository suite covered by E-PAY.
 
-## Payment
+### PAY-02 — Atomic release and durable retry foundation
 
-- [ ] Integrate live session and assignment permissions.
-- [ ] Integrate authoritative work-completion checks.
-- [ ] Reauthorize financial retries.
-- [ ] Implement trusted contract-bound payment creation.
-- [ ] Implement verified funding callbacks.
-- [ ] Test callback signatures and duplicate events.
-- [ ] Integrate provider sandbox funding and payout.
-- [ ] Implement uncertain-result reconciliation.
-- [ ] Obtain explicit team agreement if provider scope stays simulator-only.
-- [ ] Implement refunds and financial cancellation.
-- [ ] Implement refund/reversal accounting.
-- [ ] Implement worker withdrawal requests.
-- [ ] Implement authorized payout history.
-- [ ] Implement receipts and invoices.
-- [ ] Implement milestone payments or record a reviewed scope decision.
-- [ ] Implement authorized user/admin financial history and reports.
-- [ ] Complete frontend and cross-service financial tests.
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [release service][pay-release], [repository tests][pay-tests]; E-PAY.
 
-## Ledger and audit
+- [x] Isolated: commit release, journal, entries and release outbox event atomically; recover caller/key-scoped saved outcomes.
+- [x] Verify concurrent retries, cross-payment key conflicts and rollback on journal/outbox failure in E-PAY.
 
-- [ ] Account for actual settlement.
-- [ ] Link jobs, assignments, publishers, workers and transactions through reviewed contracts.
-- [ ] Implement authorized administrator audit queries.
-- [ ] Implement reconciliation and reporting.
-- [ ] Verify complete accounting for refunds and reversals.
+### PAY-03 — Approval and payment-read HTTP foundations
 
-## Notifications
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [approval service][pay-approval], [controller][pay-controller], [read service][pay-read], [HTTP tests][pay-http]; E-PAY; [PR #78](https://github.com/isuru6106/GigzLK/pull/78).
 
-- [ ] Integrate live internal service authentication.
-- [ ] Enforce operation scopes and intended audiences.
-- [ ] Complete authenticated submission/status/by-request/cancellation routes.
-- [ ] Complete production key-ring configuration.
-- [ ] Document and test key rotation.
-- [ ] Agree verification-page URLs and Auth handoff.
-- [ ] Integrate real email delivery or obtain reviewed simulator-only scope.
-- [ ] Implement marketplace event consumers.
-- [ ] Implement Payment event consumers.
-- [ ] Implement Operations event consumers.
-- [ ] Test consumer deduplication and failure handling.
-- [ ] Implement authorized in-app notification listing.
-- [ ] Implement read/unread state.
-- [ ] Implement push notifications where agreed.
-- [ ] Complete machine-readable API/event contracts.
-- [ ] Verify remaining Notification CI and operational documentation.
+- [x] Isolated: approval repository retries and protected read/approval controllers, safe response mapping, no-store and safe errors exist.
+- [x] Verify HTTP behavior with synthetic access dependencies in E-PAY.
 
-## Chat and files
+### PAY-04 — Durable payout simulator
 
-- [x] Add Chat CI for locked install, build, PostgreSQL/HTTP tests, rehearsal and runtime audit; commands verified locally.
-- [x] Verify the hosted Chat CI run; PR #216 passed and merged.
-- [x] Package Chat with a non-root Docker image, safe configuration example and isolated startup/outage recovery smoke test.
-- [x] Verify an isolated two-panel browser text-chat demo with polling, safe text rendering and original-request retry after reload; local HTTP and Chrome checks passed.
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [simulated payout][pay-payout], [repository tests][pay-tests]; E-PAY; [PR #79](https://github.com/isuru6106/GigzLK/pull/79).
 
-- [ ] Agree job/assignment conversation boundaries.
-- [x] Verify isolated NestJS Chat storage, participant checks, duplicate-send protection and paginated history with PostgreSQL.
-- [x] Implement isolated persistent text messages in PostgreSQL; live assignment integration remains pending.
-- [ ] Integrate reviewed live membership authorization.
-- [x] Verify internal Chat HTTP send and polling history with request-local test authority and PostgreSQL.
-- [x] Implement and test isolated cursor-based message pagination; the demo drains pages while polling.
-- [ ] Implement authenticated real-time delivery.
-- [ ] Implement reconnect handling.
-- [ ] Implement read receipts and typing indicators.
-- [ ] Implement secure image/file uploads.
-- [ ] Enforce file size and content validation.
-- [ ] Implement authorized downloads and signed access.
-- [ ] Implement off-platform contact/payment warnings.
-- [ ] Integrate reviewed moderation and escalation.
-- [ ] Add moderation audit records.
-- [ ] Publish message-notification events.
-- [x] Verify the two-participant Chat HTTP rehearsal with PostgreSQL, duplicate recovery and outsider denial.
-- [ ] Complete access, failure and frontend integration tests.
+- [x] Isolated: persist simulated terminal payout outcomes and outbox records with retry conflict and rollback protection.
+- [x] Verify simulator success/failure/uncertainty and duplicate behavior in E-PAY; simulated payout transfers no funds.
 
-## Reviews and reputation
+### PAY-05 — Payment outbox and broker publication
 
-- [ ] Agree post-work review eligibility.
-- [ ] Implement authorized ratings/reviews.
-- [ ] Prevent duplicate reviews.
-- [ ] Implement moderation.
-- [ ] Implement transparent completion/reliability metrics.
-- [ ] Publish reputation events.
-- [ ] Agree fair badge rules for new workers.
-- [ ] Integrate Member 4 sentiment/risk outputs.
-- [ ] Integrate Member 1 review/reputation displays.
-- [ ] Complete authorization and integration tests.
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [outbox worker][pay-outbox], [Kafka adapter][pay-kafka], [broker test][pay-broker-test], [runner guide][pay-outbox-doc]; E-PAY; [PR #69](https://github.com/isuru6106/GigzLK/pull/69).
 
-## Delivery and final integration
+- [x] Isolated: transactional event storage, claimed publication worker, Kafka adapter and opt-in standalone runner exist.
+- [x] Verify durable claims/repository behavior in E-PAY.
+- [ ] Needs verification: execute the broker integration test against isolated Kafka and retain the result; the inspected Payment workflow does not run that test.
+- [ ] Agree business topics, wire version types, ACLs, retention, acknowledgement/retry and recovery with Member 4; verify downstream consumers. Broker acknowledgement is not user notification delivery.
 
-- [ ] Link real tracking Issues and PRs to remaining milestones.
-- [ ] Complete service API/event documentation.
-- [ ] Verify required domain CI pipelines.
-- [ ] Complete service Dockerfiles and safe environment examples.
-- [ ] Verify Compose startup and runtime probes with Member 4.
-- [ ] Complete deployment/secrets configuration.
-- [ ] Add useful metrics and safe logs.
-- [ ] Verify relevant rate limits and file/security controls.
-- [ ] Run failure and load tests where required.
-- [ ] Complete Member 1 frontend integration.
-- [ ] Test contract → schedule → attendance → completion → approval → release.
-- [ ] Complete a documented end-to-end demonstration.
-- [ ] Update remaining-task checkboxes after each reviewed merge.
+### PAY-06 — Live Payment identity, permissions and completion authority
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [unavailable access clients][pay-access], [payment contract][payment-api], [authority proposal][cross-authority]; E-PAY.
+
+- [x] Isolated: session, assignment and completion client defaults report unavailable; HTTP tests exercise synthetic authority.
+- [ ] Implement Payment-specific service registrations and current delegated-session/resource/action adapters; do not copy Operations' grants.
+- [ ] Bind approval/release eligibility to exact approved work and accepted Contract revision (SCH-11); an assignment-only completion boolean is insufficient.
+- [ ] Reauthorize attempts, retries and actual-result disclosure; agree stable principal namespaces, concealment, expiry/revocation and mutation-race handling.
+- [ ] Test real authority, cross-account denial, unavailable dependencies, refreshed credentials and post-commit disclosure-denial recovery before live exposure.
+
+### PAY-07 — Contract-bound payment creation and funding callbacks
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [current repository][pay-repo], [payment contract][payment-api].
+
+- [x] Isolated: internal createForAssignment and markFunded primitives exist; they are not trusted contract or provider callbacks.
+- [ ] Create payments from independently resolved accepted terms, currency, parties and revisions, not caller-calculated financial truth.
+- [ ] Implement provider callback signature validation, event/amount/currency binding and durable duplicate/conflict handling.
+- [ ] Verify concurrent callbacks, forged signatures, wrong amounts and uncertain/lost responses without duplicate funding.
+
+### PAY-08 — Provider sandbox funding, payout and reconciliation
+
+**State:** Pending implementation and policy review. **Evidence:** [simulator][pay-payout], [local demo guide][pay-demo-doc].
+
+- [ ] Agree provider, sandbox access, settlement authority and ownership of reconciliation.
+- [ ] Implement sandbox funding/payout with verified callbacks, stable provider references and uncertain-result lookup before resend.
+- [ ] Verify cancellation/retry/crash paths and distinguish internal release, worker payable, provider acceptance and actual settlement.
+- [ ] Any simulator-only scope decision needs explicit team acceptance; the current simulator does not complete provider integration.
+
+### PAY-09 — Refunds and financial cancellation
+
+**State:** Pending implementation and policy review. **Evidence:** [payment contract][payment-api]; LED-03 and PAY-14 dependencies.
+
+- [ ] Agree refundable amounts, authorities and lifecycle rules, including independent holds and already released/paid funds.
+- [ ] Implement authorized, idempotent refunds/cancellation with provider reconciliation and atomic accounting/outbox changes.
+- [ ] Test partial/full reversal, conflicting retries, concurrent release/refund and rollback; expose safe statuses to Member 1.
+
+### PAY-10 — Worker withdrawals and payout history
+
+**State:** Pending implementation and policy review. **Evidence:** [current payout simulator][pay-payout]; PAY-06, PAY-08 and LED-03 dependencies.
+
+- [ ] Implement worker-authorized withdrawal requests against actual eligible balances and independently owned restrictions.
+- [ ] Provide authorized paginated payout/withdrawal history with pending, failed and uncertain outcomes.
+- [ ] Test over-withdrawal, concurrent requests, duplicate identity, cross-worker access and provider recovery.
+
+### PAY-11 — Receipts and invoices
+
+**State:** Pending implementation and policy review. **Evidence:** [safe payment response][pay-response]; PAY-06 and LED-04 dependencies.
+
+- [ ] Agree receipt/invoice fields, numbering, currency, recipient access and retention.
+- [ ] Generate documents from committed financial records and expose authorized retrieval/download.
+- [ ] Verify amounts, duplicate issuance/retrieval and protection of another account's documents.
+
+### PAY-12 — Milestone payments
+
+**State:** Pending implementation and policy review. **Evidence:** [payment contract][payment-api]; Member 2 Contract terms and Member 1 UI required.
+
+- [ ] Agree milestone amounts, accepted revisions, eligibility and completion/approval binding.
+- [ ] Implement milestone funding/release/remaining-balance accounting and safe retries; prevent over-release.
+- [ ] Test mixed completion, cancellation/refund and concurrent milestone actions. A proposed scope change is not completion without explicit review.
+
+### PAY-13 — User/admin financial history and reports
+
+**State:** Pending implementation and policy review. **Evidence:** [existing single-payment read][pay-read]; PAY-06, LED-04 and LED-05 dependencies.
+
+- [ ] Define separate user and administrator permissions, filters, pagination and disclosure rules.
+- [ ] Implement trusted financial history/reports with distinct approval, hold, release, payout and settlement states.
+- [ ] Integrate Member 1 screens and test totals, restricted fields, unavailable state and cross-account denial.
+
+### PAY-14 — Independently owned Dispute holds and operation recovery
+
+**State:** Pending implementation and policy review. **Evidence:** [current boolean hold][pay-repo], [coordination proposal][dispute-payment], [authority proposal][cross-authority]; Member 4 Dispute and Member 2 action/binding agreement required.
+
+- [ ] Replace the integration's single holdActive assumption with independently owned Payment-issued hold references; define legacy cutover.
+- [ ] Implement caller-scoped immutable operation identity, authorized lookup and atomic hold/operation persistence.
+- [ ] Specify in-flight visibility, hidden/missing lookup, uncertain reconciliation and retention; preserve unresolved operation identities and never create replacement operations to recover a missing result.
+- [ ] Serialize hold placement/removal with release; test both commit orders and removal without clearing another restriction. Removing a hold never authorizes release.
+- [ ] Review service/delegated/background authority and assignment/payment/dispute/decision binding jointly; Dispute service implementation remains Member 4's scope.
+
+## 2. Commission
+
+Dependencies/ownership: Member 3 owns arithmetic/accounting; Member 2 supplies trusted Contract amounts and currency; Member 1 displays backend-calculated values.
+
+### COM-01 — Integer 10% commission and boundary behavior
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [calculation][commission], [unit tests][commission-tests]; E-PAY.
+
+- [x] Isolated: use integer minor units, half-up rounding and a conserved gross = commission + net split in LKR.
+- [x] Verify invalid inputs, rounding boundaries and maximum supported inputs in E-PAY; do not use floating-point client calculations.
+
+### COM-02 — Persisted gross, commission and net
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [release service][pay-release], [journal validation][ledger-validation], [repository tests][pay-tests]; E-PAY.
+
+- [x] Isolated: persist the calculated split in the same release transaction as the journal.
+- [x] Verify balanced entries and the zero-rounded-commission case in E-PAY. Live creation, refunds and financial UI remain gated by PAY-06–13/LED-03–05.
+
+## 3. Ledger and audit
+
+Dependencies/ownership: Member 3 owns financial records; Member 2 supplies authoritative identity/Contract links; Member 1 owns user/admin reports; Member 4 supports infrastructure recovery.
+
+### LED-01 — Balanced atomic release journal
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [ledger rules][ledger], [release service][pay-release], [repository tests][pay-tests]; E-PAY.
+
+- [x] Isolated: balance protected funds, worker payable and commission entries and commit them atomically with release.
+- [x] Verify amount/currency constraints and rollback when entries or the outbox cannot be saved in E-PAY.
+
+### LED-02 — Database journal integrity and mutation protections
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [protection migration][ledger-protection], [complete-entry migration][ledger-validation], [repository tests][pay-tests]; E-PAY; [PR #77](https://github.com/isuru6106/GigzLK/pull/77).
+
+- [x] Isolated: reject journal/entry updates, deletes and truncation through the recorded database protections.
+- [x] Verify complete entry counts, amounts, ordering and rollback of invalid/incomplete journals in E-PAY.
+
+### LED-03 — Settlement, refunds and reversal accounting
+
+**State:** Pending implementation and policy review. **Evidence:** [current ledger][ledger], [payment contract][payment-api]; PAY-08–10 and PAY-14 dependencies.
+
+- [ ] Define immutable entries and reconciliation for actual settlement, refunds, reversals and withdrawals.
+- [ ] Preserve original journals; link compensating entries to the exact operation/provider reference.
+- [ ] Verify conservation, concurrent reversal/release, repeat reconciliation and failure rollback.
+
+### LED-04 — Authoritative job/assignment/party/transaction linkage
+
+**State:** Pending implementation and policy review. **Evidence:** [current Payment schema][payment-schema], [approved lookup][approved-query]; Member 2 Contract and SCH-11 required.
+
+- [ ] Link job, assignment, accepted Contract revision, participants, approved submission and financial operations through reviewed identifiers.
+- [ ] Define handling of cancellation/replacement without transferring old financial authority.
+- [ ] Test wrong-party/revision bindings, historical access and immutable audit references.
+
+### LED-05 — Authorized audit, reconciliation and reporting
+
+**State:** Pending implementation and policy review. **Evidence:** [current ledger][ledger]; Member 2 Admin/MFA and Member 1 admin UI required.
+
+- [ ] Implement permissioned audit/reconciliation queries with bounded filters, pagination and safe export.
+- [ ] Compare internal records to provider settlement without treating unknown outcomes as success/failure.
+- [ ] Test restricted fields, balanced reports, least-privilege access and restore/reconciliation procedures with Member 4.
+
+## 4. Notification
+
+Dependencies/ownership: Member 3 owns acceptance/workers/consumers. Member 2 owns Auth/contact inputs; Member 4 owns Dispute case authority and platform; Member 1 reviews URLs, templates and in-app UI. Final recipient-resolver ownership/transport needs joint agreement.
+
+### NOT-01 — Encrypted verification acceptance foundation
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [acceptance repository][not-repo], [payload crypto][not-crypto], [repository tests][not-tests], [API proposal][not-api]; E-NOT; [PR #85](https://github.com/isuru6106/GigzLK/pull/85).
+
+- [x] Isolated: validate bounded verification inputs and URL policy; scope durable request identity to the caller and reject changed bindings.
+- [x] Encrypt sensitive payloads with authenticated context and use separate fingerprint/encryption keys.
+- [x] Verify concurrent acceptance, conflicts, ciphertext binding and safe response behavior in E-NOT.
+
+### NOT-02 — Leased delivery worker and uncertain outcomes
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [worker][not-worker], [delivery port/simulator][not-delivery], [delivery repository tests][not-delivery-tests]; E-NOT; [PR #87](https://github.com/isuru6106/GigzLK/pull/87).
+
+- [x] Isolated: claim work with leases, fence stale completion, handle definite failures and preserve uncertain outcomes.
+- [x] Verify duplicate suppression, cancellation/claim races and expired-claim recovery in E-NOT; LocalVerificationDelivery sends no email.
+
+### NOT-03 — Retention and standalone worker operation
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [worker guide][not-worker-doc], [process smoke][not-process], [worker entrypoint][not-main]; E-NOT; [PR #200](https://github.com/isuru6106/GigzLK/pull/200).
+
+- [x] Isolated: implement opt-in polling worker, sensitive-payload cleanup and terminal metadata retention; document simulator behavior.
+- [x] Implement a standalone process smoke script; repository/worker unit coverage passes in E-NOT.
+- [ ] Needs verification: rerun the standalone process smoke and retain startup, encrypted processing, duplicate recovery and graceful-shutdown evidence; it is not invoked by the inspected Notification workflow.
+- [ ] Review retention periods, unresolved deliveries, operational alerts and maintenance ownership before live processing.
+
+### NOT-04 — Live service-authenticated internal HTTP API
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [controllers][not-controller], [default-denying service auth][not-auth], [module tests][not-module-test]; E-NOT; [PR #93](https://github.com/isuru6106/GigzLK/pull/93).
+
+- [x] Isolated: submit/status/by-request/cancel handlers, validation, no-store and synthetic HTTP tests exist; service auth reports unavailable.
+- [ ] Agree Notification-specific service identities, audiences, operation grants and replay protection with Members 2/4.
+- [ ] Implement current caller-scoped submission/read/cancellation authority and reauthorization of retries/disclosure.
+- [ ] Verify real registrations, wrong audiences/grants and unavailability before enabling internal routes.
+
+### NOT-05 — Runtime key rings and rotation
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [crypto key map][not-crypto], [runtime config][not-config]; E-NOT.
+
+- [x] Isolated: crypto supports keyed decryption and validates key sizes; runtime config requires distinct active encryption and fingerprint keys.
+- [ ] Complete reviewed runtime key-ring loading and safe active/old-key rotation for stored payloads and request fingerprints.
+- [ ] Document key distribution, retention, backup/restore and emergency revocation without logging secrets.
+- [ ] Test decrypting retained records, unchanged retry binding across rotation and unavailable/retired keys.
+
+### NOT-06 — Auth verification handoff and real email delivery
+
+**State:** Pending implementation and policy review. **Evidence:** [verification API proposal][not-api], [current simulator][not-delivery]; Member 2 Auth and Member 1 URL ownership required.
+
+- [ ] Agree verification-page origin/path, token handoff, destination authority, templates and channel preferences.
+- [ ] Integrate real email provider delivery with definite/uncertain outcomes and reconciliation; distinguish acceptance from recipient delivery.
+- [ ] Test Auth-to-Notification requests and verification links with current service trust. Simulator-only delivery requires explicit scope acceptance, not an assumed completion.
+
+### NOT-07 — Marketplace/Payment/Operations/Dispute consumers
+
+**State:** Pending implementation and policy review. **Evidence:** [Dispute event proposal][dispute-events], [authority proposal][cross-authority], [reminder handoff][reminder-api]; producers: Members 2/3/4.
+
+- [ ] Agree each producer's exact vocabulary, envelope/schema, event/version IDs, partition key, topic ACLs, retention and replay.
+- [ ] Implement durable producer/eventId deduplication plus canonical payload fingerprints and atomic durable notification work before acknowledgement.
+- [ ] Define bootstrap, version-gap recovery, bounded retries/quarantine and how terminal suppression advances contiguous version accounting.
+- [ ] Resolve recipients, channel/contact, disclosure and approved templates from authoritative owners; unavailable authority holds/retries, authoritative obsolete events are suppressed with a reason.
+- [ ] Agree the DISPUTE_RESOLVED versus DISPUTE_DECISION_RECORDED mapping and numeric-to-wire-version conversion; do not fabricate missing envelope facts.
+- [ ] Test duplicates/conflicts, gaps, restart/uncertain provider outcomes and withdrawn disclosure. A Dispute decision must not execute Payment implicitly.
+
+### NOT-08 — In-app notifications, read state and agreed push delivery
+
+**State:** Pending implementation and policy review. **Evidence:** [current Notification boundary][not-auth]; Member 1 UI and Member 2 current recipient authority required.
+
+- [ ] Implement authorized bounded listing and read/unread changes with duplicate-safe requests.
+- [ ] Define and implement agreed push transport, device subscription ownership, preferences and revocation.
+- [ ] Test account isolation, ordering, reconnect/read-state consistency and current disclosure before user delivery.
+
+## 5. Chat and files
+
+Dependencies/ownership: Member 2: current assignment participants, lifecycle and Auth; Member 1: product frontend/BFF; Member 3: Chat/storage; Member 4: platform, broker and reviewed moderation/risk inputs.
+
+### CHT-01 — Persistent assignment-bound text chat
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Chat core][chat-core], [HTTP adapter][chat-http], [database/HTTP tests][chat-tests]; E-CHAT; [PR #209](https://github.com/isuru6106/GigzLK/pull/209), [PR #211](https://github.com/isuru6106/GigzLK/pull/211).
+
+- [x] Isolated: store conversations/messages, freeze the worker/publisher binding, serialize sends and preserve sender/request retries.
+- [x] Implement and verify cursor pagination, conflicts, outsider/revocation denial and internal send/history HTTP through E-CHAT.
+- [ ] Agree conversation boundaries, identity namespaces and cancellation/reassignment/history policy.
+- [ ] Implement live inbound identity/current membership adapters and authorized conversation discovery; frozen synthetic membership is not live permission.
+- [ ] Mount reviewed HTTP/BFF routes and Member 1 screens only after joint access tests; normal executable remains health-only.
+
+### CHT-02 — Secure files/images and evidence storage
+
+**State:** Pending implementation and policy review. **Evidence:** [current Chat scope][chat-doc]; SCH-10 evidence requirements and Members 1/2/4 required.
+
+- [ ] Agree storage ownership, file types/count/size limits, validation/scanning, encryption, retention and upload capability rules.
+- [ ] Implement authorized uploads and downloads/signed access scoped to current conversation/evidence membership.
+- [ ] Test path/content spoofing, expired access, revoked membership and unauthorized downloads; do not trust arbitrary public URLs.
+
+### CHT-03 — Live delivery and reconnect/read/typing behavior
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [browser client][chat-browser], [optional browser test][chat-browser-test]; E-CHAT; [PR #224](https://github.com/isuru6106/GigzLK/pull/224).
+
+- [x] Isolated: implement the two-panel browser demo, two-second polling, history catch-up and original-send recovery across reload.
+- [ ] Needs verification: rerun the optional Chrome/Edge interaction test with CHAT_DEMO_BROWSER; the inspected workflow runs the demo-host test, not this optional UI test.
+- [ ] Implement authenticated real-time delivery, reconnect/history recovery and agreed read-receipt/typing semantics; polling does not complete WebSocket delivery.
+- [ ] Integrate the product frontend; clearly separate demo identities from real users.
+
+### CHT-04 — Contact/payment warnings and moderation
+
+**State:** Pending implementation and policy review. **Evidence:** [current Chat scope][chat-doc]; Member 1 user wording and Member 4 review/risk inputs required.
+
+- [ ] Agree off-platform contact/payment warning policy and accessible user explanations.
+- [ ] Implement reviewed moderation/escalation actions with authorized access, audit records and appeal/correction handling.
+- [ ] Verify false-positive behavior, restricted content disclosure and moderator permissions; ML signals alone grant no action authority.
+
+### CHT-05 — Chat notification events and delivery readiness
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Chat CI][chat-ci], [container smoke][chat-container-test], [demo host tests][chat-demo-tests]; E-CHAT and E-CHAT-IMAGE.
+
+- [x] Isolated: verify text/HTTP/rehearsal/demo-host behavior and non-root image startup/database recovery in the observed CI runs.
+- [x] Keep the normal executable's business routes denied; package safe configuration examples and an explicitly local demo.
+- [ ] Publish durable message events and integrate NOT-07 without duplicate or unauthorized notifications.
+- [ ] Complete live access/failure/frontend tests, load/rate limits, retention and operational recovery; distinguish delivery/read acknowledgements.
+- [ ] Review required CI and visual/browser acceptance independently of the isolated demo's successful HTTP tests.
+
+## 6. Scheduling
+
+Dependencies/ownership: Member 2: accepted assignment/Contract, Auth and lifecycle policy; Member 1: calendar/BFF/location inputs; Member 4: service trust, platform and event transport. SCH-10/11 keep their legacy IDs under Work Completion below.
+
+### SCH-01 — Schedule persistence foundation
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [entity][schedule-entity], [migrations][ops-migrations], [repository tests][schedule-repo-tests]; E-OPS; [PR #104](https://github.com/isuru6106/GigzLK/pull/104).
+
+- [x] Isolated: implement PostgreSQL schema/entity/repository, valid intervals and optimistic schedule versions.
+- [x] Verify persistence, interval rejection and stale version updates in E-OPS.
+
+### SCH-02 — Validated create commands and fingerprints
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [create command][schedule-command], [fingerprints][schedule-fingerprint]; E-OPS; [PR #108](https://github.com/isuru6106/GigzLK/pull/108).
+
+- [x] Isolated: validate references, timestamp precision/bounds, IANA timezone and deterministic request fingerprints.
+- [x] Verify command/fingerprint boundary behavior in the current Operations suite.
+
+### SCH-03 — Atomic idempotent creation
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [creation service][schedule-create], [creation tests][schedule-create-tests]; E-OPS; [PR #109](https://github.com/isuru6106/GigzLK/pull/109).
+
+- [x] Isolated: save schedule and scoped creation-request outcome atomically under advisory request-key locking.
+- [x] Verify identical retry recovery, conflicting payloads, concurrent attempts and rollback in E-OPS.
+
+### SCH-04 — Creation attempt/replay/disclosure boundary
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [application service][schedule-app], [authorization port][schedule-auth], [lock tests][schedule-lock-tests]; E-OPS; [PR #112](https://github.com/isuru6106/GigzLK/pull/112), [PR #114](https://github.com/isuru6106/GigzLK/pull/114).
+
+- [x] Isolated: separate attempt, new-creation and actual-result disclosure authority; runtime defaults deny.
+- [x] Verify lock-wait revalidation, stable principal and saved-result recovery after disclosure denial in E-OPS. This does not close external authorization races.
+
+### SCH-05 — Live identity/session/assignment composition
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [authority clients][ops-authority], [principal scope][principal-scope], [rehearsal][rehearsal-doc]; E-OPS/E-REAL; [PR #240](https://github.com/isuru6106/GigzLK/pull/240), [PR #242](https://github.com/isuru6106/GigzLK/pull/242).
+
+- [x] Isolated: derive stable service/account scope, reject command identity substitution and test service/account isolation.
+- [x] Implement fresh audience-specific outbound assertions, bounded Auth/Contract clients and a real-receiver persistence rehearsal using temporary trust and fixture scope.
+- [ ] Agree namespaces and stored caller-ID compatibility; record actual reviewed service/account identity derivation, not caller-supplied IDs.
+- [ ] Specify one-time inbound assertion admission versus immutable request identity and repeated current permission checks; implement real service/delegation verification.
+- [ ] Register approved public keys and grants separately at Auth/Contract/Operations; verify current sessions, revocation, audience separation and refreshed-session retries in approved live configuration.
+- [ ] Agree resource scope, freshness, timeout/error/concealment and action-specific authorization-race boundaries before replacing unavailable adapters.
+
+### SCH-06 — Rescheduling/cancellation, revisions and conflict enforcement
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [rescheduling service][reschedule], [cancellation service][cancel], [revision proposal][revision-api]; E-OPS; [PR #128](https://github.com/isuru6106/GigzLK/pull/128), [PR #129](https://github.com/isuru6106/GigzLK/pull/129).
+
+- [x] Isolated: persist cancellation/rescheduling retry outcomes atomically with versioned schedule changes.
+- [x] Verify expected-version conflicts, rollback, retries and authorization/disclosure callbacks in E-OPS.
+- [ ] Agree creation/rescheduling/cancellation roles, exact eligible states, attendance/completion boundaries and historical disclosure with Member 2.
+- [ ] Implement creation from authoritative accepted Contracts with separately reviewed funding/readiness prerequisites; acceptance alone is insufficient.
+- [ ] Bind authoritative Contract/assignment revisions and implement change/cancellation/replacement handling without silently transferring records.
+- [ ] Agree worker overlap rules and enforce them race-safely across different request IDs/assignments, not just same-key retry locks.
+- [ ] Implement live mutation adapters and test permission/lifecycle changes after both lock waits and through the agreed commit boundary.
+
+### SCH-07 — Authorized calendar/listing and frontend delivery
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [list service][schedule-list], [request-bound adapter][read-adapter], [adapter tests][read-tests]; E-OPS/E-REAL; [PR #125](https://github.com/isuru6106/GigzLK/pull/125), [PR #243](https://github.com/isuru6106/GigzLK/pull/243).
+
+- [x] Isolated: implement assignment/window listing and single-request Auth/Contract/query/disclosure composition with default-denying verifier/policy ports.
+- [x] Verify changed sessions/bindings, participant denial, empty results, query/principal substitution, expiry and adapter reuse; runtime keeps the unavailable read bean.
+- [ ] Next unblocked subtask SCH-07.P1: draft exact participant permission, accepted/cancelled/history states, missing/denied concealment and point-in-time disclosure policy for Member 2 review.
+- [ ] Implement approved live inbound verifier/read policy and joint tests; service lookup or membership alone must not grant user access.
+- [ ] Agree list/detail DTOs, permitted actions, timezone/version/error handling and location/map contract with Member 1; mount reviewed HTTP/BFF/calendar actions.
+- [ ] Update local main to include PR #243 after the authorized delivery workflow; current local main stops at #242.
+
+### SCH-08 — Reminder candidates, materialization and leased claims
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [reminder service][reminders], [reminder tests][reminder-tests], [operations guide][ops-doc]; E-OPS; [PR #133](https://github.com/isuru6106/GigzLK/pull/133), [#139](https://github.com/isuru6106/GigzLK/pull/139), [#143](https://github.com/isuru6106/GigzLK/pull/143).
+
+- [x] Isolated: configure lead time, UTC due lookup, duplicate suppression and schedule-version eligibility.
+- [x] Implement opt-in bounded materialization and durable claims with leases, stale-token rejection and completion/release behavior.
+- [x] Verify timezone/boundary, schedule-change and claim concurrency behavior in E-OPS. Recipient delivery is tracked separately in SCH-12.
+
+### SCH-09 — Time-to-leave support
+
+**State:** Pending implementation and policy review. **Evidence:** [reminder handoff proposal][reminder-api]; Member 1 location consent/UI and reviewed travel inputs required.
+
+- [ ] Agree location/map inputs, travel-time authority, timezone/freshness, preferences and unavailable-data behavior.
+- [ ] Implement and test time-to-leave advice/reminders with minimization and accessible fallbacks.
+- [ ] Any scope adjustment must be explicitly reviewed; a proposal alone does not close this task.
+
+### SCH-12 — Reminder recipient and Notification handoff
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [handoff proposal][reminder-api]; Member 2 participant/contact authority; Member 3 Operations/Notification implementation; Member 1 preferences.
+
+- [x] Contract draft: document stable per-candidate/recipient/channel identity and uncertain-outcome recovery requirements; this is not accepted live policy.
+- [ ] Agree recipient eligibility/preferences/verified destinations and precise submission, lookup, cancellation and retention contracts.
+- [ ] Persist immutable request identity/payload before first handoff; reconcile uncertain acceptance with the original identity and fence stale claims.
+- [ ] Implement accepted/terminal-skip/uncertain dispositions per recipient and define accepted-but-unsent cancellation/rescheduling races.
+- [ ] Verify duplicate delivery suppression, lookup consistency, authority unavailability, opt-out and schedule-version changes across both services.
+
+## 7. Work Completion
+
+Dependencies/ownership: Member 3 owns submission/completion evidence and Payment verification; Member 2 owns assignment/Contract authority; Member 1 owns submission/review UI; Member 4 supports event transport. Legacy SCH-10/11 IDs are retained.
+
+### SCH-10 — Authorized work submission, secure evidence and revisions
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [submission service][work-service], [submission record][work-record], [tests][work-tests]; E-OPS; [PR #182](https://github.com/isuru6106/GigzLK/pull/182).
+
+- [x] Isolated: persist assignment/worker work references, serialize submissions and recover identical repeats; changed work conflicts.
+- [x] Verify default-denial authority and the implemented submission/approval foundation in E-OPS.
+- [ ] Bind submission to the exact authoritative assignment, applicable schedule and accepted Contract revision.
+- [ ] Implement current worker authority, safe completion notes and authorized private evidence access; arbitrary references/URLs are not trusted evidence.
+- [ ] Implement revision history, request-changes/resubmission and lifecycle/race rules with Member 2; define late/cancelled/replaced assignment behavior.
+- [ ] Deliver HTTP/BFF forms, evidence validation feedback and uncertain-response recovery with Member 1.
+
+### SCH-11 — Trusted publisher approval and Payment completion handoff
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [approved lookup][approved-service], [lookup query][approved-query], [current result][approved-result], [fixture runner][completion-runner]; E-OPS; [PR #185](https://github.com/isuru6106/GigzLK/pull/185), [#189](https://github.com/isuru6106/GigzLK/pull/189).
+
+- [x] Isolated: persist publisher approval and query an exact submission/assignment/worker/publisher binding with default-denying authority.
+- [x] Implement the fixture-backed Operations-to-Payment rehearsal runner; the ordinary lookup tests pass in E-OPS.
+- [ ] Needs verification: rerun the optional completion-to-Payment rehearsal and retain evidence; Payment's ordinary CI does not set MEMBER3_COMPLETION_FIXTURE.
+- [ ] Add durable approval identity, Contract/accepted revision, exact submission revision, approving publisher and approval time. The current result contains only submissionId and approvedAt.
+- [ ] Implement current publisher approval/disclosure and Payment-side independent eligibility checks; test duplicate/rejected/concurrent approvals, withdrawal/cancellation and replacement races.
+- [ ] Publish required completion/approval events atomically with transitions; agree wire contract and durable consumers under NOT-07.
+- [ ] Integrate Member 1 approval/request-changes UI and verify approval is never presented as confirmed Payment release.
+
+## 8. Attendance
+
+Dependencies/ownership: Member 2: worker/assignment/current-session authority. Member 1: timing/evidence/consent UI. Member 3: attendance, proof consumption and producer. Member 4: broker, platform and matching integration.
+
+### ATT-01 — Assignment-bound check-in/out and history
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [attendance service][attendance], [history service][attendance-history], [tests][attendance-tests]; E-OPS; [PR #149](https://github.com/isuru6106/GigzLK/pull/149), [#150](https://github.com/isuru6106/GigzLK/pull/150).
+
+- [x] Isolated: save check-in/out with server timestamps, duplicate recovery and bounded worker history; runtime authority denies.
+- [x] Verify the implemented transitions/history and isolation boundaries in E-OPS.
+- [ ] Agree eligible assignment/schedule states and worker/publisher/admin history access.
+- [ ] Implement live current-session/assignment/evidence adapters and permission rechecks after waits.
+- [ ] Deliver HTTP/BFF controls/history with pending, accepted, denied and review-required behavior.
+
+### ATT-02 — QR/GPS evidence, proof replay and privacy
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [evidence proposal][attendance-api], [evidence command][attendance-evidence], [attendance tests][attendance-tests]; E-OPS; [PR #153](https://github.com/isuru6106/GigzLK/pull/153).
+
+- [x] Isolated: atomically consume issuer-scoped proof identity with the attendance transition; recover matching repeats and reject conflicting reuse.
+- [x] Verify proof binding, rollback and replay behavior against PostgreSQL in E-OPS.
+- [ ] Agree QR/GPS requirements, trusted issuers, action/worker/schedule/version binding, validity, revocation and correction/legacy cutover.
+- [ ] Implement trusted proof verification, permitted recovery after expiry and issuer retention rules.
+- [ ] Implement explicit location consent, accuracy/distance/freshness rules, data minimization, denial/accessibility alternatives and restricted retention.
+- [ ] Test spoofing, cross-worker/action reuse, unavailable verification and sensitive-data exclusion; QR/GPS alone is not guaranteed attendance proof.
+
+### ATT-03 — Arrival, grace and timing policy
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [timing evaluator][attendance-timing], [timing tests][attendance-timing-tests]; E-OPS; [PR #151](https://github.com/isuru6106/GigzLK/pull/151).
+
+- [x] Isolated: evaluate arrival/grace from explicit instants and timing inputs; verify the current pure evaluator in E-OPS.
+- [ ] Agree and implement production check-in/out windows, grace values, late/correction authority and no-show evidence.
+- [ ] Verify timezone, exact-boundary, daylight-saving and unavailable-clock/evidence behavior against the agreed rules.
+
+### ATT-04 — Durable attendance events and service integration
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [outbox worker][attendance-outbox], [internal event port][attendance-transport], [publication tests][attendance-outbox-tests]; E-OPS; [PR #156](https://github.com/isuru6106/GigzLK/pull/156), [#164](https://github.com/isuru6106/GigzLK/pull/164).
+
+- [x] Isolated: commit outbox facts with attendance and publish through leased retries/stale-token fencing with a test transport.
+- [x] Verify transaction boundaries, acknowledgement/bookkeeping failure and restart/retry primitives in E-OPS.
+- [ ] Agree complete wire envelope, stable event/version types, topics, ACLs and retention; the current internal record is not an approved business envelope.
+- [ ] Implement the live broker transport, runner and durable consumers; verify acknowledgement/crash/gap recovery with Member 4.
+- [ ] Integrate scheduling, Notification and emergency workflows without treating an event as current action/disclosure authority.
+
+### ATT-05 — Attendance access, fraud/edge and end-to-end acceptance
+
+**State:** Pending implementation and policy review. **Evidence:** [attendance tests][attendance-tests], [evidence proposal][attendance-api]; ATT-01–04 and DEL-05 dependencies.
+
+- [ ] Complete tests for current permission/revocation, duplicate/concurrent attempts, fraudulent evidence, corrections and recovery under the final policy.
+- [ ] Verify frontend consent, pending/unavailable/review-required states and the complete assignment-to-attendance journey.
+- [ ] Record reviewed policy, required CI and operational evidence before enabling live attendance.
+
+## 9. Emergency Replacement
+
+Dependencies/ownership: Member 3 owns detection/prompts/requests/orchestration; Member 4 owns candidate assessment/matching; Member 2 owns authoritative availability/eligibility/Contract/assignment; Member 1 owns prompts, alerts and offers UI.
+
+### EMR-01 — Evidence-based late/no-show detection and worker prompt
+
+**State:** Pending implementation and policy review. **Evidence:** [isolated timing evaluator][attendance-timing]; ATT-02/03 live rules required.
+
+- [ ] Agree late/no-show evidence, grace policy and correction/review path; the timing evaluator alone is not a no-show workflow.
+- [ ] Implement durable detection state and a worker response prompt with bounded retry/expiry handling.
+- [ ] Test timezone/boundary, unavailable evidence, worker responses and false escalation.
+
+### EMR-02 — Publisher alerts and authorized replacement requests
+
+**State:** Pending implementation and policy review. **Evidence:** [attendance event foundation][attendance-outbox]; NOT-07/08 and Member 2 action policy required.
+
+- [ ] Implement authorized publisher alerts and idempotent replacement requests tied to exact assignment/schedule/evidence.
+- [ ] Keep unknown delivery separate from acknowledged alerts and replacement approval.
+- [ ] Test duplicate requests, cancellation, late worker arrival and permission changes.
+
+### EMR-03 — Availability, distance and incentive contracts
+
+**State:** Pending implementation and policy review. **Evidence:** [Member 4 remaining-work dependencies](member4-remaining-tasks.md); Members 1/2/4 agreement required.
+
+- [ ] Agree worker opt-in availability, authoritative eligibility/conflicts, travel-distance inputs and contact/location permissions.
+- [ ] Agree minimum payment, incentive funding and cancellation rules with Payment and Contract owners.
+- [ ] Document exact request/response, freshness, unavailability and consent contracts before consuming matching.
+
+### EMR-04 — Urgent offers, acceptance and final assignment confirmation
+
+**State:** Pending implementation and policy review. **Evidence:** [assignment authority proposal][revision-api]; Member 4 matching and Member 2 Application/Contract handoff required.
+
+- [ ] Consume reviewed matching output without treating scores as current availability or permission.
+- [ ] Implement bounded urgent offers and explicit worker acceptance, expiry and withdrawal.
+- [ ] Race-safely confirm a new linked assignment through the authoritative owner; do not transfer old schedules, approvals or Chat membership.
+- [ ] Verify competing acceptances, stale candidates, conflict changes and uncertain finalization.
+
+### EMR-05 — Genuine emergencies, consequences and audit
+
+**State:** Pending implementation and policy review. **Evidence:** [attendance evidence proposal][attendance-api]; Member 2 policy and Member 1 explanations required.
+
+- [ ] Agree genuine-emergency review, exceptions, consequences and fair correction/appeal behavior.
+- [ ] Persist restricted audit history and test no-show/replacement/Payment/Notification interactions.
+- [ ] Verify authorized user/admin UI and end-to-end recovery before live replacement.
+
+## 10. Reviews and reputation
+
+Dependencies/ownership: Member 3 owns reviews/reputation. Member 2 supplies post-work eligibility and account/assignment authority; Member 4 supplies reviewed sentiment/risk outputs; Member 1 owns displays/moderation UI. No tracked Member 3 review/reputation service implementation was found in this audit.
+
+### REV-01 — Eligible ratings/reviews and moderation
+
+**State:** Pending implementation and policy review. **Evidence:** [completion binding boundary][approved-query]; SCH-11 and Member 2 lifecycle agreement required.
+
+- [ ] Agree who may review whom, exact completed-assignment eligibility, allowed rating values and cancellation/replacement rules.
+- [ ] Implement review storage, current authorization, durable duplicate prevention and moderation transitions.
+- [ ] Test self/cross-assignment review, duplicate/concurrent submission, edits/removal, disclosure and moderator access.
+
+### REV-02 — Transparent reliability/completion metrics and events
+
+**State:** Pending implementation and policy review. **Evidence:** [Member 4 review/risk boundary](member4-remaining-tasks.md); approved authoritative event inputs required.
+
+- [ ] Define visible metric formulas, denominators, provenance and correction/recompute rules independently of matching scores.
+- [ ] Implement reliable completion/reputation aggregation and versioned durable events.
+- [ ] Test late/duplicate/reversed facts, newcomers and authorized disclosure; do not present heuristic risk as established misconduct.
+
+### REV-03 — Fair badges
+
+**State:** Pending implementation and policy review. **Evidence:** [Member 4 review/risk boundary](member4-remaining-tasks.md); Members 1/2/4 policy review required.
+
+- [ ] Agree transparent badge criteria, treatment of new workers, revocation and appeal/correction rules.
+- [ ] Implement badges from authoritative eligible facts with explainable user-facing wording.
+- [ ] Test thresholds, event replays and correction without unfair automatic penalties.
+
+### REV-04 — Sentiment/risk and frontend integration
+
+**State:** Pending implementation and policy review. **Evidence:** [Member 4 checklist](member4-checklist.md); Member 1 review/reputation screens required.
+
+- [ ] Agree Member 4 input/output/version/language contracts, unknown outcomes and moderation use; their offline heuristics are not our Reviews implementation.
+- [ ] Integrate authorized review/reputation displays and moderated findings without exposing restricted analysis.
+- [ ] Verify access, unavailable/unsupported-language behavior, duplicate events and the full post-work review journey.
+
+## 11. Shared delivery, testing and operational readiness
+
+Dependencies/ownership: Member 3 owns its services and evidence; Member 1 owns product frontend/BFF; Member 2 owns Auth/Contract; Member 4 owns shared platform/Gateway/broker and recovery support.
+
+### DEL-01 — Payment CI and local demonstration foundations
+
+**State:** Isolated implementation evidenced; final gates remain. **Evidence:** [Payment workflow][payment-ci], [local demo guide][pay-demo-doc]; E-PAY; [PR #72](https://github.com/isuru6106/GigzLK/pull/72).
+
+- [x] Implement Payment build/lint/unit/synthetic-HTTP/PostgreSQL checks and document the opt-in local simulator.
+- [x] Verify observed hosted Payment CI for the unchanged source/workflow at E-PAY; local simulation is not live financial delivery.
+
+### DEL-02 — Domain CI and machine-readable contracts
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Notification CI][notification-ci], [Chat CI][chat-ci], [Operations CI][ops-ci], [rehearsal CI][real-ci]; E-NOT/E-CHAT/E-OPS/E-REAL.
+
+- [x] Implement per-domain CI plus the separate real Auth/Contract rehearsal workflow; observed cited jobs succeeded.
+- [ ] Complete reviewed machine-readable API/event schemas for each delivered operation, limits, errors, safe fields and lifecycle/version types.
+- [ ] Verify required check sets and review policy for each service; retain exact source head/run links instead of historical test counts.
+- [ ] Track implementation Issues/PR acceptance for remaining milestones; do not invent issue identifiers.
+
+### DEL-03 — Service packaging and joint startup
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Chat Dockerfile][chat-image], [Chat container test][chat-container-test], [local stack guide][local-doc], [delivery plan](member3-december-delivery-plan.md); E-CHAT-IMAGE.
+
+- [x] Implement/verify Chat non-root image, safe example configuration, health and database outage/recovery smoke in E-CHAT-IMAGE.
+- [ ] Add/verify Payment, Notification and Operations Dockerfiles and safe examples; no tracked Dockerfiles for those three were found in this tree.
+- [ ] Verify migrations, database ownership, Compose startup/probes/network addresses jointly with Member 4.
+- [ ] Needs verification: rerun the documented concurrent service startup; earlier notes do not prove the current local stack is running.
+
+### DEL-04 — Deployment, secrets, observability and failure readiness
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [authority rehearsal guide][rehearsal-doc], [local stack guide][local-doc]; Member 4 platform support required.
+
+- [x] Isolated: document safe configuration and temporary-key/test-database boundaries in existing runners.
+- [ ] Configure approved environments, least-privilege roles, service keys/rotation and secret distribution without committing credentials.
+- [ ] Add useful minimal logs/metrics/alerts, relevant rate limits and file/security controls.
+- [ ] Run service failure/load tests and rehearse backup/restore, replay-state and uncertain-operation recovery; distinguish report-only scans from remediation.
+- [ ] Verify graceful shutdown, deployment rollback and operational ownership with Member 4.
+
+### DEL-05 — Product frontend and connected end-to-end delivery
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [fixture completion runner][completion-runner], [authority rehearsal][rehearsal-doc], [Chat demo guide][chat-doc]; Members 1/2/4 required.
+
+- [x] Isolated: implement a browser Chat demo and fixture-backed backend rehearsal tools; they are not the product frontend.
+- [ ] Integrate reviewed browser → BFF → service identity/session/resource flow with Member 1.
+- [ ] Verify accepted Contract → schedule → attendance → submission → exact publisher approval → Payment release, then authoritative Notification outcomes.
+- [ ] Include Chat, Reviews and the remaining financial/emergency workflows as their milestones become accepted; do not silently drop scope.
+- [ ] Record reproducible setup, migrations, roles, UI failure/retry states and an authorized end-to-end demonstration with clearly labelled fixtures/simulators.
+
+### DEL-06 — Checklist reconciliation and ongoing milestone control
+
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** This document, [evidence record](member3-progress.md), the gate ledger and evidence register below.
+
+- [x] Inspect applicable instructions, Member 4 formatting, Member 3 source/tests/contracts and relevant Git history.
+- [x] Reconcile current CI/source-head evidence and separate scoped foundations from live delivery; preserve the full task scope.
+- [ ] Review this documentation change, complete applicable checks and merge its PR only when authorized; do not mark the current draft delivered.
+- [ ] After delivery, update local main and select the next unblocked milestone; update this checklist in every relevant feature PR.
+
+## 12. Per-milestone delivery gates
+
+Use this ledger alongside each milestone's actionable tasks. A checked
+foundation above is not an automatic pass for any other gate.
+
+| Gate | Completion criterion |
+| --- | --- |
+| I — Implementation | All implementation/contract integration required by that milestone's stated scope exists; isolated-only scope must be explicit. |
+| T — Meaningful tests | Applicable positive/negative, authorization, concurrency, retry and failure tests passed at a verifiable source revision; not just a test file's existence. |
+| D — Documentation | Contracts, configuration, behavior, limits and operating instructions reflect the implementation and label unresolved live policy. |
+| R — Review | Required code/domain/security/frontend reviews and acceptance decisions are evidenced; merge alone is insufficient. |
+| C — Required CI | Confirm the required check set and that all checks passed on the delivered revision. Successful observed jobs alone do not establish branch-policy requirements. |
+| M — PR merged | Relevant milestone PR(s) are verifiably merged; a merged foundation does not merge its pending integration. |
+| L — Local main | Local main contains those delivered merge revisions; fetching origin/main or staying on a feature branch is insufficient. |
+
+Cell key: **V** = verified within the stated scope; **F** = foundation/partial
+evidence only, milestone not complete; **P** = pending; **NV** = Needs verification.
+For historical implemented foundations, R/C remain NV because this audit did
+not establish required independent review and protected-check policy. Observed
+successful jobs are linked in section 13; their success is not being discarded.
+For SCH-07, its read adapter merged in #243 but is absent from local main.
+
+| Milestone | I | T | D | R | C | M | L |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| PAY-01 | V | V | V | NV | NV | V | V |
+| PAY-02 | V | V | V | NV | NV | V | V |
+| PAY-03 | V | V | V | NV | NV | V | V |
+| PAY-04 | V | V | V | NV | NV | V | V |
+| PAY-05 | F | F | F | P | P | F | F |
+| PAY-06 | F | F | F | P | P | F | F |
+| PAY-07 | F | F | F | P | P | F | F |
+| PAY-08 | P | P | P | P | P | P | P |
+| PAY-09 | P | P | P | P | P | P | P |
+| PAY-10 | P | P | P | P | P | P | P |
+| PAY-11 | P | P | P | P | P | P | P |
+| PAY-12 | P | P | P | P | P | P | P |
+| PAY-13 | P | P | P | P | P | P | P |
+| PAY-14 | P | P | P | P | P | P | P |
+| COM-01 | V | V | V | NV | NV | V | V |
+| COM-02 | V | V | V | NV | NV | V | V |
+| LED-01 | V | V | V | NV | NV | V | V |
+| LED-02 | V | V | V | NV | NV | V | V |
+| LED-03 | P | P | P | P | P | P | P |
+| LED-04 | P | P | P | P | P | P | P |
+| LED-05 | P | P | P | P | P | P | P |
+| NOT-01 | V | V | V | NV | NV | V | V |
+| NOT-02 | V | V | V | NV | NV | V | V |
+| NOT-03 | F | F | F | P | P | F | F |
+| NOT-04 | F | F | F | P | P | F | F |
+| NOT-05 | F | F | F | P | P | F | F |
+| NOT-06 | P | P | P | P | P | P | P |
+| NOT-07 | P | P | P | P | P | P | P |
+| NOT-08 | P | P | P | P | P | P | P |
+| CHT-01 | F | F | F | P | P | F | F |
+| CHT-02 | P | P | P | P | P | P | P |
+| CHT-03 | F | F | F | P | P | F | F |
+| CHT-04 | P | P | P | P | P | P | P |
+| CHT-05 | F | F | F | P | P | F | F |
+| SCH-01 | V | V | V | NV | NV | V | V |
+| SCH-02 | V | V | V | NV | NV | V | V |
+| SCH-03 | V | V | V | NV | NV | V | V |
+| SCH-04 | V | V | V | NV | NV | V | V |
+| SCH-05 | F | F | F | P | P | F | F |
+| SCH-06 | F | F | F | P | P | F | F |
+| SCH-07 | F | F | F | P | P | F | F |
+| SCH-08 | V | V | V | NV | NV | V | V |
+| SCH-09 | P | P | P | P | P | P | P |
+| SCH-12 | F | F | F | P | P | F | F |
+| SCH-10 | F | F | F | P | P | F | F |
+| SCH-11 | F | F | F | P | P | F | F |
+| ATT-01 | F | F | F | P | P | F | F |
+| ATT-02 | F | F | F | P | P | F | F |
+| ATT-03 | F | F | F | P | P | F | F |
+| ATT-04 | F | F | F | P | P | F | F |
+| ATT-05 | P | P | P | P | P | P | P |
+| EMR-01 | P | P | P | P | P | P | P |
+| EMR-02 | P | P | P | P | P | P | P |
+| EMR-03 | P | P | P | P | P | P | P |
+| EMR-04 | P | P | P | P | P | P | P |
+| EMR-05 | P | P | P | P | P | P | P |
+| REV-01 | P | P | P | P | P | P | P |
+| REV-02 | P | P | P | P | P | P | P |
+| REV-03 | P | P | P | P | P | P | P |
+| REV-04 | P | P | P | P | P | P | P |
+| DEL-01 | V | V | V | NV | NV | V | V |
+| DEL-02 | F | F | F | P | P | F | F |
+| DEL-03 | F | F | F | P | P | F | F |
+| DEL-04 | F | F | F | P | P | F | F |
+| DEL-05 | F | F | F | P | P | F | F |
+| DEL-06 | V | V | V | P | NV | P | P |
+
+Before closing a milestone, complete these actions using its ledger row:
+
+- [ ] Verify all scope-specific implementation items and distinguish any remaining integration.
+- [ ] Record exact meaningful test commands, result boundary and source/CI evidence.
+- [ ] Update relevant documentation and this queue in the feature PR.
+- [ ] Record required review acceptance and confirm the applicable CI check set/results.
+- [ ] Verify the PR merge revision and update its M cell.
+- [ ] Safely update local main, verify ancestry and update its L cell.
+
+This repeated closure procedure applies to **every ID** above; it is not a
+separate feature or progress denominator.
+
+## 13. Evidence register and audit limits
+
+The following GitHub merge/check metadata was read during this audit. Git
+comparison verified that Payment/Notification/Chat source and workflow paths
+are unchanged between the cited tested heads and inspected HEAD. No application
+suite was rerun for this documentation edit and no historical test count is used.
+
+| Evidence | Verified source/merge | Observed checks and scope |
+| --- | --- | --- |
+| E-PAY | `e7f9950`, [PR #189](https://github.com/isuru6106/GigzLK/pull/189), merge `31602df` | [Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/47353961267/job/145113414842) succeeded: unit, synthetic HTTP, migrated Payment/outbox repository suites, build/lint/audit. No Kafka broker test or optional completion fixture is invoked by this workflow. |
+| E-NOT | `4b02f4b`, [PR #200](https://github.com/isuru6106/GigzLK/pull/200), merge `9461037` | [Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/47365922985/job/145155544058) succeeded: unit, synthetic HTTP, migrated repositories and build/lint/audit. Standalone worker-process smoke is not a workflow step. |
+| E-CHAT | `38be82f`, [PR #224](https://github.com/isuru6106/GigzLK/pull/224), merge `c42398a` | [Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/47528124920/job/145699117893) succeeded: PostgreSQL/HTTP tests, rehearsal, demo host, container health/recovery and audit. Optional real-browser test requires separate evidence. |
+| E-CHAT-IMAGE | `046ea05`, [PR #218](https://github.com/isuru6106/GigzLK/pull/218), merge `4cff68b` | [Image milestone CI](https://github.com/isuru6106/GigzLK/actions/runs/47488446250/job/145575424795) succeeded. The same packaging/smoke is also included in E-CHAT. |
+| E-OPS | `fa6a38b`, [PR #243](https://github.com/isuru6106/GigzLK/pull/243), merge `30fdc90` | [Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/47618104987/job/145982790011) succeeded: full Maven verify against PostgreSQL, including HTTP denial and current adapter/unit/repository tests. |
+| E-REAL | `fa6a38b`, [PR #243](https://github.com/isuru6106/GigzLK/pull/243) | [Real-authority rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/47618104889/job/145982789752) succeeded: Java → real Auth/Contract HTTP and session/replay persistence. Temporary trust, accepted offers, inbound policy and schedule repository are fixtures. |
+| Earlier Operations client/rehearsal delivery | [#240](https://github.com/isuru6106/GigzLK/pull/240), merge `2d61657`; [#242](https://github.com/isuru6106/GigzLK/pull/242), merge `16c5040` | Merge/check metadata verified; [#240 CI](https://github.com/isuru6106/GigzLK/actions/runs/47614232144/job/145970596376), [#242 Operations](https://github.com/isuru6106/GigzLK/actions/runs/47616367130/job/145977297050), [#242 rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/47616367136/job/145977296907) succeeded. |
+| Upstream dependencies, not Member 3 implementation credit | Member 2 [#227](https://github.com/isuru6106/GigzLK/pull/227), [#228](https://github.com/isuru6106/GigzLK/pull/228), [#229](https://github.com/isuru6106/GigzLK/pull/229), [#230](https://github.com/isuru6106/GigzLK/pull/230) are in fetched main | Accepted Contract lookup and Operations-only Auth permission are foundations. The cross-service authority document is a proposal; review, production registration and live resource/lifecycle policy remain distinct gates. |
+
+Earlier foundation PR links in the domain sections are matched to the fetched
+main merge history, not invented from test counts. Formal required reviews,
+protected-branch rules and all operational environments were not audited.
+Standalone broker/process/browser/optional-fixture executions are **Needs
+verification** unless a current scoped result is attached. Third-party scope,
+infrastructure availability and a proposal file do not establish integration.
+
+No tracked Member 3 Reviews/reputation/emergency service implementation, product
+`apps/` frontend, or Payment/Notification/Operations Dockerfile was found in
+the inspected tree. This is a scoped repository finding, not a claim about
+another member's unshared branch or external environment.
+
+## Maintenance
+
+Update this checklist in **every relevant feature PR**: select stable IDs,
+record source/PR/CI links and the test boundary, update scoped checkboxes and
+each affected delivery-gate cell, and retain unresolved dependencies with owners.
+Verify merge and local-main ancestry separately. Never close a live milestone
+because its proposal or isolated foundation merged. After delivery, select the
+next unblocked milestone from the ordered priorities; do not create a competing
+checklist. Revise scope/acceptance only through explicit team review.
+
+## Repository evidence links
+
+[pay-repo]: ../../services/payment/src/payments/payment.repository.ts
+[pay-tests]: ../../services/payment/test/payment.repository.integration-spec.ts
+[pay-release]: ../../services/payment/src/payments/payment-release.service.ts
+[pay-approval]: ../../services/payment/src/payments/payment-approval.service.ts
+[pay-controller]: ../../services/payment/src/payments/payment.controller.ts
+[pay-read]: ../../services/payment/src/payments/payment-read.service.ts
+[pay-http]: ../../services/payment/test/
+[pay-payout]: ../../services/payment/src/payments/simulated-payout.service.ts
+[pay-outbox]: ../../services/payment/src/outbox/outbox.worker.ts
+[pay-kafka]: ../../services/payment/src/outbox/kafka-event.publisher.ts
+[pay-broker-test]: ../../services/payment/test/outbox.kafka.integration-spec.ts
+[pay-outbox-doc]: ../deployment/payment-outbox-local.md
+[pay-access]: ../../services/payment/src/payments/payment-access.clients.ts
+[payment-api]: ../api/payment-v1.md
+[cross-authority]: ../api/dispute-cross-service-authority-v1.md
+[pay-demo-doc]: ../deployment/payment-demo-local.md
+[pay-response]: ../../services/payment/src/payments/payment-response.ts
+[payment-schema]: ../../services/payment/prisma/schema.prisma
+[dispute-payment]: ../api/dispute-payment-coordination-v1.md
+[commission]: ../../services/payment/src/payments/commission.ts
+[commission-tests]: ../../services/payment/src/payments/commission.spec.ts
+[ledger]: ../../services/payment/src/ledger/ledger.ts
+[ledger-protection]: ../../services/payment/prisma/migrations/20261123080000_protect_release_ledger/migration.sql
+[ledger-validation]: ../../services/payment/prisma/migrations/20261123090000_validate_release_journal/migration.sql
+[not-repo]: ../../services/notification/src/email-verification/verification-notification.repository.ts
+[not-crypto]: ../../services/notification/src/email-verification/verification-payload.crypto.ts
+[not-tests]: ../../services/notification/test/verification-notification.repository.integration-spec.ts
+[not-api]: ../api/notification-email-verification-v1.md
+[not-worker]: ../../services/notification/src/email-verification/verification-delivery.worker.ts
+[not-delivery]: ../../services/notification/src/email-verification/verification-delivery.ts
+[not-delivery-tests]: ../../services/notification/test/verification-delivery.repository.integration-spec.ts
+[not-worker-doc]: ../deployment/notification-worker-local.md
+[not-process]: ../../services/notification/test/worker-process-smoke.cjs
+[not-main]: ../../services/notification/src/email-verification/main.ts
+[not-controller]: ../../services/notification/src/email-verification/notification-internal.controller.ts
+[not-auth]: ../../services/notification/src/email-verification/notification-service-auth.ts
+[not-module-test]: ../../services/notification/test/notification-internal-module.e2e-spec.ts
+[not-config]: ../../services/notification/src/email-verification/notification-internal.config.ts
+[dispute-events]: ../events/dispute-events-v1.md
+[reminder-api]: ../api/schedule-reminder-delivery-handoff-v1.md
+[chat-core]: ../../services/chat/src/chat.ts
+[chat-http]: ../../services/chat/src/chat-http.module.ts
+[chat-tests]: ../../services/chat/test/chat.cjs
+[chat-doc]: ../../services/chat/README.md
+[chat-browser]: ../../services/chat/demo/client.js
+[chat-browser-test]: ../../services/chat/test/browser-ui.cjs
+[chat-ci]: ../../.github/workflows/chat-service.yml
+[chat-container-test]: ../../services/chat/test/container-smoke.ps1
+[chat-demo-tests]: ../../services/chat/test/browser-demo.cjs
+[chat-image]: ../../services/chat/Dockerfile
+[schedule-entity]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/WorkSchedule.java
+[ops-migrations]: ../../services/operations/src/main/resources/db/migration/
+[schedule-repo-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/WorkScheduleRepositoryTests.java
+[schedule-command]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/CreateScheduleCommand.java
+[schedule-fingerprint]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleCreationFingerprint.java
+[schedule-create]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleCreationService.java
+[schedule-create-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/ScheduleCreationServiceTests.java
+[schedule-app]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleApplicationService.java
+[schedule-auth]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleAuthorization.java
+[schedule-lock-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/ScheduleAuthorizationLockTests.java
+[ops-authority]: ../../services/operations/src/main/java/lk/gigzlk/operations/authority/
+[principal-scope]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/SchedulePrincipalScope.java
+[rehearsal-doc]: ../deployment/operations-authority-rehearsal.md
+[reschedule]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleReschedulingService.java
+[cancel]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleCancellationService.java
+[revision-api]: ../api/scheduling-assignment-revisions-v1.md
+[schedule-list]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleReadService.java
+[read-adapter]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/RequestBoundScheduleReadAuthorization.java
+[read-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/RequestBoundScheduleReadAuthorizationTests.java
+[reminders]: ../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ScheduleReminderService.java
+[reminder-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/ScheduleReminderTests.java
+[ops-doc]: ../../services/operations/README.md
+[work-service]: ../../services/operations/src/main/java/lk/gigzlk/operations/completion/WorkCompletionService.java
+[work-record]: ../../services/operations/src/main/java/lk/gigzlk/operations/completion/WorkSubmission.java
+[work-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/completion/WorkCompletionServiceTests.java
+[approved-service]: ../../services/operations/src/main/java/lk/gigzlk/operations/completion/ApprovedCompletionService.java
+[approved-query]: ../../services/operations/src/main/java/lk/gigzlk/operations/completion/ApprovedCompletionQuery.java
+[approved-result]: ../../services/operations/src/main/java/lk/gigzlk/operations/completion/ApprovedCompletion.java
+[completion-runner]: ../../infrastructure/member3/completion-payment-rehearsal.ps1
+[attendance]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceService.java
+[attendance-history]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceHistoryService.java
+[attendance-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/attendance/AttendanceServiceTests.java
+[attendance-api]: ../api/attendance-evidence-v1.md
+[attendance-evidence]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceEvidenceCommand.java
+[attendance-timing]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceTiming.java
+[attendance-timing-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/attendance/AttendanceTimingTests.java
+[attendance-outbox]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceOutboxWorker.java
+[attendance-transport]: ../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceEventTransport.java
+[attendance-outbox-tests]: ../../services/operations/src/test/java/lk/gigzlk/operations/attendance/AttendanceOutboxPublicationTests.java
+[payment-ci]: ../../.github/workflows/payment-service.yml
+[notification-ci]: ../../.github/workflows/notification-service.yml
+[ops-ci]: ../../.github/workflows/operations-service.yml
+[real-ci]: ../../.github/workflows/operations-authority-rehearsal.yml
+[local-doc]: ../deployment/local-development.md
