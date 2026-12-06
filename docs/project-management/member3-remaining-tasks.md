@@ -11,7 +11,36 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — NOT-07.F1: isolated durable inbox and held work
+## Current milestone — SCH-07.P1: isolated schedule-read policy
+
+Baseline/local main: `f9f9ec3` (#252 merge). #252's Notification and container
+checks passed and its merge/local-main update are verified. Newer fetched main
+#251 changes Auth review documentation, not the schedule-read contracts; this
+focused branch remains on #252. No application grants/registration are inferred.
+
+- [x] Compare Member 2's forwarded reply with current Auth/Contract clients,
+  request-bound listing, default authorization wiring and HTTP denial conventions.
+- [x] Implement participant-only, assignment-scoped `READ_SCHEDULES` for
+  `CONTRACT_ACCEPTED`, with no historical/Admin exception or membership-only grant.
+- [x] Unify missing/unauthorized resource outcomes as `SCHEDULES_NOT_FOUND` /
+  `Schedules are unavailable.`; keep authorized empty results successful.
+- [x] Recheck identity/session/binding/permission/eligibility before disclosure;
+  preserve dependency/service-proof error kinds independently of user-session errors.
+- [x] Add synthetic-policy tests and runtime non-registration assertions; retain
+  the unavailable runtime authorization bean and disabled business routes.
+- [x] Final local Maven verify: 318 tests passed with zero failures/errors/skips,
+  including 36 new policy cases, 38 request-bound cases and default-denial wiring/
+  business HTTP tests. Packaging succeeded against disposable PostgreSQL on December 6.
+- [x] Validate local documentation links and inspect final tracked/new-file
+  whitespace/diff; preserve unrelated files and shared services/volumes.
+- [ ] SCH-07.P1 review, hosted CI, commit/merge and local-main delivery gates.
+- [ ] Live inbound admission/revalidation, permission source, registration and
+  remaining HTTP error-source mappings; joint Auth/Contract/Gateway/BFF tests.
+
+Policy and response gates: [schedule-read policy](../api/schedule-read-policy-v1.md).
+Point-in-time disclosure applies only to listing, never to mutation authorization.
+
+### Previous foundation — NOT-07.F1: isolated durable inbox and held work
 
 Baseline/local main: `e56a8da` (#249 merge). PAY-14.F1's Payment and container
 source-head checks passed; its merge and local-main update are verified. No live
@@ -32,7 +61,8 @@ Payment or Notification integration acceptance is inferred from those results.
   restart inbox recovery both passed. Full source/test lint passed.
 - [x] Update foundation/README/progress, validate workflow YAML/local links and
   inspect final diff/whitespace, including newly created files.
-- [ ] Review, hosted CI, commit/merge and local-main delivery gates for NOT-07.F1.
+- [x] NOT-07.F1 merged as #252 (`f9f9ec3`); both hosted checks and local-main
+  update verified. Required independent review/policy acceptance Needs verification.
 - [ ] Live Kafka offset/rebalance integration, reviewed schemas/ACLs/retention,
   bootstrap/gap/suppression rules, recipient authority and operational alerts.
 
@@ -134,18 +164,17 @@ credentials or shared database configuration are changed; unrelated files stay e
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
 PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
-checkpoint: NOT-07.F1 isolated implementation; do not automatically enable
+checkpoint: SCH-07.P1 isolated implementation; do not automatically enable
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
 missing/unauthorized responses and final point-in-time disclosure. Exact permission
 and response identifiers and repository policy acceptance still need recording;
 it does not authorize mutation races or enable business routes.
 
-1. **NOT-07.F1 (current implementation):** finish isolated inbox verification and
-   review; pause before commit. Resolve wire/authority/version policy before dispatch.
-2. **SCH-07.P1 (next policy work):** draft and review exact schedule-read
-   states, participant/history permission, concealment and point-in-time disclosure
-   rules with Member 2. This can proceed without enabling routes.
+1. **SCH-07.P1 (current implementation):** finish isolated read-policy verification
+   and review; pause before commit. Keep unresolved service-error mappings explicit.
+2. **NOT-07 live gates:** resolve wire/authority/version policy before subscription
+   or dispatch; its isolated inbox foundation is merged in #252.
 3. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
    with Members 2/4, register approved public keys and implement live read policy.
    Verify joint access/revocation before Member 1 BFF/calendar exposure.
@@ -565,7 +594,17 @@ Dependencies/ownership: Member 2: accepted assignment/Contract, Auth and lifecyc
 
 - [x] Isolated: implement assignment/window listing and single-request Auth/Contract/query/disclosure composition with default-denying verifier/policy ports.
 - [x] Verify changed sessions/bindings, participant denial, empty results, query/principal substitution, expiry and adapter reuse; runtime keeps the unavailable read bean.
-- [ ] Next unblocked subtask SCH-07.P1: draft exact participant permission, accepted/cancelled/history states, missing/denied concealment and point-in-time disclosure policy for Member 2 review.
+- [x] SCH-07.P1 isolated policy implements the user-authorized Member 2 direction:
+  explicit assignment-scoped permission, accepted participants only, concealed
+  missing/denied resource outcome and point-in-time final disclosure for listing.
+- [x] Test missing permissions, wrong scopes/participants/assignments, lifecycle
+  denial, empty listings, permission loss during lookup, session/identity/binding
+  changes before disclosure and preserved upstream failure classifications.
+- [x] Document [intended responses and unresolved mapping gates](../api/schedule-read-policy-v1.md);
+  no schedule HTTP mapper/controller or accepting runtime policy is installed.
+- [x] SCH-07.P1 local verification: full Maven verify/packaging passed (318 tests,
+  including 36 real-policy cases with synthetic authority). No live acceptance claimed.
+- [ ] SCH-07.P1 review/hosted CI/merge/local-main delivery gates.
 - [ ] Implement approved live inbound verifier/read policy and joint tests; service lookup or membership alone must not grant user access.
 - [ ] Agree list/detail DTOs, permitted actions, timezone/version/error handling and location/map contract with Member 1; mount reviewed HTTP/BFF/calendar actions.
 - [x] Update local main through PR #245 (`0ae33de`), including PR #243, before starting the container branch.
@@ -836,7 +875,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `e56a8da`, including #243, #245, #246, #247, #248 and #249. NOT-07.F1
+Local main is `f9f9ec3`, including #243, #245, #246, #247, #248, #249 and #252. SCH-07.P1
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |

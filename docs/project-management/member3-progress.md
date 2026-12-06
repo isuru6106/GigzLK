@@ -28,7 +28,24 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current work is NOT-07.F1 on `e56a8da` (#249 merge). Both #249 hosted checks
+Current milestone is SCH-07.P1 on `f9f9ec3` (#252 merge). #252's Notification and
+container checks passed and local main includes it. The
+[isolated schedule-read policy](../api/schedule-read-policy-v1.md) implements the
+user-authorized Member 2 participant/permission/lifecycle/concealment direction
+with synthetic permission inputs. It remains explicit composition, not a Spring
+bean. Runtime unavailable authorization and business HTTP denial remain installed.
+Auth/Contract failures preserve their existing kinds; exact inbound/outbound
+service-error response mappings, live permission source and registrations remain
+gated. No mutation policy or other domain implementation is included.
+
+Final Operations Maven verify against disposable PostgreSQL passed 318 tests
+with zero failures/errors/skips and packaging, including 36 new real-policy cases
+with synthetic authority, 38 request-bound cases, runtime non-registration and
+business HTTP denial. Documentation-link and final diff/whitespace checks passed.
+No real-authority joint acceptance, new HTTP mapping or hosted CI result is claimed;
+review/CI/merge/local-main gates for SCH-07.P1 remain pending.
+
+Previous work was NOT-07.F1 on `e56a8da` (#249 merge). Both #249 hosted checks
 passed and local main includes it. The
 [Notification inbox foundation](../architecture/notification-inbox-foundation-v1.md)
 adds atomic producer/event identity acceptance plus held work, canonical conflict
@@ -43,7 +60,8 @@ Final local inbox verification passed schema/client/migrations/build, 112 unit,
 standalone verification simulator smoke against disposable PostgreSQL. The inbox
 process smoke deliberately exited a child after commit, restarted and recovered
 one held-work item on redelivery. Full source/test lint and final docs/YAML/link/
-whitespace checks passed. Hosted CI/review/merge/local-main gates remain pending.
+whitespace checks passed. NOT-07.F1 subsequently merged as #252; both hosted checks
+and local-main update are verified. Required independent review/acceptance remains NV.
 Fetched main advanced to #250, which changes only Auth documentation and does not
 change the inspected Notification/Dispute contracts; this branch stays on #249.
 
@@ -101,7 +119,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `e56a8da`, including PRs #243, #245, #246, #247, #248 and #249, before NOT-07.F1. |
+| Local main | Updated to `f9f9ec3`, including #249 and #252, before SCH-07.P1. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
@@ -174,10 +192,11 @@ transport and recipient/disclosure contracts remain acceptance work.
 ## How to continue
 
 Use the primary checklist's current milestone and ordered priorities. The user
-selected DEL-03 container packaging after the checklist merged. After that,
-SCH-07.P1 remains the next unblocked contract task: make schedule-read permission,
-states/history, concealment and point-in-time disclosure rules explicit for
-Member 2 review. Live registration/verifier implementation and Member 1 delivery
+selected DEL-03 packaging, PAY-14.F1 and NOT-07.F1 before this SCH-07.P1 milestone.
+The isolated schedule-read policy now makes participant permission, lifecycle,
+concealment and point-in-time disclosure explicit. Remaining service-error mappings
+and live permission/admission adapters still require agreement and joint tests.
+Live registration/verifier implementation and Member 1 delivery
 follow only after their gates are satisfied. Update the primary checklist in
 each relevant feature PR and record supporting evidence here only when useful.
 
