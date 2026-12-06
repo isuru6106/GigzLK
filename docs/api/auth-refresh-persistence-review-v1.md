@@ -1,6 +1,6 @@
 # Refresh persistence review packet v1
 
-Status: revision 2; candidate DDL and ordering, not accepted or implemented persistence.
+Status: revision 3; candidate DDL locally exercised in isolation, not accepted or implemented production persistence.
 Owner: Member 2; reviewers: Members 4 and 1. Date: 6 December 2026.
 Local code baseline: `5f640bf`; fetched main reviewed: `30fdc90`.
 Auth/Contract source is unchanged between these baselines except the local token
@@ -14,9 +14,13 @@ Review artifacts:
 - [Actual source lock inventory](auth-refresh-lock-review-v1.md).
 - [Storage/recovery proposal and Member 1 record](auth-refresh-storage-order-proposal-v1.md).
 
-No SQL was executed for this packet. The DDL is not parser-, migration- or
-concurrency-validated. It ends in ROLLBACK as an additional guard, not permission
-to run it against a shared database. No route, grant, migration or cleanup is added.
+Revision 2's SQL had not been executed. The subsequent
+[isolated harness and evidence](../deployment/auth-refresh-persistence-review.md)
+now report 16 passing local review groups against real Auth base migrations and
+candidate SQL SHA-256 `06bf0ddf9136d27b149e99a34f216c4f43a228937d3d92fa8a3c2d3712fea719`.
+The DDL still ends in ROLLBACK; only the disposable harness strips that wrapper
+in memory for committed concurrency fixtures. No production migration, route or
+grant is added. Synthetic transaction/authority limits remain explicit.
 
 ## Choices ready for focused review
 
@@ -263,6 +267,9 @@ not decisions silently accepted by merging this document.
    backup with traffic denied until protected fencing succeeds. Until then these
    scenarios remain blocked rather than being represented by accepting doubles.
 
-No step above was executed for this revision. A future harness must identify its
-exact candidate SQL/source revision and distinguish real persistence/locking
-evidence from synthetic authority and unimplemented production orchestration.
+The initial [harness](../../services/auth/scripts/check-refresh-persistence-review.cjs)
+now exercises a bounded subset of this plan, with exact SQL digest and evidence
+limits recorded in its runbook. It does not complete the plan: legacy-writer
+coordination, production bulk membership, real grants, capacity/release/restore
+and full fault/browser recovery remain pending. Passing isolated evidence is
+not acceptance of the complete persistence behavior.
