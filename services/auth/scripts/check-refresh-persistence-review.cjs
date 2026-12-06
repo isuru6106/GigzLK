@@ -1,0 +1,421 @@
+// Isolated validation of candidate SQL, NOT production refresh orchestration.
+// Always creates its own container; never accepts an external database URL.
+const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
+const { readFileSync, readdirSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { promisify } = require('node:util');
+const { Pool } = require('pg');
+const exec = promisify(execFile);
+const root = resolve(__dirname, '..');
+const sqlFile = resolve(root, '../../docs/api/auth-refresh-persistence-review-v1.sql');
+const container = 'gigzlk-refresh-review-' + randomUUID();
+const caller = 'urn:gigzlk:test:refresh-review';
+const epoch = randomUUID(), namespace = randomUUID();
+let pool, database, started = false, stage = 'startup', groups = 0;
+
+async function command(file, args, options = {}) {
+  return exec(file, args, { cwd: root, timeout: 120_000, maxBuffer: 2_000_000, ...options });
+}
+async function check(name, run) {
+  stage = name;
+  await run();
+  groups++;
+  console.log('PASS: ' + name);
+}
+async function transaction(run) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const value = await run(c);
+    await c.query('COMMIT');
+    return value;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally { c.release(); }
+}
+async function rejected(c, code, run) {
+  await c.query('SAVEPOINT negative_case');
+  try { await assert.rejects(run, error => error.code === code); }
+  finally { await c.query('ROLLBACK TO SAVEPOINT negative_case'); }
+}
+async function fixture(c, { generation = 0, expired = false, terminal = false, withoutFamily = false } = {}) {
+  const f = { account: randomUUID(), attempt: randomUUID(), session: randomUUID(),
+    reservation: randomUUID(), family: randomUUID(), source: randomUUID(), context: randomUUID(),
+    operation: randomUUID(), generation, expires: new Date(Date.now() + (expired ? -1 : 1) * 86_400_000),
+    created: new Date(Date.now() - 10 * 86_400_000) };
+  await c.query(`INSERT INTO "Account" (id,email,"emailNormalized","passwordHash",status,"emailVerifiedAt","updatedAt")
+    VALUES ($1,$2,$2,'synthetic-not-a-password','ACTIVE',now(),now())`, [f.account, f.account + '@example.test']);
+  await c.query(`INSERT INTO "AuthAdmissionReservation"
+    (id,"namespaceId","attemptComponent","callerIssuer",audience,operation,"contextBinding","authorizationHash",
+     state,"createdAt","authorizationExpiresAt","issuanceExpiresAt","recoveryExpiresAt","consumedAt","cancelledAt","reconciliationPending")
+    VALUES ($1,$2,$3,$4,'MARKETPLACE','/internal/v1/auth/login',$5,$6,$7,$8,$8::timestamptz+interval '5 minutes',
+      $8::timestamptz+interval '5 minutes',$8::timestamptz+interval '24 hours',$8,$9,false)`,
+  [f.reservation, namespace, randomUUID(), caller, f.context, randomBytes(32).toString('hex'),
+    terminal ? 'CANCELLED' : 'CONSUMED', f.created, terminal ? f.created : null]);
+  await c.query(`INSERT INTO "AuthLoginAttempt" (id,"reservationId","callerIssuer",audience,"contextBinding",state,
+    "admittedAt","issuanceExpiresAt","recoveryExpiresAt","cancelledAt")
+    VALUES ($1,$2,$3,'MARKETPLACE',$4,$5,$6,$6::timestamptz+interval '5 minutes',
+      $6::timestamptz+interval '24 hours',$7)`,
+  [f.attempt, f.reservation, caller, f.context, terminal ? 'CANCELLED' : 'COMMITTED', f.created, terminal ? f.created : null]);
+  await c.query(`INSERT INTO "AuthSession" (id,"accountId",audience,"loginAttemptId","authenticatedAt","createdAt","expiresAt")
+    VALUES ($1,$2,'MARKETPLACE',$3,$4,$4,$5)`, [f.session, f.account, f.attempt, f.created, f.expires]);
+  if (withoutFamily) return f;
+  await c.query(`INSERT INTO auth_refresh_family (id,session_id,account_id,attempt_id,audience,caller_issuer,
+    context_binding,issued_credential_version,current_generation,created_at,expires_at)
+    VALUES ($1,$2,$3,$4,'MARKETPLACE',$5,$6,1,$7,$8,$9)`,
+  [f.family, f.session, f.account, f.attempt, caller, f.context, generation, f.created, f.expires]);
+  await credential(c, f, f.source, generation);
+  return f;
+}
+async function credential(c, f, id, generation, digest = randomBytes(32).toString('hex'), expiry = f.expires) {
+  await c.query(`INSERT INTO auth_refresh_credential (id,family_id,generation,digest_version,digest,created_at,expires_at)
+    VALUES ($1,$2,$3,'gr1-sha256-v1',$4,$5,$6)`, [id, f.family, generation, digest, f.created, expiry]);
+}
+async function lock(c, f) {
+  const control = await c.query(`SELECT enabled FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+  if (!control.rows[0]?.enabled) throw Object.assign(new Error('control unavailable'), { code: 'AUTH_UNAVAILABLE' });
+  for (const [table, id] of [['AuthLoginAttempt', f.attempt], ['Account', f.account], ['AuthSession', f.session],
+    ['auth_refresh_family', f.family], ['auth_refresh_credential', f.source]]) {
+    // Table names are fixed harness constants, never request input.
+    await c.query(`SELECT id FROM "${table}" WHERE id=$1 FOR UPDATE`, [id]);
+  }
+}
+async function rotate(c, f, operation = f.operation, digest) {
+  // Synthetic transaction implementation of candidate invariants, not an Auth route.
+  await lock(c, f);
+  const prior = await c.query(`SELECT * FROM auth_refresh_operation WHERE caller_issuer=$1 AND operation_id=$2 FOR UPDATE`, [caller, operation]);
+  if (prior.rows[0]) {
+    assert.equal(prior.rows[0].family_id, f.family);
+    assert.equal(prior.rows[0].source_credential_id, f.source);
+    assert.equal(prior.rows[0].context_binding, f.context);
+    return { duplicate: true, operation };
+  }
+  const state = (await c.query(`SELECT s."revokedAt" AS session_revoked, a."credentialVersion" AS version,
+    a.status, f.revoked_at, f.current_generation, f.issued_credential_version,
+    f.expires_at > clock_timestamp() AS unexpired, h.consumed_at
+    FROM auth_refresh_family f JOIN "AuthSession" s ON s.id=f.session_id
+    JOIN "Account" a ON a.id=f.account_id JOIN auth_refresh_credential h ON h.id=$2 WHERE f.id=$1`, [f.family, f.source])).rows[0];
+  if (!state || state.session_revoked || state.revoked_at || state.consumed_at ||
+    !state.unexpired || state.status !== 'ACTIVE' || state.version !== state.issued_credential_version ||
+    state.current_generation !== f.generation || f.generation === 2147483647) {
+    throw Object.assign(new Error('rotation denied'), { code: 'ROTATION_DENIED' });
+  }
+  const successor = randomUUID();
+  await credential(c, f, successor, f.generation + 1, digest);
+  await c.query('UPDATE auth_refresh_credential SET consumed_at=clock_timestamp(),successor_id=$2 WHERE id=$1', [f.source, successor]);
+  await c.query('UPDATE auth_refresh_family SET current_generation=current_generation+1 WHERE id=$1', [f.family]);
+  await c.query(`INSERT INTO auth_refresh_operation (caller_issuer,operation_id,audience,context_binding,session_id,family_id,
+    source_credential_id,source_generation,target_generation,successor_credential_id,outcome,committed_at)
+    VALUES ($1,$2,'MARKETPLACE',$3,$4,$5,$6,$7,$7::integer+1,$8,'COMMITTED',clock_timestamp())`,
+  [caller, operation, f.context, f.session, f.family, f.source, f.generation, successor]);
+  return { duplicate: false, operation };
+}
+async function revoke(c, f, passwordChange = false) {
+  await lock(c, f);
+  if (passwordChange) await c.query('UPDATE "Account" SET "credentialVersion"="credentialVersion"+1 WHERE id=$1', [f.account]);
+  await c.query('UPDATE "AuthSession" SET "revokedAt"=COALESCE("revokedAt",clock_timestamp()) WHERE id=$1', [f.session]);
+  await c.query('UPDATE auth_refresh_family SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE id=$1', [f.family]);
+}
+async function outcome(c, f, { allowed = true } = {}) {
+  // Synthetic disclosure grant; post-expiry worker grants remain unimplemented.
+  if (!allowed) return { state: 'UNRESOLVED' };
+  const found = (await c.query('SELECT * FROM auth_refresh_operation WHERE caller_issuer=$1 AND operation_id=$2', [caller, f.operation])).rows[0];
+  if (!found) return { state: 'UNRESOLVED' };
+  assert.equal(found.context_binding, f.context);
+  await lock(c, f);
+  const row = (await c.query(`SELECT o.outcome, s."revokedAt" IS NOT NULL AS revoked,
+    s."expiresAt" <= clock_timestamp() AS expired FROM auth_refresh_operation o
+    JOIN "AuthSession" s ON s.id=o.session_id WHERE o.caller_issuer=$1 AND o.operation_id=$2 FOR UPDATE OF o`, [caller, f.operation])).rows[0];
+  assert.ok(row);
+  return row;
+}
+async function blocked(waiter, blocker, pending) {
+  // Explicit proof of actual blocking, not sleep-based inference.
+  const deadline = Date.now() + 4000;
+  let seen;
+  while (Date.now() < deadline) {
+    const result = await pool.query(`SELECT wait_event_type FROM pg_stat_activity
+      WHERE pid=$1 AND $2::integer = ANY(pg_blocking_pids(pid))`, [waiter.processID, blocker.processID]);
+    if (result.rows[0]?.wait_event_type === 'Lock') { seen = true; break; }
+    await delay(20);
+  }
+  assert.ok(seen, 'Expected database blocking relationship was not observed');
+  const locks = await pool.query('SELECT count(*)::int AS n FROM pg_locks WHERE pid=$1 AND NOT granted', [waiter.processID]);
+  assert.ok(locks.rows[0].n > 0);
+  return pending;
+}
+async function race(first, second, f) {
+  const a = await pool.connect(), b = await pool.connect();
+  try {
+    await a.query('BEGIN'); await b.query('BEGIN');
+    await first(a, f);
+    const waiting = second(b, f).then(value => ({ value }), error => ({ error }));
+    // Do not await the operation until the blocking transaction commits.
+    await blocked(b, a, undefined);
+    await a.query('COMMIT');
+    const result = await waiting;
+    if (result.error) await b.query('ROLLBACK'); else await b.query('COMMIT');
+    return result;
+  } finally {
+    await a.query('ROLLBACK'); await b.query('ROLLBACK'); a.release(); b.release();
+  }
+}
+
+async function main() {
+  let env;
+  try {
+    await command('docker', ['run', '--detach', '--rm', '--name', container,
+      '--publish', '127.0.0.1::5432', '--env', 'POSTGRES_USER=review', '--env',
+      'POSTGRES_PASSWORD=' + (env = randomBytes(24).toString('hex')), '--env',
+      'POSTGRES_DB=gigzlk_auth_refresh_review', 'postgres:17-bookworm']);
+    started = true;
+    const port = (await command('docker', ['port', container, '5432/tcp'])).stdout.trim();
+    assert.match(port, /^127\.0\.0\.1:\d+$/);
+    const url = `postgresql://review:${env}@${port}/gigzlk_auth_refresh_review`;
+    env = { ...process.env, DATABASE_URL: url };
+    pool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 1000,
+      options: '-c statement_timeout=10000 -c lock_timeout=6000' });
+    pool.on('error', () => {});
+    for (let i = 0; ; i++) {
+      try { await pool.query('SELECT 1'); break; }
+      catch { if (i >= 40) throw new Error('Database startup failed'); await delay(100); }
+    }
+    await check('actual Prisma base migrations and fresh schema history', async () => {
+      await command(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], { env });
+      const migrations = readdirSync(resolve(root, 'prisma/migrations')).filter(x => /^\d/.test(x)).sort();
+      const rows = (await pool.query('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name')).rows;
+      assert.deepEqual(rows.map(x => x.migration_name), migrations);
+    });
+    const originalSql = readFileSync(sqlFile, 'utf8');
+    assert.match(originalSql, /\bBEGIN;\s/); assert.match(originalSql, /\bROLLBACK;\s*$/);
+    const candidate = originalSql.replace(/^BEGIN;\r?$/m, '').replace(/^ROLLBACK;\s*$/m, '');
+    console.log('Candidate SQL SHA-256: ' + createHash('sha256').update(originalSql).digest('hex'));
+    await check('candidate DDL executes and rollback leaves no review tables', async () => {
+      const c = await pool.connect();
+      try { await c.query('BEGIN'); await c.query(candidate); await c.query('ROLLBACK'); }
+      finally { c.release(); }
+      assert.equal((await pool.query("SELECT to_regclass('auth_refresh_family') AS t")).rows[0].t, null);
+    });
+    await transaction(c => c.query(candidate));
+    await pool.query(`INSERT INTO "AuthAdmissionControl" (id,epoch,enabled,"activeHour","closedThroughHour","updatedAt")
+      VALUES ('admission',$1,true,floor(extract(epoch FROM clock_timestamp())/3600)::bigint,
+      floor(extract(epoch FROM clock_timestamp())/3600)::bigint-1,now())`, [epoch]);
+    await pool.query(`INSERT INTO "AuthAdmissionNamespace" (id,epoch,hour,"openedAt","closedAt")
+      VALUES ($1,$2,0,now()-interval '11 days',now()-interval '10 days')`, [namespace, epoch]);
+
+    await check('real binding/expiry/digest/generation constraints and immutable history', async () => {
+      await transaction(async c => {
+        const f = await fixture(c);
+        await c.query('SET CONSTRAINTS ALL IMMEDIATE');
+        await c.query('SET CONSTRAINTS ALL DEFERRED');
+        for (const offset of [-1000, 1000]) await rejected(c, '23503', () => credential(c, f, randomUUID(), 1,
+          randomBytes(32).toString('hex'), new Date(f.expires.getTime() + offset)));
+        await rejected(c, '23514', () => credential(c, f, randomUUID(), 1, 'A'.repeat(64)));
+        await rejected(c, '23514', () => credential(c, f, randomUUID(), -1));
+        await rejected(c, 'P0001', () => c.query('UPDATE auth_refresh_family SET session_id=$2 WHERE id=$1', [f.family, randomUUID()]));
+        await rejected(c, '23503', () => c.query(`INSERT INTO auth_refresh_family
+          SELECT $2::uuid,$3::uuid,account_id,attempt_id,audience,caller_issuer,context_binding,
+          issued_credential_version,current_generation,created_at,expires_at,revoked_at
+          FROM auth_refresh_family WHERE id=$1`, [f.family, randomUUID(), randomUUID()]));
+      });
+    });
+    await check('deferred current-generation failure at actual COMMIT rolls back all writes', async () => {
+      const before = (await pool.query('SELECT count(*)::int AS n FROM auth_refresh_family')).rows[0].n;
+      await assert.rejects(() => transaction(async c => {
+        const f = await fixture(c);
+        await c.query('UPDATE auth_refresh_family SET current_generation=1 WHERE id=$1', [f.family]);
+      }), error => error.code === '23503');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM auth_refresh_family')).rows[0].n, before);
+    });
+    await check('committed rotation, exact duplicate metadata and changed-binding rejection', async () => {
+      const f = await transaction(c => fixture(c));
+      await transaction(c => rotate(c, f));
+      assert.equal((await transaction(c => rotate(c, f))).duplicate, true);
+      await assert.rejects(() => transaction(c => rotate(c, { ...f, context: randomUUID() })));
+      await transaction(async c => {
+        await rejected(c, 'P0001', () => c.query('UPDATE auth_refresh_operation SET context_binding=$2 WHERE operation_id=$1', [f.operation, randomUUID()]));
+        await rejected(c, 'P0001', () => c.query('DELETE FROM auth_refresh_operation WHERE operation_id=$1', [f.operation]));
+        await rejected(c, 'P0001', () => c.query('UPDATE auth_refresh_credential SET digest=$2 WHERE id=$1', [f.source, randomBytes(32).toString('hex')]));
+      });
+      await assert.rejects(() => transaction(c => rotate(c, f, randomUUID())), error => error.code === 'ROTATION_DENIED');
+    });
+    await check('deferred missing-operation and cross-family successor rejection', async () => {
+      await assert.rejects(() => transaction(async c => {
+        const f = await fixture(c); const next = randomUUID();
+        await credential(c, f, next, 1);
+        await c.query('UPDATE auth_refresh_credential SET consumed_at=now(),successor_id=$2 WHERE id=$1', [f.source, next]);
+      }), error => error.code === '23503');
+      await assert.rejects(() => transaction(async c => {
+        const f = await fixture(c), other = await fixture(c);
+        await c.query('UPDATE auth_refresh_credential SET consumed_at=now(),successor_id=$2 WHERE id=$1', [f.source, other.source]);
+      }), error => error.code === '23503');
+    });
+    await check('expired historical outcome uses metadata authority, not active-source eligibility', async () => {
+      const f = await transaction(async c => {
+        const f = await fixture(c, { expired: true });
+        const successor = randomUUID(), stamp = new Date(f.expires.getTime() - 1000);
+        // Seed historical state explicitly; this is not issuance while expired.
+        await credential(c, f, successor, 1);
+        await c.query('UPDATE auth_refresh_credential SET consumed_at=$2,successor_id=$3 WHERE id=$1', [f.source, stamp, successor]);
+        await c.query('UPDATE auth_refresh_family SET current_generation=1 WHERE id=$1', [f.family]);
+        await c.query(`INSERT INTO auth_refresh_operation VALUES
+          ($1,$2,'MARKETPLACE',$3,$4,$5,$6,0,1,$7,'COMMITTED',$8)`,
+        [caller, f.operation, f.context, f.session, f.family, f.source, successor, stamp]);
+        return f;
+      });
+      const result = await transaction(c => outcome(c, f));
+      assert.equal(result.outcome, 'COMMITTED'); assert.equal(result.expired, true);
+      assert.equal((await transaction(c => outcome(c, f, { allowed: false }))).state, 'UNRESOLVED');
+      const other = await transaction(c => fixture(c));
+      await assert.rejects(() => transaction(c => rotate(c, other, f.operation)));
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM auth_refresh_operation WHERE family_id=$1', [other.family])).rows[0].n, 0);
+    });
+    await check('generation exhaustion preserves authorized metadata and revocation', async () => {
+      const f = await transaction(c => fixture(c, { generation: 2147483646 }));
+      await transaction(c => rotate(c, f));
+      const successor = (await pool.query('SELECT successor_id FROM auth_refresh_credential WHERE id=$1', [f.source])).rows[0].successor_id;
+      await assert.rejects(() => transaction(c => rotate(c, { ...f, source: successor, generation: 2147483647 }, randomUUID())),
+        error => error.code === 'ROTATION_DENIED');
+      await transaction(c => revoke(c, f));
+      assert.equal((await transaction(c => outcome(c, f))).outcome, 'COMMITTED');
+      assert.equal((await transaction(c => outcome(c, f))).revoked, true);
+    });
+    await check('duplicate rotations serialize with observed C lock wait and one operation', async () => {
+      const f = await transaction(c => fixture(c));
+      const result = await race(rotate, rotate, f);
+      assert.equal(result.value.duplicate, true);
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM auth_refresh_operation WHERE family_id=$1', [f.family])).rows[0].n, 1);
+    });
+    await check('revocation and password-change competing commit orders', async () => {
+      for (const change of [false, true]) {
+        const first = await transaction(c => fixture(c));
+        const denied = await race((c, f) => revoke(c, f, change), rotate, first);
+        assert.equal(denied.error?.code, 'ROTATION_DENIED');
+        const second = await transaction(c => fixture(c));
+        const revoked = await race(rotate, (c, f) => revoke(c, f, change), second);
+        assert.equal(revoked.error, undefined);
+        assert.equal((await transaction(c => outcome(c, second))).revoked, true);
+      }
+    });
+    await check('unique digest conflict waits for competing transaction then rejects', async () => {
+      const a = await pool.connect(), b = await pool.connect();
+      try {
+        const f = await transaction(c => fixture(c)), g = await transaction(c => fixture(c));
+        await a.query('BEGIN'); await b.query('BEGIN');
+        const digest = randomBytes(32).toString('hex');
+        await credential(a, f, randomUUID(), 1, digest);
+        const pending = credential(b, g, randomUUID(), 1, digest).then(() => null, error => error);
+        await blocked(b, a); await a.query('COMMIT');
+        assert.equal((await pending).code, '23505');
+      } finally { await a.query('ROLLBACK'); await b.query('ROLLBACK'); a.release(); b.release(); }
+    });
+    await check('deferred family FK check produces an observed transaction wait', async () => {
+      const f = await transaction(c => fixture(c));
+      const next = randomUUID();
+      await transaction(c => credential(c, f, next, 1));
+      const a = await pool.connect(), b = await pool.connect();
+      try {
+        await a.query('BEGIN'); await b.query('BEGIN');
+        // Hold a committed referenced row, so the deferred FK's key-share check
+        // must wait. An uncommitted invisible row may instead fail immediately.
+        await a.query('SELECT id FROM auth_refresh_credential WHERE id=$1 FOR UPDATE', [next]);
+        await b.query('UPDATE auth_refresh_family SET current_generation=1 WHERE id=$1', [f.family]);
+        const pending = b.query('COMMIT').then(() => null, error => error);
+        await blocked(b, a); await a.query('COMMIT'); assert.equal(await pending, null);
+      } finally { await a.query('ROLLBACK'); await b.query('ROLLBACK'); a.release(); b.release(); }
+    });
+    await check('disabled control preserves identity and recovery resumes after explicit reenable', async () => {
+      const f = await transaction(c => fixture(c)); await transaction(c => rotate(c, f));
+      await pool.query(`UPDATE "AuthAdmissionControl" SET enabled=false WHERE id='admission'`);
+      await assert.rejects(() => transaction(c => outcome(c, f)), error => error.code === 'AUTH_UNAVAILABLE');
+      assert.equal((await transaction(c => outcome(c, f, { allowed: false }))).state, 'UNRESOLVED');
+      await pool.query(`UPDATE "AuthAdmissionControl" SET enabled=true WHERE id='admission'`);
+      assert.equal((await transaction(c => outcome(c, f))).outcome, 'COMMITTED');
+      assert.equal((await transaction(c => outcome(c, { ...f, operation: randomUUID() }))).state, 'UNRESOLVED');
+    });
+    await check('raw history deletion and account/session/attempt deletion remain blocked', async () => {
+      const f = await transaction(c => fixture(c));
+      await transaction(async c => {
+        for (const table of ['auth_refresh_family', 'auth_refresh_credential']) {
+          await rejected(c, 'P0001', () => c.query(`DELETE FROM ${table} WHERE id=$1`, [table.endsWith('family') ? f.family : f.source]));
+        }
+        for (const [table, id] of [['AuthSession', f.session], ['AuthLoginAttempt', f.attempt], ['Account', f.account]]) {
+          await rejected(c, '23503', () => c.query(`DELETE FROM "${table}" WHERE id=$1`, [id]));
+        }
+      });
+    });
+    await check('real cleanup and authoritative session checker against candidate schema', async () => {
+      await command(process.execPath, ['node_modules/prisma/build/index.js', 'generate'], { env });
+      await command(process.execPath, ['node_modules/@nestjs/cli/bin/nest.js', 'build'], { env });
+      process.env.DATABASE_URL = url;
+      const { DatabaseService } = require('../dist/database.service.js');
+      const { AuthAdmissionCleanupService } = require('../dist/sessions/auth-admission-cleanup.service.js');
+      const { MarketplaceSessionStateService } = require('../dist/sessions/marketplace-session-state.service.js');
+      database = new DatabaseService();
+      const f = await transaction(c => fixture(c, { terminal: true, expired: true }));
+      await new AuthAdmissionCleanupService(database).runBatch();
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthAdmissionReservation" WHERE id=$1', [f.reservation])).rows[0].n, 1);
+      const active = await transaction(c => fixture(c));
+      const now = Math.floor(Date.now() / 1000);
+      const proof = { sub: active.account, sid: active.session, aud: 'marketplace', iat: now, exp: now + 60,
+        auth_time: Math.floor(active.created.getTime() / 1000) };
+      const checker = new MarketplaceSessionStateService(database);
+      assert.equal((await checker.checkVerifiedClaims(proof)).status, 'ACTIVE');
+      await transaction(c => revoke(c, active, true));
+      await assert.rejects(() => checker.checkVerifiedClaims(proof), error => error.getResponse().code === 'SESSION_INVALID');
+    });
+    await check('actual cleanup holds reservation while waiting for attempt deletion', async () => {
+      const { AuthAdmissionCleanupService } = require('../dist/sessions/auth-admission-cleanup.service.js');
+      const f = await transaction(async c => {
+        const f = await fixture(c, { terminal: true, expired: true, withoutFamily: true });
+        await c.query('DELETE FROM "AuthSession" WHERE id=$1', [f.session]);
+        return f;
+      });
+      const a = await pool.connect(), b = await pool.connect();
+      let cleanup, reservationRead;
+      try {
+        await a.query('BEGIN'); await b.query('BEGIN');
+        await a.query('SELECT id FROM "AuthLoginAttempt" WHERE id=$1 FOR UPDATE', [f.attempt]);
+        cleanup = new AuthAdmissionCleanupService(database).runBatch().then(value => ({ value }), error => ({ error }));
+        let waiter;
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          waiter = (await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+            AND $1::integer=ANY(pg_blocking_pids(pid)) AND query LIKE '%DELETE%AuthLoginAttempt%'`, [a.processID])).rows[0];
+          if (waiter) break;
+          await delay(20);
+        }
+        assert.ok(waiter, 'Real cleanup did not wait on the attempt');
+        reservationRead = b.query('SELECT id FROM "AuthAdmissionReservation" WHERE id=$1 FOR UPDATE', [f.reservation])
+          .then(value => ({ value }), error => ({ error }));
+        await blocked(b, { processID: waiter.pid });
+        await a.query('COMMIT');
+        const result = await cleanup; assert.equal(result.error, undefined);
+        assert.ok(result.value.deletedAttempts >= 1); assert.ok(result.value.deletedReservations >= 1);
+        const read = await reservationRead; assert.equal(read.error, undefined); assert.equal(read.value.rows.length, 0);
+      } finally {
+        await a.query('ROLLBACK'); await b.query('ROLLBACK');
+        a.release(); b.release();
+        if (cleanup) await cleanup;
+        if (reservationRead) await reservationRead;
+      }
+    });
+    console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
+  } finally {
+    try { if (database) await database.onModuleDestroy(); }
+    finally {
+      try { if (pool) await pool.end(); }
+      finally { if (started) await command('docker', ['stop', container]); }
+    }
+  }
+}
+main().catch(error => {
+  // Never print raw database/tool errors, URLs, keys or credentials.
+  console.error('FAIL: ' + stage + '; details withheld; code=' +
+    (/^[A-Z0-9_]{3,32}$/.test(error.code ?? '') ? error.code : 'REVIEW_CHECK_FAILED'));
+  process.exitCode = 1;
+});
