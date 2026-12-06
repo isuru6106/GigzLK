@@ -11,35 +11,35 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — PAY-05.CI / NOT-03.CI: existing broker/process checks in CI
+## Current milestone — PAY-14.D1: isolated hold and recovery design
 
-DEL-03 packaging merged in [PR #246](https://github.com/isuru6106/GigzLK/pull/246),
-merge `cd98df7`. Its five source-head checks passed, including the three service
-workflows, real-authority rehearsal and container startup. Joint deployment is
-still pending. This focused CI milestone starts from that fetched main revision;
-local main has not yet been advanced beyond `0ae33de`.
+Baseline/local main: `6e90950` (PR #247 merge). PR #247's Payment,
+Notification and container checks all succeeded. PAY-05.CI / NOT-03.CI implementation,
+local checks, hosted CI, merge and local-main update are verified; required
+independent-review/branch-policy acceptance remains Needs verification.
 
-- [x] Add isolated Kafka readiness/topic setup and the existing Payment broker test
-  to its existing workflow, after migrated repository tests.
-- [x] Add the existing Notification standalone worker-process smoke after build
-  and migrations, with a bounded command and simulated delivery only.
-- [x] Meaningful local checks passed: migrated PostgreSQL outbox repository suite,
-  real Kafka publication test and rebuilt standalone Notification process smoke.
-- [x] Update checklist/progress and both runner guides; validate workflow YAML,
-  changed-test lint, documentation targets and final diff whitespace.
-- [ ] Independent review, hosted CI, commit, PR merge and local-main update remain
-  pending for this milestone. The user subsequently authorized commit/push and PR creation.
+- [x] Inspect Payment boolean holds, release/approval/payout transaction paths,
+  Member 4 Dispute persistence and the coordination/authority proposals.
+- [x] Write the [isolated hold/recovery design](../architecture/payment-hold-recovery-design-v1.md):
+  exact owner/reference removal, atomic operation recovery, lock ordering,
+  legacy preservation, coordinated writer cutover and rollback constraints.
+- [x] Separate proposed isolated persistence from live authority and define the
+  concurrency/failure acceptance matrix and owner-specific open decisions.
+- [x] PAY-14.D1 documentation verification: check local links, inspect final diff
+  and run git diff --check. No application tests apply to this design-only change.
+- [ ] PAY-14.D1 delivery: independent review, required CI where applicable,
+  commit/PR merge and local-main update.
+- [ ] PAY-14.F1: implement schema/repository after resolving storage-affecting
+  duplicate-placement/removal and action-binding decisions. No schema or
+  application change is claimed in this design milestone.
 
-Verification on December 6 used newly created PostgreSQL 17 and Kafka 4.3.1
-containers with generated test credentials. Payment used a test-only port 19092
-to avoid the shared broker. Prisma generation/migrations passed for both services;
-Notification rebuilt before the process smoke. Initial broker attempts exposed
-zero-retry coordinator startup failure; bounded client retries and explicit
-consumer admission/crash checks fixed it. Explicitly due claim fixtures remove
-timing dependence in the repository/broker tests. The final affected run passed;
-the process verified simulated acceptance once, lookup/retry recovery, payload
-removal and graceful shutdown. Shared services and existing volumes were untouched.
-These are local results, not hosted CI evidence for this branch.
+### Previous milestone — PAY-05.CI / NOT-03.CI
+
+Local migrated repository/broker and rebuilt standalone worker checks passed.
+PR #247 merged as `6e90950`; all three hosted checks passed. Local main now
+includes #246 and #247. Historical verification and remaining live dependencies
+are retained in their domain sections. No new implementation milestone is
+authorized for commit/push by the current request.
 
 ### DEL-03 packaging foundation evidence
 
@@ -51,7 +51,7 @@ These are local results, not hosted CI evidence for this branch.
   restart and Docker health together in a disposable PostgreSQL/network smoke.
 - [x] Finish container usage/configuration documentation and validation evidence.
 - [x] Verify PR #246 merged and all five source-head CI checks succeeded.
-- [ ] Complete required-review-policy verification and local-main update when authorized.
+- [ ] Complete required-review-policy verification; local main includes #246 and #247.
   Shared Compose deployment and live business integration remain separate work.
 
 DEL-06 checklist reconciliation merged in [PR #245](https://github.com/isuru6106/GigzLK/pull/245).
@@ -92,16 +92,16 @@ credentials or shared database configuration are changed; unrelated files stay e
 | REV-01 | Blocked for policy-dependent schema/rules: no tracked Member 3 review implementation found; the checklist still requires eligibility, rating values and moderation agreement. | Member 2 owns completed-assignment eligibility and cancellation/replacement authority; Member 1 supplies product/moderation requirements. Member 3 can draft decision questions independently. Do not invent rating bounds, edit/removal rules or moderation transitions in a migration. |
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
-Next implementation checkpoint: PAY-05.CI / NOT-03.CI only. Assess PAY-14's
-isolated storage/legacy design next; do not automatically enable or implement
+PAY-05.CI / NOT-03.CI merged in #247. Current checkpoint: PAY-14.D1's
+isolated storage/legacy design; do not automatically enable or implement
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
 missing/unauthorized responses and final point-in-time disclosure. Exact permission
 and response identifiers and repository policy acceptance still need recording;
 it does not authorize mutation races or enable business routes.
 
-1. **PAY-05.CI / NOT-03.CI (current implementation):** finish affected local
-   verification and documentation; pause for delivery approval before any commit.
+1. **PAY-14.D1 (current design):** review independent holds, operation recovery
+   and legacy cutover; resolve storage-affecting decisions before PAY-14.F1.
 2. **SCH-07.P1 (next policy work):** draft and review exact schedule-read
    states, participant/history permission, concealment and point-in-time disclosure
    rules with Member 2. This can proceed without enabling routes.
@@ -164,7 +164,7 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
   a job-local Kafka broker, health check, explicit topic and command timeout.
 - [x] PAY-05.CI local verification/documentation: migrated outbox repository and
   real-broker publication suites passed; runner guide updated (current evidence above).
-- [ ] PAY-05.CI delivery: independent review, hosted CI, PR merge and local-main update.
+- [ ] PAY-05.CI delivery: required independent review/branch-policy acceptance Needs verification; hosted CI, #247 merge and local-main update are verified.
 - [ ] Agree business topics, wire version types, ACLs, retention, acknowledgement/retry and recovery with Member 4; verify downstream consumers. Broker acknowledgement is not user notification delivery.
 
 ### PAY-06 — Live Payment identity, permissions and completion authority
@@ -238,6 +238,11 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 ### PAY-14 — Independently owned Dispute holds and operation recovery
 
 **State:** Pending implementation and policy review. **Evidence:** [current boolean hold][pay-repo], [coordination proposal][dispute-payment], [authority proposal][cross-authority]; Member 4 Dispute and Member 2 action/binding agreement required.
+
+- [x] PAY-14.D1 design foundation: document inspected transaction paths,
+  [proposed storage/recovery and legacy cutover](../architecture/payment-hold-recovery-design-v1.md),
+  concurrency/failure acceptance checks and decisions by owner. This is design
+  evidence only; no schema, live adapter or concurrency test is implemented here.
 
 - [ ] Replace the integration's single holdActive assumption with independently owned Payment-issued hold references; define legacy cutover.
 - [ ] Implement caller-scoped immutable operation identity, authorized lookup and atomic hold/operation persistence.
@@ -335,7 +340,7 @@ Dependencies/ownership: Member 3 owns acceptance/workers/consumers. Member 2 own
 - [x] NOT-03.CI local verification/documentation: rebuilt process smoke passed
   with encrypted payload processing, duplicate recovery and graceful shutdown;
   runner guide updated (current evidence above).
-- [ ] NOT-03.CI delivery: independent review, hosted CI, PR merge and local-main update.
+- [ ] NOT-03.CI delivery: required independent review/branch-policy acceptance Needs verification; hosted CI, #247 merge and local-main update are verified.
 - [ ] Review retention periods, unresolved deliveries, operational alerts and maintenance ownership before live processing.
 
 ### NOT-04 — Live service-authenticated internal HTTP API
@@ -764,9 +769,8 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-SCH-07's adapter merge #243 and checklist merge #245 are in local main
-`0ae33de`. DEL-03 packaging merged as #246 (`cd98df7`); this working branch is
-based on that fetched main, while the local main branch update remains pending.
+Local main is `6e90950`, including #243, #245, #246 and #247. PAY-14.D1
+starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |
 | --- | --- | --- | --- | --- | --- | --- | --- |
