@@ -465,6 +465,109 @@ async function main() {
         await command(process.execPath, ['scripts/' + script], { env });
       }
     });
+    await check('actual account-wide Marketplace session revocation, scope and rollback', async () => {
+      const { MarketplaceSessionRevocationService, MarketplaceSessionRevocationAuthority } =
+        require('../dist/sessions/marketplace-session-revocation.service.js');
+      const { MarketplaceSessionStateService } = require('../dist/sessions/marketplace-session-state.service.js');
+      const f = await transaction(c => fixture(c, { withoutFamily: true }));
+      const other = await transaction(c => fixture(c, { withoutFamily: true }));
+      const extra = randomUUID();
+      await pool.query(`INSERT INTO "AuthSession" (id,"accountId",audience,"authenticatedAt","expiresAt")
+        VALUES ($1,$2,'MARKETPLACE',now()-interval '2 days',now()-interval '1 day')`, [extra, f.account]);
+      const proof = Symbol('synthetic admitted logout permission');
+      const binding = { accountId: f.account, sessionId: f.session };
+      const authority = {
+        async resolve(value) { assert.equal(value, proof); return binding; },
+        async requireCurrentPermission(value, tx) { assert.deepEqual(value, binding); assert.ok(tx.$queryRaw); },
+      };
+      const service = new MarketplaceSessionRevocationService(database, authority);
+      await assert.rejects(() => new MarketplaceSessionRevocationService(database, new MarketplaceSessionRevocationAuthority()).revoke(proof),
+        error => error.getResponse().code === 'AUTH_UNAVAILABLE');
+      const rollbackDb = { client: { $transaction: run => database.client.$transaction(async tx => {
+        await run(tx); throw new Error('synthetic precommit failure');
+      }) } };
+      await assert.rejects(() => new MarketplaceSessionRevocationService(rollbackDb, authority).revoke(proof),
+        error => error.getResponse().code === 'AUTH_UNAVAILABLE');
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthSession" WHERE "accountId"=$1 AND "revokedAt" IS NOT NULL', [f.account])).rows[0].n, 0);
+      const result = await service.revoke(proof);
+      assert.equal(result.revokedSessions, 2);
+      assert.ok(result.revokedAt instanceof Date);
+      const timestamps = (await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE "accountId"=$1', [f.account])).rows;
+      assert.ok(timestamps.every(row => row.revokedAt.getTime() === result.revokedAt.getTime()));
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [other.session])).rows[0].revokedAt, null);
+      const now = Math.floor(Date.now() / 1000);
+      await assert.rejects(() => new MarketplaceSessionStateService(database).checkVerifiedClaims({
+        sub: f.account, sid: f.session, aud: 'marketplace', iat: now, exp: now+60,
+        auth_time: Math.floor(f.created.getTime()/1000),
+      }), error => error.getResponse().code === 'SESSION_INVALID');
+      await assert.rejects(() => service.revoke(proof), error => error.getResponse().code === 'SESSION_INVALID');
+    });
+    await check('current revocation authority rechecked after an observed control wait', async () => {
+      const { MarketplaceSessionRevocationService } = require('../dist/sessions/marketplace-session-revocation.service.js');
+      const { ForbiddenException } = require('@nestjs/common');
+      const f = await transaction(c => fixture(c, { withoutFamily: true }));
+      let allowed = true;
+      const service = new MarketplaceSessionRevocationService(database, {
+        async resolve() { return { accountId: f.account, sessionId: f.session }; },
+        async requireCurrentPermission() { if (!allowed) throw new ForbiddenException(); },
+      });
+      const a = await pool.connect(); let pending;
+      try {
+        await a.query('BEGIN');
+        await a.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        pending = service.revoke(Symbol('fixture')).then(value => ({ value }), error => ({ error }));
+        let waiter;
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          waiter = (await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+            AND $1::integer=ANY(pg_blocking_pids(pid)) AND query LIKE '%AuthAdmissionControl%'`, [a.processID])).rows[0];
+          if (waiter) break; await delay(20);
+        }
+        assert.ok(waiter); await blocked({ processID: waiter.pid }, a);
+        allowed = false; await a.query('COMMIT');
+        assert.equal((await pending).error.getStatus(), 403);
+        assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [f.session])).rows[0].revokedAt, null);
+      } finally { await a.query('ROLLBACK'); a.release(); if (pending) await pending; }
+    });
+    await check('session creation and actual bulk revocation serialize in both orders', async () => {
+      const { MarketplaceSessionService } = require('../dist/sessions/marketplace-session.service.js');
+      const { MarketplaceSessionRevocationService } = require('../dist/sessions/marketplace-session-revocation.service.js');
+      for (const writerFirst of [true, false]) {
+        const f = await transaction(c => fixture(c, { withoutFamily: true }));
+        const authority = { async resolve() { return { accountId: f.account, sessionId: f.session }; },
+          async requireCurrentPermission() {} };
+        let release, ready;
+        const gate = new Promise(resolve => { release = resolve; });
+        const entered = new Promise(resolve => { ready = resolve; });
+        const held = { client: { $transaction: run => database.client.$transaction(async tx => {
+          const pid = (await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;
+          const value = await run(tx); ready(pid); await gate; return value;
+        }, { timeout: 15000 }) } };
+        const create = db => new MarketplaceSessionService(db).createForAccount(f.account, new Date(), 1);
+        const revoke = db => new MarketplaceSessionRevocationService(db, authority).revoke(Symbol('fixture'));
+        const first = (writerFirst ? create(held) : revoke(held)).then(value => ({ value }), error => { ready(null); return { error }; });
+        const pid = await entered;
+        assert.ok(pid);
+        const second = (writerFirst ? revoke(database) : create(database)).then(value => ({ value }), error => ({ error }));
+        try {
+          let waiter;
+          const deadline = Date.now()+4000;
+          while (Date.now()<deadline) {
+            waiter = (await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+              AND $1::integer=ANY(pg_blocking_pids(pid))`, [pid])).rows[0];
+            if (waiter) break; await delay(20);
+          }
+          assert.ok(waiter); await blocked({processID:waiter.pid}, {processID:pid});
+        } finally { release(); }
+        const [one,two] = await Promise.all([first,second]);
+        assert.equal(one.error,undefined); assert.equal(two.error,undefined);
+        const created = writerFirst ? one.value : two.value;
+        const revoked = (await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [created.sessionId])).rows[0].revokedAt;
+        if (writerFirst) assert.ok(revoked); else assert.equal(revoked,null);
+        // Explicit limit: this primitive revokes existing sessions; it does NOT
+        // fence a credential verification that creates a later session.
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

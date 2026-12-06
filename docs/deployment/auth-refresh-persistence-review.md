@@ -70,6 +70,29 @@ above refers to the final complete run, not the failed fixture.
 
 ## Evidence limits and next dependencies
 
+### Internal Marketplace session-revocation follow-up
+
+MarketplaceSessionRevocationService adds an unmounted internal transaction for
+revoking an account's existing Marketplace sessions. Both identity resolution and
+the current action-permission port deny by default. A future accepting adapter
+must preserve request-bound caller/context authority and perform a bounded check
+compatible with the transaction; no live grant or endpoint is provided.
+
+The transaction takes C, A and all Marketplace S rows in UUID order. It never
+requests T after A. Final statement-time checks require the initiating session
+to be active, unexpired and bound to an eligible account; one database timestamp
+is applied to newly revoked sessions. Other accounts and previously revoked
+timestamps are preserved. Repeated calls using the revoked source are denied;
+there is no durable operation receipt or successful-outcome replay guarantee.
+
+Fresh local evidence: 701 unit tests and 21 PostgreSQL groups passed. New groups
+exercise actual revocation, account isolation, precommit rollback, current grant
+denial after a control wait and both session-creation/revocation orders. Authority
+is synthetic in these tests. Later session creation can succeed, including work
+whose credential validation predates revocation: this primitive does not provide
+a logout-all authentication fence. That fence/scope, refresh-family invalidation,
+budgets, disclosure/recovery and live authority remain blockers to complete logout-all.
+
 ### Session-writer coordination follow-up
 
 MarketplaceSessionService, AttemptSessionService and both AuthSessionRecoveryService
