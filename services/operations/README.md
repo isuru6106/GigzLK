@@ -2,6 +2,77 @@
 
 Owner: Member 3.
 
+## Auth and Contract outbound clients
+
+The authority package provides explicitly constructed Java clients for
+POST /internal/v1/auth/session/check and exact-UUID
+GET /internal/v1/contracts/assignments/{assignmentId}. These clients are
+not Spring beans and are not connected to the scheduling, attendance or
+completion authorization ports. All business HTTP routes remain denied.
+
+OperationsAuthorityClients.fromEnvironment(System.getenv()) reads the
+configuration names in .env.example and the specified existing PKCS8 RSA
+private-key file. It does not create/register keys or load .env files.
+Use try-with-resources to close the resulting clients. The issuer,
+subject and kid must match each receiver's approved public-key registration.
+Auth and Contract service audiences must differ and cannot be the user
+token audience marketplace. The same Operations identity/key can be
+registered independently at both receivers; another service must not
+reuse Operations' identity or permission grant. Container networking
+requires HTTPS for non-loopback endpoints with this implementation.
+
+Each call signs a fresh 30-second RS256 service assertion with a new jti.
+The user token is sent only in Auth's JSON request body, never to Contract.
+No access token or assertion is retained in the returned context or used
+as durable command identity. No result is cached or application-level
+retry performed. A caller retry generates another service assertion.
+
+Calls have a three-second timeout covering response headers and body,
+an 8192-byte response limit, no redirects, strict UTF-8/JSON parsing and
+duplicate-field rejection. Responses require JSON, no compression and
+Cache-Control: no-store. Success objects reject missing or unexpected
+fields. Assignment IDs must match the requested UUID; participant IDs,
+state and both distinct revisions are validated. The current supported
+state is CONTRACT_ACCEPTED; unsupported future states fail unavailable.
+
+AuthSessionClient returns the account and session independently resolved
+by Auth, the session expiry and local checkedAt time. Session expiry is
+not a cache deadline or proof of future authorization: the access token
+may expire earlier and authority may change immediately after lookup.
+AssignmentContextClient returns accepted-contract context and checkedAt;
+it does not establish funding, operational readiness or action permission.
+No assignment enumeration is offered. Resource scope remains a Contract
+policy decision, not something this client grants.
+
+AuthorityClientException distinguishes SESSION_INVALID, SERVICE_AUTH_INVALID,
+SERVICE_ACCESS_DENIED, ASSIGNMENT_NOT_FOUND, AUTH_UNAVAILABLE and
+CONTRACT_UNAVAILABLE. Unexpected status/code combinations, malformed
+responses, timeouts and transport failures become dependency unavailable.
+Service-proof failures must not become an Operations user-session 401.
+Missing assignment context is not permission and must not trigger creation
+of an alternate operation. Errors omit raw response bodies and credentials.
+
+Local HTTP-server tests verify real RSA signatures, separate audiences,
+fresh assertions, parsing and failure boundaries. Configuration tests use
+temporary synthetic keys. They do not prove receiver-side persistence,
+replay rejection or live cross-service acceptance. Public-key registration,
+joint Auth/Contract persistence verification, inbound/delegation validation,
+action permissions, resource scope and mutation-race coordination remain
+required before integrating these clients with business authorization.
+
+Focused verification:
+
+```powershell
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=AuthorityClientsTests,AuthorityConfigurationTests' test
+```
+
+Full verify also requires the existing Operations test database and
+OPERATIONS_TEST_DB_PASSWORD. No new dependency or migration is introduced.
+Local Maven verify passed 243 tests on December 6, including 53 HTTP-client
+and 19 configuration cases, with no failures, errors or skips. Existing
+HTTP tests confirm business routes remain denied. Hosted CI and joint
+Auth/Contract persistence verification are not established by this run.
+
 ## Current status
 
 Operations uses Java 21, Spring Boot 4.1.3 and Maven Wrapper.
@@ -22,7 +93,7 @@ Implemented and merged:
 - Internal application entry point with default-denial authorization.
 - Authorization checks before persistence and after advisory-lock waits.
 
-Latest local pre-merge verification: 38 tests passed, with no failures,
+Historical creation-foundation verification: 38 tests passed, with no failures,
 errors or skipped tests. Hosted CI results are not established by this
 local test result.
 
