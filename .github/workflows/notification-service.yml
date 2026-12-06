@@ -91,3 +91,6 @@ jobs:
 
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Run standalone worker-process smoke with local delivery simulator
+        run: timeout 120s node test/worker-process-smoke.cjs

@@ -24,10 +24,11 @@ it('publishes a stored outbox event to Kafka and records delivery', async () => 
   const database = new DatabaseService();
   const kafka = new Kafka({
     clientId: 'payment-outbox-test',
-    brokers: ['127.0.0.1:9092'],
+    brokers: [process.env.PAYMENT_TEST_KAFKA_BROKER ?? '127.0.0.1:9092'],
     connectionTimeout: 3_000,
     requestTimeout: 10_000,
-    retry: { retries: 0 },
+    // A fresh broker may still be initializing its group coordinator.
+    retry: { retries: 5, initialRetryTime: 300, maxRetryTime: 2_000 },
     logLevel: logLevel.INFO,
   });
 
@@ -43,6 +44,7 @@ it('publishes a stored outbox event to Kafka and records delivery', async () => 
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let joinTimer: ReturnType<typeof setTimeout> | undefined;
   let cleanupFailed = false;
 
   try {
@@ -68,31 +70,47 @@ it('publishes a stored outbox event to Kafka and records delivery', async () => 
       receive = resolve;
     });
 
-    await consumer.run({
-      eachMessage: ({ message }) => {
-        const text = message.value?.toString();
-
-        if (!text) {
-          return Promise.resolve();
-        }
-
-        const value: unknown = JSON.parse(text);
-
-        if (
-          typeof value === 'object' &&
-          value !== null &&
-          'eventId' in value &&
-          value.eventId === eventId
-        ) {
-          receive({
-            key: message.key?.toString(),
-            value,
-          });
-        }
-
-        return Promise.resolve();
-      },
+    const joined = new Promise<void>((resolve, reject) => {
+      consumer.on(consumer.events.GROUP_JOIN, () => resolve());
+      consumer.on(consumer.events.CRASH, ({ payload }) =>
+        reject(payload.error),
+      );
+      joinTimer = setTimeout(
+        () =>
+          reject(new Error('Timed out waiting for Kafka consumer admission')),
+        20_000,
+      );
     });
+
+    await Promise.all([
+      joined,
+      consumer.run({
+        eachMessage: ({ message }) => {
+          const text = message.value?.toString();
+
+          if (!text) {
+            return Promise.resolve();
+          }
+
+          const value: unknown = JSON.parse(text);
+
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            'eventId' in value &&
+            value.eventId === eventId
+          ) {
+            receive({
+              key: message.key?.toString(),
+              value,
+            });
+          }
+
+          return Promise.resolve();
+        },
+      }),
+    ]);
+    clearTimeout(joinTimer);
 
     const event = await database.outboxEvent.create({
       data: {
@@ -103,6 +121,7 @@ it('publishes a stored outbox event to Kafka and records delivery', async () => 
         aggregateId,
         aggregateVersion: 3,
         occurredAt: new Date(),
+        nextAttemptAt: new Date(0),
         correlationId: randomUUID(),
         data: {
           paymentId: aggregateId,
@@ -157,6 +176,9 @@ it('publishes a stored outbox event to Kafka and records delivery', async () => 
   } finally {
     if (timer) {
       clearTimeout(timer);
+    }
+    if (joinTimer) {
+      clearTimeout(joinTimer);
     }
 
     const results = await Promise.allSettled([

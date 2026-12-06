@@ -28,10 +28,30 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
+Post-DEL-03 follow-up: PR #246 merged as `cd98df7`; source `bf476e9` passed
+all five hosted jobs (Payment, Notification, Operations, real-authority rehearsal
+and container startup). The current CI-only branch starts at that fetched main.
+Local main remains at `0ae33de`. PAY-05.CI / NOT-03.CI add the existing broker
+and standalone-process checks to their respective workflows. Hosted CI, review,
+commit/merge and local-main delivery gates for this follow-up remain pending.
+The primary checklist contains the scoped dependency assessment for PAY-14,
+NOT-07, REV-01 and EMR-01; none is treated as a completed live integration.
+
+Local follow-up verification passed against newly created PostgreSQL 17/Kafka
+4.3.1 containers: Prisma generation/migrations for both services, Payment outbox
+repository and broker integration suites, and a rebuilt Notification standalone
+process smoke (simulated acceptance once, recovered status/retry identity,
+payload removal and graceful shutdown). The initial fresh-broker failure exposed
+disabled coordinator retries; tests now use bounded client retries and explicit
+consumer admission/crash handling. Claim fixtures are explicitly due to avoid
+rounded-default timing dependence. Workflow YAML, changed-test lint and repository
+documentation targets were checked separately. These local results do not prove
+hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
+
 | Reference | Observed state |
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
-| Packaging branch base / fetched main | `0ae33de`, PR #245 merge. DEL-03 adds packaging and explicit Node container binding on this base. |
+| Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
 | Local main | Updated to `0ae33de`, including PRs #243 and #245, before the container branch was created. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |

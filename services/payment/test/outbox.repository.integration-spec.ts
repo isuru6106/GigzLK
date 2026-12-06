@@ -51,6 +51,8 @@ describe('Outbox repository with PostgreSQL', () => {
           aggregateId: randomUUID(),
           aggregateVersion: 3,
           occurredAt: new Date(),
+          // Claim tests need an already-due fixture, independent of timestamp rounding.
+          nextAttemptAt: new Date(0),
           correlationId: randomUUID(),
           data: { currency: 'LKR', netMinor: '900000' },
         },
@@ -267,6 +269,7 @@ describe('Outbox repository with PostgreSQL', () => {
             aggregateId: earlier.aggregateId,
             aggregateVersion: earlier.aggregateVersion + 1,
             occurredAt: new Date(),
+            nextAttemptAt: new Date(0),
             correlationId: randomUUID(),
             data: {},
           },
