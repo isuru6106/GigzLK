@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { sessionControlFixture } = require('./session-control-fixture.cjs');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { DatabaseService } = require('../dist/database.service.js');
@@ -17,6 +18,7 @@ const accountId = randomUUID();
 const contextBinding = randomUUID();
 const callerIssuer = `urn:gigzlk:test:recovery:${randomUUID()}`;
 const attemptIds = [];
+let releaseControl;
 
 const authority = {
   callerIssuer,
@@ -158,6 +160,7 @@ async function race(firstOperation, secondOperation) {
 
 async function main() {
   try {
+    releaseControl = await sessionControlFixture(database);
     await database.client.account.create({
       data: {
         id: accountId,
@@ -377,7 +380,8 @@ async function main() {
 
       console.log('PASS: temporary account, sessions and attempts removed.');
     } finally {
-      await database.onModuleDestroy();
+      try { if (releaseControl) await releaseControl(); }
+      finally { await database.onModuleDestroy(); }
     }
   }
 }

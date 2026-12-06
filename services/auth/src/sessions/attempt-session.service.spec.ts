@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import * as admissionLock from './auth-admission-lock';
 import type { ValidatedCredentials } from '../credentials/credentials.service';
 import type { AuthRecoveryAuthority } from './auth-session-recovery.service';
 import { AttemptSessionService } from './attempt-session.service';
@@ -87,6 +88,15 @@ describe('AttemptSessionService', () => {
   }
 
   beforeEach(() => {
+    jest
+      .spyOn(admissionLock, 'lockAdmissionControl')
+      .mockReset()
+      .mockResolvedValue({
+        epoch: 'test-epoch',
+        activeHour: 0n,
+        closedThroughHour: -1n,
+        now,
+      });
     createSession.mockReset();
     updateAttempt.mockReset();
     transaction.mockReset();
@@ -109,6 +119,29 @@ describe('AttemptSessionService', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('takes control before attempt/account locks', async () => {
+    await service.createForAttempt(authority, attemptId, credentials);
+    expect(admissionLock.lockAdmissionControl).toHaveBeenCalledWith(
+      transactionClient,
+    );
+    expect(
+      jest.mocked(admissionLock.lockAdmissionControl).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(queryRaw.mock.invocationCallOrder[0]);
+  });
+
+  it('does not read or mutate an attempt when control is unavailable', async () => {
+    jest
+      .mocked(admissionLock.lockAdmissionControl)
+      .mockRejectedValue(admissionLock.admissionUnavailable());
+    await expect(
+      service.createForAttempt(authority, attemptId, credentials),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+    expect(updateAttempt).not.toHaveBeenCalled();
   });
 
   it('associates the session and marks the attempt committed', async () => {

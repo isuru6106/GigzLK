@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import { lockAdmissionControl } from './auth-admission-lock';
 
 export type AuthRecoveryAuthority = {
   // Must come from authenticated, authorized internal processing.
@@ -40,6 +41,7 @@ export class AuthSessionRecoveryService {
 
     try {
       return await this.database.client.$transaction(async (transaction) => {
+        await lockAdmissionControl(transaction);
         const attempts = await transaction.$queryRaw<LockedAttempt[]>`
           SELECT
             "id",
@@ -133,6 +135,7 @@ export class AuthSessionRecoveryService {
 
     try {
       return await this.database.client.$transaction(async (transaction) => {
+        await lockAdmissionControl(transaction);
         const association = await transaction.authSession.findUnique({
           where: { id: sessionId },
           select: { loginAttemptId: true },
@@ -146,7 +149,7 @@ export class AuthSessionRecoveryService {
         const attemptId = association.loginAttemptId;
 
         // Use the same lock order as cancellation and future issuance:
-        // attempt first, then its associated session.
+        // control first, then attempt and its associated session.
         const attempts = await transaction.$queryRaw<LockedAttempt[]>`
           SELECT
             "id",
