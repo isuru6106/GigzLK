@@ -1,3 +1,10 @@
+# GigZLK Notification
+
+For Docker builds, explicit Prisma migrations and local container verification,
+see the [Member 3 container guide](../../docs/deployment/member3-service-containers.md).
+The non-root image starts HTTP liveness with the internal API and worker disabled.
+A healthy container does not prove email delivery or database readiness.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>

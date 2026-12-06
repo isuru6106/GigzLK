@@ -1,0 +1,44 @@
+name: Member 3 service containers
+
+on:
+  pull_request:
+    paths:
+      - "services/payment/**"
+      - "services/notification/**"
+      - "services/operations/**"
+      - "infrastructure/member3/service-containers-smoke.cjs"
+      - ".github/workflows/member3-service-containers.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/payment/**"
+      - "services/notification/**"
+      - "services/operations/**"
+      - "infrastructure/member3/service-containers-smoke.cjs"
+      - ".github/workflows/member3-service-containers.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Build Payment runtime
+        run: docker build -t gigzlk-payment:member3-check services/payment
+      - name: Build Notification runtime
+        run: docker build -t gigzlk-notification:member3-check services/notification
+      - name: Build Operations runtime
+        run: docker build -t gigzlk-operations:member3-check services/operations
+      - name: Verify migrations and packaged startup against disposable PostgreSQL
+        run: node infrastructure/member3/service-containers-smoke.cjs

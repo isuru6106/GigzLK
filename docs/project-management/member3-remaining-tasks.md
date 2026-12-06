@@ -11,25 +11,24 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — DEL-06: evidence-backed checklist reconciliation
+## Current milestone — DEL-03: Payment/Notification/Operations containers
 
-- [x] Inspect ancestor/repository instructions, Member 4's checklist conventions,
-  current Member 3 code/tests/docs and relevant Git history. No applicable
-  AGENTS.md was found in the inspected ancestor directories or repository.
-- [x] Reconcile scoped implementation against observed CI and known merges;
-  distinguish isolated foundations, proposals and live delivery.
-- [x] Preserve existing scope, consolidate duplicate tasks and retain stable
-  IDs from the previous progress baseline. SCH-10/11 remain Work Completion IDs.
-- [x] Validate local links, milestone/gate coverage and git diff --check; inspect
-  the final diff. Documentation-only verification does not rerun application tests.
-- [ ] Obtain review and finish applicable CI/PR/merge/local-main gates when
-  authorized. This documentation draft is not yet delivered.
+- [x] Add three non-root multi-stage Dockerfiles, build-context exclusions,
+  explicit Prisma migration targets and health probes.
+- [x] Preserve standalone loopback defaults while making container binding
+  explicit; keep Notification's API/worker disabled and Operations routes denied.
+- [x] Verify all three images, migrations, non-root execution, access boundaries,
+  restart and Docker health together in a disposable PostgreSQL/network smoke.
+- [x] Finish container usage/configuration documentation and validation evidence.
+- [ ] Complete review, required CI, PR merge and local-main gates when authorized.
+  Shared Compose deployment and live business integration remain separate work.
 
-Inspected code: HEAD `fa6a38b` (PR #243 code). Fetched remote main:
-`30fdc90` (PR #243 merge). Member 3 implementation/workflow paths match that
-remote revision. Local main is `16c5040` (PR #242); **PR #243 is not yet in local main**.
-No branch switch, application change or local-main update is performed by this audit.
-Unrelated untracked files are outside this checklist change.
+DEL-06 checklist reconciliation merged in [PR #245](https://github.com/isuru6106/GigzLK/pull/245).
+This packaging branch starts from local/remote main `0ae33de`, including #243
+and #245. The earlier checklist audit inspected `fa6a38b` and its merge
+`30fdc90`; its source-head CI evidence is retained below with that boundary.
+Current packaging changes and their CI must be verified separately. No existing
+credentials or shared database configuration are changed; unrelated files stay excluded.
 
 ## Status, evidence and delivery rules
 
@@ -437,7 +436,7 @@ Dependencies/ownership: Member 2: accepted assignment/Contract, Auth and lifecyc
 - [ ] Next unblocked subtask SCH-07.P1: draft exact participant permission, accepted/cancelled/history states, missing/denied concealment and point-in-time disclosure policy for Member 2 review.
 - [ ] Implement approved live inbound verifier/read policy and joint tests; service lookup or membership alone must not grant user access.
 - [ ] Agree list/detail DTOs, permitted actions, timezone/version/error handling and location/map contract with Member 1; mount reviewed HTTP/BFF/calendar actions.
-- [ ] Update local main to include PR #243 after the authorized delivery workflow; current local main stops at #242.
+- [x] Update local main through PR #245 (`0ae33de`), including PR #243, before starting the container branch.
 
 ### SCH-08 — Reminder candidates, materialization and leased claims
 
@@ -646,10 +645,12 @@ Dependencies/ownership: Member 3 owns its services and evidence; Member 1 owns p
 
 ### DEL-03 — Service packaging and joint startup
 
-**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Chat Dockerfile][chat-image], [Chat container test][chat-container-test], [local stack guide][local-doc], [delivery plan](member3-december-delivery-plan.md); E-CHAT-IMAGE.
+**State:** Partial foundation / integration or acceptance pending. **Evidence:** [Chat Dockerfile][chat-image], [Chat container test][chat-container-test], [Payment Dockerfile][payment-image], [Notification Dockerfile][notification-image], [Operations Dockerfile][operations-image], [container guide][containers-doc], [smoke runner][containers-smoke]; E-CHAT-IMAGE.
 
 - [x] Implement/verify Chat non-root image, safe example configuration, health and database outage/recovery smoke in E-CHAT-IMAGE.
-- [ ] Add/verify Payment, Notification and Operations Dockerfiles and safe examples; no tracked Dockerfiles for those three were found in this tree.
+- [x] Add Payment/Notification/Operations non-root Dockerfiles, context exclusions and safe examples; Node Prisma migrations use explicit targets and Operations keeps Flyway startup.
+- [x] Verify all three final images with the disposable smoke: explicit Prisma migrations applied twice, Flyway startup, expected tables, non-root users, existing access restrictions, invalid Node HOST rejection, restart and Docker health. All three remain healthy concurrently.
+- [ ] Verify the new container workflow and existing affected service CI on the packaging PR; no hosted result is claimed yet.
 - [ ] Verify migrations, database ownership, Compose startup/probes/network addresses jointly with Member 4.
 - [ ] Needs verification: rerun the documented concurrent service startup; earlier notes do not prove the current local stack is running.
 
@@ -679,8 +680,9 @@ Dependencies/ownership: Member 3 owns its services and evidence; Member 1 owns p
 
 - [x] Inspect applicable instructions, Member 4 formatting, Member 3 source/tests/contracts and relevant Git history.
 - [x] Reconcile current CI/source-head evidence and separate scoped foundations from live delivery; preserve the full task scope.
-- [ ] Review this documentation change, complete applicable checks and merge its PR only when authorized; do not mark the current draft delivered.
-- [ ] After delivery, update local main and select the next unblocked milestone; update this checklist in every relevant feature PR.
+- [x] Merge the documentation reconciliation through PR #245 (`0ae33de`) after the authorized review workflow.
+- [x] Update local main through #245 and select DEL-03 at the user's request; preserve the SCH-07.P1 policy priority for subsequent integration.
+- [ ] Needs verification: confirm formal required review/check policy; observed merges and absent check reports do not establish that policy.
 
 ## 12. Per-milestone delivery gates
 
@@ -702,7 +704,8 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-For SCH-07, its read adapter merged in #243 but is absent from local main.
+SCH-07's adapter merge #243 and checklist merge #245 are now in local main
+`0ae33de`. DEL-03's new packaging has not yet merged.
 
 | Milestone | I | T | D | R | C | M | L |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -771,7 +774,7 @@ For SCH-07, its read adapter merged in #243 but is absent from local main.
 | DEL-03 | F | F | F | P | P | F | F |
 | DEL-04 | F | F | F | P | P | F | F |
 | DEL-05 | F | F | F | P | P | F | F |
-| DEL-06 | V | V | V | P | NV | P | P |
+| DEL-06 | V | V | V | NV | NV | V | V |
 
 Before closing a milestone, complete these actions using its ledger row:
 
@@ -787,10 +790,20 @@ separate feature or progress denominator.
 
 ## 13. Evidence register and audit limits
 
-The following GitHub merge/check metadata was read during this audit. Git
-comparison verified that Payment/Notification/Chat source and workflow paths
-are unchanged between the cited tested heads and inspected HEAD. No application
-suite was rerun for this documentation edit and no historical test count is used.
+The following GitHub metadata was read during DEL-06 reconciliation. At that
+baseline, Git comparison verified unchanged Payment/Notification/Chat source
+and workflow paths against the cited heads; that documentation audit reran no
+application suite. DEL-03 now changes Node bootstrap binding and adds packaging,
+so older successful jobs are not CI evidence for the new container revision.
+No historical test count is used as a progress measure.
+
+DEL-03 local verification on December 6 rebuilt all three final images and
+passed the [disposable container smoke][containers-smoke]. It uses generated
+credentials, isolated databases/network and fixture database roles; cleanup
+succeeded. Notification health is liveness-only, and Payment readiness does not
+validate its schema (the smoke checks tables separately). Node syntax, workflow
+YAML and whitespace checks passed. Existing unit/HTTP/repository suites were
+not rerun locally for this packaging change; affected hosted jobs remain pending.
 
 | Evidence | Verified source/merge | Observed checks and scope |
 | --- | --- | --- |
@@ -810,10 +823,10 @@ Standalone broker/process/browser/optional-fixture executions are **Needs
 verification** unless a current scoped result is attached. Third-party scope,
 infrastructure availability and a proposal file do not establish integration.
 
-No tracked Member 3 Reviews/reputation/emergency service implementation, product
-`apps/` frontend, or Payment/Notification/Operations Dockerfile was found in
-the inspected tree. This is a scoped repository finding, not a claim about
-another member's unshared branch or external environment.
+The earlier audit found no tracked Member 3 Reviews/reputation/emergency service
+implementation or product `apps/` frontend. Payment/Notification/Operations
+Dockerfiles are now implemented under DEL-03. These scoped findings make no
+claim about another member's unshared branch or external environment.
 
 ## Maintenance
 
@@ -921,3 +934,8 @@ checklist. Revise scope/acceptance only through explicit team review.
 [ops-ci]: ../../.github/workflows/operations-service.yml
 [real-ci]: ../../.github/workflows/operations-authority-rehearsal.yml
 [local-doc]: ../deployment/local-development.md
+[payment-image]: ../../services/payment/Dockerfile
+[notification-image]: ../../services/notification/Dockerfile
+[operations-image]: ../../services/operations/Dockerfile
+[containers-doc]: ../deployment/member3-service-containers.md
+[containers-smoke]: ../../infrastructure/member3/service-containers-smoke.cjs
