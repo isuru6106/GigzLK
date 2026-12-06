@@ -23,6 +23,8 @@ See the [December 20 delivery plan](member3-december-delivery-plan.md) for the o
 
 - [x] Implement explicit Java Auth-session and Contract-assignment outbound clients with audience-specific fresh assertions and bounded strict HTTP handling; local Maven verify passed 243 tests, including 72 new cases. Isolated verification only.
 - [x] Add an isolated Java-to-Auth/Contract rehearsal using real HTTP and PostgreSQL session/replay persistence, temporary keys and a fixture-only resource whitelist.
+- [x] Implement an explicit single-request schedule-list authorization adapter with fresh Auth/Contract checks, participant/binding validation and default-denying inbound/read-policy ports; runtime remains denied.
+- [ ] Agree and implement live inbound calling-service/delegation verification and schedule-read policy before mounting the adapter.
 - [ ] Register reviewed Operations public keys and verify live receiver configuration and approved resource policy.
 - [ ] Agree calling-service credentials, audience and operation scopes.
 - [ ] Implement the reviewed service-authentication adapter.

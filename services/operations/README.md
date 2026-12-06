@@ -93,6 +93,81 @@ for setup, cleanup and the distinction between fixture verification and live
 registration/resource-policy acceptance. Normal Maven verify does not run
 AuthorityRehearsalIT; the dedicated runner and workflow invoke it explicitly.
 
+### Request-bound schedule listing authorization
+
+RequestBoundScheduleReadAuthorization implements the existing read port for
+one list request. It must be explicitly constructed with an
+InboundScheduleReadVerifier, the Auth/Contract clients, a ScheduleReadPolicy
+and a clock. It is not a Spring bean. The registered
+UnavailableScheduleReadAuthorization and business HTTP denial stay unchanged.
+
+The inbound verifier must independently authenticate the incoming calling
+service, verify its permission for this operation/resource, and bind the
+delegated proof to the exact query. Never construct its context from unverified
+headers or body fields. Its Context constructor validates shape only; its
+diagnostic string is redacted. Outbound Operations assertions authenticate
+Operations to Auth/Contract, not an incoming BFF. A live verifier and its
+proof/transport contract remain pending. Use one request-local verifier and
+adapter instance for each request; there is no ThreadLocal/global request state.
+
+The live verifier must distinguish one-time inbound proof admission/replay
+consumption from repeated revalidation within that request. Disclosure must
+not consume the same single-use assertion again, and admitted authority must
+never be reused by another request. That live protocol remains pending.
+
+Before repository lookup, the adapter checks Auth session state and the
+requested Contract assignment, restricts this Marketplace boundary to a bound
+worker/publisher, and requires explicit query permission. Membership alone
+grants nothing. The policy's query and disclosure methods both deny by default;
+there is no built-in participant grant or Admin exception. Queries for this
+adapter require a canonical lowercase assignment UUID; older opaque internal
+queries and other default-denying adapters are not rewritten.
+
+Before returning results, it repeats inbound, Auth and Contract checks,
+requires the same service/account/session and assignment/contract/participant
+binding, and compares assignment revision and accepted contract revision
+separately. Each returned schedule must belong to the requested assignment.
+Explicit disclosure permission is required even for an empty result. A changed
+binding, revoked proof, dependency failure or denied policy returns no list.
+Dependency failures retain their client kinds rather than becoming a false
+user-session rejection.
+
+Those exceptions are internal outcomes, not an approved public HTTP mapping.
+Before mounting a route, agree concealment for missing versus denied resources
+and authorize any existence disclosure. Do not expose dependency errors or
+internal context records directly to browsers.
+
+One adapter allows one query and one disclosure attempt; reuse, concurrent
+query attempts, different query windows and substituted principals are denied.
+Successful and failed disclosure consume the attempt. The adapter retains no
+bearer credential between phases and does not close the host-owned clients.
+A renewed token for the same session can pass revalidation; different sessions
+within one attempt are rejected. Separate requests can use refreshed sessions
+without changing the stable service/account principal scope.
+
+This boundary assumes one pinned Marketplace Auth authority. The inbound
+verifier must provide a stable, fully namespaced service identity. Multi-issuer
+principal namespace rules and existing stored identity compatibility are still
+review decisions. No durable identity records are rewritten by this adapter.
+
+Revalidation is point-in-time. Session expiry is checked locally, but it is not
+the user token's expiry or a permission lease. No freshness interval is silently
+selected and no atomic permission guarantee through lookup/disclosure is
+claimed. Live freshness, resource scope, lifecycle and disclosure-race policy
+remain pending. No scheduling/attendance/completion mutation is enabled or
+changed by this read-only composition.
+
+The unit tests use explicit accepting fixture policies. The opt-in authority
+rehearsal also composes this adapter with real Auth/Contract HTTP and persistence,
+but its inbound verifier, policy and schedule repository remain fixtures. This
+does not establish authenticated browser/BFF delivery or live schedule access.
+
+Local verification on December 6 passed 283 Operations tests, including 39
+adapter cases and a runtime default-wiring check, with no failures/errors/skips.
+The separate real-receiver rehearsal passed all six check groups in one
+integration scenario. These local results do not establish hosted CI or
+reviewed live policy.
+
 ## Current status
 
 Operations uses Java 21, Spring Boot 4.1.3 and Maven Wrapper.
