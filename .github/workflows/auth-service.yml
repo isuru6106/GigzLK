@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "services/auth/**"
+      - "docs/api/auth-refresh-persistence-review-v1.sql"
+      - "docs/deployment/auth-refresh-persistence-review.md"
       - ".github/workflows/auth-service.yml"
   push:
     branches: [main]
     paths:
       - "services/auth/**"
+      - "docs/api/auth-refresh-persistence-review-v1.sql"
+      - "docs/deployment/auth-refresh-persistence-review.md"
       - ".github/workflows/auth-service.yml"
   workflow_dispatch:
 
@@ -16,6 +20,29 @@ permissions:
   contents: read
 
 jobs:
+  refresh-persistence-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/auth/package-lock.json
+
+      - name: Install locked Auth dependencies
+        working-directory: services/auth
+        run: npm ci
+
+      - name: Validate candidate refresh persistence in disposable PostgreSQL
+        run: node services/auth/scripts/check-refresh-persistence-review.cjs
+
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
