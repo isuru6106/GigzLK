@@ -28,7 +28,19 @@ It generates the local Prisma client and builds Auth to exercise the actual
 unacknowledged-admission cleanup service and session-state checker. Existing dist
 output is refreshed. It neither installs/upgrades dependencies nor enables routes.
 Docker may retrieve postgres:17-bookworm if absent; Prisma tooling may need its
-normal installed engine/cache. CI integration is not included in this increment.
+normal installed engine/cache.
+
+## Hosted verification
+
+The [Auth workflow](../../.github/workflows/auth-service.yml) defines an independent
+refresh-persistence-review job on Ubuntu with Node 24, locked Auth dependencies
+and a ten-minute timeout. It runs the same root-level command above. The harness
+owns its database/container; it does not share the existing Auth CI service database.
+Auth source, the candidate SQL, this runbook and workflow changes trigger the job
+on pull requests and pushes to main; manual dispatch is also supported.
+
+The job definition has been added locally; hosted success is not yet verified.
+Existing local results below do not establish a successful Linux/GitHub run.
 
 ## Local evidence
 
