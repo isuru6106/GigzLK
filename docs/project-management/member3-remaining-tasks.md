@@ -11,7 +11,40 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — SCH-07.P2: source-aware schedule-read errors
+## Current milestone — REV-01.F1: Reviews independent service foundation
+
+Baseline/local main: `f5b498c` (#259 merge). #259's three source-head checks passed
+and its merge/local-main update are verified. No existing Reviews service or
+confirmed eligibility/rating/binding/duplicate/moderation policy was found in
+the inspected tracked repository. The earlier suggested defaults remain proposals.
+
+- [x] Create separate `services/reviews` using Operations-compatible Spring Boot
+  4.1.3, Java 21, PostgreSQL/Flyway/JPA and the same Maven Wrapper/Maven versions.
+- [x] Add minimal public liveness/readiness only; deny every business HTTP verb,
+  untrusted bearer access, aggregate actuator access, login/session behavior.
+- [x] Add V1 technical metadata persistence and structural identity/time/version
+  validation. These records are not authored, eligible or public reviews.
+- [x] Add default-denying authorization/eligibility ports and internal metadata
+  lookup/disclosure checks. No accepting runtime adapters or submission API.
+- [x] Add domain/persistence/runtime tests and a disposable PostgreSQL/JAR harness
+  checking database-down readiness, live-process liveness and recovery.
+- [x] Add README, safe environment example and read-only isolated CI workflow.
+- [x] Final local verification: 17 tests (9 domain/denial, 4 PostgreSQL persistence,
+  4 runtime/security) passed with zero failures/errors/skips; Maven verify packaged
+  the JAR. Packaged smoke verified database-down readiness 503, liveness 200 and
+  readiness recovery, including isolation from an inherited datasource setting.
+- [x] Validate runner syntax/CI YAML/local documentation targets and inspect
+  tracked/new-file whitespace/diff. Temporary resources cleaned up; no shared data touched.
+- [ ] REV-01.F1 review, hosted CI, commit/merge and local-main delivery gates.
+- [ ] Confirm real review eligibility/directions/rating/text/duplicate/edit/
+  moderation/visibility rules before business fields, payloads or constraints.
+- [ ] Live Auth/Contract/eligibility/permission contracts and registration, actual
+  submission/disclosure, Member 1 UI and reviewed reputation delivery remain pending.
+
+See [Reviews README and exact owner-specific decisions](../../services/reviews/README.md).
+No other member's service, shared database, credentials or reputation state changes.
+
+### Previous milestone — SCH-07.P2: source-aware schedule-read errors
 
 Baseline/local main: `c765eab` (#257 merge). All three #257 source-head checks
 passed (Operations, real-authority rehearsal and containers); merge/local-main
@@ -31,7 +64,8 @@ the focused error distinctions, not live verification or registration acceptance
   disclosure error precedence; PostgreSQL resources were newly created/disposable.
 - [x] Update policy/progress, validate local documentation links and inspect
   tracked/new-file diff/whitespace. Unrelated files and shared services are preserved.
-- [ ] SCH-07.P2 review, hosted CI, commit/merge and local-main delivery gates.
+- [x] SCH-07.P2 merged in #259 (`f5b498c`), all three hosted checks passed and
+  local main includes it. Required independent review/policy acceptance Needs verification.
 - [ ] Live inbound admission/permission adapters, registration and joint tests;
   unresolved generic/local-context/storage mappings and alert/retry runbooks.
 
@@ -187,19 +221,19 @@ credentials or shared database configuration are changed; unrelated files stay e
 | PAY-05.CI / NOT-03.CI | Ready now: `services/payment/test/outbox.kafka.integration-spec.ts` and `services/notification/test/worker-process-smoke.cjs` already exercise real broker publication and a standalone simulated worker. | Member 3 owns workflow integration. No new Member 2 permission is needed for these synthetic fixtures. Keep resources job-local, migrate before execution, propagate failures and bound execution. This does not establish external delivery. |
 | PAY-14 | Partial foundation: F1 now adds owned holds/operation recovery alongside untouched legacy `holdActive`. The coordination/authority documents remain PROPOSED; Member 4's case persistence is not a Payment receiver. | The user supplied isolated owner/reference and retry/removal semantics. PostgreSQL fixtures verify atomicity/concurrency and legacy preservation; no live Auth permission is needed for them. Members 2/4 still own the joint action/binding/freshness contract and Dispute handoff. Runtime authority denies, and reference issuance, retention and coordinated writer cutover are not accepted live policy. |
 | NOT-07 | Partial isolated foundation: F1 now implements the generic durable inbox/held-work boundary and internal fingerprint v1, separate from verification persistence. Dispute vocabulary still differs from the PROPOSED wire contract. | No new Member 2 grant is needed for synthetic inbox tests. Members 2/3/4 still own reviewed producer mappings, exact bounds, sequential/bootstrap/suppression policy and recipient authority; Member 4 owns broker ACL/retention. Kafka offset/rebalance integration, operational alerts and dispatch stay pending. No unreviewed mapping is enabled. |
-| REV-01 | Blocked for policy-dependent schema/rules: no tracked Member 3 review implementation found; the checklist still requires eligibility, rating values and moderation agreement. | Member 2 owns completed-assignment eligibility and cancellation/replacement authority; Member 1 supplies product/moderation requirements. Member 3 can draft decision questions independently. Do not invent rating bounds, edit/removal rules or moderation transitions in a migration. |
+| REV-01 | REV-01.F1 adds the independent service/metadata/denial foundation; review business fields remain blocked by unconfirmed policy. | Member 2 owns authoritative eligibility/binding; Members 1/3 decide rating/text, duplicate/edit and visibility/moderation rules; Member 4's offline heuristics are not policy. Current technical UUID uniqueness is not a business duplicate limit. No real review payload/publication or reputation rule is invented. |
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
 PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
-checkpoint: SCH-07.P2 isolated error mapping; do not automatically enable
+checkpoint: REV-01.F1 independent foundation; do not automatically enable
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
-missing/unauthorized responses and final point-in-time disclosure. Exact permission
-and response identifiers and repository policy acceptance still need recording;
-it does not authorize mutation races or enable business routes.
+missing/unauthorized responses and final point-in-time disclosure. P1/P2 now record
+the exact permission and source-aware response identifiers. Live registration and
+joint acceptance remain pending; mutation races and business routes are not authorized.
 
-1. **SCH-07.P2 (current implementation):** finish source-aware read-error mapping
-   verification/review; pause before commit. Keep live authority/registration gated.
+1. **REV-01.F1 (current implementation):** finish service-foundation verification/
+   review; pause before commit. Obtain the exact policy decisions for review data.
 2. **NOT-07 live gates:** resolve wire/authority/version policy before subscription
    or dispatch; its isolated inbox foundation is merged in #252.
 3. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
@@ -794,11 +828,19 @@ Dependencies/ownership: Member 3 owns detection/prompts/requests/orchestration; 
 
 ## 10. Reviews and reputation
 
-Dependencies/ownership: Member 3 owns reviews/reputation. Member 2 supplies post-work eligibility and account/assignment authority; Member 4 supplies reviewed sentiment/risk outputs; Member 1 owns displays/moderation UI. No tracked Member 3 review/reputation service implementation was found in this audit.
+Dependencies/ownership: Member 3 owns reviews/reputation. Member 2 supplies post-work eligibility and account/assignment authority; Member 4 supplies reviewed sentiment/risk outputs; Member 1 owns displays/moderation UI. REV-01.F1 now adds a separate service foundation; real review and reputation delivery remain pending.
 
 ### REV-01 — Eligible ratings/reviews and moderation
 
-**State:** Pending implementation and policy review. **Evidence:** [completion binding boundary][approved-query]; SCH-11 and Member 2 lifecycle agreement required.
+**State:** Partial independent foundation; business policy/integration pending. **Evidence:** [Reviews service](../../services/reviews/README.md), [completion binding boundary][approved-query]; SCH-11 and Member 2 lifecycle agreement required.
+
+- [x] REV-01.F1: implement independent startup/probes, Flyway/JPA technical
+  persistence, version protection and unavailable authorization/eligibility ports.
+- [x] Preserve closed business HTTP access; accepting authority appears only in
+  synthetic tests. Store no ratings, reviewer bindings, visibility or reputation data.
+- [x] F1 local evidence: full Maven verify (17 tests) and packaged startup/
+  degraded-readiness/recovery passed against disposable PostgreSQL; README updated.
+- [ ] F1 review, hosted CI, commit/merge and local-main delivery gates.
 
 - [ ] Agree who may review whom, exact completed-assignment eligibility, allowed rating values and cancellation/replacement rules.
 - [ ] Implement review storage, current authorization, durable duplicate prevention and moderation transitions.
@@ -909,7 +951,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `c765eab`, including #249, #252 and #257. SCH-07.P2
+Local main is `f5b498c`, including #249, #252, #257 and #259. REV-01.F1
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |
@@ -970,7 +1012,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | EMR-03 | P | P | P | P | P | P | P |
 | EMR-04 | P | P | P | P | P | P | P |
 | EMR-05 | P | P | P | P | P | P | P |
-| REV-01 | P | P | P | P | P | P | P |
+| REV-01 | F | F | F | P | P | P | P |
 | REV-02 | P | P | P | P | P | P | P |
 | REV-03 | P | P | P | P | P | P | P |
 | REV-04 | P | P | P | P | P | P | P |

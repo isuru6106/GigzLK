@@ -1,0 +1,40 @@
+name: Reviews service CI
+
+on:
+  pull_request:
+    paths:
+      - "services/reviews/**"
+      - ".github/workflows/reviews-service.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/reviews/**"
+      - ".github/workflows/reviews-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/reviews/pom.xml
+      - name: Set up Node for the disposable verification harness
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Verify Reviews with disposable PostgreSQL and packaged health checks
+        working-directory: services/reviews
+        run: node test/verify-foundation.cjs
