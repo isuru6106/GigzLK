@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,16 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.JsonNode;
+import lk.gigzlk.operations.scheduling.InboundScheduleReadVerifier;
+import lk.gigzlk.operations.scheduling.RequestBoundScheduleReadAuthorization;
+import lk.gigzlk.operations.scheduling.ScheduleListQuery;
+import lk.gigzlk.operations.scheduling.ScheduleReadPolicy;
+import lk.gigzlk.operations.scheduling.ScheduleReadService;
+import lk.gigzlk.operations.scheduling.ScheduleSummary;
+import lk.gigzlk.operations.scheduling.ScheduleSummaryRepository;
+import lk.gigzlk.operations.scheduling.WorkSchedule;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static lk.gigzlk.operations.authority.AuthorityClientException.Kind.*;
 
 /** Opt-in only: the dedicated runner owns the databases, key files and service hosts. */
@@ -61,6 +71,32 @@ class AuthorityRehearsalIT {
             }
             pass("Java signatures accepted by both receivers; fresh attempts resolve real persisted context");
 
+            var from = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            var query = new ScheduleListQuery(assignmentId.toString(), from, from.plusSeconds(3600));
+            var schedule = new ScheduleSummary(UUID.randomUUID(), query.assignmentId(), from, query.until(),
+                    "Asia/Colombo", WorkSchedule.Status.SCHEDULED, 0);
+            var repository = mock(ScheduleSummaryRepository.class);
+            when(repository.findOverlapping(query)).thenReturn(List.of(schedule));
+            // Inbound caller proof and read policy remain explicit fixtures, not live BFF authority.
+            var inbound = new InboundScheduleReadVerifier() {
+                @Override public Context verify(ScheduleListQuery target) {
+                    assertEquals(query, target);
+                    return new Context("synthetic-inbound-bff-fixture", accessToken);
+                }
+            };
+            var readPolicy = new ScheduleReadPolicy() {
+                @Override public void requireQuery(Context context, ScheduleListQuery target) {
+                    assertEquals(query, target); assertEquals(assignmentId, context.assignment().assignmentId());
+                }
+                @Override public void requireDisclosure(Context context, ScheduleListQuery target, List<ScheduleSummary> results) {
+                    requireQuery(context, target); assertEquals(List.of(schedule), results);
+                }
+            };
+            java.util.function.Supplier<ScheduleReadService> read = () -> new ScheduleReadService(
+                    new RequestBoundScheduleReadAuthorization(inbound, clients.auth(), clients.assignments(), readPolicy, Clock.systemUTC()), repository);
+            assertEquals(List.of(schedule), read.get().list(query));
+            pass("Request-bound listing composes real Auth/Contract checks with fixture inbound policy and schedule storage");
+
             var authSigner = signer(env, env.get("OPERATIONS_SERVICE_ASSERTION_AUDIENCE"));
             var contractSigner = signer(env, env.get("OPERATIONS_CONTRACT_SERVICE_ASSERTION_AUDIENCE"));
             var contractUri = contractBase.resolve(assignmentId.toString());
@@ -97,6 +133,8 @@ class AuthorityRehearsalIT {
 
             control(raw, controlUri, fixture, "/revoke");
             failure(SESSION_INVALID, () -> clients.auth().check(accessToken));
+            failure(SESSION_INVALID, () -> read.get().list(query));
+            verify(repository, times(1)).findOverlapping(query);
             control(raw, controlUri, fixture, "/verify-storage");
             pass("Revocation in real Auth persistence invalidates the previously accepted user token; replay receipts are durable");
         }

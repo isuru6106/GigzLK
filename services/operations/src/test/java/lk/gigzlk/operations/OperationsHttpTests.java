@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -15,6 +16,14 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class OperationsHttpTests {
+
+    @Autowired
+    private lk.gigzlk.operations.scheduling.ScheduleReadAuthorization readAuthorization;
+
+    @Test
+    void runtimeScheduleReadAuthorityRemainsUnavailable() {
+        assertInstanceOf(lk.gigzlk.operations.scheduling.UnavailableScheduleReadAuthorization.class, readAuthorization);
+    }
 
     @Value("${local.server.port}")
     private int port;

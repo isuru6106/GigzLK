@@ -34,6 +34,10 @@ The existing Operations CI continues to run its separate full regression suite.
 - Java-generated signatures and fresh assertions are accepted by both real
   receivers. Returned account/session and assignment/contract bindings match
   the fixtures persisted by their owning services.
+- The request-bound schedule-list adapter composes those real lookups with an
+  explicitly synthetic inbound verifier, accepting read policy and schedule
+  repository. A fresh listing attempt is denied before schedule lookup after
+  the persisted Auth session is revoked. No live BFF permission is inferred.
 - Concurrent reuse of one Java assertion admits exactly one request. Reuse
   remains rejected after both receiver applications and their adapters are
   recreated against the same databases. Fresh assertions still succeed.
@@ -87,7 +91,15 @@ enabling them. The dedicated Operations authority rehearsal workflow runs this
 check for changes to the clients, either receiver or the runner.
 
 Local verification on December 6, 2026 passed from clean locked installs:
-all five check groups completed in AuthorityRehearsalIT (one integration
+all five original check groups completed in AuthorityRehearsalIT (one integration
 scenario, zero failures/errors/skips), and normal cleanup succeeded. Runner
 syntax, workflow YAML parsing and git diff --check also passed. Hosted CI
 verification is pending for this milestone.
+
+The later schedule-read milestone adds a sixth check group for the adapter
+composition described above. The schedule repository and inbound/read policy
+remain test doubles; no Operations database or live read grant is introduced.
+That extended local rehearsal passed all six groups on December 6 using
+`--reuse-dependencies`, rebuilding both receivers against fresh disposable
+databases. The separate Operations suite passed 283 tests. Hosted CI for the
+extension remains pending.

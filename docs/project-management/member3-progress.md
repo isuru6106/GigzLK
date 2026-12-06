@@ -293,3 +293,30 @@ The clean-install local run passed all five check groups in one integration
 scenario, with zero failures, errors or skips. Temporary-resource cleanup,
 runner syntax checks, workflow YAML parsing and git diff --check passed.
 Hosted rehearsal CI and this milestone's merge remain pending.
+
+## Request-bound schedule read authorization — December 6, 2026
+
+PR #242 merged with both Operations and rehearsal CI passing. The next
+adapter composes the existing ScheduleReadAuthorization port with explicit
+request-local inbound verification, the outbound Auth/Contract clients and
+separate query/disclosure policy. Inbound verification and policy deny by
+default; no live provider is registered and business routes remain denied.
+
+The adapter rechecks service/account/session and assignment bindings before
+disclosure, including both revisions, and rejects cross-assignment results,
+outsiders, query/principal substitution and adapter reuse. It retains no
+bearer proof between phases and grants no Admin or mutation capability.
+Read checks remain point-in-time; live namespaces, resource/action policy,
+freshness and disclosure-race behavior still require agreement.
+
+Tests cover accepting and denying fixture policies; the cross-service
+rehearsal extends the composition to real Auth/Contract persistence while
+keeping the inbound verifier, read policy and schedule repository synthetic.
+This does not complete SCH-05/SCH-07 or change the weighted score.
+
+Local Maven verify passed 283 tests with no failures, errors or skips,
+including 39 adapter cases and a new runtime default-wiring regression.
+The separate opt-in rehearsal passed all six check groups (one integration
+scenario) using rebuilt receivers and previously locked-installed dependencies.
+Temporary-resource cleanup and git diff --check passed. Hosted CI and merge
+verification remain pending for this adapter milestone.
