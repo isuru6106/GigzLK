@@ -47,21 +47,47 @@ identity for request-local revalidation. Calling the port twice is not evidence
 that live replay/admission is implemented. Every outbound dependency request
 continues to issue its own fresh service assertion through the existing clients.
 
-## Response conventions and remaining mapping gates
+## SCH-07.P2 — source-aware error mapping
 
-No schedule controller, exception advice or Gateway route is added. The following
-describes the agreed intended listing responses and preserved internal kinds,
-not responses already served by a live schedule endpoint.
+Follow-up baseline: `c765eab` (#257 merge). Member 2's subsequent user-forwarded
+reply proposes exact inbound/outbound error distinctions; the user authorized
+continuing with this focused implementation. This records the isolated mapping,
+not an enabled inbound verifier, service registration or live route acceptance.
+
+No schedule controller, exception advice or Gateway route is added. The explicit
+`ScheduleReadErrorMapper` is tested with a standalone test-only HTTP host. These
+are implemented isolated mappings, not responses served by a live schedule route.
 
 | Condition | Intended convention / current boundary |
 | --- | --- |
-| Missing or unauthorized resource | Intended HTTP 404, `SCHEDULES_NOT_FOUND`, `Schedules are unavailable.`; one concealed internal exception is implemented. |
-| Authorized empty listing | Intended HTTP 200 with empty collection; internal list succeeds after final authorization. |
-| Auth's invalid/revoked user verdict | Existing `AuthorityClientException(SESSION_INVALID)` remains unchanged; intended 401. |
-| Required Auth or Contract unavailable | Existing `AUTH_UNAVAILABLE` / `CONTRACT_UNAVAILABLE` kinds remain unchanged; intended 503 preserving dependency classification. |
-| Invalid inbound service proof / inbound operation grant | Remains a separate inbound verification failure; exact outward code/status and invalid-versus-unavailable treatment need agreement and implementation. Never convert it to `SESSION_INVALID`. |
-| Operations' outbound service proof/grant rejected | `SERVICE_AUTH_INVALID` / `SERVICE_ACCESS_DENIED` propagate unchanged from Auth/Contract clients. Do not copy an upstream 401 into a user-session verdict. Public code/status, dependency-source attribution, logging/alerts and retry treatment remain explicit gates. |
+| Missing or unauthorized resource | 404 `SCHEDULES_NOT_FOUND`, `Schedules are unavailable.`, only after successful inbound admission and user-session validation. |
+| Authorized empty listing | 200 with empty collection after final disclosure checks; verified in the test-only host. |
+| Auth's invalid/revoked user verdict | Existing `AuthorityClientException(SESSION_INVALID)` maps to 401 only after inbound admission. |
+| Required Auth or Contract unavailable | `AUTH_UNAVAILABLE` / `CONTRACT_UNAVAILABLE` map to 503 preserving dependency classification. |
+| Invalid inbound service proof | Typed `ScheduleReadAdmissionException(SERVICE_AUTH_INVALID)` maps to 401 `SERVICE_AUTH_INVALID`. The future live verifier must establish that failure; unavailable default verification is not relabelled invalid proof. |
+| Authenticated inbound service lacks its operation grant | Typed inbound `SERVICE_ACCESS_DENIED` maps to 403; distinct from a participant's missing assignment-scoped `READ_SCHEDULES`, which is concealed 404 after admission/session validation. |
+| Operations' outbound service proof/grant rejected | The schedule boundary wraps Auth/Contract `SERVICE_AUTH_INVALID` or `SERVICE_ACCESS_DENIED` with explicit dependency origin; mapper returns 503 `AUTH_UNAVAILABLE` or `CONTRACT_UNAVAILABLE`. Upstream kind stays internal and never becomes `SESSION_INVALID`. |
 | Invalid/stale local session context or request-bound adapter misuse | Fails closed internally; precise outward classification remains a mapper gate. It is not fabricated as an authoritative Auth `SESSION_INVALID` response. |
+
+The adapter records request-local validation stage and resets it before each
+query/disclosure resolution, so a previous successful check cannot justify a
+404 when current inbound/session validation fails. Current disclosure authority
+is resolved before concealed checks on returned row assignments. The mapper
+does not guess an HTTP response for generic denial, raw service codes without
+dependency origin, storage errors or premature not-found exceptions.
+
+Direct Auth/Contract client behavior is unchanged. Only their schedule composition
+adds source attribution. Safe internal warnings contain dependency and upstream
+enum code only: no credentials, caller proof, upstream body or raw exception.
+Typed diagnostics retain the same code for tests/operational handling, but neither
+source details nor upstream codes are serialized in the public error body.
+
+Mapped error bodies contain only `code` and a fixed safe `message`, with
+`Cache-Control: no-store`. The exact concealed message is agreed; other safe
+message wording is an implementation choice pending frontend review. Test-only
+empty success also uses no-store. No global exception advice or runtime logger/
+credential configuration is changed; production alerting and retry runbooks remain
+operational acceptance work.
 
 The current Contract receiver/decoder establishes only immutable accepted
 assignments. Its strict decoder still rejects unsupported wire lifecycle values
@@ -83,8 +109,9 @@ Existing security tests retain denial of business HTTP routes.
 
 Before live integration:
 
-- Members 2/3: agree exact outward mappings above, permission-source semantics
-  and any future lifecycle response evolution. An unavailable permission source
+- Members 2/3: verify the implemented mappings jointly, finalize local-context/
+  generic/storage-error handling, permission-source semantics and any future
+  lifecycle response evolution. An unavailable permission source
   must throw an unavailable outcome rather than return a known-denial false.
 - Member 3: implement request-local inbound admission/revalidation and the live
   permission adapter; do not install a request-bound adapter as a singleton.

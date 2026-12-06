@@ -97,14 +97,22 @@ class RequestBoundScheduleReadAuthorizationTests {
     void authFailuresKeepTheirKindsAndPreventRepositoryLookup(String kind) {
         available(); var error = new AuthorityClientException(AuthorityClientException.Kind.valueOf(kind));
         when(auth.check(anyString())).thenThrow(error);
-        assertSame(error, assertThrows(AuthorityClientException.class, () -> new ScheduleReadService(adapter(), repository).list(query)));
+        if (kind.startsWith("SERVICE_")) {
+            var wrapped = assertThrows(ScheduleReadDependencyException.class, () -> new ScheduleReadService(adapter(), repository).list(query));
+            assertEquals(ScheduleReadDependencyException.Dependency.AUTH, wrapped.dependency());
+            assertEquals(error.kind(), wrapped.upstreamKind());
+        } else assertSame(error, assertThrows(AuthorityClientException.class, () -> new ScheduleReadService(adapter(), repository).list(query)));
         verifyNoInteractions(assignments, policy, repository);
     }
     @ParameterizedTest @ValueSource(strings = {"SERVICE_AUTH_INVALID", "SERVICE_ACCESS_DENIED", "CONTRACT_UNAVAILABLE"})
     void contractFailuresPreventLookupWithoutInventingPermission(String kind) {
         available(); var error = new AuthorityClientException(AuthorityClientException.Kind.valueOf(kind));
         when(assignments.lookup(assignmentId)).thenThrow(error);
-        assertSame(error, assertThrows(AuthorityClientException.class, () -> new ScheduleReadService(adapter(), repository).list(query)));
+        if (kind.startsWith("SERVICE_")) {
+            var wrapped = assertThrows(ScheduleReadDependencyException.class, () -> new ScheduleReadService(adapter(), repository).list(query));
+            assertEquals(ScheduleReadDependencyException.Dependency.CONTRACT, wrapped.dependency());
+            assertEquals(error.kind(), wrapped.upstreamKind());
+        } else assertSame(error, assertThrows(AuthorityClientException.class, () -> new ScheduleReadService(adapter(), repository).list(query)));
         verifyNoInteractions(policy, repository);
     }
     @Test void revocationBetweenLookupAndDisclosurePreventsReturn() {

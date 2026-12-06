@@ -163,13 +163,21 @@ class ParticipantScheduleReadPolicyTests {
     void outboundAuthFailuresAreNotRelabelledAsUserSessionFailures(String kind) {
         var error = new AuthorityClientException(AuthorityClientException.Kind.valueOf(kind));
         when(auth.check(anyString())).thenThrow(error);
-        assertSame(error, assertThrows(AuthorityClientException.class, () -> service().list(query)));
+        if (kind.startsWith("SERVICE_")) {
+            var wrapped = assertThrows(ScheduleReadDependencyException.class, () -> service().list(query));
+            assertEquals(ScheduleReadDependencyException.Dependency.AUTH, wrapped.dependency());
+            assertEquals(error.kind(), wrapped.upstreamKind());
+        } else assertSame(error, assertThrows(AuthorityClientException.class, () -> service().list(query)));
     }
     @ParameterizedTest @ValueSource(strings = {"SERVICE_AUTH_INVALID", "SERVICE_ACCESS_DENIED", "CONTRACT_UNAVAILABLE"})
     void outboundContractFailuresRemainDistinctFromConcealedResourcesAndSessions(String kind) {
         var error = new AuthorityClientException(AuthorityClientException.Kind.valueOf(kind));
         when(assignments.lookup(assignmentId)).thenThrow(error);
-        assertSame(error, assertThrows(AuthorityClientException.class, () -> service().list(query)));
+        if (kind.startsWith("SERVICE_")) {
+            var wrapped = assertThrows(ScheduleReadDependencyException.class, () -> service().list(query));
+            assertEquals(ScheduleReadDependencyException.Dependency.CONTRACT, wrapped.dependency());
+            assertEquals(error.kind(), wrapped.upstreamKind());
+        } else assertSame(error, assertThrows(AuthorityClientException.class, () -> service().list(query)));
     }
     @Test void inboundServiceProofFailureIsNotConvertedIntoSessionInvalidOrNotFound() {
         var invalid = new AccessDeniedException("synthetic inbound service proof invalid");
