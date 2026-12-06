@@ -278,3 +278,12 @@ requires canonical IDs and revisions, authoritative visibility, freshness
 and worker eligibility, pagination and candidate budgets, independently
 judged ranking thresholds, and frontend/API empty-result and disclosure
 contracts. A recommendation confers no permission to view or apply.
+
+### Historical demand trend
+
+The offline forecast compares the latest four closed weeks with the preceding
+four closed weeks. Trend is rising/falling/stable by the sign of the difference
+in mean weekly postings. The output includes the prior mean and absolute
+change in postings per week. This descriptive rule uses no future observations.
+Missing comparison weeks produce unknown trend while retaining an otherwise
+valid forecast. It provides no calibrated significance or uncertainty.

@@ -1191,3 +1191,28 @@ Root main was fast-forwarded to 87a14f61af52b5e077f1dbd067905add68b3bc05.
 The tracked ML suite passed 601 tests and dependency integrity passed.
 Synthetic fixtures establish behavior only. This review adds no live exposure.
 Both stashes, 40 existing worktrees and the unrelated evaluation report are preserved.
+
+## Offline demand trend milestone
+
+Baseline eaaa788 (PR #254). The handbook's demand-trend output was absent
+from the existing point forecast. The offline response now compares the mean
+of the latest four closed weeks with the preceding four closed weeks and
+returns rising, falling, stable or unknown, plus the prior mean and absolute
+change in postings per week. No percentage or confidence interval is inferred.
+Missing comparison periods preserve a valid forecast with unknown trend;
+missing recent periods preserve forecast abstention. Six synthetic regression
+cases cover increase, decrease, zero, incomplete comparison and recent gaps.
+
+Verification: 21 targeted demand tests and 607 tracked ML tests passed.
+Dependency integrity passed. These results establish deterministic behavior,
+not real-world forecast accuracy. Point-in-time posting coverage and taxonomy,
+live source contracts and trend presentation acceptance remain pending.
+
+Current Payment evidence supersedes the historical holdActive-only blocker:
+PAY-14.F1 merged in #249 and adds isolated owned holds/operation recovery,
+preserving legacy restrictions and default-denying authority. Member 3 owns
+that code. Dispute financial dispatch still needs reviewed authority, binding,
+reference issuance and recovery semantics. No Payment logic changed here.
+
+Root tracker edits, stashes, existing worktrees and unrelated reports remain
+preserved outside this isolated milestone worktree.
