@@ -74,3 +74,14 @@ restores the parent database URL after the run.
 
 Verified on December 4, 2026. This exercises the standalone simulator.
 Real email provider delivery and live authorization remain pending.
+
+## CI process verification
+
+Notification's existing service workflow runs `node test/worker-process-smoke.cjs`
+after building and applying migrations to its job-local PostgreSQL test database.
+The command has a 120-second bound and failures fail CI. The script creates a
+unique schema, generates test-only encryption keys, launches the worker process,
+checks simulated acceptance and duplicate recovery, payload removal and graceful
+shutdown, then removes only its own schema. GitHub discards the job-local database
+afterward. The normal API/worker flags remain disabled; this opt-in subprocess
+uses the local delivery simulator and does not establish email delivery.

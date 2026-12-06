@@ -11,7 +11,37 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — DEL-03: Payment/Notification/Operations containers
+## Current milestone — PAY-05.CI / NOT-03.CI: existing broker/process checks in CI
+
+DEL-03 packaging merged in [PR #246](https://github.com/isuru6106/GigzLK/pull/246),
+merge `cd98df7`. Its five source-head checks passed, including the three service
+workflows, real-authority rehearsal and container startup. Joint deployment is
+still pending. This focused CI milestone starts from that fetched main revision;
+local main has not yet been advanced beyond `0ae33de`.
+
+- [x] Add isolated Kafka readiness/topic setup and the existing Payment broker test
+  to its existing workflow, after migrated repository tests.
+- [x] Add the existing Notification standalone worker-process smoke after build
+  and migrations, with a bounded command and simulated delivery only.
+- [x] Meaningful local checks passed: migrated PostgreSQL outbox repository suite,
+  real Kafka publication test and rebuilt standalone Notification process smoke.
+- [x] Update checklist/progress and both runner guides; validate workflow YAML,
+  changed-test lint, documentation targets and final diff whitespace.
+- [ ] Independent review, hosted CI, commit, PR merge and local-main update remain
+  pending for this milestone. The user subsequently authorized commit/push and PR creation.
+
+Verification on December 6 used newly created PostgreSQL 17 and Kafka 4.3.1
+containers with generated test credentials. Payment used a test-only port 19092
+to avoid the shared broker. Prisma generation/migrations passed for both services;
+Notification rebuilt before the process smoke. Initial broker attempts exposed
+zero-retry coordinator startup failure; bounded client retries and explicit
+consumer admission/crash checks fixed it. Explicitly due claim fixtures remove
+timing dependence in the repository/broker tests. The final affected run passed;
+the process verified simulated acceptance once, lookup/retry recovery, payload
+removal and graceful shutdown. Shared services and existing volumes were untouched.
+These are local results, not hosted CI evidence for this branch.
+
+### DEL-03 packaging foundation evidence
 
 - [x] Add three non-root multi-stage Dockerfiles, build-context exclusions,
   explicit Prisma migration targets and health probes.
@@ -20,14 +50,15 @@ Notification consumers and Operations integration dependencies.
 - [x] Verify all three images, migrations, non-root execution, access boundaries,
   restart and Docker health together in a disposable PostgreSQL/network smoke.
 - [x] Finish container usage/configuration documentation and validation evidence.
-- [ ] Complete review, required CI, PR merge and local-main gates when authorized.
+- [x] Verify PR #246 merged and all five source-head CI checks succeeded.
+- [ ] Complete required-review-policy verification and local-main update when authorized.
   Shared Compose deployment and live business integration remain separate work.
 
 DEL-06 checklist reconciliation merged in [PR #245](https://github.com/isuru6106/GigzLK/pull/245).
-This packaging branch starts from local/remote main `0ae33de`, including #243
+The delivered packaging branch started from main `0ae33de`, including #243
 and #245. The earlier checklist audit inspected `fa6a38b` and its merge
 `30fdc90`; its source-head CI evidence is retained below with that boundary.
-Current packaging changes and their CI must be verified separately. No existing
+Packaging source `bf476e9` passed all five hosted checks before #246 merged. No existing
 credentials or shared database configuration are changed; unrelated files stay excluded.
 
 ## Status, evidence and delivery rules
@@ -51,23 +82,43 @@ credentials or shared database configuration are changed; unrelated files stay e
 
 ## Ordered next priorities
 
-1. **SCH-07.P1 (next unblocked work):** draft and review exact schedule-read
+### Post-DEL-03 dependency assessment (December 6)
+
+| Item | Readiness and repository evidence | Safe scope, dependency owner and rework risk |
+| --- | --- | --- |
+| PAY-05.CI / NOT-03.CI | Ready now: `services/payment/test/outbox.kafka.integration-spec.ts` and `services/notification/test/worker-process-smoke.cjs` already exercise real broker publication and a standalone simulated worker. | Member 3 owns workflow integration. No new Member 2 permission is needed for these synthetic fixtures. Keep resources job-local, migrate before execution, propagate failures and bound execution. This does not establish external delivery. |
+| PAY-14 | Partially ready: `services/payment/prisma/schema.prisma` still stores `holdActive`; `docs/api/dispute-payment-coordination-v1.md` remains PROPOSED. Member 4's `DisputeIdempotentMutations.java` persists case mutations, not a Payment operation receiver. | A separately reviewed isolated hold/recovery milestone can proceed without live Auth, preserving legacy restrictions without inventing owners. Before schema changes, specify owner/reference identity, exact removal, immutable caller-scoped requests, hidden/in-flight recovery, unresolved retention and release/refund serialization. Members 2/4 own action/binding authority and Dispute handoff. Treating legacy true values as removable Dispute holds risks silently unblocking funds. |
+| NOT-07 | Partially ready: Notification has verification-specific persistence; `docs/events/dispute-events-v1.md` is PROPOSED. Dispute currently emits `DISPUTE_RESOLVED` in `DisputeCaseRepository.java`, while the proposal names `DISPUTE_DECISION_RECORDED`. | Generic isolated inbox mechanics do not require Member 2 permission, but approved work mappings, canonical fingerprints, exact envelope bounds and gap/suppression rules are not established. Members 2/3/4 own their producer schemas; Member 4 owns broker ACL/retention; recipient/disclosure authority needs Member 2. Do not reuse email-verification work for arbitrary domain events. Mapping assumptions would cause schema/replay rework. Live consumption/dispatch stays disabled. |
+| REV-01 | Blocked for policy-dependent schema/rules: no tracked Member 3 review implementation found; the checklist still requires eligibility, rating values and moderation agreement. | Member 2 owns completed-assignment eligibility and cancellation/replacement authority; Member 1 supplies product/moderation requirements. Member 3 can draft decision questions independently. Do not invent rating bounds, edit/removal rules or moderation transitions in a migration. |
+| EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
+
+Next implementation checkpoint: PAY-05.CI / NOT-03.CI only. Assess PAY-14's
+isolated storage/legacy design next; do not automatically enable or implement
+the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
+conversation supports participant-only accepted-assignment reads, concealed
+missing/unauthorized responses and final point-in-time disclosure. Exact permission
+and response identifiers and repository policy acceptance still need recording;
+it does not authorize mutation races or enable business routes.
+
+1. **PAY-05.CI / NOT-03.CI (current implementation):** finish affected local
+   verification and documentation; pause for delivery approval before any commit.
+2. **SCH-07.P1 (next policy work):** draft and review exact schedule-read
    states, participant/history permission, concealment and point-in-time disclosure
    rules with Member 2. This can proceed without enabling routes.
-2. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
+3. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
    with Members 2/4, register approved public keys and implement live read policy.
    Verify joint access/revocation before Member 1 BFF/calendar exposure.
-3. **SCH-06 + ATT-01–03:** agree action/lifecycle/timing/evidence rules and
+4. **SCH-06 + ATT-01–03:** agree action/lifecycle/timing/evidence rules and
    authorization races; implement authoritative schedule creation/conflicts and
    authorized attendance without transferring old records to replacement assignments.
-4. **SCH-10/11 + PAY-06/07:** deliver exact revisioned submission/approval evidence
+5. **SCH-10/11 + PAY-06/07:** deliver exact revisioned submission/approval evidence
    and independently verified Payment eligibility with Member 2.
-5. **PAY-14, PAY-08–13, LED-03–05, NOT-04–08, SCH-12:** complete financial/provider,
+6. **PAY-14, PAY-08–13, LED-03–05, NOT-04–08, SCH-12:** complete financial/provider,
    independently owned hold, notification/event and recipient integration contracts
    and implementations. Member 4 owns Dispute, not our Payment/Notification side.
-6. **EMR-01–05, CHT-01–05, REV-01–04:** progress remaining replacement, Chat/files
+7. **EMR-01–05, CHT-01–05, REV-01–04:** progress remaining replacement, Chat/files
    and Reviews scope using the approved authority boundaries; keep all open scope visible.
-7. **DEL-02–05:** continuously integrate Member 1 screens, service packaging and
+8. **DEL-02–05:** continuously integrate Member 1 screens, service packaging and
    operational checks, then run the complete authorized user journey. Do not wait
    until every isolated feature exists before testing integration.
 
@@ -109,7 +160,11 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 - [x] Isolated: transactional event storage, claimed publication worker, Kafka adapter and opt-in standalone runner exist.
 - [x] Verify durable claims/repository behavior in E-PAY.
-- [ ] Needs verification: execute the broker integration test against isolated Kafka and retain the result; the inspected Payment workflow does not run that test.
+- [x] PAY-05.CI implementation: invoke the existing broker test in Payment CI with
+  a job-local Kafka broker, health check, explicit topic and command timeout.
+- [x] PAY-05.CI local verification/documentation: migrated outbox repository and
+  real-broker publication suites passed; runner guide updated (current evidence above).
+- [ ] PAY-05.CI delivery: independent review, hosted CI, PR merge and local-main update.
 - [ ] Agree business topics, wire version types, ACLs, retention, acknowledgement/retry and recovery with Member 4; verify downstream consumers. Broker acknowledgement is not user notification delivery.
 
 ### PAY-06 — Live Payment identity, permissions and completion authority
@@ -275,7 +330,12 @@ Dependencies/ownership: Member 3 owns acceptance/workers/consumers. Member 2 own
 
 - [x] Isolated: implement opt-in polling worker, sensitive-payload cleanup and terminal metadata retention; document simulator behavior.
 - [x] Implement a standalone process smoke script; repository/worker unit coverage passes in E-NOT.
-- [ ] Needs verification: rerun the standalone process smoke and retain startup, encrypted processing, duplicate recovery and graceful-shutdown evidence; it is not invoked by the inspected Notification workflow.
+- [x] NOT-03.CI implementation: invoke the existing standalone process smoke after
+  build/migrations in Notification CI with a bounded command and test database.
+- [x] NOT-03.CI local verification/documentation: rebuilt process smoke passed
+  with encrypted payload processing, duplicate recovery and graceful shutdown;
+  runner guide updated (current evidence above).
+- [ ] NOT-03.CI delivery: independent review, hosted CI, PR merge and local-main update.
 - [ ] Review retention periods, unresolved deliveries, operational alerts and maintenance ownership before live processing.
 
 ### NOT-04 — Live service-authenticated internal HTTP API
@@ -704,8 +764,9 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-SCH-07's adapter merge #243 and checklist merge #245 are now in local main
-`0ae33de`. DEL-03's new packaging has not yet merged.
+SCH-07's adapter merge #243 and checklist merge #245 are in local main
+`0ae33de`. DEL-03 packaging merged as #246 (`cd98df7`); this working branch is
+based on that fetched main, while the local main branch update remains pending.
 
 | Milestone | I | T | D | R | C | M | L |
 | --- | --- | --- | --- | --- | --- | --- | --- |
