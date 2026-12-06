@@ -489,11 +489,28 @@ async function main() {
       await assert.rejects(() => new MarketplaceSessionRevocationService(rollbackDb, authority).revoke(proof),
         error => error.getResponse().code === 'AUTH_UNAVAILABLE');
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthSession" WHERE "accountId"=$1 AND "revokedAt" IS NOT NULL', [f.account])).rows[0].n, 0);
-      const result = await service.revoke(proof);
+      // Deterministically exercise a clock fraction that PostgreSQL rounds UP
+      // when persisted at millisecond precision, while JS Date truncates it.
+      // Replace the trusted clock expression in this fixture only, preserving
+      // any precision cast in the service SQL. Other queries use the real clock.
+      const fixedClock = new Date().toISOString().replace(/\.\d{3}Z$/, '.123789Z');
+      const precisionDb = { client: { $transaction: run => database.client.$transaction(tx => run(new Proxy(tx, {
+        get(target, name) {
+          if (name !== '$queryRaw') return Reflect.get(target, name);
+          return (strings, ...values) => {
+            if (!strings.join('').includes('WITH stamp AS MATERIALIZED')) return target.$queryRaw(strings, ...values);
+            const replaced = strings.map(text => text.replace('clock_timestamp()', `'${fixedClock}'::timestamptz`));
+            replaced.raw = [...replaced];
+            return target.$queryRaw(replaced, ...values);
+          };
+        },
+      }))) } };
+      const result = await new MarketplaceSessionRevocationService(precisionDb, authority).revoke(proof);
       assert.equal(result.revokedSessions, 2);
       assert.ok(result.revokedAt instanceof Date);
       const timestamps = (await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE "accountId"=$1', [f.account])).rows;
       assert.ok(timestamps.every(row => row.revokedAt.getTime() === result.revokedAt.getTime()));
+      assert.equal(result.revokedAt.toISOString(), fixedClock.replace('.123789Z', '.124Z'));
       assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1', [other.session])).rows[0].revokedAt, null);
       const now = Math.floor(Date.now() / 1000);
       await assert.rejects(() => new MarketplaceSessionStateService(database).checkVerifiedClaims({

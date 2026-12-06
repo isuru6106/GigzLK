@@ -100,7 +100,7 @@ export class MarketplaceSessionRevocationService {
         const result = await transaction.$queryRaw<
           { revokedAt: Date | null; revokedSessions: number }[]
         >`
-          WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS "now"),
+          WITH stamp AS MATERIALIZED (SELECT clock_timestamp()::timestamptz(3) AS "now"),
           eligible AS MATERIALIZED (
             SELECT stamp."now" FROM "AuthSession" s
             JOIN "Account" a ON a."id" = s."accountId" CROSS JOIN stamp
