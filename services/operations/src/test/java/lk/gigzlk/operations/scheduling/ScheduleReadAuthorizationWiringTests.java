@@ -6,6 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,11 +24,16 @@ class ScheduleReadAuthorizationWiringTests {
     @Autowired
     private ScheduleReadService service;
 
+    @Autowired
+    private ApplicationContext context;
+
     @MockitoBean
     private ScheduleSummaryRepository repository;
 
     @Test
     void runtimeUsesDefaultDenialBeforeRepositoryAccess() {
+        assertTrue(context.getBeansOfType(ParticipantScheduleReadPolicy.class).isEmpty());
+        assertTrue(context.getBeansOfType(ScheduleReadPermissions.class).isEmpty());
         assertInstanceOf(
                 UnavailableScheduleReadAuthorization.class,
                 authorization

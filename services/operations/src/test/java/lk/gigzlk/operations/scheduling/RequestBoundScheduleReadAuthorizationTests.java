@@ -100,7 +100,7 @@ class RequestBoundScheduleReadAuthorizationTests {
         assertSame(error, assertThrows(AuthorityClientException.class, () -> new ScheduleReadService(adapter(), repository).list(query)));
         verifyNoInteractions(assignments, policy, repository);
     }
-    @ParameterizedTest @ValueSource(strings = {"ASSIGNMENT_NOT_FOUND", "SERVICE_AUTH_INVALID", "SERVICE_ACCESS_DENIED", "CONTRACT_UNAVAILABLE"})
+    @ParameterizedTest @ValueSource(strings = {"SERVICE_AUTH_INVALID", "SERVICE_ACCESS_DENIED", "CONTRACT_UNAVAILABLE"})
     void contractFailuresPreventLookupWithoutInventingPermission(String kind) {
         available(); var error = new AuthorityClientException(AuthorityClientException.Kind.valueOf(kind));
         when(assignments.lookup(assignmentId)).thenThrow(error);

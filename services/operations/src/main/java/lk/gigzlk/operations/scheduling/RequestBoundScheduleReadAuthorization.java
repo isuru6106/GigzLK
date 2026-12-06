@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lk.gigzlk.operations.authority.AssignmentContextClient;
 import lk.gigzlk.operations.authority.AuthSessionClient;
+import lk.gigzlk.operations.authority.AuthorityClientException;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
@@ -52,12 +53,12 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
         try { snapshot = List.copyOf(results); }
         catch (RuntimeException invalid) { throw denied(); }
         for (var row : snapshot)
-            if (row.id() == null || !query.assignmentId().equals(row.assignmentId())) throw denied();
+            if (row.id() == null || !query.assignmentId().equals(row.assignmentId())) throw new SchedulesNotFoundException();
 
         var current = resolve(query);
         if (!current.principal().equals(original.context().principal())
                 || !current.session().sessionId().equals(original.context().session().sessionId())
-                || !sameBinding(original.context().assignment(), current.assignment())) throw denied();
+                || !sameBinding(original.context().assignment(), current.assignment())) throw new SchedulesNotFoundException();
         policy.requireDisclosure(current, query, snapshot);
         requireLiveSession(current.session());
     }
@@ -69,7 +70,13 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
         var session = auth.check(proof.delegatedAccessToken());
         requireLiveSession(session);
         var assignmentId = UUID.fromString(query.assignmentId());
-        var assignment = assignments.lookup(assignmentId);
+        AssignmentContextClient.Assignment assignment;
+        try { assignment = assignments.lookup(assignmentId); }
+        catch (AuthorityClientException failure) {
+            if (failure.kind() == AuthorityClientException.Kind.ASSIGNMENT_NOT_FOUND)
+                throw new SchedulesNotFoundException();
+            throw failure;
+        }
         if (assignment == null || !assignmentId.equals(assignment.assignmentId()) || assignment.contractId() == null
                 || assignment.workerAccountId() == null || assignment.publisherAccountId() == null
                 || assignment.workerAccountId().equals(assignment.publisherAccountId())
@@ -77,7 +84,7 @@ public final class RequestBoundScheduleReadAuthorization implements ScheduleRead
                 || assignment.acceptedContractRevision() < 1 || assignment.checkedAt() == null
                 || assignment.checkedAt().isAfter(clock.instant())
                 || !(session.accountId().equals(assignment.workerAccountId())
-                    || session.accountId().equals(assignment.publisherAccountId()))) throw denied();
+                    || session.accountId().equals(assignment.publisherAccountId()))) throw new SchedulesNotFoundException();
         requireLiveSession(session);
         return new ScheduleReadPolicy.Context(new ScheduleVerifiedPrincipal(proof.serviceIdentity(), session.accountId().toString()),
                 session, assignment);
