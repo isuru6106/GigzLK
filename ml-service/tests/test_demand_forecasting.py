@@ -10,6 +10,34 @@ from app.demand_forecasting import DemandHistory, WeeklyDemand, evaluate_demand,
 START = date(2026, 1, 5)
 
 
+@pytest.mark.parametrize("before,after,trend,change", [
+    (0, 2, "rising", 2), (4, 1, "falling", -3), (0, 0, "stable", 0),
+])
+def test_trend_compares_complete_nonoverlapping_historical_windows(before, after, trend, change):
+    result = forecast_demand(synthetic_history([before] * 4 + [after] * 4))
+    assert result.trend == trend
+    assert result.previous_window_mean == before
+    assert result.change_postings_per_week == change
+    assert result.expected_postings == after
+
+
+@pytest.mark.parametrize("counts", [
+    [1, 2, 3, 4], [1, None, 2, 3, 4, 5, 6, 7],
+])
+def test_missing_comparison_history_preserves_forecast_with_unknown_trend(counts):
+    result = forecast_demand(synthetic_history(counts))
+    assert result.status == "forecast"
+    assert result.trend == "unknown"
+    assert result.previous_window_mean is result.change_postings_per_week is None
+
+
+def test_missing_recent_period_prevents_forecast_and_trend():
+    result = forecast_demand(synthetic_history([10] * 4 + [0, None, 0, 0]))
+    assert result.status == "missing_periods"
+    assert result.trend == "unknown"
+    assert result.expected_postings is result.change_postings_per_week is None
+
+
 def synthetic_history(counts):
     return DemandHistory(
         category_id="synthetic-category",

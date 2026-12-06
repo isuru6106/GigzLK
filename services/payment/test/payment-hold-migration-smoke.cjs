@@ -1,0 +1,41 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { readdirSync, readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { Client } = require('pg');
+
+async function main() {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+  assert.equal(url.pathname, '/gigzlk_payment_test');
+  const schema = 'hold_migration_' + randomUUID().replaceAll('-', '');
+  const client = new Client({ connectionString: url.toString() });
+  await client.connect();
+  let created = false;
+  try {
+    await client.query('CREATE SCHEMA "' + schema + '"');
+    created = true;
+    await client.query('SET search_path TO "' + schema + '"');
+    const directory = resolve(__dirname, '../prisma/migrations');
+    const migrations = readdirSync(directory).filter(name => /^\d/.test(name)).sort();
+    const owned = '20261206090000_add_owned_payment_holds';
+    assert.equal(migrations.at(-1), owned, 'Update migration smoke when the baseline advances');
+    for (const name of migrations.filter(name => name !== owned)) {
+      await client.query(readFileSync(resolve(directory, name, 'migration.sql'), 'utf8'));
+    }
+    const first = randomUUID(), second = randomUUID();
+    await client.query('INSERT INTO "Payment" (id,"assignmentId","grossMinor","holdActive",version,"updatedAt") VALUES ($1,$2,1000,true,7,now()),($3,$4,1000,false,2,now())',
+      [first, randomUUID(), second, randomUUID()]);
+    const before = (await client.query('SELECT * FROM "Payment" ORDER BY id')).rows;
+    await client.query(readFileSync(resolve(directory, owned, 'migration.sql'), 'utf8'));
+    assert.deepEqual((await client.query('SELECT * FROM "Payment" ORDER BY id')).rows, before);
+    assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHold"')).rows[0].n, '0');
+    assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHoldOperation"')).rows[0].n, '0');
+    console.log('Legacy migration smoke passed: true/false flags, versions and all existing fields preserved; no invented hold owners');
+  } finally {
+    try {
+      if (created) await client.query('DROP SCHEMA "' + schema + '" CASCADE');
+    } finally { await client.end(); }
+  }
+}
+main().catch(() => { console.error('Payment hold migration smoke failed'); process.exitCode = 1; });

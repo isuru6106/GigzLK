@@ -48,6 +48,9 @@ class DemandForecast(ForecastModel):
     status: Literal["forecast", "insufficient_history", "missing_periods"]
     expected_postings: float | None = None
     missing_weeks: tuple[date, ...] = ()
+    trend: Literal["rising", "falling", "stable", "unknown"] = "unknown"
+    previous_window_mean: float | None = None
+    change_postings_per_week: float | None = None
 
 
 def _previous_weeks(target: date) -> tuple[date, ...]:
@@ -68,9 +71,27 @@ def forecast_demand(history: DemandHistory) -> DemandForecast:
     missing = tuple(week for week in required if week not in counts)
     if missing:
         return DemandForecast(**result, status="missing_periods", missing_weeks=missing)
+    current_mean = mean(counts[week] for week in required)
+    previous_mean = None
+    change = None
+    trend = "unknown"
+    previous_window = ()
+    if history.forecast_week - min(counts) >= 2 * LOOKBACK_WEEKS * WEEK:
+        previous_window = tuple(week - LOOKBACK_WEEKS * WEEK for week in required)
+    if previous_window and all(week in counts for week in previous_window):
+        previous_mean = mean(counts[week] for week in previous_window)
+        change = current_mean - previous_mean
+        trend = "stable"
+        if change > 0:
+            trend = "rising"
+        elif change < 0:
+            trend = "falling"
     return DemandForecast(
         **result, status="forecast",
-        expected_postings=mean(counts[week] for week in required),
+        expected_postings=current_mean,
+        trend=trend,
+        previous_window_mean=previous_mean,
+        change_postings_per_week=change,
     )
 
 

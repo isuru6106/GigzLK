@@ -28,6 +28,31 @@ jobs:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_payment_test
 
     services:
+      kafka:
+        image: apache/kafka:4.3.1
+        env:
+          CLUSTER_ID: o7B8IiNhS2yOY5Pm98AwmQ
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+          KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+          KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+        ports:
+          - 9092:9092
+        options: >-
+          --health-cmd "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+          --health-start-period 20s
       postgres:
         image: postgres:17-bookworm
         env:
@@ -92,3 +117,30 @@ jobs:
 
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level=high
+
+      # Repository suites clean their fixtures before this empty-outbox test.
+      - name: Create isolated broker-test topic
+        env:
+          KAFKA_CONTAINER_ID: ${{ job.services.kafka.id }}
+        run: >-
+          timeout 60s docker exec "$KAFKA_CONTAINER_ID"
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092
+          --create --if-not-exists --topic gigzlk.payment.outbox-test.v1
+          --partitions 1 --replication-factor 1
+
+      - name: Run outbox Kafka integration test
+        run: >-
+          timeout 120s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'outbox\.kafka\.integration-spec\.ts$'
+
+      - name: Run owned-hold persistence and concurrency tests
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'payment-hold\.integration-spec\.ts$'
+
+      - name: Verify owned-hold migration preserves legacy restrictions
+        run: timeout 120s node test/payment-hold-migration-smoke.cjs

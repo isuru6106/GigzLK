@@ -84,8 +84,10 @@ paths blocked on C and verifies disabled C produces no session/cancellation/
 revocation changes. It also runs the existing session, recovery and Operations
 HTTP PostgreSQL scripts. Test-only control setup is restricted to named loopback
 databases and deletes only a control record it created with its own random epoch.
-The Java Operations rehearsal host receives equivalent disposable fixture setup;
-the full Java rehearsal has not been rerun locally for this patch.
+The Java Operations rehearsal host receives equivalent disposable fixture setup.
+After merging main `3c79f15` locally to resolve the fixture overlap, the full
+Java-to-Auth/Contract rehearsal passed: one integration test, zero failures/errors,
+with real receiver/replay persistence and explicitly synthetic inbound/resource policy.
 
 Fresh Auth checks: 688 unit tests and 82 HTTP tests passed; focused lint and
 production-source TypeScript passed. Earlier 16-group evidence above remains the

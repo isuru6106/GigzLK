@@ -73,3 +73,21 @@ Kafka error classification remains outstanding.
 
 Coordinate broker addresses, TLS, service credentials, topic permissions,
 retention, monitoring and worker deployment with Member 4.
+
+## CI broker verification
+
+Payment's existing service workflow now provisions a job-local Kafka 4.3.1
+broker and PostgreSQL test database, applies migrations and runs repository
+tests before `outbox.kafka.integration-spec.ts`. Topic creation is explicit;
+broker auto-creation is disabled. Readiness, topic creation, the test command
+and the overall job have time limits, and command failures fail CI. GitHub
+discards the job's service containers afterward; no shared broker is used.
+
+For isolated local tests, `PAYMENT_TEST_KAFKA_BROKER` overrides the test's
+default `127.0.0.1:9092`; it does not change the runtime publisher configuration.
+Use only a disposable test broker and `gigzlk_payment_test` database with an
+empty outbox. The test uses bounded client retries for fresh-broker coordinator
+startup, waits explicitly for consumer admission and reports consumer crashes.
+Claim fixtures are explicitly already due instead of relying on equality with
+a rounded timestamp default. This verifies broker publication, not recipient
+delivery or exactly-once external effects. Hosted success must be verified on the PR.

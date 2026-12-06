@@ -8,6 +8,50 @@ datasource db {
   provider = "postgresql"
 }
 
+enum InboxState {
+  ACCEPTED
+  CONFLICT
+}
+
+enum InboxWorkState {
+  HELD
+  QUARANTINED
+}
+
+model NotificationInbox {
+  producer           String   @db.VarChar(200)
+  eventId            String   @db.Uuid
+  fingerprintVersion Int      @default(1)
+  fingerprint        String   @db.VarChar(64)
+  descriptor         Json
+  state              InboxState @default(ACCEPTED)
+  acceptedAt         DateTime @default(now()) @db.Timestamptz(3)
+  work               NotificationInboxWork?
+  conflicts          NotificationInboxConflict[]
+
+  @@id([producer, eventId])
+}
+
+model NotificationInboxWork {
+  producer  String @db.VarChar(200)
+  eventId   String @db.Uuid
+  state     InboxWorkState @default(HELD)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  inbox NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
+
+  @@id([producer, eventId])
+}
+
+model NotificationInboxConflict {
+  producer    String @db.VarChar(200)
+  eventId     String @db.Uuid
+  fingerprint String @db.VarChar(64)
+  observedAt  DateTime @default(now()) @db.Timestamptz(3)
+  inbox NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
+
+  @@id([producer, eventId, fingerprint])
+}
+
 enum VerificationStatus {
   QUEUED
   SENDING

@@ -2,6 +2,182 @@
 
 Owner: Member 3.
 
+## Docker packaging
+
+Build with docker build -t gigzlk-operations:member3-check services/operations
+from the repository root. The Java 21 runtime uses UID/GID 10001, includes a
+JRE-based readiness probe and preserves the existing Flyway startup migration
+behavior. The image binds to 0.0.0.0; standalone default remains loopback.
+See the [container guide](../../docs/deployment/member3-service-containers.md)
+for required database configuration and the isolated three-service smoke.
+No business route or live authorization adapter is enabled by the image.
+
+## Auth and Contract outbound clients
+
+The authority package provides explicitly constructed Java clients for
+POST /internal/v1/auth/session/check and exact-UUID
+GET /internal/v1/contracts/assignments/{assignmentId}. These clients are
+not Spring beans and are not connected to the scheduling, attendance or
+completion authorization ports. All business HTTP routes remain denied.
+
+OperationsAuthorityClients.fromEnvironment(System.getenv()) reads the
+configuration names in .env.example and the specified existing PKCS8 RSA
+private-key file. It does not create/register keys or load .env files.
+Use try-with-resources to close the resulting clients. The issuer,
+subject and kid must match each receiver's approved public-key registration.
+Auth and Contract service audiences must differ and cannot be the user
+token audience marketplace. The same Operations identity/key can be
+registered independently at both receivers; another service must not
+reuse Operations' identity or permission grant. Container networking
+requires HTTPS for non-loopback endpoints with this implementation.
+
+Each call signs a fresh 30-second RS256 service assertion with a new jti.
+The user token is sent only in Auth's JSON request body, never to Contract.
+No access token or assertion is retained in the returned context or used
+as durable command identity. No result is cached or application-level
+retry performed. A caller retry generates another service assertion.
+
+Calls have a three-second timeout covering response headers and body,
+an 8192-byte response limit, no redirects, strict UTF-8/JSON parsing and
+duplicate-field rejection. Responses require JSON, no compression and
+Cache-Control: no-store. Success objects reject missing or unexpected
+fields. Assignment IDs must match the requested UUID; participant IDs,
+state and both distinct revisions are validated. The current supported
+state is CONTRACT_ACCEPTED; unsupported future states fail unavailable.
+
+AuthSessionClient returns the account and session independently resolved
+by Auth, the session expiry and local checkedAt time. Session expiry is
+not a cache deadline or proof of future authorization: the access token
+may expire earlier and authority may change immediately after lookup.
+AssignmentContextClient returns accepted-contract context and checkedAt;
+it does not establish funding, operational readiness or action permission.
+No assignment enumeration is offered. Resource scope remains a Contract
+policy decision, not something this client grants.
+
+AuthorityClientException distinguishes SESSION_INVALID, SERVICE_AUTH_INVALID,
+SERVICE_ACCESS_DENIED, ASSIGNMENT_NOT_FOUND, AUTH_UNAVAILABLE and
+CONTRACT_UNAVAILABLE. Unexpected status/code combinations, malformed
+responses, timeouts and transport failures become dependency unavailable.
+Service-proof failures must not become an Operations user-session 401.
+Missing assignment context is not permission and must not trigger creation
+of an alternate operation. Errors omit raw response bodies and credentials.
+
+Local HTTP-server tests verify real RSA signatures, separate audiences,
+fresh assertions, parsing and failure boundaries. Configuration tests use
+temporary synthetic keys. They do not prove receiver-side persistence,
+replay rejection or live cross-service acceptance. Public-key registration,
+joint Auth/Contract persistence verification, inbound/delegation validation,
+action permissions, resource scope and mutation-race coordination remain
+required before integrating these clients with business authorization.
+
+Focused verification:
+
+```powershell
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=AuthorityClientsTests,AuthorityConfigurationTests' test
+```
+
+Full verify also requires the existing Operations test database and
+OPERATIONS_TEST_DB_PASSWORD. No new dependency or migration is introduced.
+Local Maven verify passed 243 tests on December 6, including 53 HTTP-client
+and 19 configuration cases, with no failures, errors or skips. Existing
+HTTP tests confirm business routes remain denied. Hosted CI and joint
+Auth/Contract persistence verification are not established by this run.
+
+### Separate cross-service persistence rehearsal
+
+From the repository root, run:
+
+```powershell
+node infrastructure/member3/operations-authority-rehearsal.cjs
+```
+
+This opt-in runner verifies Java clients against the real Auth application
+and Contract HTTP module, with disposable PostgreSQL, temporary test keys,
+an explicitly whitelisted synthetic assignment and real session/replay
+persistence. It tests receiver recreation, concurrent replay, audience and
+permission denial, missing assignments and session revocation. It does not
+wire Operations authorization ports or enable business routes.
+
+See [the rehearsal guide](../../docs/deployment/operations-authority-rehearsal.md)
+for setup, cleanup and the distinction between fixture verification and live
+registration/resource-policy acceptance. Normal Maven verify does not run
+AuthorityRehearsalIT; the dedicated runner and workflow invoke it explicitly.
+
+### Request-bound schedule listing authorization
+
+RequestBoundScheduleReadAuthorization implements the existing read port for
+one list request. It must be explicitly constructed with an
+InboundScheduleReadVerifier, the Auth/Contract clients, a ScheduleReadPolicy
+and a clock. It is not a Spring bean. The registered
+UnavailableScheduleReadAuthorization and business HTTP denial stay unchanged.
+
+The inbound verifier must independently authenticate the incoming calling
+service, verify its permission for this operation/resource, and bind the
+delegated proof to the exact query. Never construct its context from unverified
+headers or body fields. Its Context constructor validates shape only; its
+diagnostic string is redacted. Outbound Operations assertions authenticate
+Operations to Auth/Contract, not an incoming BFF. A live verifier and its
+proof/transport contract remain pending. Use one request-local verifier and
+adapter instance for each request; there is no ThreadLocal/global request state.
+
+The live verifier must distinguish one-time inbound proof admission/replay
+consumption from repeated revalidation within that request. Disclosure must
+not consume the same single-use assertion again, and admitted authority must
+never be reused by another request. That live protocol remains pending.
+
+Before repository lookup, the adapter checks Auth session state and the
+requested Contract assignment, restricts this Marketplace boundary to a bound
+worker/publisher, and requires explicit query permission. Membership alone
+grants nothing. The policy's query and disclosure methods both deny by default;
+there is no built-in participant grant or Admin exception. Queries for this
+adapter require a canonical lowercase assignment UUID; older opaque internal
+queries and other default-denying adapters are not rewritten.
+
+Before returning results, it repeats inbound, Auth and Contract checks,
+requires the same service/account/session and assignment/contract/participant
+binding, and compares assignment revision and accepted contract revision
+separately. Each returned schedule must belong to the requested assignment.
+Explicit disclosure permission is required even for an empty result. A changed
+binding, revoked proof, dependency failure or denied policy returns no list.
+Dependency failures retain their client kinds rather than becoming a false
+user-session rejection.
+
+Those exceptions are internal outcomes, not an approved public HTTP mapping.
+Before mounting a route, agree concealment for missing versus denied resources
+and authorize any existence disclosure. Do not expose dependency errors or
+internal context records directly to browsers.
+
+One adapter allows one query and one disclosure attempt; reuse, concurrent
+query attempts, different query windows and substituted principals are denied.
+Successful and failed disclosure consume the attempt. The adapter retains no
+bearer credential between phases and does not close the host-owned clients.
+A renewed token for the same session can pass revalidation; different sessions
+within one attempt are rejected. Separate requests can use refreshed sessions
+without changing the stable service/account principal scope.
+
+This boundary assumes one pinned Marketplace Auth authority. The inbound
+verifier must provide a stable, fully namespaced service identity. Multi-issuer
+principal namespace rules and existing stored identity compatibility are still
+review decisions. No durable identity records are rewritten by this adapter.
+
+Revalidation is point-in-time. Session expiry is checked locally, but it is not
+the user token's expiry or a permission lease. No freshness interval is silently
+selected and no atomic permission guarantee through lookup/disclosure is
+claimed. Live freshness, resource scope, lifecycle and disclosure-race policy
+remain pending. No scheduling/attendance/completion mutation is enabled or
+changed by this read-only composition.
+
+The unit tests use explicit accepting fixture policies. The opt-in authority
+rehearsal also composes this adapter with real Auth/Contract HTTP and persistence,
+but its inbound verifier, policy and schedule repository remain fixtures. This
+does not establish authenticated browser/BFF delivery or live schedule access.
+
+Local verification on December 6 passed 283 Operations tests, including 39
+adapter cases and a runtime default-wiring check, with no failures/errors/skips.
+The separate real-receiver rehearsal passed all six check groups in one
+integration scenario. These local results do not establish hosted CI or
+reviewed live policy.
+
 ## Current status
 
 Operations uses Java 21, Spring Boot 4.1.3 and Maven Wrapper.
@@ -22,7 +198,7 @@ Implemented and merged:
 - Internal application entry point with default-denial authorization.
 - Authorization checks before persistence and after advisory-lock waits.
 
-Latest local pre-merge verification: 38 tests passed, with no failures,
+Historical creation-foundation verification: 38 tests passed, with no failures,
 errors or skipped tests. Hosted CI results are not established by this
 local test result.
 
