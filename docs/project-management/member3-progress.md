@@ -268,3 +268,28 @@ recalculate the weighted score.
 Local Maven verify passed 243 tests, including 72 new authority-client and
 configuration cases, with no failures, errors or skips. Existing HTTP
 denial checks passed. Hosted CI and merge verification remain pending.
+
+## Operations cross-service rehearsal — December 6, 2026
+
+PR #240 merged with successful Operations CI. The subsequent opt-in
+AuthorityRehearsalIT exercises those Java clients against the real Auth
+application and Contract HTTP module using disposable PostgreSQL. It checks
+fresh signed calls, persisted assignment/session bindings, concurrent
+assertion replay and replay after receiver recreation, audience separation,
+denied service/resource grants, authorized missing lookup and revocation.
+
+Temporary test keys and trust configuration are generated only for the
+rehearsal. Accepted offers and the Contract resource whitelist are synthetic;
+session/replay validation uses the receivers' actual persistence adapters.
+The runner and dedicated CI workflow do not change service source, credentials,
+production registrations or Operations business-route denial.
+
+This is fixture-bound cross-service verification, not acceptance of live
+resource scope, action/lifecycle policy, funding readiness, delegation or
+authorization through commit. SCH-05 remains partial and the weighted score
+is unchanged. Live registration and joint policy decisions remain pending.
+
+The clean-install local run passed all five check groups in one integration
+scenario, with zero failures, errors or skips. Temporary-resource cleanup,
+runner syntax checks, workflow YAML parsing and git diff --check passed.
+Hosted rehearsal CI and this milestone's merge remain pending.

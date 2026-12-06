@@ -1,0 +1,49 @@
+name: Operations authority rehearsal
+
+on:
+  pull_request:
+    paths:
+      - "services/operations/**"
+      - "services/auth/**"
+      - "services/contract/**"
+      - "infrastructure/member3/operations-authority-*.cjs"
+      - ".github/workflows/operations-authority-rehearsal.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/operations/**"
+      - "services/auth/**"
+      - "services/contract/**"
+      - "infrastructure/member3/operations-authority-*.cjs"
+      - ".github/workflows/operations-authority-rehearsal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-authority-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/operations/pom.xml
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            services/auth/package-lock.json
+            services/contract/package-lock.json
+      - name: Verify Java clients against Auth and Contract with disposable persistence
+        run: node infrastructure/member3/operations-authority-rehearsal.cjs
