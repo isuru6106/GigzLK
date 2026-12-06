@@ -70,7 +70,38 @@ above refers to the final complete run, not the failed fixture.
 
 ## Evidence limits and next dependencies
 
+### Marketplace authentication-generation follow-up
+
+A separate Account.marketplaceAuthGeneration counter now fences in-flight
+Marketplace credential validation. It is captured with the password hash before
+Argon2 verification, required explicitly by all three session writers and checked
+under C/account locks. Internal revocation advances it atomically with existing
+session revocation. Password credentialVersion and other audience policy are not
+repurposed. Missing/malformed snapshots fail closed; there is no fallback to 1.
+
+The additive 20261206_marketplace_auth_generation migration initializes stored
+accounts at 1 and rejects nonpositive counters. It was exercised only in disposable
+databases, including a populated pre-migration schema. This does not authorize a
+shared/live migration. All issuance replicas must use the new snapshot/check
+before accepting fenced revocation; mixed old binaries can bypass the check.
+Downgrade, deletion and restore require separate operational review.
+
+Fresh local evidence: 731 unit tests, 82 HTTP tests, 24 PostgreSQL groups, focused
+lint/typing and the full Java-to-Auth/Contract rehearsal passed. A real Argon2
+verification paused across revocation retains generation 1 and is rejected by all
+three issuance paths after generation 2 commits. Fresh revalidation succeeds.
+Both commit orders, counter/session rollback and maximum-generation denial are
+covered. Counter exhaustion does not wrap or silently revoke without a fence.
+
+This supersedes the earlier unfenced-existing-session limitation below. Authority
+is still synthetic/deny-by-default; there is no accepting logout-all route,
+successful-result receipt/recovery contract, browser wiring or refresh-family
+invalidation. Future refresh families must participate in the same generation
+rule before refresh can be enabled. Capacity/restore and current grants remain open.
+
 ### Internal Marketplace session-revocation follow-up
+
+Historical checkpoint from PR #258, before the generation fence above:
 
 MarketplaceSessionRevocationService adds an unmounted internal transaction for
 revoking an account's existing Marketplace sessions. Both identity resolution and

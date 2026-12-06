@@ -35,6 +35,7 @@ describe('AuthAdmissionSessionService', () => {
     accountId,
     authenticatedAt: now,
     credentialVersion: 2,
+    marketplaceAuthGeneration: 1,
   };
 
   const queryRaw = jest.fn();
@@ -100,6 +101,7 @@ describe('AuthAdmissionSessionService', () => {
       status: 'ACTIVE',
       emailVerifiedAt: now,
       credentialVersion: 2,
+      marketplaceAuthGeneration: 1,
     };
   }
 
@@ -141,6 +143,31 @@ describe('AuthAdmissionSessionService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  it('rejects a stale Marketplace generation after locking the account', async () => {
+    arrangeQueries(
+      [attempt()],
+      [{ ...account(), marketplaceAuthGeneration: 2 }],
+    );
+    await expect(service.create(input, credentials)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(createSession).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 0, -1, 1.5, NaN, 2147483648])(
+    'rejects missing/invalid validation generation %#',
+    async (generation) => {
+      await expect(
+        service.create(input, {
+          ...credentials,
+          marketplaceAuthGeneration: generation as number,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'AUTH_UNAVAILABLE' } });
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
 
   it('creates a session only for the verified admitted attempt', async () => {
     await expect(service.create(input, credentials)).resolves.toEqual({

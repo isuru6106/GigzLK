@@ -28,6 +28,7 @@ describe('AttemptSessionService', () => {
     accountId,
     authenticatedAt: now,
     credentialVersion: 2,
+    marketplaceAuthGeneration: 1,
   };
 
   const queryRaw = jest.fn();
@@ -70,6 +71,7 @@ describe('AttemptSessionService', () => {
       status: 'ACTIVE',
       emailVerifiedAt: new Date('2026-11-21T12:00:00.000Z'),
       credentialVersion: 2,
+      marketplaceAuthGeneration: 1,
     };
   }
 
@@ -131,6 +133,31 @@ describe('AttemptSessionService', () => {
         .invocationCallOrder[0],
     ).toBeLessThan(queryRaw.mock.invocationCallOrder[0]);
   });
+
+  it('rejects a stale Marketplace generation under the account lock', async () => {
+    arrangeQueries(
+      [admittedAttempt()],
+      [{ ...eligibleAccount(), marketplaceAuthGeneration: 2 }],
+    );
+    await expect(
+      service.createForAttempt(authority, attemptId, credentials),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(createSession).not.toHaveBeenCalled();
+    expect(updateAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 0, -1, 1.5, NaN, 2147483648])(
+    'rejects an invalid validation generation %#',
+    async (generation) => {
+      await expect(
+        service.createForAttempt(authority, attemptId, {
+          ...credentials,
+          marketplaceAuthGeneration: generation as number,
+        }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(transaction).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not read or mutate an attempt when control is unavailable', async () => {
     jest
@@ -404,6 +431,7 @@ describe('AttemptSessionService', () => {
         service.createForAttempt(authority, attemptId, {
           ...credentials,
           credentialVersion,
+          marketplaceAuthGeneration: 1,
         }),
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
 

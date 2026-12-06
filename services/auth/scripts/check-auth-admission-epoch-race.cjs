@@ -61,7 +61,7 @@ function credentials() {
   return {
     accountId,
     authenticatedAt: new Date(),
-    credentialVersion: 1,
+    credentialVersion: 1, marketplaceAuthGeneration: 1,
   };
 }
 

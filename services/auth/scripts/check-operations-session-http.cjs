@@ -219,7 +219,7 @@ async function main() {
     const authenticatedAt = new Date(Date.now() - 1000);
     const session = await new MarketplaceSessionService(
       database,
-    ).createForAccount(accountId, authenticatedAt, 1);
+    ).createForAccount(accountId, authenticatedAt, 1, 1);
     await start();
     const accessToken = app.get(AccessSigningKeyService).sign({
       issuer: auth,

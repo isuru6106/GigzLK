@@ -42,7 +42,9 @@ describe('internal Marketplace session revocation', () => {
     permission.mockReset().mockResolvedValue(undefined);
     query
       .mockReset()
-      .mockResolvedValueOnce([{ id: binding.accountId }])
+      .mockResolvedValueOnce([
+        { id: binding.accountId, marketplaceAuthGeneration: 1 },
+      ])
       .mockResolvedValueOnce([{ id: binding.sessionId }])
       .mockResolvedValueOnce([{ revokedAt: now, revokedSessions: 2 }]);
   });
@@ -109,6 +111,22 @@ describe('internal Marketplace session revocation', () => {
     expect(permission).not.toHaveBeenCalled();
   });
 
+  it.each([0, 2147483647])(
+    'does not wrap or revoke when the generation cannot advance: %i',
+    async (generation) => {
+      query
+        .mockReset()
+        .mockResolvedValueOnce([
+          { id: binding.accountId, marketplaceAuthGeneration: generation },
+        ]);
+      await expect(service.revoke(proof)).rejects.toMatchObject({
+        response: { code: 'AUTH_UNAVAILABLE' },
+      });
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(permission).not.toHaveBeenCalled();
+    },
+  );
+
   it('does not mutate when current action permission is denied', async () => {
     permission.mockRejectedValue(
       new ForbiddenException({ code: 'ACTION_DENIED' }),
@@ -124,7 +142,9 @@ describe('internal Marketplace session revocation', () => {
     async ({ sessions }) => {
       query
         .mockReset()
-        .mockResolvedValueOnce([{ id: binding.accountId }])
+        .mockResolvedValueOnce([
+          { id: binding.accountId, marketplaceAuthGeneration: 1 },
+        ])
         .mockResolvedValueOnce(sessions);
       await expect(service.revoke(proof)).rejects.toMatchObject({
         response: { code: 'SESSION_INVALID' },
@@ -136,7 +156,9 @@ describe('internal Marketplace session revocation', () => {
   it('rejects invalid initiating-session eligibility at the final statement', async () => {
     query
       .mockReset()
-      .mockResolvedValueOnce([{ id: binding.accountId }])
+      .mockResolvedValueOnce([
+        { id: binding.accountId, marketplaceAuthGeneration: 1 },
+      ])
       .mockResolvedValueOnce([{ id: binding.sessionId }])
       .mockResolvedValueOnce([{ revokedAt: null, revokedSessions: 0 }]);
     await expect(service.revoke(proof)).rejects.toMatchObject({

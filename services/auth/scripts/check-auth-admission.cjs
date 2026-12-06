@@ -178,7 +178,7 @@ async function main() {
     const created = await sessions.create(worker, {
       accountId,
       authenticatedAt: new Date(),
-      credentialVersion: 1,
+      credentialVersion: 1, marketplaceAuthGeneration: 1,
     });
 
     await cancellation.cancel(firstBinding);
@@ -194,7 +194,7 @@ async function main() {
         sessions.create(worker, {
           accountId,
           authenticatedAt: new Date(),
-          credentialVersion: 1,
+          credentialVersion: 1, marketplaceAuthGeneration: 1,
         }),
       409,
     );
@@ -341,7 +341,7 @@ async function main() {
         sessions.create(oldWorker, {
           accountId,
           authenticatedAt: new Date(),
-          credentialVersion: 1,
+          credentialVersion: 1, marketplaceAuthGeneration: 1,
         }),
       409,
     );

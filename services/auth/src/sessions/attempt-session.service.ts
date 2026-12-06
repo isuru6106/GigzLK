@@ -26,6 +26,7 @@ type LockedAccount = {
   status: string;
   emailVerifiedAt: Date | null;
   credentialVersion: number;
+  marketplaceAuthGeneration: number;
 };
 
 @Injectable()
@@ -71,6 +72,7 @@ export class AttemptSessionService {
     const contextBinding = authority.contextBinding;
     const accountId = credentials?.accountId;
     const credentialVersion = credentials?.credentialVersion;
+    const marketplaceAuthGeneration = credentials?.marketplaceAuthGeneration;
     const authenticatedAtMs =
       credentials?.authenticatedAt instanceof Date
         ? credentials.authenticatedAt.getTime()
@@ -80,6 +82,9 @@ export class AttemptSessionService {
       !validReference(accountId) ||
       !Number.isSafeInteger(credentialVersion) ||
       credentialVersion < 1 ||
+      !Number.isSafeInteger(marketplaceAuthGeneration) ||
+      marketplaceAuthGeneration < 1 ||
+      marketplaceAuthGeneration > 2_147_483_647 ||
       !Number.isSafeInteger(authenticatedAtMs) ||
       authenticatedAtMs < 0 ||
       authenticatedAtMs > Date.now()
@@ -121,7 +126,7 @@ export class AttemptSessionService {
         }
 
         const accounts = await transaction.$queryRaw<LockedAccount[]>`
-          SELECT "id", "status", "emailVerifiedAt", "credentialVersion"
+          SELECT "id", "status", "emailVerifiedAt", "credentialVersion", "marketplaceAuthGeneration"
           FROM "Account"
           WHERE "id" = ${accountId}::uuid
           FOR UPDATE
@@ -133,7 +138,8 @@ export class AttemptSessionService {
           !account ||
           account.status !== 'ACTIVE' ||
           account.emailVerifiedAt === null ||
-          account.credentialVersion !== credentialVersion
+          account.credentialVersion !== credentialVersion ||
+          account.marketplaceAuthGeneration !== marketplaceAuthGeneration
         ) {
           throw new UnauthorizedException({
             code: 'INVALID_CREDENTIALS',

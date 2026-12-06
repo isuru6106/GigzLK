@@ -7,6 +7,7 @@ type Account = {
   id: string;
   passwordHash: string;
   credentialVersion: number;
+  marketplaceAuthGeneration: number;
   status: 'ACTIVE' | 'PENDING_VERIFICATION' | 'DISABLED';
   emailVerifiedAt: Date | null;
 };
@@ -21,6 +22,7 @@ describe('CredentialsService', () => {
           id: boolean;
           passwordHash: boolean;
           credentialVersion: boolean;
+          marketplaceAuthGeneration: boolean;
           status: boolean;
           emailVerifiedAt: boolean;
         };
@@ -48,6 +50,7 @@ describe('CredentialsService', () => {
         parallelism: 1,
       }),
       credentialVersion: 7,
+      marketplaceAuthGeneration: 1,
       status: 'ACTIVE',
       emailVerifiedAt: new Date(),
     };
@@ -87,6 +90,7 @@ describe('CredentialsService', () => {
       'accountId',
       'authenticatedAt',
       'credentialVersion',
+      'marketplaceAuthGeneration',
     ]);
     expect(result.accountId).toBe(active.id);
     expect(result.credentialVersion).toBe(7);
@@ -101,6 +105,7 @@ describe('CredentialsService', () => {
         id: true,
         passwordHash: true,
         credentialVersion: true,
+        marketplaceAuthGeneration: true,
         status: true,
         emailVerifiedAt: true,
       },
@@ -111,6 +116,7 @@ describe('CredentialsService', () => {
     findUnique.mockResolvedValue({
       ...active,
       credentialVersion: 12,
+      marketplaceAuthGeneration: 1,
     });
 
     const result = await service.validate({
@@ -121,6 +127,29 @@ describe('CredentialsService', () => {
     expect(result.credentialVersion).toBe(12);
     expect(findUnique).toHaveBeenCalledTimes(1);
   });
+
+  it('returns the Marketplace generation read with the password hash', async () => {
+    findUnique.mockResolvedValue({ ...active, marketplaceAuthGeneration: 9 });
+    const result = await service.validate({
+      email: 'worker@example.com',
+      password,
+    });
+    expect(result.marketplaceAuthGeneration).toBe(9);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, 0, -1, 1.5, NaN, 2147483648])(
+    'fails closed on an invalid stored generation %#',
+    async (generation) => {
+      findUnique.mockResolvedValue({
+        ...active,
+        marketplaceAuthGeneration: generation,
+      } as Account);
+      await expect(
+        service.validate({ email: 'worker@example.com', password }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    },
+  );
 
   it('captures authentication time after password verification completes', async () => {
     const actualArgon2 = jest.requireActual<typeof import('argon2')>('argon2');
@@ -182,6 +211,7 @@ describe('CredentialsService', () => {
       findUnique.mockResolvedValue({
         ...active,
         credentialVersion,
+        marketplaceAuthGeneration: 1,
       });
 
       await expect(

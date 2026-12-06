@@ -80,11 +80,21 @@ export class MarketplaceSessionRevocationService {
         await lockAdmissionControl(transaction);
         // No attempt locks are requested: C serializes existing session writers.
         // No T-after-A edge is introduced. Other/security writers need own review.
-        const accounts = await transaction.$queryRaw<{ id: string }[]>`
-          SELECT "id" FROM "Account"
+        const accounts = await transaction.$queryRaw<
+          { id: string; marketplaceAuthGeneration: number }[]
+        >`
+          SELECT "id", "marketplaceAuthGeneration" FROM "Account"
           WHERE "id" = ${binding.accountId}::uuid FOR UPDATE
         `;
         if (accounts.length !== 1) throw invalidSession();
+        const generation = accounts[0].marketplaceAuthGeneration;
+        if (
+          !Number.isSafeInteger(generation) ||
+          generation < 1 ||
+          generation >= 2_147_483_647
+        ) {
+          throw admissionUnavailable();
+        }
         const sessions = await transaction.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "AuthSession"
           WHERE "accountId" = ${binding.accountId}::uuid AND "audience" = 'MARKETPLACE'
@@ -109,9 +119,16 @@ export class MarketplaceSessionRevocationService {
               AND s."audience" = 'MARKETPLACE' AND s."revokedAt" IS NULL
               AND s."expiresAt" > stamp."now"
               AND a."status" = 'ACTIVE' AND a."emailVerifiedAt" IS NOT NULL
+          ), fenced AS (
+            UPDATE "Account" a
+            SET "marketplaceAuthGeneration" = a."marketplaceAuthGeneration" + 1,
+                "updatedAt" = eligible."now"
+            FROM eligible WHERE a."id" = ${binding.accountId}::uuid
+              AND a."marketplaceAuthGeneration" < 2147483647
+            RETURNING a."id"
           ), changed AS (
             UPDATE "AuthSession" s SET "revokedAt" = eligible."now"
-            FROM eligible
+            FROM eligible, fenced
             WHERE s."accountId" = ${binding.accountId}::uuid
               AND s."audience" = 'MARKETPLACE' AND s."revokedAt" IS NULL
             RETURNING s."id"

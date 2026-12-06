@@ -13,6 +13,7 @@ export type ValidatedCredentials = {
   accountId: string;
   authenticatedAt: Date;
   credentialVersion: number;
+  marketplaceAuthGeneration: number;
 };
 
 @Injectable()
@@ -53,6 +54,7 @@ export class CredentialsService implements OnModuleInit {
           id: true,
           passwordHash: true,
           credentialVersion: true,
+          marketplaceAuthGeneration: true,
           status: true,
           emailVerifiedAt: true,
         },
@@ -80,7 +82,10 @@ export class CredentialsService implements OnModuleInit {
 
     if (
       !Number.isSafeInteger(account.credentialVersion) ||
-      account.credentialVersion < 1
+      account.credentialVersion < 1 ||
+      !Number.isSafeInteger(account.marketplaceAuthGeneration) ||
+      account.marketplaceAuthGeneration < 1 ||
+      account.marketplaceAuthGeneration > 2_147_483_647
     ) {
       throw this.unavailable();
     }
@@ -89,6 +94,7 @@ export class CredentialsService implements OnModuleInit {
       accountId: account.id,
       authenticatedAt: new Date(),
       credentialVersion: account.credentialVersion,
+      marketplaceAuthGeneration: account.marketplaceAuthGeneration,
     };
   }
 

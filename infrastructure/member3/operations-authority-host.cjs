@@ -86,7 +86,7 @@ async function main() {
     passwordHash: 'SYNTHETIC_NOT_A_PASSWORD_HASH', status: 'ACTIVE', emailVerifiedAt: new Date(),
   } });
   const authenticatedAt = new Date(Date.now() - 1000);
-  const session = await new MarketplaceSessionService(database).createForAccount(worker, authenticatedAt, 1);
+  const session = await new MarketplaceSessionService(database).createForAccount(worker, authenticatedAt, 1, 1);
   contractAdmin = new Pool({ connectionString: process.env.REHEARSAL_CONTRACT_DATABASE_URL });
   contractAdmin.on('error', () => {});
   for (const migration of ['001_accepted_contract.sql', '002_service_assertion_replay.sql'])
