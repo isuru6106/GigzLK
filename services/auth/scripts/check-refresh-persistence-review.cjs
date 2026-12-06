@@ -677,6 +677,117 @@ async function main() {
         await assert.rejects(()=>upgrade.query('UPDATE "Account" SET "marketplaceAuthGeneration"=0 WHERE id=$1',[id]),error=>error.code==='23514');
       }finally{await upgrade.end();}
     });
+    await check('actual password change atomically replaces hash, fences and revokes sessions', async () => {
+      const argon=require('argon2');
+      const { CredentialsService }=require('../dist/credentials/credentials.service.js');
+      const { MarketplacePasswordChangeService,MarketplacePasswordChangeAuthority }=require('../dist/credentials/marketplace-password-change.service.js');
+      const { MarketplaceSessionService }=require('../dist/sessions/marketplace-session.service.js');
+      const f=await transaction(c=>fixture(c,{withoutFamily:true})),other=await transaction(c=>fixture(c,{withoutFamily:true}));
+      const previousPassword='previous synthetic password',nextPassword='next synthetic password';
+      const previousHash=await argon.hash(previousPassword,{type:argon.argon2id,memoryCost:19456,timeCost:2,parallelism:1});
+      await pool.query('UPDATE "Account" SET "passwordHash"=$2 WHERE id=$1',[f.account,previousHash]);
+      const validator=new CredentialsService(database);await validator.onModuleInit();
+      const credentials=await validator.validate({email:f.account+'@example.test',password:previousPassword});
+      const extra=await new MarketplaceSessionService(database).createForAccount(f.account,new Date(),1,1);
+      const proof=Symbol('synthetic current-password/session proof');
+      const binding={accountId:f.account,sessionId:f.session,credentialVersion:credentials.credentialVersion,
+        marketplaceAuthGeneration:credentials.marketplaceAuthGeneration};
+      const authority={async resolve(value){assert.equal(value,proof);return binding;},
+        async requireCurrentPermission(value,tx){assert.deepEqual(value,binding);assert.ok(tx.$queryRaw);}};
+      await assert.rejects(()=>new MarketplacePasswordChangeService(database,new MarketplacePasswordChangeAuthority()).change(proof,nextPassword),
+        error=>error.getResponse().code==='AUTH_UNAVAILABLE');
+      const rollbackDb={client:{$transaction:run=>database.client.$transaction(async tx=>{await run(tx);throw new Error('precommit fixture failure');})}};
+      await assert.rejects(()=>new MarketplacePasswordChangeService(rollbackDb,authority).change(proof,nextPassword),
+        error=>error.getResponse().code==='AUTH_UNAVAILABLE');
+      const read=()=>pool.query('SELECT "passwordHash","credentialVersion","marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[f.account]);
+      assert.deepEqual((await read()).rows[0],{passwordHash:previousHash,credentialVersion:1,marketplaceAuthGeneration:1});
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM "AuthSession" WHERE "accountId"=$1 AND "revokedAt" IS NOT NULL',[f.account])).rows[0].n,0);
+      const service=new MarketplacePasswordChangeService(database,authority);
+      const result=await service.change(proof,nextPassword);assert.equal(result.revokedSessions,2);
+      assert.deepEqual(Object.keys(result).sort(),['changedAt','revokedSessions','status']);
+      const stored=(await read()).rows[0];assert.equal(stored.credentialVersion,2);assert.equal(stored.marketplaceAuthGeneration,2);
+      assert.notEqual(stored.passwordHash,nextPassword);assert.ok(await argon.verify(stored.passwordHash,nextPassword));
+      assert.equal(await argon.verify(stored.passwordHash,previousPassword),false);
+      for(const id of [f.session,extra.sessionId])assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[id])).rows[0].revokedAt.getTime(),result.changedAt.getTime());
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[other.session])).rows[0].revokedAt,null);
+      await assert.rejects(()=>validator.validate({email:f.account+'@example.test',password:previousPassword}),error=>error.getResponse().code==='INVALID_CREDENTIALS');
+      const fresh=await validator.validate({email:f.account+'@example.test',password:nextPassword});assert.equal(fresh.credentialVersion,2);
+      await assert.rejects(()=>new MarketplaceSessionService(database).createForAccount(f.account,credentials.authenticatedAt,
+        credentials.credentialVersion,credentials.marketplaceAuthGeneration),error=>error.getResponse().code==='INVALID_CREDENTIALS');
+      await assert.rejects(()=>service.change(proof,'another synthetic password'),error=>error.getResponse().code==='PASSWORD_CHANGE_PROOF_INVALID');
+      assert.deepEqual((await read()).rows[0],stored);
+    });
+    await check('password change rechecks grant and initiating-session eligibility after locks', async () => {
+      const { MarketplacePasswordChangeService }=require('../dist/credentials/marketplace-password-change.service.js');
+      const { ForbiddenException }=require('@nestjs/common');
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));let allowed=true;
+      const service=new MarketplacePasswordChangeService(database,{async resolve(){return {accountId:f.account,sessionId:f.session,credentialVersion:1,marketplaceAuthGeneration:1};},
+        async requireCurrentPermission(){if(!allowed)throw new ForbiddenException();}});
+      const holder=await pool.connect();let pending;
+      try{
+        await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        pending=service.change(Symbol('fixture'),'a permitted synthetic password').then(value=>({value}),error=>({error}));
+        let waiter;const deadline=Date.now()+4000;
+        while(Date.now()<deadline){waiter=(await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+          AND $1::integer=ANY(pg_blocking_pids(pid)) AND query LIKE '%AuthAdmissionControl%'`,[holder.processID])).rows[0];if(waiter)break;await delay(20);}
+        assert.ok(waiter);await blocked({processID:waiter.pid},holder);allowed=false;await holder.query('COMMIT');
+        assert.equal((await pending).error.getStatus(),403);
+        assert.equal((await pool.query('SELECT "credentialVersion" FROM "Account" WHERE id=$1',[f.account])).rows[0].credentialVersion,1);
+      }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;}
+      const expired=await transaction(c=>fixture(c,{withoutFamily:true,expired:true}));
+      const expiredService=new MarketplacePasswordChangeService(database,{async resolve(){return {accountId:expired.account,sessionId:expired.session,credentialVersion:1,marketplaceAuthGeneration:1};},
+        async requireCurrentPermission(){}});
+      await assert.rejects(()=>expiredService.change(Symbol('fixture'),'a permitted synthetic password'),error=>error.getResponse().code==='PASSWORD_CHANGE_PROOF_INVALID');
+      assert.equal((await pool.query('SELECT "credentialVersion" FROM "Account" WHERE id=$1',[expired.account])).rows[0].credentialVersion,1);
+    });
+    await check('password changes and concurrent issuance serialize with stale-proof rejection', async () => {
+      const { MarketplacePasswordChangeService }=require('../dist/credentials/marketplace-password-change.service.js');
+      const { MarketplaceSessionService }=require('../dist/sessions/marketplace-session.service.js');
+      for(const mode of ['creation-first','password-first','two-password-changes']){
+        const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+        const authority={async resolve(){return {accountId:f.account,sessionId:f.session,credentialVersion:1,marketplaceAuthGeneration:1};},async requireCurrentPermission(){}};
+        let ready,release;const entered=new Promise(resolve=>{ready=resolve;});const gate=new Promise(resolve=>{release=resolve;});
+        const held={client:{$transaction:run=>database.client.$transaction(async tx=>{
+          const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;
+          const value=await run(tx);ready(pid);await gate;return value;
+        },{timeout:15000})}};
+        const change=(db,password)=>new MarketplacePasswordChangeService(db,authority).change(Symbol('fixture'),password);
+        const create=db=>new MarketplaceSessionService(db).createForAccount(f.account,new Date(),1,1);
+        const first=(mode==='creation-first'?create(held):change(held,'first synthetic password')).then(value=>({value}),error=>{ready(null);return {error};});
+        const pid=await entered;assert.ok(pid);
+        const second=(mode==='two-password-changes'?change(database,'second synthetic password'):
+          mode==='creation-first'?change(database,'first synthetic password'):create(database)).then(value=>({value}),error=>({error}));
+        try{
+          let waiter;const deadline=Date.now()+4000;
+          while(Date.now()<deadline){waiter=(await pool.query(`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+            AND $1::integer=ANY(pg_blocking_pids(pid))`,[pid])).rows[0];if(waiter)break;await delay(20);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});
+        }finally{release();}
+        const [one,two]=await Promise.all([first,second]);assert.equal(one.error,undefined);
+        if(mode==='creation-first'){
+          assert.equal(two.error,undefined);assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[one.value.sessionId])).rows[0].revokedAt);
+        }else assert.equal(two.error?.getResponse().code,mode==='password-first'?'INVALID_CREDENTIALS':'PASSWORD_CHANGE_PROOF_INVALID');
+        assert.deepEqual((await pool.query('SELECT "credentialVersion","marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[f.account])).rows[0],
+          {credentialVersion:2,marketplaceAuthGeneration:2});
+      }
+    });
+    await check('password change loses safely to revocation during outside-lock hashing', async () => {
+      const argon=require('argon2');
+      const { MarketplacePasswordChangeService }=require('../dist/credentials/marketplace-password-change.service.js');
+      const { MarketplaceSessionRevocationService }=require('../dist/sessions/marketplace-session-revocation.service.js');
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));let started,release;
+      const entered=new Promise(resolve=>{started=resolve;});const gate=new Promise(resolve=>{release=resolve;});const original=argon.hash;let pending;
+      try{
+        argon.hash=async(...args)=>{started();await gate;return original(...args);};
+        pending=new MarketplacePasswordChangeService(database,{async resolve(){return {accountId:f.account,sessionId:f.session,credentialVersion:1,marketplaceAuthGeneration:1};},
+          async requireCurrentPermission(){}}).change(Symbol('fixture'),'a new synthetic password').then(value=>({value}),error=>({error}));
+        await entered;
+        await new MarketplaceSessionRevocationService(database,{async resolve(){return {accountId:f.account,sessionId:f.session};},async requireCurrentPermission(){}}).revoke(Symbol('fixture'));
+        release();assert.equal((await pending).error.getResponse().code,'PASSWORD_CHANGE_PROOF_INVALID');
+        const stored=(await pool.query('SELECT "passwordHash","credentialVersion","marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[f.account])).rows[0];
+        assert.equal(stored.passwordHash,'synthetic-not-a-password');assert.equal(stored.credentialVersion,1);assert.equal(stored.marketplaceAuthGeneration,2);
+      }finally{release();argon.hash=original;if(pending)await pending;}
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

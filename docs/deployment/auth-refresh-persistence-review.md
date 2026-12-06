@@ -70,6 +70,32 @@ above refers to the final complete run, not the failed fixture.
 
 ## Evidence limits and next dependencies
 
+### Internal password-change follow-up
+
+MarketplacePasswordChangeService is an unmounted internal transaction. Its proof
+resolver must independently establish current-password/recent-auth/session and
+caller/context authority; both ports deny by default. Current action permission
+is rechecked after C/account/ordered-session locks. Argon2id hashing is outside
+the locks, using registration's parameters and 15..128 character bounds without
+whitespace normalization. Malformed UTF-16 is rejected before hashing.
+
+Hash replacement, credentialVersion advancement, marketplaceAuthGeneration
+advancement and existing Marketplace-session revocation are atomic. Stale proof,
+invalid initiating session, exhausted counters and future non-Marketplace session
+audiences fail closed. Global password identity must not silently leave future
+audiences active; their policy requires review before an accepting adapter.
+
+Fresh local evidence: 757 unit tests, 82 HTTP tests and 28 PostgreSQL groups passed;
+focused lint, formatting, production/focused-test typing and script checks passed.
+Real hashing verifies old/new password behavior, rollback, scope, current grant
+denial after a wait, both issuance/change orders, competing password changes and
+revocation winning during outside-lock hashing. Authority remains synthetic.
+
+No route, proof format/lifetime, recent-auth/MFA policy, reset delivery, successful
+outcome receipt, automatic retry, future refresh-family invalidation or live
+password-change flow is approved. Uncertain commit acknowledgement returns
+unavailable without a rollback/success claim. This adds no migration.
+
 ### Marketplace authentication-generation follow-up
 
 A separate Account.marketplaceAuthGeneration counter now fences in-flight
