@@ -28,7 +28,26 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current work is PAY-14.F1 on `aa76ee0` (#248 merge). #248 had no reported hosted
+Current work is NOT-07.F1 on `e56a8da` (#249 merge). Both #249 hosted checks
+passed and local main includes it. The
+[Notification inbox foundation](../architecture/notification-inbox-foundation-v1.md)
+adds atomic producer/event identity acceptance plus held work, canonical conflict
+detection/quarantine and a durable-acknowledgement transport port. The default
+profile denies; no business profile, Kafka client, recipient resolver or dispatch
+worker is enabled. No aggregate version cursor or suppression policy is invented.
+Live wire mappings, topic/ACL/retention, offsets/rebalance, sequential recovery,
+authority and joint acceptance remain pending. This is partial NOT-07 progress.
+
+Final local inbox verification passed schema/client/migrations/build, 112 unit,
+23 HTTP, 26 existing repository and 12 inbox integration tests plus the existing
+standalone verification simulator smoke against disposable PostgreSQL. The inbox
+process smoke deliberately exited a child after commit, restarted and recovered
+one held-work item on redelivery. Full source/test lint and final docs/YAML/link/
+whitespace checks passed. Hosted CI/review/merge/local-main gates remain pending.
+Fetched main advanced to #250, which changes only Auth documentation and does not
+change the inspected Notification/Dispute contracts; this branch stays on #249.
+
+Previous work was PAY-14.F1 on `aa76ee0` (#248 merge). #248 had no reported hosted
 checks. The user authorized isolated stable owner/reference semantics; the
 implementation supplement records the distinction from D1's proposed reference
 issuance. Additive hold/operation persistence, immutable history, atomic recovery,
@@ -42,8 +61,9 @@ Payment repository, 8 outbox repository and 24 owned-hold tests, plus the legacy
 migration smoke preserving every existing true/false fixture field. Initial
 regression failures identified internal read-shape exposure and adapter-wrapped
 raw-lock SQLSTATE handling; both were corrected before this passing run. Only
-test-owned containers/schemas were removed. F1 hosted CI, review, merge and
-local-main delivery gates remain pending; no current completion percentage is asserted.
+test-owned containers/schemas were removed. PAY-14.F1 later merged as #249 with
+both source-head checks passed and local main updated; required independent
+policy/review acceptance remains Needs verification. No current percentage is asserted.
 
 Previous milestone: PAY-14.D1, documentation-only isolated hold/recovery design.
 Local main advanced to `6e90950` after verifying #247 merged and all three
@@ -81,7 +101,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `aa76ee0`, including PRs #243, #245, #246, #247 and #248, before PAY-14.F1. |
+| Local main | Updated to `e56a8da`, including PRs #243, #245, #246, #247, #248 and #249, before NOT-07.F1. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |

@@ -11,9 +11,37 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — PAY-14.F1: isolated owned holds and recovery
+## Current milestone — NOT-07.F1: isolated durable inbox and held work
 
-Baseline/local main: `aa76ee0` (PR #248 design merge). #248 had no reported
+Baseline/local main: `e56a8da` (#249 merge). PAY-14.F1's Payment and container
+source-head checks passed; its merge and local-main update are verified. No live
+Payment or Notification integration acceptance is inferred from those results.
+
+- [x] Inspect producer proposals and current verification-only Notification
+  persistence; keep unresolved Dispute wire vocabulary and sequential policy open.
+- [x] Add `(verified producer, eventId)` inbox identity, versioned canonical
+  fingerprints, atomic single held-work creation and durable conflict quarantine.
+- [x] Add an acknowledgement-after-commit transport port; default-denying profile,
+  no runtime subscription, no business mapping and no recipient dispatch.
+- [x] Verify concurrent duplicates/conflicts, producer isolation, work/acceptance
+  rollback, failed quarantine, lost acknowledgement/client recreation and immutable
+  history against disposable PostgreSQL (12 integration tests).
+- [x] Final local verification: schema/client/migrations/build, 112 unit, 23 HTTP,
+  26 existing repository and 12 inbox integration tests passed on disposable
+  PostgreSQL. Verification-worker smoke and abrupt post-commit process exit/
+  restart inbox recovery both passed. Full source/test lint passed.
+- [x] Update foundation/README/progress, validate workflow YAML/local links and
+  inspect final diff/whitespace, including newly created files.
+- [ ] Review, hosted CI, commit/merge and local-main delivery gates for NOT-07.F1.
+- [ ] Live Kafka offset/rebalance integration, reviewed schemas/ACLs/retention,
+  bootstrap/gap/suppression rules, recipient authority and operational alerts.
+
+See the [foundation boundary](../architecture/notification-inbox-foundation-v1.md).
+Every accepted work item remains held. This does not complete all of NOT-07.
+
+### Previous foundation — PAY-14.F1: isolated owned holds and recovery
+
+Implementation baseline: `aa76ee0` (PR #248 design merge). #248 had no reported
 hosted checks. PR #247's three source-head checks passed; its merge and
 local-main update are verified. Required review/branch-policy acceptance is
 Needs verification. F1 is isolated implementation, not live contract acceptance.
@@ -42,7 +70,8 @@ Needs verification. F1 is isolated implementation, not live contract acceptance.
 - [x] Update design supplement/README/checklist/progress; full source/test lint,
   workflow YAML, migration-smoke syntax, local links and final whitespace checks.
 - [ ] Independent review and live policy acceptance remain pending.
-- [ ] Hosted CI, commit/PR merge and local-main update for F1 remain pending.
+- [x] PAY-14.F1 merged in #249 (`e56a8da`); both hosted checks passed and local
+  main includes it. Required independent policy/review acceptance Needs verification.
   Do not enable live authority, routes, dispatch or shared migration/cutover.
 
 ### Previous milestone — PAY-05.CI / NOT-03.CI
@@ -100,20 +129,20 @@ credentials or shared database configuration are changed; unrelated files stay e
 | --- | --- | --- |
 | PAY-05.CI / NOT-03.CI | Ready now: `services/payment/test/outbox.kafka.integration-spec.ts` and `services/notification/test/worker-process-smoke.cjs` already exercise real broker publication and a standalone simulated worker. | Member 3 owns workflow integration. No new Member 2 permission is needed for these synthetic fixtures. Keep resources job-local, migrate before execution, propagate failures and bound execution. This does not establish external delivery. |
 | PAY-14 | Partial foundation: F1 now adds owned holds/operation recovery alongside untouched legacy `holdActive`. The coordination/authority documents remain PROPOSED; Member 4's case persistence is not a Payment receiver. | The user supplied isolated owner/reference and retry/removal semantics. PostgreSQL fixtures verify atomicity/concurrency and legacy preservation; no live Auth permission is needed for them. Members 2/4 still own the joint action/binding/freshness contract and Dispute handoff. Runtime authority denies, and reference issuance, retention and coordinated writer cutover are not accepted live policy. |
-| NOT-07 | Partially ready: Notification has verification-specific persistence; `docs/events/dispute-events-v1.md` is PROPOSED. Dispute currently emits `DISPUTE_RESOLVED` in `DisputeCaseRepository.java`, while the proposal names `DISPUTE_DECISION_RECORDED`. | Generic isolated inbox mechanics do not require Member 2 permission, but approved work mappings, canonical fingerprints, exact envelope bounds and gap/suppression rules are not established. Members 2/3/4 own their producer schemas; Member 4 owns broker ACL/retention; recipient/disclosure authority needs Member 2. Do not reuse email-verification work for arbitrary domain events. Mapping assumptions would cause schema/replay rework. Live consumption/dispatch stays disabled. |
+| NOT-07 | Partial isolated foundation: F1 now implements the generic durable inbox/held-work boundary and internal fingerprint v1, separate from verification persistence. Dispute vocabulary still differs from the PROPOSED wire contract. | No new Member 2 grant is needed for synthetic inbox tests. Members 2/3/4 still own reviewed producer mappings, exact bounds, sequential/bootstrap/suppression policy and recipient authority; Member 4 owns broker ACL/retention. Kafka offset/rebalance integration, operational alerts and dispatch stay pending. No unreviewed mapping is enabled. |
 | REV-01 | Blocked for policy-dependent schema/rules: no tracked Member 3 review implementation found; the checklist still requires eligibility, rating values and moderation agreement. | Member 2 owns completed-assignment eligibility and cancellation/replacement authority; Member 1 supplies product/moderation requirements. Member 3 can draft decision questions independently. Do not invent rating bounds, edit/removal rules or moderation transitions in a migration. |
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
 PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
-checkpoint: PAY-14.F1 isolated implementation; do not automatically enable
+checkpoint: NOT-07.F1 isolated implementation; do not automatically enable
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
 missing/unauthorized responses and final point-in-time disclosure. Exact permission
 and response identifiers and repository policy acceptance still need recording;
 it does not authorize mutation races or enable business routes.
 
-1. **PAY-14.F1 (current implementation):** finish review of isolated hold/recovery
-   persistence, concurrency and legacy migration evidence; pause before commit.
+1. **NOT-07.F1 (current implementation):** finish isolated inbox verification and
+   review; pause before commit. Resolve wire/authority/version policy before dispatch.
 2. **SCH-07.P1 (next policy work):** draft and review exact schedule-read
    states, participant/history permission, concealment and point-in-time disclosure
    rules with Member 2. This can proceed without enabling routes.
@@ -398,10 +427,21 @@ Dependencies/ownership: Member 3 owns acceptance/workers/consumers. Member 2 own
 
 ### NOT-07 — Marketplace/Payment/Operations/Dispute consumers
 
-**State:** Pending implementation and policy review. **Evidence:** [Dispute event proposal][dispute-events], [authority proposal][cross-authority], [reminder handoff][reminder-api]; producers: Members 2/3/4.
+**State:** Partial isolated foundation; live implementation/policy review pending. **Evidence:** [inbox boundary](../architecture/notification-inbox-foundation-v1.md), [Dispute event proposal][dispute-events], [authority proposal][cross-authority], [reminder handoff][reminder-api]; producers: Members 2/3/4.
+
+- [x] NOT-07.F1 isolated foundation: implement durable inbox/held work, canonical
+  fingerprint v1, conflicting-reuse quarantine and acknowledgement-after-commit port.
+  See [implementation boundary](../architecture/notification-inbox-foundation-v1.md).
+- [x] Default event profile denies; accepting fictional profiles exist only in
+  tests. No live Kafka client, business mapping or dispatch worker is enabled.
+- [x] F1 meaningful local tests, regression checks and documentation completed;
+  process exit/restart recovers one held work item without another acceptance.
+- [ ] Complete F1 review/hosted CI/merge/local-main delivery gates.
 
 - [ ] Agree each producer's exact vocabulary, envelope/schema, event/version IDs, partition key, topic ACLs, retention and replay.
-- [ ] Implement durable producer/eventId deduplication plus canonical payload fingerprints and atomic durable notification work before acknowledgement.
+- [x] Implement isolated producer/eventId deduplication and canonical fingerprints
+  with atomic durable held work before acknowledgement; verify live Kafka offset
+  integration separately before claiming broker acceptance end to end.
 - [ ] Define bootstrap, version-gap recovery, bounded retries/quarantine and how terminal suppression advances contiguous version accounting.
 - [ ] Resolve recipients, channel/contact, disclosure and approved templates from authoritative owners; unavailable authority holds/retries, authoritative obsolete events are suppressed with a reason.
 - [ ] Agree the DISPUTE_RESOLVED versus DISPUTE_DECISION_RECORDED mapping and numeric-to-wire-version conversion; do not fabricate missing envelope facts.
@@ -796,7 +836,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `aa76ee0`, including #243, #245, #246, #247 and #248. PAY-14.F1
+Local main is `e56a8da`, including #243, #245, #246, #247, #248 and #249. NOT-07.F1
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |
@@ -828,7 +868,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | NOT-04 | F | F | F | P | P | F | F |
 | NOT-05 | F | F | F | P | P | F | F |
 | NOT-06 | P | P | P | P | P | P | P |
-| NOT-07 | P | P | P | P | P | P | P |
+| NOT-07 | F | F | F | P | P | P | P |
 | NOT-08 | P | P | P | P | P | P | P |
 | CHT-01 | F | F | F | P | P | F | F |
 | CHT-02 | P | P | P | P | P | P | P |

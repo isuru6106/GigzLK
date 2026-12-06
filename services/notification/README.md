@@ -103,3 +103,23 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Durable inbox — isolated foundation
+
+The [NOT-07 foundation](../../docs/architecture/notification-inbox-foundation-v1.md)
+adds durable deduplication/held work and conflict quarantine. Its separate module
+is not imported into normal startup; the default event profile denies. No Kafka
+subscription, approved business mapping, recipient resolution or delivery is enabled.
+
+After build/client generation and migrations against a disposable loopback
+`gigzlk_notification_test` database, verify with:
+
+```sh
+node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --testRegex 'notification-inbox\.integration-spec\.ts$'
+node test/notification-inbox-process-smoke.cjs
+```
+
+Tests retain append-only inbox history in their disposable database. The process
+smoke deliberately exits a child after commit and checks duplicate recovery on
+restart. The acknowledgement port is not a live Kafka offset implementation, and
+durable acceptance is not exactly-once external delivery. All work stays held.
