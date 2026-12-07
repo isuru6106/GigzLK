@@ -6,26 +6,29 @@ export type Role = { id: string; name: string; quantity: number };
 export type StaffingCommand =
   | { action:'CREATE'; requestId:string; shiftId:string; shiftRevision:string; roles:Role[] }
   | { action:'INVITE'; requestId:string; expectedRevision:number; roleId:string; workerIds:string[]; expiresAt:string }
+  | { action:'INVITE_CREW'; requestId:string; expectedRevision:number; roleId:string; crewId:string; crewRevision:number; expiresAt:string }
   | { action:'ACCEPT'|'DECLINE'|'CANCEL_INVITATION'; requestId:string; invitationId:string }
   | { action:'EXPIRE'; requestId:string }
   | { action:'CANCEL_REQUEST'; requestId:string };
 export class CrewAuthority {
+  // Independently verified identity only. Caller-provided account IDs are not proof.
   async resolve(_proof:unknown):Promise<Readonly<{callerScope:string;accountId:string}>> {
     throw new ServiceUnavailableException('Crew authority unavailable');
   }
-  async require(_proof:unknown,_action:string,_requestId:string,_tx:PoolClient):Promise<void> {
+  // Local, bounded action/resource checks after waits. No network calls under locks.
+  async require(_proof:unknown,_action:string,_resourceId:string,_tx:PoolClient):Promise<void> {
     throw new ForbiddenException('Crew access denied');
   }
 }
-function uuid(value:unknown):string {
+export function uuid(value:unknown):string {
   if(typeof value!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw new BadRequestException('Invalid identifier');
   return value;
 }
-function text(value:unknown,max:number):string {
+export function text(value:unknown,max:number):string {
   if(typeof value!=='string'||!value.trim()||value.length>max||value.includes('\0')) throw new BadRequestException('Invalid staffing text');
   return value.trim();
 }
-function fields(value:object,expected:string[]) {
+export function fields(value:object,expected:string[]) {
   if(!value||typeof value!=='object'||Object.keys(value).sort().join(',')!==expected.sort().join(','))throw new BadRequestException('Unexpected staffing fields');
 }
 function validate(input:StaffingCommand):StaffingCommand {
@@ -42,15 +45,19 @@ function validate(input:StaffingCommand):StaffingCommand {
     if(new Set(roles.map(role=>role.id)).size!==roles.length)throw new BadRequestException('Duplicate role');
     return {action:'CREATE',requestId,shiftId:uuid(input.shiftId),shiftRevision:text(input.shiftRevision,100),roles};
   }
-  if(input.action==='INVITE') {
-    fields(input,['action','requestId','expectedRevision','roleId','workerIds','expiresAt']);
+  if(input.action==='INVITE'||input.action==='INVITE_CREW') {
+    fields(input,input.action==='INVITE'?['action','requestId','expectedRevision','roleId','workerIds','expiresAt']:['action','requestId','expectedRevision','roleId','crewId','crewRevision','expiresAt']);
     if(!Number.isInteger(input.expectedRevision)||input.expectedRevision<1||input.expectedRevision>=2147483647||
-      !Array.isArray(input.workerIds)||input.workerIds.length<1||input.workerIds.length>100)throw new BadRequestException('Invalid invitation batch');
-    const workerIds=input.workerIds.map(uuid).sort();
+      (input.action==='INVITE'&&(!Array.isArray(input.workerIds)||input.workerIds.length<1||input.workerIds.length>100)))throw new BadRequestException('Invalid invitation batch');
+    const workerIds=input.action==='INVITE'?input.workerIds.map(uuid).sort():[];
     if(new Set(workerIds).size!==workerIds.length)throw new BadRequestException('Duplicate recipient');
     if(typeof input.expiresAt!=='string')throw new BadRequestException('Canonical UTC expiry required');
     const expiry=new Date(input.expiresAt);
     if(!Number.isFinite(expiry.getTime())||expiry.toISOString()!==input.expiresAt)throw new BadRequestException('Canonical UTC expiry required');
+    if(input.action==='INVITE_CREW') {
+      if(!Number.isInteger(input.crewRevision)||input.crewRevision<1||input.crewRevision>=2147483647)throw new BadRequestException('Invalid crew revision');
+      return {action:'INVITE_CREW',requestId,roleId:uuid(input.roleId),expectedRevision:input.expectedRevision,crewId:uuid(input.crewId),crewRevision:input.crewRevision,expiresAt:input.expiresAt};
+    }
     return {action:'INVITE',requestId,roleId:uuid(input.roleId),expectedRevision:input.expectedRevision,workerIds,expiresAt:input.expiresAt};
   }
   if(['ACCEPT','DECLINE','CANCEL_INVITATION'].includes(input.action)) {
@@ -101,20 +108,29 @@ export class CrewStaffing {
         if(request.revision>=2147483647)throw new ConflictException('Staffing revision exhausted');
         const isWorker=command.action==='ACCEPT'||command.action==='DECLINE';
         if(!isWorker&&request.owner_id!==actor)throw new ForbiddenException('Owner action required');
-        if(command.action==='INVITE') {
+        if(command.action==='INVITE'||command.action==='INVITE_CREW') {
           if(request.revision!==command.expectedRevision)throw new ConflictException('Stale staffing revision');
           if(!request.roles.some((role:Role)=>role.id===command.roleId))throw new BadRequestException('Role unavailable');
+          let workerIds:string[],source:object;
+          if(command.action==='INVITE_CREW') {
+            const crew=(await tx.query('SELECT * FROM crew_group WHERE id=$1 FOR SHARE',[command.crewId])).rows[0];
+            await this.authority.require(proof,'USE_CREW',command.crewId,tx);
+            if(!crew||crew.leader_id!==actor||crew.state!=='ACTIVE'||crew.revision!==command.crewRevision)throw new ConflictException('Current owned crew required');
+            workerIds=(await tx.query("SELECT worker_id FROM crew_member WHERE crew_id=$1 AND state='JOINED' ORDER BY worker_id LIMIT 100",[crew.id])).rows.map(row=>row.worker_id);
+            if(!workerIds.length)throw new ConflictException('No consented members');
+            source={source:'CONSENTED_CREW',crewId:crew.id,crewRevision:crew.revision};
+          } else {workerIds=command.workerIds;source={source:'EXPLICIT_OWNER_SELECTION'};}
           const time=(await tx.query('SELECT clock_timestamp() AS now')).rows[0].now;
           const expiry=new Date(command.expiresAt);
           if(expiry<=time||expiry.getTime()-time.getTime()>7*86400000)throw new BadRequestException('Expiry must be within seven days');
           const total=(await tx.query('SELECT count(*)::int AS n FROM crew_invitation WHERE request_id=$1',[request.id])).rows[0].n;
-          if(total+command.workerIds.length>1000)throw new ConflictException('Invitation history limit');
-          const existing=await tx.query('SELECT 1 FROM crew_invitation WHERE request_id=$1 AND role_id=$2 AND worker_id=ANY($3::uuid[])',[request.id,command.roleId,command.workerIds]);
+          if(total+workerIds.length>1000)throw new ConflictException('Invitation history limit');
+          const existing=await tx.query('SELECT 1 FROM crew_invitation WHERE request_id=$1 AND role_id=$2 AND worker_id=ANY($3::uuid[])',[request.id,command.roleId,workerIds]);
           if(existing.rows.length)throw new ConflictException('Recipient already invited for role');
           const batchId=randomUUID(),invitations=[];
-          for(const workerId of command.workerIds) {
+          for(const workerId of workerIds) {
             const invitationId=randomUUID();
-            await tx.query("INSERT INTO crew_invitation VALUES($1,$2,$3,$4,$5,'INVITED',$6,$7)",[invitationId,batchId,request.id,command.roleId,workerId,expiry,JSON.stringify({workerId,source:'EXPLICIT_OWNER_SELECTION'})]);
+            await tx.query("INSERT INTO crew_invitation VALUES($1,$2,$3,$4,$5,'INVITED',$6,$7)",[invitationId,batchId,request.id,command.roleId,workerId,expiry,JSON.stringify({workerId,...source})]);
             invitations.push({invitationId,workerId});
           }
           result={requestId:request.id,batchId,invitations};
