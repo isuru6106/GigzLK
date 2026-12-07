@@ -283,3 +283,5 @@ Resume on the admission-fence branch with the existing environment helper. The
 candidate is for review only; next step is agreement on wire/grants/budgets and
 real durable local-fencing/worker implementation, then disposable persistence
 tests. Do not interpret hosted Auth race evidence as BFF persistence proof.
+
+Published implementation b6ed558 on feat/member1-admission-fence-recovery: https://github.com/isuru6106/GigzLK/pull/283 (created for draft joint review; all production ports deny). Hosted checks are visible on that PR; local model results are not durability or live-integration evidence.
