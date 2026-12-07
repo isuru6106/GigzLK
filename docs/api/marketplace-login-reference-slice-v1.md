@@ -56,15 +56,30 @@ The issuer is server-configured via existing `AUTH_ACCESS_TOKEN_ISSUER`; existin
 AccessSigningKeyService owns key configuration. Shared `MarketplaceLoginAccessResult`
 contains an access token and deadlines, never a refresh credential. Default
 issuance authority denies, and no module/controller registration is added.
-Cryptographic admission, safe password-verification orchestration, accepting
-grants, complete recovery/retention and browser delivery remain separate work.
+The [internal workflow](../../services/auth/src/sessions/marketplace-login-workflow.service.ts)
+now connects verification and issuance for an already admitted attempt. It
+validates and snapshots the credential payload, resolves the binding once,
+checks current local verification permission and commits the one-time start
+before checking the password outside locks. Issuance uses that same binding.
+No password/verification/issuance retry is performed. Invalid credentials leave
+the claim spent; an uncertain start performs no password check. Recovery uses
+the original reference rather than repeating the request or creating an attempt.
 
-Local verification: 799 Auth unit tests, 82 HTTP tests and 41 disposable
+This workflow remains default-denying and absent from AppModule. Complete
+caller/context and credential-payload authorization, rate limits, wire schemas,
+browser continuity, accepting grants and recovery/retention remain open. The
+isolated tests do not approve a live credential-payload binding mechanism.
+Production attempt admission and browser delivery are not implemented by this
+workflow, and credentials are never logged or written into reconciliation.
+
+Local verification: 811 Auth unit tests, 82 HTTP tests and 44 disposable
 PostgreSQL groups, plus focused lint and production/spec type checks. The new
 groups cover metadata/history separation, wrong-context denial, exact-session
 cancellation/replay, rollback, both issuance/cancellation orders and permission
 changes during observed lock waits. Issuance adds real password verification,
 RSA signature verification, signing/grant/expiry/rollback/uncertain-commit failures
-and both signed-issuance/logout commit orders. Authority is synthetic; no live BFF, grant
+and both signed-issuance/logout commit orders. Workflow tests additionally count
+password checks across duplicates, invalid credentials, lost start/issuance
+acknowledgements and competing replicas with an observed lock wait. Authority is synthetic; no live BFF, grant
 registration, production timeout/budget, restore mechanism or browser acceptance
 is established.
