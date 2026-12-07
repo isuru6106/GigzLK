@@ -1,0 +1,77 @@
+# Learning catalog foundation
+
+Newly authorized Member 4 scope. Cross-member boundaries remain proposed.
+NestJS/TypeScript and PostgreSQL follow the existing Contract service versions.
+
+This milestone owns a persistent course catalog with ordered text lessons.
+Create a draft at revision 1, edit with an expected revision, publish a nonempty
+draft into an immutable snapshot, or archive a draft/published course. Each
+mutation advances the local revision. A published course cannot be edited.
+Archival retains the published snapshot. New editions, enrolments, progress,
+prerequisites, assessments and badges are subsequent milestones.
+
+Lesson content is plain text. No rendering, uploads, watched-time inference,
+completion or skill claims are provided. A future frontend must treat it as text.
+
+## Internal interface
+
+`LearningCatalog.mutate(proof, operationId, command)` supports CREATE, EDIT,
+PUBLISH and ARCHIVE. Course and operation IDs are canonical lowercase UUIDs.
+EDIT supplies the entire ordered lesson list, with unique lesson UUIDs.
+Titles are bounded to 200 characters, lesson bodies to 20,000 characters and
+courses to 50 lessons. Unknown command fields are rejected.
+
+The trusted authority derives caller scope. An advisory transaction lock
+serializes that caller's operation ID. Identical authorized retries recover
+the original snapshot, including after later course transitions. Changed
+bindings conflict. Course locks and expected revisions serialize edits.
+Operation result, course mutation, publication snapshot and audit commit
+together. There is no external call or event dispatch.
+
+ATTEMPT and DISCLOSE permissions are checked on replay. CREATE/EDIT/PUBLISH/
+ARCHIVE are checked for new mutations, with edit permissions checked after
+the course lock wait. READ and DISCLOSE guard the single-course read.
+Disclosure failure rolls back a new mutation. A commit acknowledgement failure
+returns unavailable and must be reconciled using the same operation ID.
+No error or missing result authorizes replacing an uncertain operation.
+
+`LearningModule.withPool(pool)` always installs the denying authority. There
+is no business controller, standalone server, route, service grant or live
+Auth integration. Accepting authorities are explicit synthetic test objects.
+Auth owns identity/session validity. User owns profiles. Badge/profile and
+job-eligibility mappings require separate contracts.
+
+## Database and verification
+
+Use a Learning-owned database and apply `migrations/001_catalog.sql` once through
+its owner-controlled migration process. Supply a service-owned pg Pool to the
+module. The caller owns pool lifecycle. Shared database provisioning and
+runtime/CI wiring are separate dependencies. Do not use another service's tables.
+Runtime/migrator role separation and history retention need review before live use.
+
+Build with Node 24 and npm using the pinned lockfile.
+
+```powershell
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+npm.cmd run build
+# Set LEARNING_TEST_DATABASE_URL privately to a disposable loopback database
+# named gigzlk_learning_test before running the following command.
+npm.cmd test
+```
+
+Tests create a unique schema in that explicit test database and retain it for
+inspection. They never drop a schema or truncate existing data. Fixtures and
+allowing authorization are synthetic. Tests cover concurrent identical retries,
+changed binding, publication races, direct version immutability, archive
+history, default runtime denial, rollback and lost-commit-ack recovery.
+
+Live permissions, learner projections, prerequisite rules and content-management
+roles remain unagreed. No accreditation or professional qualification is implied.
+
+Local verification for the catalog milestone used Node 24.15.0, npm 11.12.1,
+TypeScript build and a fresh loopback-only PostgreSQL 17 cluster. All 10
+reported tests passed (8 PostgreSQL subtests, their parent, and one standalone
+validation/storage-failure test), with zero failures/skips. Synthetic allowing
+authority appears only in tests. Hosted verification is not established.
+The isolated test cluster was stopped after verification. No shared runtime,
+CI, schema or routing changes were made.
