@@ -240,6 +240,10 @@ unresolved records; no cleanup or new operation is allowed as recovery.
   currently always denies. A manifest/DB epoch or caller boolean cannot enable it.
   `/health/recovery` stays 503 unless this gate and required schema/trigger/control
   checks pass; ordinary Auth liveness/readiness semantics are unchanged.
+  The supported recovery connection mode is `session_replication_role=origin`;
+  readiness requires the fence trigger in O (origin/local) or A (always) mode.
+  Replica-only R and disabled D are rejected. Trigger enabled-state meanings are
+  defined by [PostgreSQL pg_trigger](https://www.postgresql.org/docs/17/catalog-pg-trigger.html).
 - Safe disable: deny the protected gate; reject new admissions and recheck after
   waits. In-flight outcomes remain uncertain if disable occurs after the final
   check; retain intent and reconcile the original scope. Approval must settle
@@ -258,7 +262,7 @@ production restore system. Remaining milestones: reviewed grant provisioning/
 restore authority and budgets; remaining admission/reference transports; then
 payload/context proof plus real BFF custody/browser delivery. No session retirement.
 
-Runtime follow-up local checks: 865 unit tests, 86 HTTP tests, 57 disposable
+Runtime follow-up local checks: 865 unit tests, 86 HTTP tests, 58 disposable
 PostgreSQL groups. New coverage includes default-disabled startup/HTTP, manifest
 and wire rejection, independent local grants without user tokens, real assertion
 replay, stale/expired/revoked scope, both post-check revocation orders, bounded
@@ -272,3 +276,6 @@ identity mutation, provisioning, deletion/truncation and trigger disabling are
 denied. Only the admin role revokes, and neither role can reactivate a revoked
 grant. Existing control-first revocation order is retained. No production
 activation was performed.
+
+Readiness follow-up verifies actual O/A/R/D trigger configurations and rejects
+a replica-mode connection, restoring the original mode in the disposable DB.

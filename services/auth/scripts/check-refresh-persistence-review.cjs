@@ -1414,6 +1414,26 @@ async function main() {
         await Promise.allSettled([...rolePools.values()].map(p=>p.end()));
       }
     });
+    await check('recovery readiness accepts origin/always triggers and rejects replica-only, disabled and replica-session modes',async()=>{
+      const original=(await pool.query(`SELECT tgenabled FROM pg_trigger WHERE tgrelid='"AuthAdmissionReservation"'::regclass AND tgname='auth_admission_reservation_fenced'`)).rows[0].tgenabled;
+      const commands={O:'ENABLE',A:'ENABLE ALWAYS',R:'ENABLE REPLICA',D:'DISABLE'};
+      try{
+        assert.equal((await pool.query('SHOW session_replication_role')).rows[0].session_replication_role,'origin');
+        for(const mode of ['R','D','O','A']){
+          await pool.query('ALTER TABLE "AuthAdmissionReservation" '+commands[mode]+' TRIGGER auth_admission_reservation_fenced');
+          assert.equal((await pool.query(`SELECT tgenabled FROM pg_trigger WHERE tgrelid='"AuthAdmissionReservation"'::regclass AND tgname='auth_admission_reservation_fenced'`)).rows[0].tgenabled,mode);
+          if(mode==='R'||mode==='D')await assert.rejects(()=>runtime.readiness(),e=>e.getStatus()===503);
+          else assert.deepEqual(await runtime.readiness(),{status:'READY',integration:'ADMISSION_CANCELLATION'});
+        }
+        const replicaDb={client:{$transaction:(run,options)=>database.client.$transaction(async tx=>{
+          await tx.$executeRawUnsafe("SET LOCAL session_replication_role = 'replica'");return run(tx);
+        },options)}};
+        const replicaRuntime=new RecoveryRuntimeService(replicaDb,new AssertionReplayService(database),{value:runtimeConfig},store,restore);
+        await assert.rejects(()=>replicaRuntime.readiness(),e=>e.getStatus()===503);
+      }finally{
+        await pool.query('ALTER TABLE "AuthAdmissionReservation" '+commands[original]+' TRIGGER auth_admission_reservation_fenced');
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }
