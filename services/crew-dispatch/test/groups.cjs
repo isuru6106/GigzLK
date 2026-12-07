@@ -18,7 +18,7 @@ test('consent-based crews and versioned staffing snapshots',async t=>{
   await bootstrap.query('CREATE SCHEMA '+schema);await bootstrap.end();
   const pool=new Pool({connectionString:url.toString(),options:'-c search_path='+schema});
   try{
-    for(const file of ['001_staffing.sql','002_crews.sql'])await pool.query(readFileSync(join(__dirname,'../migrations',file),'utf8'));
+    for(const file of ['001_staffing.sql','002_crews.sql','003_assignment_coordination.sql'])await pool.query(readFileSync(join(__dirname,'../migrations',file),'utf8'));
     const owner=randomUUID(),worker=randomUUID(),other=randomUUID(),crewId=randomUUID();
     let denied=null;
     const authority={async resolve(accountId){return {callerScope:'synthetic-service',accountId};},

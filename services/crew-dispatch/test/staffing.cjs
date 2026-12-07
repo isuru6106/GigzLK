@@ -26,7 +26,7 @@ test('Crew staffing capacity and invitation recovery with PostgreSQL',async t=>{
   await bootstrap.query('CREATE SCHEMA '+schema);await bootstrap.end();
   const pool=new Pool({connectionString:url.toString(),options:'-c search_path='+schema});
   try {
-    await pool.query(readFileSync(join(__dirname,'../migrations/001_staffing.sql'),'utf8'));
+    for(const file of ['001_staffing.sql','002_crews.sql','003_assignment_coordination.sql'])await pool.query(readFileSync(join(__dirname,'../migrations',file),'utf8'));
     const owner=randomUUID(),workers=[randomUUID(),randomUUID(),randomUUID()],requestId=randomUUID(),roleId=randomUUID();
     let denied=null;
     const authority={
