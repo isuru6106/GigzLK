@@ -1,0 +1,86 @@
+name: Learning and Crew Dispatch CI
+
+on:
+  pull_request:
+    paths:
+      - "services/learning/**"
+      - "services/crew-dispatch/**"
+      - ".github/workflows/learning-crew-dispatch.yml"
+      - ".gitattributes"
+      - ".npmrc"
+  push:
+    branches: [main]
+    paths:
+      - "services/learning/**"
+      - "services/crew-dispatch/**"
+      - ".github/workflows/learning-crew-dispatch.yml"
+      - ".gitattributes"
+      - ".npmrc"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: learning-crew-dispatch-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: ${{ matrix.service }} build and PostgreSQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: learning
+            database: gigzlk_learning_test
+          - service: crew-dispatch
+            database: gigzlk_crew_test
+    defaults:
+      run:
+        shell: bash
+        working-directory: services/${{ matrix.service }}
+    env:
+      # Disposable runner-local credentials only. Each matrix job has its own DB.
+      LEARNING_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_learning_test
+      CREW_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_crew_test
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ${{ matrix.database }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ${{ matrix.database }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.15.0"
+          cache: npm
+          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build and strict type check
+        run: npm run build
+      - name: Run all unit and PostgreSQL tests
+        run: |
+          set -euo pipefail
+          # Same Node harness/glob as npm test, with explicit TAP for assertions.
+          # Bash pipefail preserves failures through tee.
+          node --test --test-reporter=tap test/*.cjs | tee "$RUNNER_TEMP/${{ matrix.service }}-tests.tap"
+          grep -Eq '^# tests [1-9][0-9]*$' "$RUNNER_TEMP/${{ matrix.service }}-tests.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/${{ matrix.service }}-tests.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/${{ matrix.service }}-tests.tap"
