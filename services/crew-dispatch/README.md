@@ -176,3 +176,53 @@ are provisional, not production measurements. Accepted reservation
 cancellation/release/reallocation, durable scheduling, user-facing routes,
 notifications and current assignment status reconciliation remain separate
 unimplemented milestones. Synthetic tests establish no live integration.
+
+## Owner batch progress (2026-12-07)
+
+CrewProgress.batches(proof,requestId,{limit?,afterBatchId?}) returns batch totals
+and invitation/assignment-state counts. Limit defaults to 20, accepts 1-50 and
+uses exclusive batch-UUID keyset ordering. nextAfterBatchId is null on the final
+page. The cursor is a validated UUID boundary, not a credential or a persistent
+snapshot. New batches inserted below a cursor require a fresh traversal.
+
+CrewProgress.batch(proof,requestId,batchId) returns the same counts plus up to
+100 recipients ordered by worker UUID then invitation UUID. Only invitation,
+worker and role references, stored invitation state, expiry time, expiryElapsed
+and assignmentState are projected. No raw recipient snapshot, caller scope,
+operation identity, contract reference or confirmation body is disclosed.
+Unknown batch under an owned request returns 404; unknown/unowned request
+returns 403. Empty request lists return an empty page.
+
+READ_BATCH_PROGRESS and DISCLOSE_BATCH_PROGRESS are candidate local action names,
+not registered live permissions. DISCLOSE_ASSIGNMENT is independently required
+for both reads. Owner identity and current local authority are checked after the
+request lock wait. CrewModule installs denying authority for CrewProgress.
+
+A shared request lock serializes each read with normal invitation/assignment
+writers. Individual reads are coherent; pages are separate observations.
+requestRevision is the existing request/capacity revision, not a version of every
+coordination transition or an HTTP ETag. Batch aggregates are scoped to the
+selected request and its bounded 1000 lifetime invitations. No new schema or
+migration is needed.
+
+Assignment counts cover accepted invitations only: NOT_PREPARED, PREPARED,
+PENDING, UNKNOWN, CONFIRMED and REJECTED. All accepted reservations still consume
+capacity, including rejected/uncertain observations. CONFIRMED is a historical
+receipt observation, not current eligibility, availability or assignment validity.
+expiryElapsed counts INVITED rows whose deadline has passed, a subset of INVITED;
+it does not change their persisted state. EXPIRE remains an explicit mutation.
+Reads dispatch no work and write no operation/audit/state records.
+
+Verification: TypeScript build and all 41 reported Crew tests passed on isolated
+PostgreSQL 17 (0 failed/skipped). Eight new progress subtests plus their parent
+cover mixed invitation/assignment states, deterministic minimal projections,
+pagination/cross-request isolation, empty/unknown pools, input bounds, independent
+read/disclosure denial, unavailable storage, current cancelled-request history,
+and a real blocked-read/committed-writer interleaving. Fixtures are synthetic.
+The isolated database was stopped. Pinned dependency installation audited 37
+packages with zero reported vulnerabilities. Hosted checks are separate.
+
+Still pending: reviewed Auth/disclosure grants, frontend/API integration,
+authoritative assignment/eligibility contracts, cancellation fencing and safe
+reallocation. No live integration, background dispatch or financial action is
+enabled by these reads.

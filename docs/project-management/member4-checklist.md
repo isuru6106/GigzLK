@@ -1462,3 +1462,39 @@ notifications await those dependencies. Real-data ML validation remains open;
 private payment exploration produced no estimate or accuracy metric.
 Root tracker edits, unrelated report, both stashes and existing worktrees remain
 preserved in the root checkout; only isolated milestone evidence is committed here.
+
+## Crew batch-progress milestone (2026-12-07)
+
+Verified PR #277 merged at 7190469ce741809506e0ec098acacffac2e99a9a.
+This milestone starts from that main commit in an isolated feature worktree.
+Assignment coordination is already complete internally; it was reused unchanged.
+
+Implemented: services/crew-dispatch/src/progress.ts adds owner-only batch pages
+(default 20, max 50, exclusive UUID cursor) and bounded recipient detail (max 100).
+Counts distinguish invitation states and all assignment observations, including
+accepted but NOT_PREPARED. Projections omit operation identities, raw snapshots
+and receipt bodies. Shared request locks serialize reads with normal writers.
+Current read and both batch/assignment disclosure checks are independent.
+Normal CrewModule wiring denies. No HTTP route, migration or live call was added.
+
+Observed verification: npm test builds TypeScript and passes all 41 reported
+Crew tests on isolated PostgreSQL 17, 0 failed/skipped. Eight new progress
+subtests plus their parent cover mixed/partial fulfilment, minimal deterministic
+projection, pagination, cross-request isolation, empty/unknown results, bounds,
+denial, storage failure, cancelled history and an actual blocked read returning
+the committed writer result. All identities/receipts are synthetic. The isolated
+database was stopped. npm ci --ignore-scripts audited 37 packages, 0 reported
+vulnerabilities. Hosted verification is reported separately at delivery.
+
+Limitations: each page is a new observation; cursors are UUID boundaries.
+requestRevision is not an all-transition coordination version. expiryElapsed is
+a read-only subset of INVITED, not an EXPIRED transition. Confirmation remains
+historical, and all accepted reservations retain capacity. No private data,
+accuracy claims or live acceptance evidence was added.
+
+Next work: accepted-reservation cancellation/reallocation remains blocked on
+Members 2/3 finality/cancellation fencing and original-identity recovery rules.
+Live authority/disclosure, assignment eligibility/conflict checks, routes,
+frontend and notification delivery remain dependencies. Internal progress is
+complete; this does not complete live Crew delivery or real-data ML validation.
+Root edits, both stashes, existing worktrees and unrelated report are preserved.
