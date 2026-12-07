@@ -337,3 +337,12 @@ Contract retain offers/acceptance/assignments, User retains profiles, Auth retai
 identity/session validity, and Payment/Notification retain their existing domains.
 Learning's first internal catalog milestone has no live business route.
 See services/learning/README.md and the Member 4 trackers for implementation scope.
+
+### Crew Dispatch implementation boundary
+
+services/crew-dispatch now has an isolated NestJS/PostgreSQL staffing-request,
+invitation and local-capacity foundation. Accepted reservations are explicitly
+pending assignment. Operations and Application/Contract retain authoritative
+schedules, conflicts, offers and assignments. Runtime grants deny by default.
+See services/crew-dispatch/README.md and the Member 4 trackers for evidence and
+remaining consent-grouping, assignment-recovery and live-contract requirements.
