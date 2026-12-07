@@ -132,3 +132,10 @@ BFF intent, persisted Auth namespace/component, reservation/consumption, persist
 attempt association, then separately authorised verification. Admission and
 verification secrets are transient server-only inputs. All production adapters
 still deny; no new Auth transport or Date wire schema is supplied.
+
+`feat/member1-admission-fence-recovery` adds an isolated known-admission recovery
+mapping and an independent local-disable proof port. It does not install or
+activate Auth's fence migration, mount a transport, provision worker grants or
+add real BFF persistence. The same startup/check commands apply; browser Auth
+routes remain unavailable. Review details are in
+[the admission-fence review](../api/member1-admission-fence-review-v1.md).

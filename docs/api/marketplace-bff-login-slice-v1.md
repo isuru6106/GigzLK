@@ -15,8 +15,11 @@ published as draft. No accepting store or Auth transport is supplied.
 
 ## Source evidence
 
-Auth reviewed against `origin/main` **8f23b642e10a094d0f68bb974fd62eb8917720ba**.
-The Auth subtree is identical to the foundation's `595be1f` baseline.
+Original pre-fence Auth review: **8f23b642e10a094d0f68bb974fd62eb8917720ba**,
+then identical to foundation `595be1f`. The follow-up review at `a27a51f` covers
+Auth PR #280's new fence/migration; see
+[admission-fence review](member1-admission-fence-review-v1.md). The original
+workflow/reference observations below remain distinct from that new primitive.
 
 - `services/auth/src/sessions/marketplace-login-contract.ts` defines internal
   binding, access-only issuance, historical outcome and cancellation results.
@@ -116,15 +119,22 @@ and `operationFence` remain separate from `admission.namespaceId`, Auth `epoch`,
 
 Every uncertain stage stops with the original recovery intent unresolved.
 No new component/attempt, password verification, consumption retry or credential
-reconstruction is authorised. Unassociated recovery currently returns unresolved
-without calling Auth: namespace/component recovery/disclosure/cancellation
-transport and grants are still unimplemented. Do not manufacture an attempt ID.
+reconstruction is authorised. For known namespace/component but unknown attempt,
+the candidate now includes an isolated admission-cancellation port corresponding
+to PR #280. It requires independently confirmed local disabling and current
+CANCEL_ADMISSION worker authority, exact echoed original scope, then conditional
+completion. Unknown namespace/component remains unresolved with no dispatch.
+Transport, accepting grants and real local fencing are still unimplemented;
+do not manufacture an attempt ID. See the
+[source review and recovery matrix](member1-admission-fence-review-v1.md).
 
 Admission authorization and verificationClaim are separate transient results,
 absent from every store/claim input. Explicit metadata snapshots strip unknown
 fields. No claim/password/access credential is written to reconciliation.
 `Authority.requireHistoricalDisclosure` and `requireRecovery(...,'CANCEL_LOGIN')`
-are separately scoped against the persisted original association. Accepting
+are separately scoped against the persisted original association; the new
+unknown-attempt admission fence uses CANCEL_ADMISSION, not disclosure authority.
+Accepting
 worker identity/issuer/freshness/independent-revocation proof remains open and
 cannot depend on deleted user credentials.
 
@@ -162,7 +172,7 @@ not browser receipt. Admin is excluded and remains a separate identity/audience.
 
 ## Verification
 
-`npm run test:bff`: 40 passing **synthetic state-model and in-process Web
+`npm run test:bff`: 51 passing **synthetic state-model and in-process Web
 Request/Response handler tests**. Includes separate audience/caller checks,
 payload-authority rejection, duplicate dispatch, lost reservation/Auth/custody
 acknowledgements, history vs validity, anonymous separation, expiry/no fallback,

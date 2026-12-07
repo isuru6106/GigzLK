@@ -7,9 +7,11 @@ Foundation: `feat/member1-marketplace-foundation`, commits `776e5ae` / `d99f767`
 CI jobs passed. BFF implementation `6ef0c8e` was reviewed in
 [PR #272](https://github.com/isuru6106/GigzLK/pull/272), then merged by `isuru6106`
 into the foundation branch at `9ce0817`, before the foundation's main merge.
-Current follow-up: `feat/member1-bff-pre-admission`, base main `84ba403`.
+Previous follow-up: `feat/member1-bff-pre-admission`, base main `84ba403`.
 Published implementation `3a47200`: [review PR #275](https://github.com/isuru6106/GigzLK/pull/275),
 created as draft for the proposed sequence.
+PR #275 is now merged by the repository owner. Current follow-up:
+`feat/member1-admission-fence-recovery`, base main/Auth fence `a27a51f` (PR #280).
 Source merge does not establish live integration or approval of security gates.
 
 Statuses: NOT_STARTED / IN_PROGRESS / BLOCKED / MOCKED / LOCALLY_TESTED /
@@ -30,6 +32,7 @@ MERGED / LIVE_INTEGRATED. Local checks never establish live integration.
 | M1-AUTH-03 | Candidate BFF orchestration and denial-only routes | demo-critical | LOCALLY_TESTED | Candidate ports / Member 1; accepting adapters blocked by Members 1/2/4 review | Explicit request/response mapping; original operation, context-bound CSRF, uncertainty and disable/reconcile ordering; no cookies or live transport | Clean install/types/lint/build; 25 synthetic model/handler tests + 12 Playwright executions passed; hosted PR #272 jobs pass; no DB atomicity/browser-delivery claim |
 | M1-AUTH-04 | Session/reference inventory and Auth review | demo-critical | IN_PROGRESS | Joint review / Members 1/2/4 | Exact sources/stores/writers/retention/recreation gaps; Auth retirement remains gated | Matrix/inventory in PR #272; technical reply posted to PR #266 comment 7481418547; owner approval pending |
 | M1-AUTH-05 | Proposed pre-admission interface split | demo-critical | LOCALLY_TESTED | Member 1 implementation; joint sequence/wire/proof review Members 1/2/4 | BFF intent before Auth; namespace/epoch/component before reservation; attempt association before verification; no secret retention/replacement | Clean install/types/lint/build; 40 synthetic tests + 12 Playwright executions pass; no durable implementation or live enablement; joint approval pending |
+| M1-AUTH-06 | Isolated admission-fence recovery mapping | demo-critical | LOCALLY_TESTED | Member 1; Auth primitive Member 2; grant/wire/custody/restore joint review | Exact retained original scope confirmation only after separate worker authority, current claim and durable local-disable proof; uncertain work remains pending | Auth PR #280 source reviewed, nine hosted checks verified; clean install/types/lint/build, 51 model/handler tests + 12 Playwright executions pass; adapters deny; no real BFF durability proof |
 | M1-AUTH-02 | Registration/email verification UI | important | NOT_STARTED | Reviewed BFF mapping / Members 1/2/4 | Fragment memory-only, removed immediately, explicit submit/retry, no session | Auth source exists; BFF mapping not connected |
 | M1-API-01 | Browse/profile/application/offer/contract adapters | demo-critical | BLOCKED | Live authority and routes / Member 2 | Reviewed wire mapping and one authorised journey | Marketplace source exists; production business routes disabled |
 | M1-OPS-01 | Schedule/attendance/completion screens | demo-critical | NOT_STARTED | Member 3 schemas/authority; UI can be mocked | Timezone/version/conflict/uncertainty preserved; no evidence uploads | Operations README inspected; business routes denied |
