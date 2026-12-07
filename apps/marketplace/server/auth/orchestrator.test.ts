@@ -1,95 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MarketplaceAuth, sameBinding } from './orchestrator.ts';
+import { MarketplaceAuth } from './orchestrator.ts';
 import { deniedDependencies } from './denied.ts';
 import { createAuthHandlers } from './http.ts';
-import type { Access, Binding, Claim, Dependencies, Grant, Outcome, Selection } from './ports.ts';
-
-// SYNTHETIC state model only: one JS process, no database, encryption, real
-// grants, signatures, cookie delivery or browser ordering guarantees.
-const origin = 'https://marketplace.example.test';
-const now = 1_800_000_000_000;
-const binding: Binding = Object.freeze({ callerIssuer: 'urn:synthetic:marketplace-bff', serviceAudience: 'urn:synthetic:auth-internal', application: 'MARKETPLACE', contextBinding: 'synthetic-original-binding', operationId: 'synthetic-original-operation', attemptId: 'synthetic-original-attempt', epoch: 'synthetic-epoch', generation: 3 });
-const credentials = { email: 'learner@example.test', password: 'synthetic-password-never-real' };
-const access: Access = { binding, audience: 'marketplace', sessionId: 'synthetic-session', accessToken: 'synthetic-access-token-never-real', accessExpiresAt: now + 60_000, sessionExpiresAt: now + 120_000 };
-const authenticated: Grant = { binding, kind: 'AUTHENTICATED', authenticatedContextId: 'synthetic-fresh-authenticated-context' };
-function request(path = '/login', body: unknown = credentials, suppliedOrigin = origin) {
-  return new Request(origin + path, { method: 'POST', headers: { origin: suppliedOrigin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => { resolve = done; });
-  return { promise, resolve };
-}
-function harness() {
-  let record: { binding: Binding; state: 'PENDING' | 'ACTIVE' | 'DISABLED'; reconciliation: boolean } | null = null;
-  let selected: Selection | null = null;
-  let fence = 1;
-  const calls = { login: 0, current: 0, cancel: 0, activate: 0, reserve: 0, payload: 0 };
-  let grant: Grant = { binding, kind: 'ANONYMOUS' };
-  const model = {
-    reserveUncertain: false, activationUncertain: false, disableUncertain: false, keyMissing: false,
-    staleClaim: false, completionUncertain: false, denyRecovery: false,
-    get record() { return record; },
-    recordState() { return record?.state; },
-    get selection() { return selected; },
-    set selection(value: Selection | null) { selected = value; },
-    get grant() { return grant; }, set grant(value: Grant) { grant = value; },
-    supersedeClaim() { fence++; },
-    seed() { record = { binding, state: 'ACTIVE', reconciliation: true }; selected = { ...access, authenticatedContextId: authenticated.authenticatedContextId! }; grant = authenticated; },
-  };
-  const deps: Dependencies = {
-    callerIssuer: binding.callerIssuer, serviceAudience: binding.serviceAudience, now: () => now,
-    authority: {
-      authorize: async () => grant,
-      requireCsrf: async () => {},
-      requirePayloadBinding: async () => { calls.payload++; },
-      requireRecovery: async () => { if (model.denyRecovery) throw Error('Denied'); },
-    },
-    store: {
-      reserve: async b => {
-        calls.reserve++;
-        if (record) {
-          if (!sameBinding(record.binding, b)) throw Error('Binding changed');
-          return record.state === 'DISABLED' ? 'FENCED' : 'DUPLICATE';
-        }
-        record = { binding: b, state: 'PENDING', reconciliation: true };
-        if (model.reserveUncertain) throw Error('Lost commit acknowledgement');
-        return 'RESERVED';
-      },
-      activate: async (b, value) => {
-        calls.activate++;
-        if (model.keyMissing) throw Error('Key unavailable');
-        if (!record || record.state !== 'PENDING' || !sameBinding(b, record.binding)) return 'FENCED';
-        record.state = 'ACTIVE';
-        selected = { ...value, authenticatedContextId: authenticated.authenticatedContextId! };
-        return model.activationUncertain ? 'UNCERTAIN' : 'COMMITTED';
-      },
-      select: async g => selected && g.kind === 'AUTHENTICATED' && g.authenticatedContextId === selected.authenticatedContextId && record?.state === 'ACTIVE' ? selected : null,
-      disable: async g => {
-        if (!record || !sameBinding(g.binding, record.binding)) throw Error('Unresolved');
-        record.state = 'DISABLED'; record.reconciliation = true; selected = null;
-        return model.disableUncertain ? 'UNCERTAIN' : 'COMMITTED';
-      },
-      claim: async b => ({ binding: b, jobId: 'synthetic-job', fence }),
-      isCurrentClaim: async claim => !model.staleClaim && claim.fence === fence && !!record?.reconciliation,
-      complete: async claim => {
-        if (model.completionUncertain) throw Error('Lost commit acknowledgement');
-        if (claim.fence !== fence || !record?.reconciliation) return false;
-        record.reconciliation = false;
-        return true;
-      },
-    },
-    auth: {
-      login: async () => { calls.login++; return access; },
-      current: async () => { calls.current++; return { audience: 'marketplace', sessionId: access.sessionId, status: 'ACTIVE' }; },
-      lookup: async () => ({ attemptId: binding.attemptId, attemptState: 'COMMITTED', session: { sessionId: access.sessionId, validity: 'INVALID' } }),
-      cancel: async b => { calls.cancel++; return { attemptId: b.attemptId, status: 'AUTH_ATTEMPT_CANCELLED' }; },
-    },
-  };
-  return { model, calls, deps, api: new MarketplaceAuth(deps) };
-}
-
+import type { Claim, Grant, Outcome, PreAdmissionBinding } from './ports.ts';
+import { origin, now, binding, preBinding, credentials, access, authenticated, request, deferred, harness } from './test-model.ts';
 test('production ports deny every authority, store and Auth action', async () => {
   for (const group of [deniedDependencies.authority, deniedDependencies.store, deniedDependencies.auth]) {
     for (const method of Object.values(group)) await assert.rejects(() => method());
@@ -101,9 +16,9 @@ test('production ports deny every authority, store and Auth action', async () =>
 });
 
 test('application, caller and assertion-service audience are checked separately', async () => {
-  for (const change of [{ application: 'ADMIN' }, { callerIssuer: 'other-bff' }, { serviceAudience: 'marketplace' }, { serviceAudience: 'other-auth' }, { generation: -1 }]) {
+  for (const change of [{ application: 'ADMIN' }, { callerIssuer: 'other-bff' }, { serviceAudience: 'marketplace' }, { serviceAudience: 'other-auth' }, { selectionGeneration: -1 }]) {
     const h = harness();
-    h.model.grant = { ...h.model.grant, binding: { ...binding, ...change } as Binding };
+    h.model.grant = { kind: 'ANONYMOUS', binding: { ...preBinding, ...change } as PreAdmissionBinding };
     assert.equal((await h.api.login(request(), credentials)).status, 503);
     assert.equal(h.calls.reserve, 0); assert.equal(h.calls.login, 0);
   }
@@ -129,10 +44,10 @@ test('two synthetic replicas/tabs share one reservation; duplicates cannot issue
   assert.equal(JSON.stringify(h.model.record).includes(credentials.password), false);
 });
 
-test('same operation cannot be rebound to another context, attempt, generation or epoch', async () => {
-  for (const change of [{ contextBinding: 'other' }, { attemptId: 'other' }, { epoch: 'other' }, { generation: 4 }]) {
+test('same operation cannot be rebound to another context, operation, generation or BFF epoch', async () => {
+  for (const change of [{ contextBinding: 'other' }, { operationId: 'other' }, { bffEpoch: 'other' }, { selectionGeneration: 4 }]) {
     const h = harness(); await h.api.login(request(), credentials);
-    h.model.grant = { ...h.model.grant, binding: { ...binding, ...change } };
+    h.model.grant = { kind: 'ANONYMOUS', binding: { ...preBinding, ...change } };
     assert.equal((await h.api.login(request(), credentials)).code, 'SIGN_IN_UNCONFIRMED');
     assert.equal(h.calls.login, 1);
   }
@@ -151,7 +66,7 @@ test('lost Auth response preserves original unresolved record and never retries 
   const h = harness();
   h.deps.auth.login = async () => { h.calls.login++; throw Error('Lost after Auth commit'); };
   assert.equal((await h.api.login(request(), credentials)).code, 'SIGN_IN_UNCONFIRMED');
-  assert.equal(h.model.record?.binding.attemptId, binding.attemptId);
+  assert.equal(h.model.record?.association?.admission.attemptId, binding.admission.attemptId);
   assert.equal(h.model.record?.reconciliation, true);
   await h.api.login(request(), credentials);
   assert.equal(h.calls.login, 1); assert.equal(h.calls.activate, 0);
@@ -161,7 +76,7 @@ test('uncertain custody commit, missing key and wrong-bound issuance produce no 
   for (const failure of ['uncertain', 'key', 'binding', 'expired'] as const) {
     const h = harness();
     h.model.activationUncertain = failure === 'uncertain'; h.model.keyMissing = failure === 'key';
-    if (failure === 'binding') h.deps.auth.login = async () => ({ ...access, binding: { ...binding, attemptId: 'other' } });
+    if (failure === 'binding') h.deps.auth.login = async () => ({ ...access, binding: { ...binding, admission: { ...binding.admission, attemptId: 'other' } } });
     if (failure === 'expired') h.deps.auth.login = async () => ({ ...access, accessExpiresAt: now });
     assert.equal((await h.api.login(request(), credentials)).code, 'SIGN_IN_UNCONFIRMED');
     assert.equal(h.model.record?.reconciliation, true);
@@ -171,7 +86,7 @@ test('uncertain custody commit, missing key and wrong-bound issuance produce no 
 test('anonymous/recovery contexts cannot select later authenticated credentials', async () => {
   const h = harness(); await h.api.login(request(), credentials);
   for (const kind of ['ANONYMOUS', 'RECOVERY'] as const) {
-    h.model.grant = { binding, kind };
+    h.model.grant = kind === 'ANONYMOUS' ? { binding: preBinding, kind } : { binding, kind };
     assert.equal((await h.api.session(new Request(origin))).status, 503);
     assert.equal(h.calls.current, 0);
   }
@@ -200,6 +115,7 @@ test('read-time expiry, wrong Auth session and unavailable selection never fall 
 
 test('historical committed outcome and current INVALID validity stay separate', async () => {
   const h = harness();
+  h.model.grant = { binding, kind: 'RECOVERY' };
   const result = await h.api.history(new Request(origin));
   assert.deepEqual(result, { attemptState: 'COMMITTED', currentValidity: 'INVALID' });
   assert.equal(h.calls.login, 0); assert.equal(h.calls.reserve, 0);
@@ -208,6 +124,7 @@ test('historical committed outcome and current INVALID validity stay separate', 
 test('missing, denied, unavailable and wrong-bound outcome never authorise replacement', async () => {
   for (const failure of ['missing', 'denied', 'unavailable', 'wrong']) {
     const h = harness();
+    h.model.grant = { binding, kind: 'RECOVERY' };
     h.deps.auth.lookup = async () => {
       if (failure !== 'wrong') throw Error(failure);
       return { attemptId: 'wrong', attemptState: 'CANCELLED', session: null };
@@ -281,7 +198,7 @@ test('HTTP defaults deny, set no-store and never emit cookies or secrets', async
     assert.equal(response.status, 503); assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.has('set-cookie'), false);
     const text = await response.text();
-    for (const secret of [credentials.password, credentials.email, access.accessToken, binding.attemptId]) assert.equal(text.includes(secret), false);
+    for (const secret of [credentials.password, credentials.email, access.accessToken, binding.admission.attemptId]) assert.equal(text.includes(secret), false);
   }
 });
 
@@ -319,7 +236,7 @@ test('logout rejects body selectors before disabling and malformed UTF-8 cannot 
   const handlers = createAuthHandlers(h.deps, origin);
   assert.equal((await handlers.logout(request('/logout', { attemptId: 'browser-picked' }))).status, 400);
   assert.equal(h.model.recordState(), 'ACTIVE'); assert.equal(h.calls.cancel, 0);
-  h.model.grant = { binding, kind: 'ANONYMOUS' };
+  h.model.grant = { binding: preBinding, kind: 'ANONYMOUS' };
   const invalid = new Request(origin + '/login', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: new Uint8Array([0xff]) });
   assert.equal((await handlers.login(invalid)).status, 400); assert.equal(h.calls.login, 0);
 });
@@ -358,5 +275,5 @@ test('an unconfigured/invalid origin or unsupported method never reaches login',
 });
 
 // Ensures the metadata adapter type remains separate from credentials.
-const historicalExample: Outcome = { attemptId: binding.attemptId, attemptState: 'CANCELLED', session: null };
+const historicalExample: Outcome = { attemptId: binding.admission.attemptId, attemptState: 'CANCELLED', session: null };
 assert.equal('accessToken' in historicalExample, false);

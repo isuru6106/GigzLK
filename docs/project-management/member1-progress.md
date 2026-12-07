@@ -1,12 +1,10 @@
 # Member 1 progress
 
-Current update: 7 December 2026. Foundation [PR #270](https://github.com/isuru6106/GigzLK/pull/270)
-is open; both hosted frontend jobs passed. Current branch:
-`feat/member1-marketplace-foundation`. `isuru6106` merged the initially stacked
-[PR #272](https://github.com/isuru6106/GigzLK/pull/272) into this foundation branch
-at `9ce0817`; it is not a merge to main. BFF implementation is `6ef0c8e`, with
-both hosted jobs passed. See the final
-section for the BFF candidate and its explicit live-integration blockers.
+Current update: 7 December 2026. Repository owner merged foundation
+[PR #270](https://github.com/isuru6106/GigzLK/pull/270) into main at `1d1fc23`.
+Current branch: `feat/member1-bff-pre-admission`, based on main `84ba403`.
+The latest section records Member 2's proposed sequence and the default-denying
+follow-up. Source merge does not approve live Auth or session retirement.
 
 ## Starting baseline — 7 December 2026
 
@@ -194,3 +192,48 @@ PR #272 is merged into its branch, not main. Do not merge automatically. Next pr
 of the admission/wire/authority/continuity/store/key/restore gates, followed by
 real disposable persistence tests once the mechanism is approved. Additional
 mock screens are lower priority under the user's latest instruction.
+
+## Proposed pre-admission follow-up — 7 December 2026
+
+- Reinspected clean branch, instructions, refs and PR state. PR #270 is now merged
+  by the repository owner; new main `84ba403` also includes Member 4 badge/media
+  work. Created `feat/member1-bff-pre-admission` from that main, with no overwrite
+  or backend edits. Previous progress sections retain their historical evidence.
+- Member 2 supports default denial but calls the sequence **proposed for joint
+  review**, not enablement. No proof, cookie, transport or retirement gate waived.
+- Split pre-admission BFF operation (`PreAdmissionBinding`) from prepared Auth
+  admission (`AdmissionBinding`) and returned attempt association (`Binding`).
+  BFF operationId/bffEpoch/selectionGeneration/operationFence are distinct from
+  Auth namespaceId/epoch/attemptComponent/attemptId.
+- Candidate `login` now orders: BFF reserve with recovery intent; Auth namespace;
+  one original component; persist namespace/epoch/component; Auth reservation;
+  consume once; persist returned attempt association; separate payload authority;
+  verification/issuance. Each uncertain step stops without replacing/retrying.
+- Admission authorization and verificationClaim remain separate transient
+  server-only adapter results. Neither enters store/claim inputs. Explicit
+  snapshots strip extra metadata fields and prevent adapter result mutation
+  during association from redirecting verification. No new Date wire mapping.
+- Historical disclosure and CANCEL_LOGIN have distinct authority checks;
+  unassociated reconciliation remains unresolved with no invented status lookup,
+  reconsumption, cancellation confirmation or new attempt. Independent worker
+  identity/issuer/scope/freshness/revocation still needs an accepting review.
+- Extracted test-only model to `server/auth/test-model.ts`; added focused
+  `pre-admission.test.ts`. Final **40** synthetic model/handler tests pass,
+  plus typecheck, zero-warning lint, production build and 12 Playwright executions
+  (8 browser journeys, 2 mapping tests, 2 real Next-route denial HTTP checks).
+  Clean `npm ci` passed with zero audit vulnerabilities. Initial test-only union
+  narrowing errors were corrected; no tests skipped. Added a final custody
+  allowlist case, then reran all source checks. No real database atomicity,
+  cryptography, transport or browser
+  ordering guarantee is established by this single-process model.
+- Updated matrix, reference inventory, setup and trackers. Real persistence,
+  accepting caller/context/payload proof, Auth transports/Date serialization,
+  browser delivery, workers/keys/restore remain blocked for joint review.
+- Production client-asset scan found no BFF server or synthetic secret markers.
+  Auth subtree is unchanged against the reviewed `8f23b64`; no backend, Admin,
+  infrastructure, ML or dependency versions changed in this follow-up.
+  Relevant staged scope and whitespace were inspected before commit.
+
+Resume on the pre-admission branch; use the existing Windows environment helper
+and Marketplace checks. Review this proposed sequence before implementing real
+storage/transport. The partial inventory still cannot approve session retirement.

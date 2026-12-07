@@ -1,29 +1,37 @@
 import 'server-only';
 
-// Candidate server-only ports. No accepting authority, persistence or wire
-// adapter is implemented. These types do not approve a delivery protocol.
-// Binding starts from an already-admitted, independently authorised attempt.
-// New admission/bootstrap is NOT implemented by these ports. An accepting
-// adapter must not manufacture an attempt or admit one before durable BFF
-// operation reservation; a reviewed pre-admission interface is still needed.
-export type Binding = Readonly<{
+// PROPOSED joint-review sequence only. All production ports still deny.
+// BFF coordination fields never stand in for Auth admission identifiers.
+export type PreAdmissionBinding = Readonly<{
   callerIssuer: string;
   serviceAudience: string;
   application: 'MARKETPLACE';
   contextBinding: string;
   operationId: string;
-  attemptId: string;
-  epoch: string;
-  generation: number;
+  bffEpoch: string;
+  selectionGeneration: number;
+  operationFence: number;
 }>;
-export type Grant = Readonly<{
-  binding: Binding;
-  kind: 'ANONYMOUS' | 'AUTHENTICATED' | 'RECOVERY';
-  authenticatedContextId?: string;
+export type AuthNamespace = Readonly<{ namespaceId: string; epoch: string }>;
+export type AdmissionBinding = PreAdmissionBinding & Readonly<{
+  admission: AuthNamespace & Readonly<{ attemptComponent: string }>;
 }>;
+// Non-secret persisted original association. verificationClaim is NOT metadata.
+export type Binding = PreAdmissionBinding & Readonly<{
+  admission: AuthNamespace & Readonly<{ attemptComponent: string; attemptId: string }>;
+}>;
+export type Grant =
+  | Readonly<{ binding: PreAdmissionBinding; kind: 'ANONYMOUS' }>
+  | Readonly<{ binding: Binding; kind: 'AUTHENTICATED'; authenticatedContextId: string }>
+  | Readonly<{ binding: Binding; kind: 'RECOVERY' }>;
 export type Credentials = Readonly<{ email: string; password: string }>;
 export type Action = 'LOGIN' | 'SESSION' | 'LOGOUT' | 'HISTORY';
-export type Claim = Readonly<{ binding: Binding; jobId: string; fence: number }>;
+export type RecoveryAction = 'READ_LOGIN_OUTCOME' | 'CANCEL_LOGIN';
+export type Claim = Readonly<{
+  binding: PreAdmissionBinding | AdmissionBinding | Binding;
+  jobId: string;
+  fence: number;
+}>;
 export type Access = Readonly<{
   binding: Binding;
   audience: 'marketplace';
@@ -39,40 +47,60 @@ export type Outcome = Readonly<{
   session: Readonly<{ sessionId: string; validity: 'VALID' | 'INVALID' }> | null;
 }>;
 export interface Authority {
-  // Independently validates browser continuity, exact context/action grants,
-  // persisted associations and current permission. Identifiers are not proof.
+  // Validate original context/action, persisted associations and current grants;
+  // LOGIN resolution must not admit an Auth attempt or mutate Auth state.
   authorize(request: Request, action: Action): Promise<Grant>;
-  // Must validate CSRF against THIS resolved original context/action, not an
+  // Validate CSRF against THIS resolved original context/action, never an
   // independently re-resolved anonymous identifier.
   requireCsrf(request: Request, action: 'LOGIN' | 'LOGOUT', grant: Grant): Promise<void>;
   requirePayloadBinding(grant: Grant, credentials: Credentials): Promise<void>;
-  // Separate worker grant: issuer/resource/action/freshness/revocation. Must
-  // remain independently verifiable after user credentials are deleted.
-  requireRecovery(claim: Claim): Promise<void>;
+  // Separate proof for the persisted admitted association and exact payload.
+  // Neither a snapshot nor spending a verification claim supplies this proof.
+  requireVerificationBinding(binding: Binding, credentials: Credentials): Promise<void>;
+  requireHistoricalDisclosure(grant: Grant): Promise<void>;
+  // Independent worker identity + issuer, action/resource, freshness and
+  // revocation must remain verifiable after user credentials are deleted.
+  requireRecovery(claim: Claim, action: RecoveryAction): Promise<void>;
 }
 export interface CustodyStore {
-  // MUST atomically reserve immutable original binding + unresolved recovery
-  // intent before dispatch, even if its commit acknowledgement is lost.
-  // Only the first reservation wins; never retain credential payloads.
-  reserve(binding: Binding): Promise<'RESERVED' | 'DUPLICATE' | 'FENCED'>;
-  // MUST check epoch/generation/fence/expiry and use reviewed authenticated
-  // encryption/runtime keys. Fresh authenticated context only; no anonymous
-  // alias. Unknown commit returns UNCERTAIN. No implementation provided.
+  // Atomically persist the original BFF operation + unresolved recovery intent
+  // BEFORE any Auth namespace/admission request; never persist payload/secrets.
+  reserve(binding: PreAdmissionBinding): Promise<'RESERVED' | 'DUPLICATE' | 'FENCED'>;
+  // Persist namespace/epoch/original component before requesting admission.
+  // Conditional on the same live BFF operation/fence; never replace identifiers.
+  prepareAdmission(binding: AdmissionBinding): Promise<'COMMITTED' | 'FENCED' | 'UNCERTAIN'>;
+  // Persist returned attempt association BEFORE verification. No secret input.
+  associateAttempt(binding: Binding): Promise<'COMMITTED' | 'FENCED' | 'UNCERTAIN'>;
+  // Reviewed encryption/keys, fresh authenticated context, read-time expiry
+  // and conditional epoch/generation/fence checks are required, not implemented.
   activate(binding: Binding, access: Access): Promise<'COMMITTED' | 'FENCED' | 'UNCERTAIN'>;
   select(grant: Grant): Promise<Selection | null>;
-  // Atomic disable + fencing + conditional ciphertext deletion + durable job.
-  // Must be idempotent on the original binding; never recreate missing records.
+  // Atomic disable/fence + conditional ciphertext deletion + durable job.
+  // Idempotent on the original association; never recreate missing records.
   disable(grant: Grant): Promise<'COMMITTED' | 'UNCERTAIN'>;
   claim(binding: Binding): Promise<Claim | null>;
   isCurrentClaim(claim: Claim): Promise<boolean>;
-  // Conditional completion only. False/throw means unresolved, never success.
+  // Conditional fenced completion only; false/throw stays unresolved.
+  // Reconciliation cannot install credentials or reactivate contexts.
   complete(claim: Claim): Promise<boolean>;
 }
+// These are server-domain adapter results, NOT implemented HTTP schemas.
+// No internal Date serialization is agreed or introduced by these types.
+export type AdmissionAuthorization = Readonly<{ binding: AdmissionBinding; authorization: string }>;
+export type Consumption =
+  | Readonly<{ status: 'ADMITTED'; binding: Binding; verificationClaim: string }>
+  | Readonly<{ status: 'EXISTING'; binding: Binding }>;
 export interface AuthPort {
-  // Future adapter must validate service assertion audience independently of
-  // application audience, signature/issuer/token binding and exact original
-  // admission/payload authority. No network adapter or endpoint invented here.
-  login(binding: Binding, credentials: Credentials): Promise<Access | 'INVALID_CREDENTIALS'>;
+  // Future transports must independently validate service assertion audience,
+  // identity/permission and exact original context/payload authority; identifiers
+  // are not proof. Validate token signature/issuer/session binding for access.
+  // No HTTP route, assertion signer or credential-bearing transport is provided.
+  namespace(binding: PreAdmissionBinding): Promise<AuthNamespace>;
+  reserveAdmission(binding: AdmissionBinding): Promise<AdmissionAuthorization>;
+  consumeAdmission(binding: AdmissionBinding, authorization: string): Promise<Consumption>;
+  // namespaceId, epoch, attemptComponent and attemptId are in Binding.admission;
+  // verificationClaim is transient and passed separately, never to the store.
+  login(binding: Binding, verificationClaim: string, credentials: Credentials): Promise<Access | 'INVALID_CREDENTIALS'>;
   current(binding: Binding, accessToken: string): Promise<{
     audience: 'marketplace'; sessionId: string; status: 'ACTIVE' | 'INVALID';
   }>;
@@ -84,6 +112,7 @@ export interface Dependencies {
   store: CustodyStore;
   auth: AuthPort;
   now(): number;
+  newAttemptComponent(): string;
   callerIssuer: string;
   serviceAudience: string;
 }

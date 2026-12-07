@@ -1,15 +1,35 @@
 import 'server-only';
-import type { Access, Binding, Claim, Credentials, Dependencies, Grant, Selection } from './ports.ts';
+import type { Access, AdmissionBinding, Binding, Claim, Credentials, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
 
 export type Result = Readonly<{ status: number; code: string }>;
 const unavailable = (): Result => ({ status: 503, code: 'AUTH_UNAVAILABLE' });
 const unconfirmed = (): Result => ({ status: 503, code: 'SIGN_IN_UNCONFIRMED' });
 const pending = (): Result => ({ status: 202, code: 'BFF_ACCESS_DISABLED_AUTH_REVOCATION_PENDING' });
-export function sameBinding(a: Binding, b: Binding): boolean {
+export function sameOperation(a: PreAdmissionBinding, b: PreAdmissionBinding): boolean {
   return a.callerIssuer === b.callerIssuer && a.serviceAudience === b.serviceAudience &&
     a.application === b.application && a.contextBinding === b.contextBinding &&
-    a.operationId === b.operationId && a.attemptId === b.attemptId &&
-    a.epoch === b.epoch && a.generation === b.generation;
+    a.operationId === b.operationId && a.bffEpoch === b.bffEpoch &&
+    a.selectionGeneration === b.selectionGeneration && a.operationFence === b.operationFence;
+}
+export function sameAdmission(a: AdmissionBinding, b: AdmissionBinding): boolean {
+  return sameOperation(a, b) && a.admission.namespaceId === b.admission.namespaceId &&
+    a.admission.epoch === b.admission.epoch && a.admission.attemptComponent === b.admission.attemptComponent;
+}
+export function sameBinding(a: Binding, b: Binding): boolean {
+  return sameAdmission(a, b) && a.admission.attemptId === b.admission.attemptId;
+}
+function snapshotOperation(b: PreAdmissionBinding): PreAdmissionBinding {
+  return Object.freeze({ callerIssuer: b.callerIssuer, serviceAudience: b.serviceAudience,
+    application: b.application, contextBinding: b.contextBinding, operationId: b.operationId,
+    bffEpoch: b.bffEpoch, selectionGeneration: b.selectionGeneration, operationFence: b.operationFence });
+}
+function associated(b: Claim['binding']): b is Binding {
+  return 'admission' in b && 'attemptId' in b.admission && typeof b.admission.attemptId === 'string' && !!b.admission.attemptId;
+}
+function snapshotBinding(b: Binding): Binding {
+  return Object.freeze({ ...snapshotOperation(b), admission: Object.freeze({
+    namespaceId: b.admission.namespaceId, epoch: b.admission.epoch,
+    attemptComponent: b.admission.attemptComponent, attemptId: b.admission.attemptId }) });
 }
 
 export class MarketplaceAuth {
@@ -21,10 +41,19 @@ export class MarketplaceAuth {
     if (b.application !== 'MARKETPLACE' || b.callerIssuer !== this.deps.callerIssuer ||
       b.serviceAudience !== this.deps.serviceAudience || !b.serviceAudience ||
       ['MARKETPLACE', 'marketplace', 'admin', 'ADMIN'].includes(b.serviceAudience) ||
-      !b.contextBinding || !b.operationId || !b.attemptId || !b.epoch ||
-      !Number.isSafeInteger(b.generation) || b.generation < 0) throw new Error('Denied');
-    // Snapshot adapter-owned metadata before asynchronous calls.
-    return Object.freeze({ ...grant, binding: Object.freeze({ ...b }) });
+      !b.contextBinding || !b.operationId || !b.bffEpoch ||
+      !Number.isSafeInteger(b.selectionGeneration) || b.selectionGeneration < 0 ||
+      !Number.isSafeInteger(b.operationFence) || b.operationFence < 0) throw new Error('Denied');
+    if (grant.kind === 'ANONYMOUS') {
+      if ('admission' in b) throw new Error('Pre-admission required');
+      return Object.freeze({ kind: 'ANONYMOUS', binding: snapshotOperation(b) });
+    }
+    const admitted = grant.binding;
+    if (!associated(admitted) || !admitted.admission.namespaceId || !admitted.admission.epoch || !admitted.admission.attemptComponent)
+      throw new Error('Denied');
+    return grant.kind === 'AUTHENTICATED'
+      ? Object.freeze({ kind: 'AUTHENTICATED', binding: snapshotBinding(admitted), authenticatedContextId: grant.authenticatedContextId })
+      : Object.freeze({ kind: 'RECOVERY', binding: snapshotBinding(admitted) });
   }
 
   private validAccess(binding: Binding, access: Access): boolean {
@@ -47,13 +76,32 @@ export class MarketplaceAuth {
       reservationAttempted = true;
       const reservation = await this.deps.store.reserve(grant.binding);
       if (reservation !== 'RESERVED') return { status: 409, code: 'SIGN_IN_RECOVERY_REQUIRED' };
-      // Exactly one invocation: no automatic verification, issuance or
-      // transport retry. The durable reservation already preserves recovery.
-      const issued = await this.deps.auth.login(grant.binding, payload);
+      // Proposed sequence: every state-changing handoff is preceded by durable
+      // original references. Any uncertainty stops this invocation, without a
+      // new component, consumption retry, secret replay or password dispatch.
+      const namespace = await this.deps.auth.namespace(grant.binding);
+      if (!namespace.namespaceId || !namespace.epoch) return unconfirmed();
+      const component = this.deps.newAttemptComponent();
+      if (!component) return unconfirmed();
+      const prepared: AdmissionBinding = Object.freeze({ ...grant.binding,
+        admission: Object.freeze({ namespaceId: namespace.namespaceId, epoch: namespace.epoch, attemptComponent: component }) });
+      if (await this.deps.store.prepareAdmission(prepared) !== 'COMMITTED') return unconfirmed();
+      const authorization = await this.deps.auth.reserveAdmission(prepared);
+      if (!sameAdmission(prepared, authorization.binding) || !authorization.authorization) return unconfirmed();
+      const consumed = await this.deps.auth.consumeAdmission(prepared, authorization.authorization);
+      if (!sameAdmission(prepared, consumed.binding) || !associated(consumed.binding)) return unconfirmed();
+      const admitted = snapshotBinding(consumed.binding);
+      const verificationClaim = consumed.status === 'ADMITTED' ? consumed.verificationClaim : null;
+      if (await this.deps.store.associateAttempt(admitted) !== 'COMMITTED') return unconfirmed();
+      if (!verificationClaim) return unconfirmed();
+      await this.deps.authority.requireVerificationBinding(admitted, payload);
+      const issued = await this.deps.auth.login(admitted, verificationClaim, payload);
       if (issued === 'INVALID_CREDENTIALS') return { status: 401, code: 'INVALID_CREDENTIALS' };
-      const access = Object.freeze({ ...issued, binding: Object.freeze({ ...issued.binding }) });
-      if (!this.validAccess(grant.binding, access)) return unconfirmed();
-      const committed = await this.deps.store.activate(grant.binding, access);
+      const access: Access = Object.freeze({ binding: snapshotBinding(issued.binding),
+        audience: issued.audience, sessionId: issued.sessionId, accessToken: issued.accessToken,
+        accessExpiresAt: issued.accessExpiresAt, sessionExpiresAt: issued.sessionExpiresAt });
+      if (!this.validAccess(admitted, access)) return unconfirmed();
+      const committed = await this.deps.store.activate(admitted, access);
       if (committed !== 'COMMITTED') return unconfirmed();
       // Custody is not browser delivery. This candidate deliberately has NO
       // cookie writer or login-success response, even with accepting test ports.
@@ -77,7 +125,7 @@ export class MarketplaceAuth {
       if (grant.kind !== 'AUTHENTICATED' || !grant.authenticatedContextId) return unavailable();
       const value = await this.deps.store.select(grant);
       if (!this.validSelection(grant, value)) return { status: 401, code: 'SESSION_UNAVAILABLE' };
-      const selected = Object.freeze({ ...value, binding: Object.freeze({ ...value.binding }) });
+      const selected = Object.freeze({ ...value, binding: snapshotBinding(value.binding) });
       const current = await this.deps.auth.current(grant.binding, selected.accessToken);
       if (current.status !== 'ACTIVE' || current.audience !== 'marketplace' || current.sessionId !== selected.sessionId)
         return { status: 401, code: 'SESSION_UNAVAILABLE' };
@@ -93,8 +141,10 @@ export class MarketplaceAuth {
   // Its result never authorizes replacement, including INVALID/missing states.
   async history(request: Request) {
     const grant = this.checked(await this.deps.authority.authorize(request, 'HISTORY'));
+    if (grant.kind === 'ANONYMOUS') throw new Error('Historical authority required');
+    await this.deps.authority.requireHistoricalDisclosure(grant);
     const outcome = await this.deps.auth.lookup(grant.binding);
-    if (outcome.attemptId !== grant.binding.attemptId) throw new Error('Unresolved');
+    if (outcome.attemptId !== grant.binding.admission.attemptId) throw new Error('Unresolved');
     return { attemptState: outcome.attemptState, currentValidity: outcome.session?.validity ?? null };
   }
 
@@ -117,7 +167,7 @@ export class MarketplaceAuth {
       if (result !== 'COMMITTED') return { status: 503, code: 'LOGOUT_UNCONFIRMED' };
       disabled = true;
       const claim = await this.deps.store.claim(grant.binding);
-      if (!claim || !sameBinding(claim.binding, grant.binding)) return pending();
+      if (!claim || !associated(claim.binding) || !sameBinding(claim.binding, grant.binding)) return pending();
       return await this.reconcile(claim) ? { status: 200, code: 'LOGOUT_COMPLETE' } : pending();
     } catch {
       return disabled ? pending() : disablingAttempted ? { status: 503, code: 'LOGOUT_UNCONFIRMED' } : unavailable();
@@ -126,13 +176,18 @@ export class MarketplaceAuth {
 
   async reconcile(claim: Claim): Promise<boolean> {
     try {
-      claim = Object.freeze({ ...claim, binding: Object.freeze({ ...claim.binding }) });
-      this.checked({ kind: 'RECOVERY', binding: claim.binding });
+      // Unassociated admission uncertainty has no reviewed recovery transport.
+      // Keep its durable intent unresolved; never consume again or invent an ID.
+      const original = claim.binding;
+      if (!associated(original)) return false;
+      const binding = snapshotBinding(original);
+      claim = Object.freeze({ jobId: claim.jobId, fence: claim.fence, binding });
+      this.checked({ kind: 'RECOVERY', binding });
       if (!Number.isSafeInteger(claim.fence) || claim.fence < 0 || !claim.jobId) return false;
-      await this.deps.authority.requireRecovery(claim);
+      await this.deps.authority.requireRecovery(claim, 'CANCEL_LOGIN');
       if (!await this.deps.store.isCurrentClaim(claim)) return false;
-      const cancelled = await this.deps.auth.cancel(claim.binding);
-      if (cancelled.attemptId !== claim.binding.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
+      const cancelled = await this.deps.auth.cancel(binding);
+      if (cancelled.attemptId !== binding.admission.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
       return await this.deps.store.complete(claim);
     } catch { return false; }
   }

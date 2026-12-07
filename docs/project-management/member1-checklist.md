@@ -3,11 +3,12 @@
 Owner: Member 1. Updated: 7 December 2026 (Asia/Colombo).
 Baseline: `595be1f1863ebd3c6bd88cea501a2692b3ec8f5f5a8d51fbbf3b2a1511cc8772`.
 Foundation: `feat/member1-marketplace-foundation`, commits `776e5ae` / `d99f767`,
-[PR #270](https://github.com/isuru6106/GigzLK/pull/270) open; both hosted frontend
+[PR #270](https://github.com/isuru6106/GigzLK/pull/270) merged to main at `1d1fc23`; both hosted frontend
 CI jobs passed. BFF implementation `6ef0c8e` was reviewed in
 [PR #272](https://github.com/isuru6106/GigzLK/pull/272), then merged by `isuru6106`
-into the foundation branch at `9ce0817`. Current branch is foundation; PR #270
-remains open against main. No main merge or live integration is claimed.
+into the foundation branch at `9ce0817`, before the foundation's main merge.
+Current follow-up: `feat/member1-bff-pre-admission`, base main `84ba403`.
+Source merge does not establish live integration or approval of security gates.
 
 Statuses: NOT_STARTED / IN_PROGRESS / BLOCKED / MOCKED / LOCALLY_TESTED /
 MERGED / LIVE_INTEGRATED. Local checks never establish live integration.
@@ -16,16 +17,17 @@ MERGED / LIVE_INTEGRATED. Local checks never establish live integration.
 |---|---|---|---|---|---|---|
 | M1-SET-01 | Inspect machine and repository | demo-critical | LOCALLY_TESTED | Member 1 | Record baseline, tools, instructions, clean status, conventions | Clean clone; no apps or AGENTS.md; Git/Node/npm/gh versions checked; see progress |
 | M1-SET-02 | Reproducible toolchain and app installs | demo-critical | LOCALLY_TESTED | Member 1 | Pinned versions, two lockfiles, clean npm ci | Both clean installs passed; Node/npm/Git/gh versions checked; Windows helper verified |
-| M1-SET-03 | Publish foundation review branch | important | LOCALLY_TESTED | Member 1 / team review pending | Relevant diff reviewed, checked, committed, pushed, actual PR URL | PR #270 open; both hosted CI jobs passed; not merged |
+| M1-SET-03 | Publish foundation review branch | important | MERGED | Repository owner / Member 1 | Relevant diff reviewed, checked, committed, pushed, actual PR URL | PR #270 merged by owner at 1d1fc23; hosted jobs passed; no live integration |
 | M1-UI-01 | Marketplace navigation and browse/detail | demo-critical | MOCKED | Member 1 | Responsive searchable samples; details, labels, disabled applications | Clean install/types/lint/build; desktop/mobile browse/detail and empty state passed |
 | M1-UI-02 | Worker and Publisher workspace shells | demo-critical | MOCKED | Member 1 | Honest disconnected areas with no account disclosure | Desktop/mobile navigation passed; no live account adapter |
 | M1-UI-03 | Shared visual foundations | important | LOCALLY_TESTED | Member 1 | Mobile layouts, focus states, reusable controls/status/loading | Keyboard focus and overflow checks passed; desktop/mobile PNGs visually reviewed |
 | M1-ADM-01 | Separate Admin foundation | demo-critical | MOCKED | Member 1 | Independent port/build; no fabricated data or privileges | Clean install/types/lint/build; 2 browser tests passed; 503/no-store/no cookie probe passed |
 | M1-ML-01 | Recommendation fixture preview | important | MOCKED | Original fixtures / Member 4; UI / Member 1 | Preserve order, null/zero, unknowns, off-by-default filters, distinct states | Desktop/mobile behavior passed plus unknown-data mapping test; original fixtures unchanged |
-| M1-QA-01 | Frontend tests and CI | demo-critical | LOCALLY_TESTED | Member 1 | Clean installs, typecheck, lint, build, desktop/mobile Chromium | Marketplace 10 tests and Admin 2 passed; CI written, hosted execution not verified |
+| M1-QA-01 | Frontend tests and CI | demo-critical | LOCALLY_TESTED | Member 1 | Clean installs, typecheck, lint, build, desktop/mobile Chromium | Foundation hosted jobs passed; current follow-up clean install/types/lint/build, 40 synthetic BFF tests + 12 Playwright executions passed; hosted follow-up pending |
 | M1-AUTH-01 | Explicit login, session lookup, logout BFF | demo-critical | BLOCKED | Members 1/2/4 | Approved browser continuity, payload authority, delivery, storage/recovery and live routes; no transparent refresh | Current reference slice isolated/default-denying; no live BFF |
 | M1-AUTH-03 | Candidate BFF orchestration and denial-only routes | demo-critical | LOCALLY_TESTED | Candidate ports / Member 1; accepting adapters blocked by Members 1/2/4 review | Explicit request/response mapping; original operation, context-bound CSRF, uncertainty and disable/reconcile ordering; no cookies or live transport | Clean install/types/lint/build; 25 synthetic model/handler tests + 12 Playwright executions passed; hosted PR #272 jobs pass; no DB atomicity/browser-delivery claim |
 | M1-AUTH-04 | Session/reference inventory and Auth review | demo-critical | IN_PROGRESS | Joint review / Members 1/2/4 | Exact sources/stores/writers/retention/recreation gaps; Auth retirement remains gated | Matrix/inventory in PR #272; technical reply posted to PR #266 comment 7481418547; owner approval pending |
+| M1-AUTH-05 | Proposed pre-admission interface split | demo-critical | LOCALLY_TESTED | Member 1 implementation; joint sequence/wire/proof review Members 1/2/4 | BFF intent before Auth; namespace/epoch/component before reservation; attempt association before verification; no secret retention/replacement | Clean install/types/lint/build; 40 synthetic tests + 12 Playwright executions pass; no durable implementation or live enablement; joint approval pending |
 | M1-AUTH-02 | Registration/email verification UI | important | NOT_STARTED | Reviewed BFF mapping / Members 1/2/4 | Fragment memory-only, removed immediately, explicit submit/retry, no session | Auth source exists; BFF mapping not connected |
 | M1-API-01 | Browse/profile/application/offer/contract adapters | demo-critical | BLOCKED | Live authority and routes / Member 2 | Reviewed wire mapping and one authorised journey | Marketplace source exists; production business routes disabled |
 | M1-OPS-01 | Schedule/attendance/completion screens | demo-critical | NOT_STARTED | Member 3 schemas/authority; UI can be mocked | Timezone/version/conflict/uncertainty preserved; no evidence uploads | Operations README inspected; business routes denied |

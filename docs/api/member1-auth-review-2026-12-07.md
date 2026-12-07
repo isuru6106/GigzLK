@@ -1,5 +1,21 @@
 # Member 1 review reply to Member 2 — 7 December 2026
 
+Latest copyable follow-up to Member 2's proposed sequence:
+
+> I have split pre-admission BFF identity from prepared admission and the returned
+> attempt association. The candidate reserves BFF operation/recovery intent
+> first, persists Auth namespace/epoch/original component before admission, and
+> persists the returned attempt before separately authorised verification.
+> Authorization and verificationClaim are transient and excluded from reference
+> records. Uncertainty preserves the original operation with no replacement or
+> reconsumption; unassociated recovery remains unresolved pending its interface.
+> Historical disclosure and cancellation remain separately scoped. Transport,
+> Date serialization, caller/context/payload proof, independent worker grants,
+> delivery/custody/restore and retirement remain review gates. This models your
+> proposed sequence; it is not joint approval or live enablement.
+
+The historical reply below records the initial already-admitted-only candidate.
+
 Publication update after posting: `isuru6106` merged PR #272 into the foundation
 branch at `9ce0817`; PR #270 remains open against main. The reply below records
 the review state at posting. This feature-branch merge does not approve the

@@ -6,8 +6,10 @@ Member 4 infrastructure/security. **Not an approved live authentication protocol
 Foundation: [PR #270](https://github.com/isuru6106/GigzLK/pull/270), original base
 `d99f767`. BFF implementation `6ef0c8e` was submitted as stacked
 [PR #272](https://github.com/isuru6106/GigzLK/pull/272); `isuru6106` merged it into
-the foundation branch at `9ce0817`. PR #270 remains open against main and now
-contains both increments. This does not approve production authentication.
+the foundation branch at `9ce0817`. PR #270 was subsequently merged by the
+repository owner into main at `1d1fc23`. Follow-up branch
+`feat/member1-bff-pre-admission` starts at main `84ba403`. This does not approve
+production authentication. Member 2's proposed sequence below is for joint review.
 
 ## Source evidence
 
@@ -55,7 +57,7 @@ Browser code vocabulary below is a Member 1 candidate, not an agreed Auth wire.
 
 | Browser operation / BFF route | Actual Auth operation | Authority and request mapping | Safe response / errors | Recovery and enablement |
 |---|---|---|---|---|
-| Explicit login: POST `/api/v1/auth/login` | Internal `MarketplaceLoginWorkflowService.login(proof,input)` only; **no mounted login endpoint** | Exact configured Origin, reviewed CSRF and independently validated original context/payload grant; browser fields **only email,password**. Server resolves original caller/context/attempt binding, separate service audience and MARKETPLACE application. Reserve original operation durably before a single dispatch. | Production 503 AUTH_UNAVAILABLE. Candidate errors: 400 INVALID_REQUEST, 403 ORIGIN_DENIED, 409 SIGN_IN_RECOVERY_REQUIRED, 401 INVALID_CREDENTIALS, 503 SIGN_IN_UNCONFIRMED. Even synthetic custody confirmation returns 503 AUTH_DELIVERY_NOT_ENABLED; no login cookie or authenticated-success claim. | No credential retries/replay or replacement. Require reviewed admission/payload authority, live Auth wire, rate/time budgets, durable encrypted custody and approved continuity/delivery before enablement. |
+| Explicit login: POST `/api/v1/auth/login` | Internal `MarketplaceLoginWorkflowService.login(proof,input)` only; **no mounted login endpoint** | Exact configured Origin, reviewed CSRF and independently validated original context/payload grant; browser fields **only email,password**. Server resolves pre-admission caller/context/BFF binding, separate service audience and MARKETPLACE application. Persist BFF intent before Auth; persist namespace/component before admission and returned attempt before verification, as detailed below. | Production 503 AUTH_UNAVAILABLE. Candidate errors: 400 INVALID_REQUEST, 403 ORIGIN_DENIED, 409 SIGN_IN_RECOVERY_REQUIRED, 401 INVALID_CREDENTIALS, 503 SIGN_IN_UNCONFIRMED. Even synthetic custody confirmation returns 503 AUTH_DELIVERY_NOT_ENABLED; no login cookie or authenticated-success claim. | No credential retries/replay or replacement. Require reviewed admission/payload authority, live Auth wire, rate/time budgets, durable encrypted custody and approved continuity/delivery before enablement. |
 | Current session: GET `/api/v1/auth/session` | Registered private POST `/internal/v1/auth/session/check` | Authenticated context must resolve via authoritative custody, with read-time expiry and exact session/generation/epoch. Access token stays server-side; separate assertion service audience mandatory. Recheck local selection after Auth IO. | Production 503 AUTH_UNAVAILABLE. Synthetic accepted ports may return 200 `{code:"AUTHENTICATED"}` or 401 SESSION_UNAVAILABLE. No roles/permissions implied. | No transparent refresh and no fallback cache. Missing/denied/unavailable data does not permit replacement login. Transport, keys, grants and real store still absent. |
 | Logout: POST `/api/v1/auth/logout` | Internal `MarketplaceLoginReferenceService.logout(proof,attemptId)` only; **no mounted reference-cancellation endpoint** | Exact Origin + reviewed CSRF + validated authenticated context and original association; no body IDs. Atomically disable/fence, conditionally delete ciphertext and preserve reconciliation intent **before** Auth cancellation. | Production 503. Candidate: 503 LOGOUT_UNCONFIRMED; 202 BFF_ACCESS_DISABLED_AUTH_REVOCATION_PENDING only after confirmed local disabling; 200 LOGOUT_COMPLETE only after confirmed Auth cancellation and conditional durable completion. No Set-Cookie deletion. | Reconcile original attempt with an independent worker grant after user-credential deletion. Unknown/missing state stays pending. No context reactivation. Requires approved cancellation wire and durable store/worker authority. |
 | Internal historical lookup — **no browser route** | Internal `MarketplaceLoginReferenceService.lookup(proof,attemptId)` only | Separately authorised READ_LOGIN_OUTCOME with persisted original binding; method returns only history/current-validity metadata | Not an authentication credential or a replacement-login permission | Required public disclosure/wire schemas remain open. No invented general status endpoint. |
@@ -84,12 +86,51 @@ No process-local production credential fallback, mock adapter, auto-refresh or
 business-mutation replay exists. Access credentials in isolated tests are
 synthetic transient values, not an encryption/persistence implementation.
 
-The candidate `Binding` begins with an **already-admitted and independently
-authorised original attempt**. Secure new-attempt admission/bootstrap is not
-implemented. A future accepting adapter cannot create an Auth attempt while
-resolving browser authority before BFF reservation. Agree the pre-admission
-namespace/component and returned-attempt association interfaces first; the
-present candidate does not establish an end-to-end new-login protocol.
+### Proposed pre-admission sequence (not live enablement)
+
+The earlier already-admitted-only interface is replaced by three non-secret
+types in `ports.ts`: `PreAdmissionBinding`, `AdmissionBinding`, and `Binding`
+(the admitted association). BFF `operationId`, `bffEpoch`, `selectionGeneration`
+and `operationFence` remain separate from `admission.namespaceId`, Auth `epoch`,
+`attemptComponent` and returned `attemptId`. None grants authority.
+
+1. Resolve the original browser context/action; validate exact Origin, CSRF and
+   the proposed caller/context/payload authority. Resolution creates no Auth state.
+2. `CustodyStore.reserve` must commit the BFF operation and unresolved recovery
+   intent before any Auth call. The real store is still not implemented.
+3. `AuthPort.namespace` gets Auth's current namespace/epoch. Generate one original
+   attempt component, then conditionally commit all three with
+   `CustodyStore.prepareAdmission` before asking Auth for an admission reservation.
+4. `AuthPort.reserveAdmission` returns transient admission authorization;
+   `consumeAdmission` uses that original component once. No automatic retry.
+5. `CustodyStore.associateAttempt` must commit the returned non-secret attempt
+   association before verification. EXISTING consumption supplies no fresh claim
+   and cannot restart verification. Uncertain association never dispatches it.
+6. Independently require `Authority.requireVerificationBinding` for that exact
+   persisted caller/context/attempt/payload association. Only then pass
+   `namespaceId`, `attemptComponent`, `attemptId` and the **transient**
+   `verificationClaim` to the server-only login adapter. A claim or payload
+   snapshot is not the missing authorisation proof.
+
+Every uncertain stage stops with the original recovery intent unresolved.
+No new component/attempt, password verification, consumption retry or credential
+reconstruction is authorised. Unassociated recovery currently returns unresolved
+without calling Auth: namespace/component recovery/disclosure/cancellation
+transport and grants are still unimplemented. Do not manufacture an attempt ID.
+
+Admission authorization and verificationClaim are separate transient results,
+absent from every store/claim input. Explicit metadata snapshots strip unknown
+fields. No claim/password/access credential is written to reconciliation.
+`Authority.requireHistoricalDisclosure` and `requireRecovery(...,'CANCEL_LOGIN')`
+are separately scoped against the persisted original association. Accepting
+worker identity/issuer/freshness/independent-revocation proof remains open and
+cannot depend on deleted user credentials.
+
+These ports describe server-domain values, not HTTP wire schemas. Only session
+check is mounted in Auth. Login/admission/reference transports and internal Date
+serialization remain unimplemented/unagreed; no route or serialization is
+invented here. Secure bootstrap, payload proof, persistence and cookie delivery
+are not established by the proposed sequence.
 
 The store ports require atomic reservation plus recovery intent, conditional
 activation and atomic disabling/deletion/job creation. Comments/types and the
@@ -119,19 +160,24 @@ not browser receipt. Admin is excluded and remains a separate identity/audience.
 
 ## Verification
 
-`npm run test:bff`: 25 passing **synthetic state-model and in-process Web
+`npm run test:bff`: 40 passing **synthetic state-model and in-process Web
 Request/Response handler tests**. Includes separate audience/caller checks,
 payload-authority rejection, duplicate dispatch, lost reservation/Auth/custody
 acknowledgements, history vs validity, anonymous separation, expiry/no fallback,
 logout/activation execution orders, pending revocation and stale worker denial.
+New cases cover ordered pre-admission persistence, uncertain reservation/
+consumption/association, EXISTING consumption, namespace/epoch/component mismatch,
+secret exclusion and adapter mutation, separate disclosure/cancellation and late
+association fencing. The shared test-only model is `server/auth/test-model.ts`.
 It tests no cookie installation; no cookie writer exists.
 
 `npm test`: those tests plus 12 Playwright executions: 8 actual browser journeys,
 2 fixture-mapping executions and 2 production-route HTTP denial checks using
 Playwright's request client. The last two are **HTTP tests, not browser login**.
-Clean `npm ci`, typecheck, strict lint and production build passed. Hosted
+Historical baseline: clean `npm ci`, typecheck, strict lint and build passed. Hosted
 [run 47816151561](https://github.com/isuru6106/GigzLK/actions/runs/47816151561)
-passed both frontend jobs at `6ef0c8e`; see Member 1 progress for later evidence.
+passed both frontend jobs at `6ef0c8e`; see Member 1 progress for current follow-up
+build/browser/hosted evidence. These historical runs do not verify the refactor.
 
 No real BFF database/concurrency, Auth integration, signing, key-management,
 backup/restore or browser cookie-ordering tests ran. Those require reviewed
