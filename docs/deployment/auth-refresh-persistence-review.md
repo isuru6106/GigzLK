@@ -189,6 +189,31 @@ synthetic path. The test operator explicitly reenables it without changing ident
 this is evidence of that behavior, not an approved production recovery runbook or
 authority to bypass a restore fence.
 
+### Isolated password-reset proof follow-up (7 December 2026)
+
+The reset-proof migration and internal issue/consume service store only a
+purpose-separated digest, caller/account/email binding, credential version,
+Marketplace generation and explicit deadlines. The candidate `gpr1` format is
+not an agreed live delivery protocol. Both authority ports deny by default;
+there is no mounted controller, notification delivery or default production TTL.
+
+Consumption locks C, account, sorted sessions and proof, then atomically consumes
+the proof, replaces the password hash, advances both versions and revokes
+Marketplace sessions. It rejects unsupported audience scope. Successful reset
+does not create a session. Uncertain outcomes return unavailable; there is no
+operation receipt or automatic retry authorization.
+
+Local evidence: 778 unit tests, 33 disposable PostgreSQL groups and 82 HTTP tests
+passed, together with focused lint, production and focused-spec type checks.
+New groups cover actual migration constraints and digest uniqueness, account
+deletion restriction, atomic reset/session invalidation, stale/replayed proofs,
+rollback, grant denial, competing consumers with an observed lock wait, expiry,
+email changes, exhaustion and invalidation by existing session revocation.
+The reset-proof account FK intentionally restricts account deletion; cleanup,
+record budgets, retention/release, restore controls, delivery authorization,
+abuse limits and live proof/expiry policy require review before enabling use.
+Future refresh-family invalidation remains outside this increment.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response

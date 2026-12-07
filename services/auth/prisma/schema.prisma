@@ -46,6 +46,26 @@ model Account {
   updatedAt                 DateTime                 @updatedAt @db.Timestamptz(3)
   verificationTokens        EmailVerificationToken[]
   sessions                  AuthSession[]
+  resetProofs               PasswordResetProof[]
+}
+
+model PasswordResetProof {
+  id                          String    @id @default(uuid()) @db.Uuid
+  accountId                   String    @db.Uuid
+  callerIssuer                String    @db.VarChar(255)
+  emailNormalized             String    @db.VarChar(254)
+  digestVersion               String    @db.VarChar(32)
+  digest                      String    @db.VarChar(64)
+  issuedCredentialVersion     Int
+  issuedMarketplaceGeneration Int
+  createdAt                   DateTime  @db.Timestamptz(3)
+  expiresAt                   DateTime  @db.Timestamptz(3)
+  consumedAt                  DateTime? @db.Timestamptz(3)
+  account                     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([digestVersion, digest])
+  @@index([accountId, expiresAt])
+  @@index([expiresAt, id])
 }
 
 model EmailVerificationToken {
