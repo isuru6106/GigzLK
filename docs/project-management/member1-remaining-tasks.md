@@ -8,9 +8,12 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 1. **7–8 December:** verify setup and locked installations; finish Marketplace
    browse/detail/workspace preview, shared theme, separate Admin shell, local QA,
    trackers and review PR. Independent of Auth. Local implementation/checks now
-   passed; publication awaits GitHub sign-in.
-2. **9–11 December:** profile/application/offer/contract mock screens; reviewed
-   registration/verification UI; deepen recommendation preview. Maintain clear
+   passed; [foundation PR #270](https://github.com/isuru6106/GigzLK/pull/270) is
+   published and both hosted CI jobs passed. Next priority is the separate
+   minimum BFF candidate/contract review **before further mock screens**.
+2. **9–11 December:** close minimum BFF review gates first; then
+   profile/application/offer/contract mock screens and reviewed
+   registration/verification UI. Maintain clear
    synthetic labels and disabled live actions. Use contracts already in source.
 3. **12–14 December:** integrate available reviewed Marketplace/Auth interfaces
    only after gates close; minimum explicit login/session lookup/logout only.
@@ -27,10 +30,10 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 
 | Blocker | Responsible member | Next action |
 |---|---|---|
-| GitHub unauthenticated | User / Member 1 | Complete `gh auth login --web`; then push reviewed milestone and open PR |
+| Foundation awaiting review | Team reviewers | Review PR #270; no self-merge. BFF is stacked on its branch so changes are not duplicated in its review diff |
 | Browser Auth delivery remains proposed | Members 1/2/4 | Agree continuity across tabs/reload, credential-payload binding, delayed cookie ordering, recovery-worker grants, encryption/key/restore lifecycle and retention budgets before enabling BFF |
 | Isolated Auth login references have no live admission/routes | Member 2 | Supply approved live wire schemas and accepting authority with runtime evidence; do not infer it from PRs #264–266 |
-| BFF custody/reference inventory absent | Member 1 with Members 2/4 | Before live work enumerate context/session stores, acks/outboxes, retries, claims, reconciliation, cleanup and backup/restore; record owner, binding, retention, terminal condition and stale-work fencing |
+| BFF durable custody, worker and delivery not implemented | Member 1 after Members 2/4 review | Review candidate ports and `docs/api/marketplace-bff-session-reference-inventory-v1.md`; agree real schema/keys/grants/retention/restore and prove atomicity on disposable resources before accepting adapters |
 | Marketplace production business routes disabled | Member 2 | Confirm reviewed source contracts plus current authority and routing for one demo journey |
 | Operations live routes denied | Member 3 | Confirm authorised routes, action schemas, version binding and original-operation uncertainty recovery |
 | Payment/chat/notification/reviews not integrated | Member 3 | Select smallest reviewed read/send contracts with runtime evidence; distinguish durable acceptance from delivery |

@@ -105,3 +105,23 @@ The current Next lint dependency `eslint-plugin-react@7.37.5` permits ESLint
 through 9.x, while npm marks ESLint 9.39.1 unsupported. Keep the compatible
 development-only pin for this foundation; revisit when the Next lint dependency
 supports ESLint 10. Do not force an incompatible peer or upgrade backend tools.
+
+## BFF candidate branch
+
+`feat/member1-bff-login-slice` adds Node routes POST `/api/v1/auth/login`,
+GET `/api/v1/auth/session` and POST `/api/v1/auth/logout`. Production adapters
+default-deny, so these return 503/no-store and issue no cookies. The sign-in
+page stays disconnected. Unsupported methods return 405/no-store.
+
+Optional server-only `MARKETPLACE_BFF_ORIGIN=http://127.0.0.1:3000` configures
+the exact mutation Origin guard. It **does not enable** CSRF/bootstrap, context
+authority, storage, private Auth transport or login. Do not add keys or user
+credentials for this candidate. Admin has no new Auth routes.
+
+`npm.cmd run test:bff` runs isolated synthetic orchestration/handler tests using
+Node's TypeScript support and the `react-server` condition for `server-only`.
+`npm.cmd test` runs those tests plus the existing Playwright suite and
+production-route HTTP denial checks. None proves real durable transactions,
+Auth integration or browser cookie ordering. See
+[candidate matrix](../api/marketplace-bff-login-slice-v1.md) and
+[reference inventory](../api/marketplace-bff-session-reference-inventory-v1.md).
