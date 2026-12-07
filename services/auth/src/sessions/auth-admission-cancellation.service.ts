@@ -1,12 +1,17 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import type { Prisma } from '../generated/prisma/client';
 import type { AuthRecoveryAuthority } from './auth-session-recovery.service';
 import {
   admissionUnavailable,
   lockAdmissionControl,
 } from './auth-admission-lock';
 
-type CancellationInput = AuthRecoveryAuthority & {
+export type CancellationInput = AuthRecoveryAuthority & {
   namespaceId: string;
   attemptComponent: string;
 };
@@ -19,6 +24,41 @@ export class AuthAdmissionCancellationService {
   // Background reconciliation after the recovery deadline needs a
   // separately authorized internal path.
   async cancel(input: CancellationInput): Promise<{ status: 'CANCELLED' }> {
+    return this.run(input);
+  }
+
+  // Internal worker path only, with separately resolved current local authority.
+  // Deliberately usable beyond the ordinary browser recovery deadline.
+  async cancelForRecovery(
+    input: CancellationInput & { epoch: string },
+    requireCurrentPermission: (tx: Prisma.TransactionClient) => Promise<void>,
+    limits: Readonly<{ global: number; perCaller: number }>,
+  ): Promise<{ status: 'CANCELLED' }> {
+    if (
+      !/^[0-9a-f-]{36}$/i.test(input.epoch) ||
+      !limits ||
+      !Number.isSafeInteger(limits.global) ||
+      !Number.isSafeInteger(limits.perCaller) ||
+      limits.global < 1 ||
+      limits.perCaller < 1 ||
+      limits.perCaller > limits.global
+    )
+      throw admissionUnavailable();
+    return this.run(input, {
+      epoch: input.epoch,
+      requireCurrentPermission,
+      limits,
+    });
+  }
+
+  private async run(
+    input: CancellationInput,
+    recovery?: {
+      epoch: string;
+      requireCurrentPermission: (tx: Prisma.TransactionClient) => Promise<void>;
+      limits: Readonly<{ global: number; perCaller: number }>;
+    },
+  ): Promise<{ status: 'CANCELLED' }> {
     const validUuid = (value: unknown): value is string =>
       typeof value === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -55,6 +95,52 @@ export class AuthAdmissionCancellationService {
         // Shared lock prevents consumption from racing cancellation.
         const control = await lockAdmissionControl(transaction);
 
+        if (recovery) {
+          const namespace = await transaction.authAdmissionNamespace.findUnique(
+            { where: { id: binding.namespaceId } },
+          );
+          if (!namespace || namespace.epoch !== recovery.epoch)
+            throw this.unresolved();
+          await recovery.requireCurrentPermission(transaction);
+          const where = {
+            namespaceId_attemptComponent: {
+              namespaceId: binding.namespaceId,
+              attemptComponent: binding.attemptComponent,
+            },
+          };
+          const fence =
+            await transaction.authAdmissionCancellationFence.findUnique({
+              where,
+            });
+          if (fence) {
+            if (
+              fence.callerIssuer !== binding.callerIssuer ||
+              fence.audience !== binding.audience ||
+              fence.contextBinding !== binding.contextBinding
+            )
+              throw this.unresolved();
+          } else {
+            const total =
+              await transaction.authAdmissionCancellationFence.count();
+            const caller =
+              await transaction.authAdmissionCancellationFence.count({
+                where: { callerIssuer: binding.callerIssuer },
+              });
+            if (
+              total >= recovery.limits.global ||
+              caller >= recovery.limits.perCaller
+            )
+              throw admissionUnavailable();
+            await transaction.authAdmissionCancellationFence.create({
+              data: {
+                ...binding,
+                epoch: recovery.epoch,
+                createdAt: control.now,
+              },
+            });
+          }
+        }
+
         const reservation =
           await transaction.authAdmissionReservation.findUnique({
             where: {
@@ -66,9 +152,13 @@ export class AuthAdmissionCancellationService {
             include: { namespace: true },
           });
 
+        if (!reservation && recovery) return { status: 'CANCELLED' as const };
+
         if (
           !reservation ||
-          reservation.namespace.epoch !== control.epoch ||
+          (recovery
+            ? reservation.namespace.epoch !== recovery.epoch
+            : reservation.namespace.epoch !== control.epoch) ||
           reservation.callerIssuer !== binding.callerIssuer ||
           reservation.audience !== binding.audience ||
           reservation.contextBinding !== binding.contextBinding ||
@@ -88,7 +178,8 @@ export class AuthAdmissionCancellationService {
 
         if (
           now.getTime() < reservation.createdAt.getTime() ||
-          reservation.recoveryExpiresAt.getTime() <= now.getTime()
+          (!recovery &&
+            reservation.recoveryExpiresAt.getTime() <= now.getTime())
         ) {
           throw this.unresolved();
         }
@@ -190,7 +281,10 @@ export class AuthAdmissionCancellationService {
         return { status: 'CANCELLED' as const };
       });
     } catch (error) {
-      if (error instanceof ConflictException) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
 

@@ -1089,6 +1089,95 @@ async function main() {
         assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,1);
       });
     }finally{if(previousIssuer===undefined)delete process.env.AUTH_ACCESS_TOKEN_ISSUER;else process.env.AUTH_ACCESS_TOKEN_ISSUER=previousIssuer;}
+    const {AuthAdmissionFenceService,AuthAdmissionFenceAuthority}=require('../dist/sessions/auth-admission-fence.service.js');
+    const {AuthAdmissionCancellationService}=require('../dist/sessions/auth-admission-cancellation.service.js');
+    const {AuthAdmissionNamespaceService}=require('../dist/sessions/auth-admission-namespace.service.js');
+    const {AuthAdmissionReservationService}=require('../dist/sessions/auth-admission-reservation.service.js');
+    const {AuthAdmissionConsumptionService}=require('../dist/sessions/auth-admission-consumption.service.js');
+    const {AuthAdmissionVerificationService}=require('../dist/sessions/auth-admission-verification.service.js');
+    async function fenceBinding(){const ns=await new AuthAdmissionNamespaceService(database).current();return {
+      ...ns,callerIssuer:'urn:test:admission-fence:'+randomUUID(),audience:'MARKETPLACE',contextBinding:randomUUID(),attemptComponent:randomUUID(),
+    };}
+    const fenceAuthority=b=>({async resolve(){return b;},async requireCancellation(){}});
+    const fenceService=(db,b,authority=fenceAuthority(b),limits={global:1000,perCaller:100})=>new AuthAdmissionFenceService(new AuthAdmissionCancellationService(db),authority,limits);
+    await check('absent-reservation cancellation persists exact retained scope and rejects delayed or changed-binding admission',async()=>{
+      const b=await fenceBinding(),service=fenceService(database,b);
+      await assert.rejects(()=>fenceService(database,b,new AuthAdmissionFenceAuthority()).cancel(Symbol('fixture')),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+      assert.deepEqual(await service.cancel(Symbol('fixture')),{...b,status:'AUTH_ADMISSION_CANCELLED'});
+      await service.cancel(Symbol('fixture'));
+      assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),1);
+      await assert.rejects(()=>new AuthAdmissionReservationService(database).reserve(b),e=>e.getStatus()===503);
+      await assert.rejects(()=>fenceService(database,{...b,contextBinding:'different'}).cancel(Symbol('fixture')),e=>e.getStatus()===409);
+      await assert.rejects(()=>fenceService(database,{...b,callerIssuer:'urn:test:other'}).cancel(Symbol('fixture')),e=>e.getStatus()===409);
+      await transaction(async c=>{
+        await rejected(c,'23514',()=>c.query('DELETE FROM "AuthAdmissionCancellationFence" WHERE "namespaceId"=$1 AND "attemptComponent"=$2',[b.namespaceId,b.attemptComponent]));
+        await rejected(c,'23514',()=>c.query('UPDATE "AuthAdmissionCancellationFence" SET "contextBinding"=\'other\' WHERE "namespaceId"=$1 AND "attemptComponent"=$2',[b.namespaceId,b.attemptComponent]));
+        await rejected(c,'23503',()=>c.query('DELETE FROM "AuthAdmissionNamespace" WHERE id=$1',[b.namespaceId]));
+        await rejected(c,'23503',()=>c.query('UPDATE "AuthAdmissionNamespace" SET epoch=$2 WHERE id=$1',[b.namespaceId,randomUUID()]));
+        await rejected(c,'23514',()=>c.query('TRUNCATE "AuthAdmissionCancellationFence"'));
+      });
+    });
+    await check('worker cancellation remains authorized after deadline and atomically fences/revokes consumed history',async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));const ns=(await pool.query('SELECT * FROM "AuthAdmissionNamespace" WHERE id=$1',[namespace])).rows[0];
+      const b={namespaceId:namespace,epoch:ns.epoch,attemptComponent:(await pool.query('SELECT "attemptComponent" FROM "AuthAdmissionReservation" WHERE id=$1',[f.reservation])).rows[0].attemptComponent,
+        callerIssuer:caller,audience:'MARKETPLACE',contextBinding:f.context};
+      await assert.rejects(()=>new AuthAdmissionCancellationService(database).cancel(b),e=>e.getStatus()===409);
+      const rolledBack={client:{$transaction:run=>database.client.$transaction(async tx=>{await run(tx);throw new Error('synthetic rollback');})}};
+      await assert.rejects(()=>fenceService(rolledBack,b).cancel(Symbol('fixture')),e=>e.getStatus()===503);
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt,null);
+      assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),0);
+      await fenceService(database,b).cancel(Symbol('fixture'));
+      assert.equal((await pool.query('SELECT state FROM "AuthAdmissionReservation" WHERE id=$1',[f.reservation])).rows[0].state,'CANCELLED');
+      assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[f.attempt])).rows[0].state,'CANCELLED');
+      assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt);
+    });
+    await check('reservation, consumption and durable fencing serialize in both competing commit orders',async()=>{
+      for(const mode of ['fence-before-reserve','reserve-before-fence','fence-before-consume','consume-before-fence','duplicate-fence']){
+        const b=await fenceBinding();let authorization;
+        if(mode.includes('consume'))authorization=(await new AuthAdmissionReservationService(database).reserve(b)).authorization;
+        let ready,release;const entered=new Promise(r=>{ready=r;}),gate=new Promise(r=>{release=r;});
+        const held={client:{$transaction:run=>database.client.$transaction(async tx=>{
+          const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;const result=await run(tx);ready(pid);await gate;return result;
+        },{timeout:15000})}};
+        const reserve=db=>new AuthAdmissionReservationService(db).reserve(b);
+        const consume=db=>new AuthAdmissionConsumptionService(db).consume({...b,authorization});
+        const cancel=db=>fenceService(db,b).cancel(Symbol('fixture'));
+        const first=(mode==='reserve-before-fence'?reserve(held):mode==='consume-before-fence'?consume(held):cancel(held)).then(value=>({value}),error=>{ready(null);return {error};});
+        const pid=await entered;assert.ok(pid);
+        const second=(mode==='fence-before-reserve'?reserve(database):mode==='fence-before-consume'?consume(database):cancel(database)).then(value=>({value}),error=>({error}));
+        try{let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[pid])).rows[0];if(waiter)break;await delay(20);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});
+        }finally{release();}
+        const [one,two]=await Promise.all([first,second]);assert.equal(one.error,undefined);
+        if(mode.startsWith('fence-before-'))assert.ok(two.error);else assert.equal(two.error,undefined);
+        assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),1);
+        if(mode==='consume-before-fence'){
+          await assert.rejects(()=>new AuthAdmissionVerificationService(database).start({...b,attemptId:one.value.attemptId,verificationClaim:one.value.verificationClaim}),e=>e.getStatus()===409);
+        }
+      }
+    });
+    await check('stale recovery grants after observed lock waits cannot create fences or report success',async()=>{
+      const {ForbiddenException}=require('@nestjs/common'),b=await fenceBinding();let allowed=true;
+      const authority=fenceAuthority(b);authority.requireCancellation=async()=>{if(!allowed)throw new ForbiddenException();};
+      const holder=await pool.connect();let pending;
+      try{
+        await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        pending=fenceService(database,b,authority).cancel(Symbol('fixture')).then(value=>({value}),error=>({error}));
+        let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[holder.processID])).rows[0];if(waiter)break;await delay(20);}
+        assert.ok(waiter);await blocked({processID:waiter.pid},holder);allowed=false;await holder.query('COMMIT');
+        assert.equal((await pending).error.getStatus(),403);
+        assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),0);
+      }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;}
+    });
+    await check('uncertain fence commit preserves original identity; configured exhaustion denies only new evidence',async()=>{
+      const b=await fenceBinding();const uncertain={client:{$transaction:async run=>{await database.client.$transaction(run);throw new Error('synthetic lost acknowledgement');}}};
+      await assert.rejects(()=>fenceService(uncertain,b).cancel(Symbol('fixture')),e=>e.getStatus()===503);
+      const full={global:1,perCaller:1};
+      await fenceService(database,b,fenceAuthority(b),full).cancel(Symbol('fixture'));
+      const other=await fenceBinding();await assert.rejects(()=>fenceService(database,other,fenceAuthority(other),full).cancel(Symbol('fixture')),e=>e.getStatus()===503);
+      assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:other.namespaceId,attemptComponent:other.attemptComponent}}),0);
+      await assert.rejects(()=>new AuthAdmissionReservationService(database).reserve(b),e=>e.getStatus()===503);
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

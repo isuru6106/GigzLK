@@ -247,6 +247,19 @@ checks under duplicate, invalid-password, uncertain start/issuance and competing
 replica conditions. Unit/HTTP checks passed 811/82 tests; browser/context/payload
 authority, abuse limits and complete recovery/retention remain separate gates.
 
+### Admission cancellation fence follow-up
+
+The [isolated admission fence](../api/auth-admission-cancellation-fence-v1.md)
+adds retained namespace/epoch/component denial evidence and an independently
+authorized, default-denying post-deadline worker path. It reuses admission
+cancellation and installs a reservation-insert guard using the same control lock.
+There is no new accepting route or worker scheduler. Test budgets are synthetic;
+new-fence capacity exhaustion stays unavailable. Matching fences remain
+reconfirmable after current permission checks. Migration is exercised only in
+disposable databases; retained evidence/namespace FKs deliberately block deletion.
+Production roles, migration adoption, numeric headroom, grants, timeouts and
+restore authority still require review.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response

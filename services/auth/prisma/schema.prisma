@@ -110,9 +110,25 @@ model AuthAdmissionNamespace {
   openedAt DateTime  @db.Timestamptz(3)
   closedAt DateTime? @db.Timestamptz(3)
 
-  reservations AuthAdmissionReservation[]
+  reservations       AuthAdmissionReservation[]
+  cancellationFences AuthAdmissionCancellationFence[]
 
   @@unique([epoch, hour])
+  @@unique([id, epoch])
+}
+
+model AuthAdmissionCancellationFence {
+  namespaceId      String                 @db.Uuid
+  epoch            String                 @db.Uuid
+  attemptComponent String                 @db.Uuid
+  callerIssuer     String                 @db.VarChar(255)
+  audience         SessionAudience
+  contextBinding   String                 @db.VarChar(255)
+  createdAt        DateTime               @db.Timestamptz(3)
+  namespace        AuthAdmissionNamespace @relation(fields: [namespaceId, epoch], references: [id, epoch], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([namespaceId, attemptComponent])
+  @@index([callerIssuer])
 }
 
 model AuthAdmissionReservation {
