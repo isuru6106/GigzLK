@@ -2,7 +2,10 @@
 
 Current update: 7 December 2026. Foundation [PR #270](https://github.com/isuru6106/GigzLK/pull/270)
 is open; both hosted frontend jobs passed. Current branch:
-`feat/member1-bff-login-slice`, stacked on foundation `d99f767`. See the final
+`feat/member1-marketplace-foundation`. `isuru6106` merged the initially stacked
+[PR #272](https://github.com/isuru6106/GigzLK/pull/272) into this foundation branch
+at `9ce0817`; it is not a merge to main. BFF implementation is `6ef0c8e`, with
+both hosted jobs passed. See the final
 section for the BFF candidate and its explicit live-integration blockers.
 
 ## Starting baseline — 7 December 2026
@@ -158,13 +161,36 @@ This section supersedes the historical publishing/resume status above.
   model/handler tests and 12 Playwright executions passed** (8 browser journeys,
   2 mapping executions, 2 actual Next-route HTTP denial checks). The HTTP checks
   also verify unsupported methods return 405/no-store. No authenticated browser
-  journey is claimed. BFF commit/PR/hosted evidence follows publication.
+  journey is claimed.
 - No BFF database/concurrency, cryptographic key, Auth database/integration,
   browser cookie-ordering or restore test was run. Test-only memory state and
   synthetic grants do not prove those properties. No live login is enabled.
+- Published implementation commit `6ef0c8e`; [draft PR #272](https://github.com/isuru6106/GigzLK/pull/272)
+  targets the foundation branch. Hosted run
+  [47816151561](https://github.com/isuru6106/GigzLK/actions/runs/47816151561) passed
+  Marketplace (including BFF tests) and Admin jobs at that code commit.
+- Posted the explicitly authorised narrow Member 2 technical review on
+  [Auth PR #266](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547).
+  Copyable source: `docs/api/member1-auth-review-2026-12-07.md`. No email/chat sent.
+- Refetched main `67383021eea54664fae33c1b04e9b2bbdf22ad28`; Member 4 learning
+  progressed, but Auth diff against inspected `8f23b64` is empty. No backend,
+  infrastructure, ML or Admin source changed by this BFF increment.
+- Checked production client assets for BFF server/test markers; none found.
+  Staged scope and whitespace inspected; generated assets, dependency directories
+  and local tools remain ignored. Documentation evidence follow-up is separate
+  from the tested implementation commit. No deployment or PR merge performed.
 
-Resume on BFF branch after loading `scripts/member1-env.ps1`. Check PR #270 and
-the BFF stacked PR status, do not merge automatically. Next priority is review
+- During final publication, `isuru6106` marked PR #272 ready and merged it into
+  **the foundation branch**, merge `9ce0817` (GitHub timestamp
+  `2026-12-07T12:05:41Z`). This agent performed no merge. PR #270 remains open
+  against main. Preserved that merge by fast-forwarding the local foundation;
+  applied the documentation-only evidence follow-up there and updated PR #270's
+  title/body to describe the combined final scope. The old BFF branch retains
+  its pushed documentation commit `faf028e`; it is not an additional reviewed
+  code increment. Source/tests are unchanged against `6ef0c8e`.
+
+Resume on foundation branch after loading `scripts/member1-env.ps1`. Check PR #270;
+PR #272 is merged into its branch, not main. Do not merge automatically. Next priority is review
 of the admission/wire/authority/continuity/store/key/restore gates, followed by
 real disposable persistence tests once the mechanism is approved. Additional
 mock screens are lower priority under the user's latest instruction.

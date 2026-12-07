@@ -4,7 +4,10 @@ Owner: Member 1. Updated: 7 December 2026 (Asia/Colombo).
 Baseline: `595be1f1863ebd3c6bd88cea501a2692b3ec8f5f5a8d51fbbf3b2a1511cc8772`.
 Foundation: `feat/member1-marketplace-foundation`, commits `776e5ae` / `d99f767`,
 [PR #270](https://github.com/isuru6106/GigzLK/pull/270) open; both hosted frontend
-CI jobs passed. Current work: `feat/member1-bff-login-slice`, stacked on foundation.
+CI jobs passed. BFF implementation `6ef0c8e` was reviewed in
+[PR #272](https://github.com/isuru6106/GigzLK/pull/272), then merged by `isuru6106`
+into the foundation branch at `9ce0817`. Current branch is foundation; PR #270
+remains open against main. No main merge or live integration is claimed.
 
 Statuses: NOT_STARTED / IN_PROGRESS / BLOCKED / MOCKED / LOCALLY_TESTED /
 MERGED / LIVE_INTEGRATED. Local checks never establish live integration.
@@ -21,8 +24,8 @@ MERGED / LIVE_INTEGRATED. Local checks never establish live integration.
 | M1-ML-01 | Recommendation fixture preview | important | MOCKED | Original fixtures / Member 4; UI / Member 1 | Preserve order, null/zero, unknowns, off-by-default filters, distinct states | Desktop/mobile behavior passed plus unknown-data mapping test; original fixtures unchanged |
 | M1-QA-01 | Frontend tests and CI | demo-critical | LOCALLY_TESTED | Member 1 | Clean installs, typecheck, lint, build, desktop/mobile Chromium | Marketplace 10 tests and Admin 2 passed; CI written, hosted execution not verified |
 | M1-AUTH-01 | Explicit login, session lookup, logout BFF | demo-critical | BLOCKED | Members 1/2/4 | Approved browser continuity, payload authority, delivery, storage/recovery and live routes; no transparent refresh | Current reference slice isolated/default-denying; no live BFF |
-| M1-AUTH-03 | Candidate BFF orchestration and denial-only routes | demo-critical | LOCALLY_TESTED | Candidate ports / Member 1; accepting adapters blocked by Members 1/2/4 review | Explicit request/response mapping; original operation, context-bound CSRF, uncertainty and disable/reconcile ordering; no cookies or live transport | 25 synthetic model/handler tests; types/lint/build pass; production-route denial tests added; no DB atomicity or browser-delivery claim |
-| M1-AUTH-04 | Session/reference inventory and Auth review | demo-critical | IN_PROGRESS | Joint review / Members 1/2/4 | Exact sources/stores/writers/retention/recreation gaps; Auth retirement remains gated | Candidate inventory and contract matrix written; no approval of missing components |
+| M1-AUTH-03 | Candidate BFF orchestration and denial-only routes | demo-critical | LOCALLY_TESTED | Candidate ports / Member 1; accepting adapters blocked by Members 1/2/4 review | Explicit request/response mapping; original operation, context-bound CSRF, uncertainty and disable/reconcile ordering; no cookies or live transport | Clean install/types/lint/build; 25 synthetic model/handler tests + 12 Playwright executions passed; hosted PR #272 jobs pass; no DB atomicity/browser-delivery claim |
+| M1-AUTH-04 | Session/reference inventory and Auth review | demo-critical | IN_PROGRESS | Joint review / Members 1/2/4 | Exact sources/stores/writers/retention/recreation gaps; Auth retirement remains gated | Matrix/inventory in PR #272; technical reply posted to PR #266 comment 7481418547; owner approval pending |
 | M1-AUTH-02 | Registration/email verification UI | important | NOT_STARTED | Reviewed BFF mapping / Members 1/2/4 | Fragment memory-only, removed immediately, explicit submit/retry, no session | Auth source exists; BFF mapping not connected |
 | M1-API-01 | Browse/profile/application/offer/contract adapters | demo-critical | BLOCKED | Live authority and routes / Member 2 | Reviewed wire mapping and one authorised journey | Marketplace source exists; production business routes disabled |
 | M1-OPS-01 | Schedule/attendance/completion screens | demo-critical | NOT_STARTED | Member 3 schemas/authority; UI can be mocked | Timezone/version/conflict/uncertainty preserved; no evidence uploads | Operations README inspected; business routes denied |

@@ -1,5 +1,10 @@
 # Member 1 review reply to Member 2 — 7 December 2026
 
+Publication update after posting: `isuru6106` merged PR #272 into the foundation
+branch at `9ce0817`; PR #270 remains open against main. The reply below records
+the review state at posting. This feature-branch merge does not approve the
+remaining live Auth/security gates.
+
 Member 2,
 
 I inspected Auth at `8f23b642e10a094d0f68bb974fd62eb8917720ba`; the Auth subtree
@@ -49,14 +54,16 @@ fresh credential entry. No backend registration/authority change is requested
 without coordinating that boundary.
 
 Foundation: https://github.com/isuru6106/GigzLK/pull/270 (open, hosted frontend CI
-passed). The BFF branch is separately stacked on the foundation. Its contract
+passed). BFF draft: https://github.com/isuru6106/GigzLK/pull/272 (stacked on
+foundation; implementation commit `6ef0c8e`, default-denying). Its contract
 matrix is `docs/api/marketplace-bff-login-slice-v1.md`; reference inventory is
 `docs/api/marketplace-bff-session-reference-inventory-v1.md`. This inventory is
 partial and **does not approve Auth session/reference retirement**.
 
 Member 1 tests rerun: foundation clean installs/types/lint/build and 10 Marketplace
 /2 Admin checks; BFF 25 synthetic state-model/in-process handler tests and
-typecheck/lint/build. Production-route denial HTTP checks and browser smoke
-results are recorded in the progress tracker. Existing Auth/PostgreSQL suites
+typecheck/lint/build. Final clean BFF install and all 12 Playwright executions
+passed: 8 browser journeys, 2 mapping tests and 2 production-route HTTP checks.
+Existing Auth/PostgreSQL suites
 were inspected, not rerun. No real BFF persistence/concurrency, cryptography,
 cookie-ordering or live Auth integration proof is claimed.

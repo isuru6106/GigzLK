@@ -3,7 +3,9 @@
 Updated 7 December 2026. Owners: Member 1 BFF; Member 2 Auth; Member 4 restore/key
 review. Auth inspected at `8f23b642e10a094d0f68bb974fd62eb8917720ba` (subtree
 unchanged since `595be1f`). BFF source is the candidate on
-`feat/member1-bff-login-slice`, stacked on [foundation PR #270](https://github.com/isuru6106/GigzLK/pull/270).
+implementation `6ef0c8e`, [PR #272](https://github.com/isuru6106/GigzLK/pull/272),
+merged by `isuru6106` into the foundation feature branch at `9ce0817`.
+[PR #270](https://github.com/isuru6106/GigzLK/pull/270) remains open against main.
 
 **Partial source inventory, not a complete runtime/reference-retirement
 attestation. Auth retirement remains gated on both owners' review, additional

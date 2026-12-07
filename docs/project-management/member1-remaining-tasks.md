@@ -11,6 +11,11 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
    passed; [foundation PR #270](https://github.com/isuru6106/GigzLK/pull/270) is
    published and both hosted CI jobs passed. Next priority is the separate
    minimum BFF candidate/contract review **before further mock screens**.
+   [BFF PR #272](https://github.com/isuru6106/GigzLK/pull/272) was merged by
+   `isuru6106` into the foundation branch, with hosted jobs passed at `6ef0c8e`.
+   PR #270 now carries both foundations and the BFF candidate. It does not enable live
+   login. [Member 2 reply](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547)
+   requests the pre-admission/wire/authority and joint security decisions.
 2. **9–11 December:** close minimum BFF review gates first; then
    profile/application/offer/contract mock screens and reviewed
    registration/verification UI. Maintain clear
@@ -30,7 +35,7 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 
 | Blocker | Responsible member | Next action |
 |---|---|---|
-| Foundation awaiting review | Team reviewers | Review PR #270; no self-merge. BFF is stacked on its branch so changes are not duplicated in its review diff |
+| Foundation awaiting main review | Team reviewers | Review combined PR #270; no self-merge. PR #272 was merged into its feature branch by isuru6106, not main |
 | Browser Auth delivery remains proposed | Members 1/2/4 | Agree continuity across tabs/reload, credential-payload binding, delayed cookie ordering, recovery-worker grants, encryption/key/restore lifecycle and retention budgets before enabling BFF |
 | Isolated Auth login references have no live admission/routes | Member 2 | Supply approved live wire schemas and accepting authority with runtime evidence; do not infer it from PRs #264–266 |
 | BFF durable custody, worker and delivery not implemented | Member 1 after Members 2/4 review | Review candidate ports and `docs/api/marketplace-bff-session-reference-inventory-v1.md`; agree real schema/keys/grants/retention/restore and prove atomicity on disposable resources before accepting adapters |
