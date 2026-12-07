@@ -42,8 +42,47 @@ function validate(value: ProgressCommand): ProgressCommand {
   }
   throw new BadRequestException('Invalid progress fields');
 }
+function projection(courseId: string, learnerId: string,
+  enrolment: { published_revision: number; revision: number; acknowledged_lessons: string[] }, lessonIds: string[]): LearningProgress {
+  return {
+    courseId, learnerId, publishedRevision: enrolment.published_revision,
+    revision: enrolment.revision, acknowledgedLessons: [...enrolment.acknowledged_lessons].sort(),
+    lessonCount: lessonIds.length,
+    status: lessonIds.length > 0 && lessonIds.every(id => enrolment.acknowledged_lessons.includes(id)) ? 'SELF_REPORTED_COMPLETE' : 'IN_PROGRESS',
+    evidence: 'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT',
+  };
+}
 export class LearnerProgress {
   constructor(private readonly pool: Pool, private readonly authority: LearnerAuthority = new LearnerAuthority()) {}
+
+  // Current self progress is distinct from immutable historical mutation results.
+  async read(proof: unknown, courseId: string): Promise<LearningProgress> {
+    uuid(courseId);
+    const learnerId = uuid((await this.authority.resolve(proof)).learnerId);
+    const tx = await this.pool.connect().catch(() => { throw new ServiceUnavailableException('Learning storage unavailable'); });
+    try {
+      await tx.query('BEGIN');
+      const course = await tx.query('SELECT id FROM learning_course WHERE id=$1 FOR SHARE', [courseId]);
+      await this.authority.require(proof, 'READ_PROGRESS', courseId, learnerId, tx);
+      await this.authority.require(proof, 'DISCLOSE', courseId, learnerId, tx);
+      if (!course.rows.length) throw new NotFoundException('Progress unavailable');
+      const found = await tx.query('SELECT published_revision,revision,acknowledged_lessons FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR SHARE', [courseId, learnerId]);
+      // Recheck after the enrolment wait. No caller-supplied learner identity.
+      await this.authority.require(proof, 'READ_PROGRESS', courseId, learnerId, tx);
+      await this.authority.require(proof, 'DISCLOSE', courseId, learnerId, tx);
+      const enrolment = found.rows[0];
+      if (!enrolment) throw new NotFoundException('Progress unavailable');
+      const snapshot = await tx.query('SELECT lessons FROM learning_course_version WHERE course_id=$1 AND revision=$2', [courseId, enrolment.published_revision]);
+      const result = projection(courseId, learnerId, enrolment, snapshot.rows[0].lessons.map((lesson: {id:string}) => lesson.id));
+      await this.authority.require(proof, 'DISCLOSE', courseId, learnerId, tx);
+      await tx.query('COMMIT');
+      return result;
+    } catch (error) {
+      await tx.query('ROLLBACK').catch(() => {});
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException('Learning progress unavailable');
+    } finally { tx.release(); }
+  }
 
   async mutate(proof: unknown, operationId: string, input: ProgressCommand): Promise<LearningProgress> {
     uuid(operationId);
@@ -98,13 +137,7 @@ export class LearnerProgress {
             [request.courseId, learnerId, enrolment.acknowledged_lessons, enrolment.revision]);
         }
       }
-      const result: LearningProgress = {
-        courseId: request.courseId, learnerId, publishedRevision: enrolment.published_revision,
-        revision: enrolment.revision, acknowledgedLessons: enrolment.acknowledged_lessons,
-        lessonCount: lessonIds.length,
-        status: lessonIds.length > 0 && lessonIds.every(id => enrolment.acknowledged_lessons.includes(id)) ? 'SELF_REPORTED_COMPLETE' : 'IN_PROGRESS',
-        evidence: 'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT',
-      };
+      const result = projection(request.courseId, learnerId, enrolment, lessonIds);
       await this.authority.require(proof, 'DISCLOSE', request.courseId, learnerId, tx);
       await tx.query('INSERT INTO learning_progress_operation VALUES($1,$2,$3,$4)', [scope, operationId, binding, JSON.stringify(result)]);
       await tx.query('INSERT INTO learning_progress_audit(caller_scope,operation_id,course_id,learner_id,action) VALUES($1,$2,$3,$4,$5)',

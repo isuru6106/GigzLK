@@ -108,5 +108,73 @@ test('version-bound self-reported progress with real PostgreSQL', async t => {
       await assert.rejects(() => progress.mutate(null, randomUUID(), { action: 'ACKNOWLEDGE', courseId, expectedRevision: 2, lessonId }), e => e.getStatus() === 409);
       assert.deepEqual(await progress.mutate(null, enrolOperation, enrol), initial);
     });
+    await t.test('current read recovers latest progress while original retries retain historical results', async () => {
+      const before = (await pool.query('SELECT (SELECT count(*) FROM learning_progress_operation)::int operations,(SELECT count(*) FROM learning_progress_audit)::int audits')).rows[0];
+      const current = await progress.read({learnerId:randomUUID()}, courseId);
+      assert.equal(current.learnerId,learnerId);assert.equal(current.revision,2);
+      assert.equal(current.publishedRevision,3);assert.equal(current.lessonCount,1);
+      assert.equal(current.status,'SELF_REPORTED_COMPLETE');assert.equal(current.evidence,'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT');
+      assert.deepEqual(current.acknowledgedLessons,[lessonId]);
+      assert.deepEqual(await progress.mutate(null,enrolOperation,enrol),initial);
+      assert.equal(initial.revision,1);assert.equal(initial.status,'IN_PROGRESS');
+      assert.deepEqual(Object.keys(current).sort(),['acknowledgedLessons','courseId','evidence','learnerId','lessonCount','publishedRevision','revision','status']);
+      assert.deepEqual((await pool.query('SELECT (SELECT count(*) FROM learning_progress_operation)::int operations,(SELECT count(*) FROM learning_progress_audit)::int audits')).rows[0],before);
+    });
+    await t.test('current read is learner scoped and missing enrolments never create records', async () => {
+      const other = new LearnerProgress(pool,{...authority,async resolve(){return {callerScope:'synthetic',learnerId:randomUUID()};}});
+      await assert.rejects(()=>other.read(null,courseId),e=>e.getStatus()===404);
+      await assert.rejects(()=>progress.read(null,randomUUID()),e=>e.getStatus()===404);
+      assert.equal((await pool.query('SELECT count(*)::int n FROM learning_enrolment')).rows[0].n,1);
+    });
+    await t.test('read defaults deny, validates identifiers and hides storage errors', async () => {
+      const provider=LearningModule.withPool(pool).providers.find(p=>p.provide===LearnerProgress);
+      await assert.rejects(()=>provider.useFactory().read(null,courseId),e=>e.getStatus()===503);
+      await assert.rejects(()=>provider.useFactory().read(null,'bad'),e=>e.getStatus()===400);
+      const unavailable=new LearnerProgress({async connect(){throw Error('private storage detail');}},authority);
+      await assert.rejects(()=>unavailable.read(null,courseId),e=>e.getStatus()===503&&!JSON.stringify(e.getResponse()).includes('private'));
+    });
+    await t.test('current read independently requires read and disclosure authority, including absent resources', async () => {
+      for(const action of ['READ_PROGRESS','DISCLOSE']){
+        denied=action;await assert.rejects(()=>progress.read(null,courseId),e=>e.getStatus()===403);
+        await assert.rejects(()=>progress.read(null,randomUUID()),e=>e.getStatus()===403);
+      }
+      denied=null;
+      let disclosures=0;
+      const lateDenial=new LearnerProgress(pool,{resolve:authority.resolve,async require(_proof,action){if(action==='DISCLOSE'&&++disclosures===3){const{ForbiddenException}=require('@nestjs/common');throw new ForbiddenException();}}});
+      await assert.rejects(()=>lateDenial.read(null,courseId),e=>e.getStatus()===403);assert.equal(disclosures,3);
+      assert.equal((await progress.read(null,courseId)).revision,2);
+    });
+    await t.test('read waits for the enrolment writer and returns its committed revision', async () => {
+      const writer=await pool.connect();let pending;
+      try{
+        await writer.query('BEGIN');
+        await writer.query('SELECT course_id FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR UPDATE',[courseId,learnerId]);
+        // Synthetic local writer: no new completion claim, only a revision advance.
+        await writer.query('UPDATE learning_enrolment SET revision=revision+1 WHERE course_id=$1 AND learner_id=$2',[courseId,learnerId]);
+        pending=progress.read(null,courseId);
+        let waiting=false;
+        for(let i=0;i<100&&!waiting;i++){
+          waiting=(await pool.query("SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT published_revision,revision,acknowledged_lessons FROM learning_enrolment%FOR SHARE' AND query_start>transaction_timestamp()-interval '1 minute'")).rowCount>0;
+          if(!waiting)await new Promise(r=>setTimeout(r,5));
+        }
+        assert.equal(waiting,true);await writer.query('COMMIT');
+        const result=await pending;assert.equal(result.revision,3);assert.equal(result.publishedRevision,3);
+      }finally{await writer.query('ROLLBACK');writer.release();if(pending)await pending.catch(()=>{});}
+    });
+    await t.test('denial after an enrolment lock wait prevents disclosure', async () => {
+      const writer=await pool.connect();let pending;
+      try{
+        await writer.query('BEGIN');await writer.query('SELECT course_id FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR UPDATE',[courseId,learnerId]);
+        pending=progress.read(null,courseId);
+        let waiting=false;
+        for(let i=0;i<100&&!waiting;i++){
+          waiting=(await pool.query("SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT published_revision,revision,acknowledged_lessons FROM learning_enrolment%FOR SHARE' AND query_start>transaction_timestamp()-interval '1 minute'")).rowCount>0;
+          if(!waiting)await new Promise(r=>setTimeout(r,5));
+        }
+        assert.equal(waiting,true);denied='READ_PROGRESS';
+        const rejected=assert.rejects(()=>pending,e=>e.getStatus()===403);
+        await writer.query('ROLLBACK');await rejected;
+      }finally{await writer.query('ROLLBACK');writer.release();if(pending)await pending.catch(()=>{});denied=null;}
+    });
   } finally { await pool.end(); }
 });

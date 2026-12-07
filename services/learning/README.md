@@ -202,3 +202,48 @@ post-upload permission changes, rollback and lost badge commit acknowledgement.
 Badge policy version is persisted with immutable evidence. The cluster was
 stopped after testing. S3/MinIO transport was tested with a typed client double,
 not a configured real bucket. Hosted Learning checks remain unconfigured.
+
+## Current learner progress (2026-12-07)
+
+LearnerProgress.read(proof,courseId) returns the current enrolment projection for
+the learner resolved by LearnerAuthority. No learner ID or operation identity is
+accepted from input. It reuses LearningProgress and the same projection rules as
+mutations: exact enrolled publishedRevision, current local revision, sorted
+acknowledged lesson IDs, lesson count, status and self-reported evidence label.
+It exposes no lesson bodies, assessment keys, scores, badge or profile claims.
+
+This read solves current-state recovery without creating an enrolment,
+acknowledgement, audit or idempotency record. Original mutation retries continue
+returning their immutable historical result. A successful read is a current
+observation, not evidence that an uncertain mutation failed or permission to
+change its operation identity.
+
+Course then enrolment shared locks follow the mutation lock order, keeping the
+enrolled version/progress coherent and waiting for in-flight writers. Lesson
+counts and completion use the immutable enrolled course snapshot. Archived
+course progress remains readable under current authority; archival continues
+blocking new acknowledgements. This is an internal history policy pending live
+disclosure/retention agreement.
+
+READ_PROGRESS and DISCLOSE are separate internal authority checks. Both run
+before absence is disclosed and after the enrolment wait; DISCLOSE runs again
+before returning the constructed projection. Authorized missing course or
+enrolment returns 404. Denied reads return 403. Malformed IDs return 400 before
+authority; unavailable authority/storage returns 503 with generic errors.
+READ_PROGRESS is a candidate local action, not a registered service permission.
+Normal LearningModule authority remains default-denying. No HTTP route,
+frontend change, live adapter, schema or migration was added.
+
+Verification: npm test built TypeScript and passed all 46 reported Learning
+tests on isolated PostgreSQL 17 (0 failed/skipped), including six new progress
+subtests. Tests cover current-versus-historical recovery, read-only minimal
+projection, learner isolation, missing records, default denial/validation/storage
+failure, independent grants, late disclosure denial, a blocked read returning
+the committed writer revision and permission denial after that lock wait.
+Fixtures are synthetic; lesson acknowledgement proves neither watching nor
+real-world skill. The isolated database was stopped. Pinned npm installation
+audited 37 packages with zero reported vulnerabilities. Hosted checks are separate.
+
+Still required: reviewed Auth/session and learner disclosure contracts,
+retention/account-deletion policy, user-facing API/frontend integration and
+approved runtime grants. These reads enable no live integration.

@@ -588,7 +588,10 @@ Member 4 now owns the Learning and Crew Dispatch service implementations.
 Cross-member boundaries require confirmation. Learning owns content/progress,
 assessment attempts and badge evidence. Crew Dispatch owns staffing coordination,
 not authoritative schedules, offers, assignments, financial execution or delivery.
-The first Learning catalog foundation is documented in services/learning/README.md.
+Learning catalog, progress, assessments, badges and media are documented in
+services/learning/README.md. LearnerProgress.read provides current self-scoped
+progress separately from immutable mutation retries, using enrolled snapshots
+and current local read/disclosure checks. Default runtime authority denies.
 Learning uses NestJS/TypeScript/PostgreSQL. Existing Dispute stays Spring Boot and
 ML stays Python. Live grants and public business routes remain gated.
 
