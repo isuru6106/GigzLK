@@ -1498,3 +1498,42 @@ Live authority/disclosure, assignment eligibility/conflict checks, routes,
 frontend and notification delivery remain dependencies. Internal progress is
 complete; this does not complete live Crew delivery or real-data ML validation.
 Root edits, both stashes, existing worktrees and unrelated report are preserved.
+
+## Learning current-progress recovery (2026-12-07)
+
+Verified PR #278 merged at 0fe0314ba5895a914c99bb6a451c9bd06c372204.
+This milestone starts from that main commit in an isolated worktree.
+Crew batch progress and assignment coordination were reused unchanged.
+
+Concrete gap addressed: original enrolment/acknowledgement retries intentionally
+return historical results, and there was no independent current-progress read.
+services/learning/src/progress.ts now adds LearnerProgress.read(proof,courseId)
+using only the trusted resolved learner identity. A shared projection helper
+keeps mutation/read completion rules consistent. No mutation or audit is written
+by reads. Course then enrolment shared locks follow existing mutation ordering.
+
+Current local READ_PROGRESS and DISCLOSE checks apply before absence disclosure,
+after enrolment waits and before final disclosure. The normal module denies.
+The projection retains exact enrolment publication/revision and self-reported
+evidence. Archived evidence remains readable under current authority. No answer
+keys, content bodies, badges, qualification or eligibility claims are projected.
+No migration, live route, accepting adapter or other-service change was added.
+
+Observed verification: npm test built TypeScript and passed all 46 reported
+Learning tests on isolated PostgreSQL 17, 0 failed/skipped. Six new progress
+subtests cover current/historical distinction, no writes, minimal projection,
+learner isolation, absent records, validation/unavailable defaults, independent
+grants, late disclosure denial and real lock-wait commit/permission interleavings.
+npm ci --ignore-scripts audited 37 packages with 0 reported vulnerabilities.
+Fixtures are synthetic. The isolated database was stopped. Hosted verification
+is reported separately at delivery.
+
+Remaining dependencies: reviewed live identity/session, READ_PROGRESS/disclosure
+grants, archived-record retention/deletion and API/frontend contracts. Current
+read does not replace original-identity reconciliation or prove a mutation failed.
+Self-reported completion establishes no watched-time or real-world proficiency.
+Crew accepted-reservation cancellation/reallocation still needs Members 2/3
+fencing/finality contracts. ML real-data validation remains open; private payment
+exploration produced no estimate or accuracy metric. Live integrations stay off.
+Root tracker edits, both stashes, existing worktrees and unrelated report remain
+preserved; only isolated milestone evidence is included here.

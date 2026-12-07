@@ -335,7 +335,10 @@ NestJS/TypeScript and service-owned PostgreSQL. Team interface boundaries remain
 proposed. Operations retains scheduling/conflicts/replacement, Application and
 Contract retain offers/acceptance/assignments, User retains profiles, Auth retains
 identity/session validity, and Payment/Notification retain their existing domains.
-Learning's first internal catalog milestone has no live business route.
+Learning catalog, progress, assessments, badges and media have no live business
+route. LearnerProgress.read provides current self-scoped progress separately
+from immutable mutation retries, using enrolled snapshots and current local
+read/disclosure checks. Default runtime authority denies.
 See services/learning/README.md and the Member 4 trackers for implementation scope.
 
 ### Crew Dispatch implementation boundary
