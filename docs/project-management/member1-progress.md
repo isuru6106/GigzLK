@@ -77,13 +77,20 @@
 - PowerShell initially disabled scripts. Verified process-scoped RemoteSigned
   plus the terminal helper, with no persistent policy change. Commands use
   npm.cmd/npx.cmd. No browser or database integration is inferred from builds.
-- `git diff --check` passed before staging. Final staged inspection and
-  milestone commit references are recorded below after commit.
+- `git diff --check` and staged whitespace checks passed. Staged scope inspected:
+  only Member 1 apps, theme, helper, ignore rules, trackers/setup and frontend CI;
+  no secrets, generated builds, node_modules or other member changes staged.
 
 ## Publishing and resume
 
-No push or PR yet. No merged frontend or live integration. Local milestone
-commit references will be recorded after staged review.
+No push or PR yet. No merged frontend or live integration.
+
+- Marketplace foundation milestone: `776e5ae`.
+- Separate Admin foundation and frontend CI: the commit containing this entry,
+  titled `feat(admin-web): add separate admin foundation and frontend CI`.
+- Both commits use branch `feat/member1-marketplace-foundation`; neither is
+  remotely available yet. `gh auth status` still reported not signed in after
+  final checks. No push was attempted without authentication.
 GitHub sign-in is manual: `gh auth login --web` in the user's terminal.
 
 Resume: use the process-scoped script-policy step in the setup guide and

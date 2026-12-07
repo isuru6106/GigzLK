@@ -1,0 +1,44 @@
+name: Member 1 frontend CI
+on:
+  pull_request:
+    paths: ['apps/**', 'packages/ui/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
+  push:
+    branches: [main]
+    paths: ['apps/**', 'packages/ui/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        app: [marketplace, admin]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.23.0'
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Save browser evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6, matching repository convention
+        with:
+          name: member1-${{ matrix.app }}-browser-evidence
+          path: apps/${{ matrix.app }}/test-results/
+          retention-days: 7

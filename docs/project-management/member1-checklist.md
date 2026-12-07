@@ -3,6 +3,7 @@
 Owner: Member 1. Updated: 7 December 2026 (Asia/Colombo).
 Baseline: `595be1f1863ebd3c6bd88cea501a2692b3ec8f5f5a8d51fbbf3b2a1511cc8772`.
 Branch: `feat/member1-marketplace-foundation`. PR: not created yet.
+Marketplace milestone commit: `776e5ae`. Admin/CI is the following local increment.
 
 Statuses: NOT_STARTED / IN_PROGRESS / BLOCKED / MOCKED / LOCALLY_TESTED /
 MERGED / LIVE_INTEGRATED. Local checks never establish live integration.

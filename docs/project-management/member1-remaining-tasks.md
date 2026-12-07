@@ -7,7 +7,8 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 
 1. **7–8 December:** verify setup and locked installations; finish Marketplace
    browse/detail/workspace preview, shared theme, separate Admin shell, local QA,
-   trackers and review PR. Independent of Auth. Current milestone.
+   trackers and review PR. Independent of Auth. Local implementation/checks now
+   passed; publication awaits GitHub sign-in.
 2. **9–11 December:** profile/application/offer/contract mock screens; reviewed
    registration/verification UI; deepen recommendation preview. Maintain clear
    synthetic labels and disabled live actions. Use contracts already in source.
