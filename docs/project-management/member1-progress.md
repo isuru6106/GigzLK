@@ -2,7 +2,9 @@
 
 Current update: 7 December 2026. Foundation [PR #270](https://github.com/isuru6106/GigzLK/pull/270)
 is open; both hosted frontend jobs passed. Current branch:
-`feat/member1-bff-login-slice`, stacked on foundation `d99f767`. See the final
+`feat/member1-bff-login-slice`, [draft PR #272](https://github.com/isuru6106/GigzLK/pull/272),
+implementation `6ef0c8e`, stacked on foundation `d99f767`. Both hosted jobs passed
+at the implementation commit. See the final
 section for the BFF candidate and its explicit live-integration blockers.
 
 ## Starting baseline — 7 December 2026
@@ -158,10 +160,24 @@ This section supersedes the historical publishing/resume status above.
   model/handler tests and 12 Playwright executions passed** (8 browser journeys,
   2 mapping executions, 2 actual Next-route HTTP denial checks). The HTTP checks
   also verify unsupported methods return 405/no-store. No authenticated browser
-  journey is claimed. BFF commit/PR/hosted evidence follows publication.
+  journey is claimed.
 - No BFF database/concurrency, cryptographic key, Auth database/integration,
   browser cookie-ordering or restore test was run. Test-only memory state and
   synthetic grants do not prove those properties. No live login is enabled.
+- Published implementation commit `6ef0c8e`; [draft PR #272](https://github.com/isuru6106/GigzLK/pull/272)
+  targets the foundation branch. Hosted run
+  [47816151561](https://github.com/isuru6106/GigzLK/actions/runs/47816151561) passed
+  Marketplace (including BFF tests) and Admin jobs at that code commit.
+- Posted the explicitly authorised narrow Member 2 technical review on
+  [Auth PR #266](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547).
+  Copyable source: `docs/api/member1-auth-review-2026-12-07.md`. No email/chat sent.
+- Refetched main `67383021eea54664fae33c1b04e9b2bbdf22ad28`; Member 4 learning
+  progressed, but Auth diff against inspected `8f23b64` is empty. No backend,
+  infrastructure, ML or Admin source changed by this BFF increment.
+- Checked production client assets for BFF server/test markers; none found.
+  Staged scope and whitespace inspected; generated assets, dependency directories
+  and local tools remain ignored. Documentation evidence follow-up is separate
+  from the tested implementation commit. No deployment or PR merge performed.
 
 Resume on BFF branch after loading `scripts/member1-env.ps1`. Check PR #270 and
 the BFF stacked PR status, do not merge automatically. Next priority is review

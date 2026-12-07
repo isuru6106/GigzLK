@@ -5,7 +5,8 @@ Member 4 infrastructure/security. **Not an approved live authentication protocol
 
 Foundation: [PR #270](https://github.com/isuru6106/GigzLK/pull/270), base
 `d99f767`. BFF branch `feat/member1-bff-login-slice` is stacked on the foundation;
-its PR must target the foundation branch until that PR is merged/rebased.
+its [draft PR #272](https://github.com/isuru6106/GigzLK/pull/272) targets the
+foundation branch until that PR is merged/rebased. Implementation: `6ef0c8e`.
 
 ## Source evidence
 
@@ -127,8 +128,9 @@ It tests no cookie installation; no cookie writer exists.
 `npm test`: those tests plus 12 Playwright executions: 8 actual browser journeys,
 2 fixture-mapping executions and 2 production-route HTTP denial checks using
 Playwright's request client. The last two are **HTTP tests, not browser login**.
-Clean `npm ci`, typecheck, strict lint and production build passed. Final hosted
-BFF CI evidence is recorded in Member 1 progress as it becomes available.
+Clean `npm ci`, typecheck, strict lint and production build passed. Hosted
+[run 47816151561](https://github.com/isuru6106/GigzLK/actions/runs/47816151561)
+passed both frontend jobs at `6ef0c8e`; see Member 1 progress for later evidence.
 
 No real BFF database/concurrency, Auth integration, signing, key-management,
 backup/restore or browser cookie-ordering tests ran. Those require reviewed

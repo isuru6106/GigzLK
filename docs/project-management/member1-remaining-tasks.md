@@ -11,6 +11,10 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
    passed; [foundation PR #270](https://github.com/isuru6106/GigzLK/pull/270) is
    published and both hosted CI jobs passed. Next priority is the separate
    minimum BFF candidate/contract review **before further mock screens**.
+   [Draft BFF PR #272](https://github.com/isuru6106/GigzLK/pull/272) is published,
+   default-denying, with hosted jobs passed at `6ef0c8e`. It does not enable live
+   login. [Member 2 reply](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547)
+   requests the pre-admission/wire/authority and joint security decisions.
 2. **9–11 December:** close minimum BFF review gates first; then
    profile/application/offer/contract mock screens and reviewed
    registration/verification UI. Maintain clear
