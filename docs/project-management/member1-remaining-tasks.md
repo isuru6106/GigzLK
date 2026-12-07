@@ -1,0 +1,62 @@
+# Member 1 remaining work
+
+Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
+**13 calendar days away**. No percentage completion is claimed.
+
+## Ordered milestones
+
+1. **7–8 December:** verify setup and locked installations; finish Marketplace
+   browse/detail/workspace preview, shared theme, separate Admin shell, local QA,
+   trackers and review PR. Independent of Auth. Local implementation/checks now
+   passed; [foundation PR #270](https://github.com/isuru6106/GigzLK/pull/270) is
+   published and both hosted CI jobs passed. Next priority is the separate
+   minimum BFF candidate/contract review **before further mock screens**.
+   [BFF PR #272](https://github.com/isuru6106/GigzLK/pull/272) was merged by
+   `isuru6106` into the foundation branch, with hosted jobs passed at `6ef0c8e`.
+   PR #270 now carries both foundations and the BFF candidate. It does not enable live
+   login. [Member 2 reply](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547)
+   requests the pre-admission/wire/authority and joint security decisions.
+2. **9–11 December:** close minimum BFF review gates first; then
+   profile/application/offer/contract mock screens and reviewed
+   registration/verification UI. Maintain clear
+   synthetic labels and disabled live actions. Use contracts already in source.
+3. **12–14 December:** integrate available reviewed Marketplace/Auth interfaces
+   only after gates close; minimum explicit login/session lookup/logout only.
+   Independently build ordinary attendance/completion notes, Payment, chat and
+   participant dispute mock states. No uploads, QR/GPS or automatic refresh.
+4. **15–17 December:** rehearse the smallest available end-to-end journey;
+   responsive/accessibility and conflict/uncertain-outcome checks; Admin MVP
+   against authorised field allowlists if available.
+5. **18 December:** feature freeze, rehearsal, bug fixes.
+6. **19 December:** final checks, setup evidence and contingency rehearsal.
+7. **20 December:** demo-ready build; disclose implemented, synthetic and pending.
+
+## Integration blockers and next concrete actions
+
+| Blocker | Responsible member | Next action |
+|---|---|---|
+| Foundation awaiting main review | Team reviewers | Review combined PR #270; no self-merge. PR #272 was merged into its feature branch by isuru6106, not main |
+| Browser Auth delivery remains proposed | Members 1/2/4 | Agree continuity across tabs/reload, credential-payload binding, delayed cookie ordering, recovery-worker grants, encryption/key/restore lifecycle and retention budgets before enabling BFF |
+| Isolated Auth login references have no live admission/routes | Member 2 | Supply approved live wire schemas and accepting authority with runtime evidence; do not infer it from PRs #264–266 |
+| BFF durable custody, worker and delivery not implemented | Member 1 after Members 2/4 review | Review candidate ports and `docs/api/marketplace-bff-session-reference-inventory-v1.md`; agree real schema/keys/grants/retention/restore and prove atomicity on disposable resources before accepting adapters |
+| Marketplace production business routes disabled | Member 2 | Confirm reviewed source contracts plus current authority and routing for one demo journey |
+| Operations live routes denied | Member 3 | Confirm authorised routes, action schemas, version binding and original-operation uncertainty recovery |
+| Payment/chat/notification/reviews not integrated | Member 3 | Select smallest reviewed read/send contracts with runtime evidence; distinguish durable acceptance from delivery |
+| Dispute browser schemas/authority pending | Member 4; financial and notification sides Member 3 | Confirm participant/Admin response allowlists, per-command actions and original-operation status lookup |
+| ML recommendation paths proposed | Members 2/4 | Agree authorised source projection, visibility, freshness and response schema; keep original fixture adapter until then |
+
+No blocker permits bypassing the BFF, private service access from a browser,
+automatic replacement of uncertain operations or treating an anonymous context
+as authentication. Unknown permissions deny access.
+
+## Demo fallback and deferred scope
+
+Fallback: local production builds of both apps; searchable sample job details,
+disconnected Worker/Publisher workspaces, original synthetic ML fixture preview,
+Admin review shell. Clearly state that no account/application/payment executes.
+Expand mock flows independently while integration owners resolve gates.
+
+Deferred: transparent refresh, complex chat reconnect/read receipts/attachments,
+QR/GPS attendance, evidence uploads, emergency replacement automation, real
+provider payouts and validated ML payment predictions. Reassess daily against
+verified runtime evidence; reduce scope before sacrificing security gates.

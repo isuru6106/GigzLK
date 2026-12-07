@@ -1,0 +1,2 @@
+import { StatusMessage } from '../../components/ui';
+export default function Login() { return <div className="stack"><div className="page-head"><p className="eyebrow">Account access</p><h1>Sign-in is not connected yet.</h1></div><StatusMessage title="Live authentication unavailable"><p>Browser session delivery and recovery contracts are still under review. This preview cannot create or access an account.</p></StatusMessage><p>Registration and email verification will be connected through the reviewed BFF mapping. No credentials are collected in this preview.</p></div>; }
