@@ -1314,3 +1314,49 @@ one grading unit test, and the existing 19 tests). Verification covers immutable
 versions, threshold boundaries, prerequisites, quota races, identity/disclosure
 denial, rollback and uncertain-commit recovery. Hosted Learning CI remains
 unconfigured. Badge awards/expiry/revocation and Crew Dispatch remain next.
+
+## Platform badges and course media
+
+PR #271 verified merged at 3c6f53e9d0465c39cc38a30bf94026bdac0e6d9b.
+Badge issuance now derives an immutable eligible assessment pass and the enrolled
+course's self-reported lesson acknowledgements. A unique learner/assessment/
+version achievement prevents duplicate awards across concurrent operations.
+The provisional policy is quiz-pass-and-self-reported-course-v1, with 365-day
+expiry. Revocation is irreversible with retained reason/audit; it never reissues
+the achievement. Verification is authorized and returns a minimal non-public
+summary without learner identity. No profile or hiring eligibility changes.
+
+Lesson edits optionally accept canonical HTTPS videoUrl values, rejecting
+non-HTTPS schemes, credentials, whitespace and backslashes. URLs are references;
+the service does not fetch, play or prove watching videos.
+
+Thumbnail uploads accept actual Uint8Array file bytes with exact allowed MIME,
+a 2 MiB maximum and PNG/JPEG/WebP signature/container checks. This validates
+signatures, not full image decoding or malware scanning. A typed S3/MinIO-compatible
+adapter uses conditional immutable-key writes and optional object version IDs.
+Image bytes stay outside PostgreSQL. Draft revisions and immutable publication
+snapshots retain content hash, size, MIME and object reference. Upload/storage I/O
+runs outside transactions, with authority/version rechecks before attachment.
+Published-course retrieval verifies stored hash/size and rechecks disclosure.
+Object storage and normal runtime authority deny by default.
+
+An upload that succeeds before a failed/uncertain attachment may leave an orphan.
+It is never automatically deleted because attachment may have committed.
+Bucket immutability, lifecycle/reference inventory, configured client/credentials,
+transport limits and live authorization require review before runtime exposure.
+No shared bucket, route, CI or infrastructure change is included.
+
+Build and PostgreSQL verification are recorded in the service README. Synthetic
+authority and storage clients establish isolated behavior only, not real S3/MinIO
+interoperability or live integration acceptance. Crew Dispatch remains subsequent
+to reviewed Learning milestones.
+
+Verification for badges/media: TypeScript build and all 40 reported tests passed
+locally against isolated PostgreSQL 17, with zero failures/skips. The 11 additional
+reported tests comprise URL/MIME/S3-adapter unit tests, 8 badge/media database
+subtests and their parent. Coverage includes denied/default runtime behavior,
+concurrent awards/uploads, metadata immutability, storage and integrity failure,
+post-upload permission changes, rollback and lost badge commit acknowledgement.
+Badge policy version is persisted with immutable evidence. The cluster was
+stopped after testing. S3/MinIO transport was tested with a typed client double,
+not a configured real bucket. Hosted Learning checks remain unconfigured.

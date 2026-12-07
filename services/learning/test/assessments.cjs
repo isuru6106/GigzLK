@@ -42,7 +42,7 @@ test('immutable assessment versions and persistent learner attempts', async t =>
   await bootstrap.query('CREATE SCHEMA ' + schema); await bootstrap.end();
   const pool = new Pool({ connectionString: url.toString(), options: '-c search_path=' + schema });
   try {
-    for (const file of ['001_catalog.sql','002_progress.sql','003_assessments.sql']) await pool.query(readFileSync(join(__dirname,'../migrations',file),'utf8'));
+    for (const file of ['001_catalog.sql','002_progress.sql','003_assessments.sql','004_badges_media.sql']) await pool.query(readFileSync(join(__dirname,'../migrations',file),'utf8'));
     const author = { async callerScope() { return 'synthetic-author'; }, async require() {} };
     const learnerId = randomUUID();
     let denied = null;

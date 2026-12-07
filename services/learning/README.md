@@ -143,3 +143,62 @@ eligibility. Badge policy and live grants remain subsequent review requirements.
 Local build and all 29 reported tests passed with isolated PostgreSQL 17.
 Allowing authority is synthetic and test-only. Shared runtime/CI wiring and
 live authoring/learner disclosure contracts remain pending.
+
+## Badges and media
+
+Apply migrations/004_badges_media.sql after 001-003. LearningBadges.issue takes
+proof, stable operationId and attemptId. It requires an authorized learner's
+recorded pass and all enrolled-version lesson acknowledgements. One badge exists
+per learner/assessment/version; additional qualified operations return the same
+badge ID. The provisional policy quiz-pass-and-self-reported-course-v1 expires
+365 days after issuance. Course completion remains self-reported.
+
+revoke accepts a separately authorized author proof, operationId, badgeId and
+ISSUED_IN_ERROR or CONTENT_WITHDRAWN. Evidence and audit remain immutable.
+Revoked/expired achievements are not automatically renewed or replaced.
+verify requires VERIFY_BADGE and DISCLOSE_BADGE and returns badge ID, assessment
+version, timestamps, policy and ACTIVE/EXPIRED/REVOKED. There is no public
+verification route, personal learner field, qualification or eligibility grant.
+
+Lesson videoUrl is optional HTTPS, maximum 2048 characters. Non-HTTPS, malformed,
+credential-bearing and whitespace/backslash URLs are rejected. No remote fetching
+or watched-time inference occurs.
+
+CourseThumbnails.upload(proof,operationId,courseId,expectedRevision,mime,fileBytes)
+accepts actual Uint8Array/Buffer image content, never an external URL. Supported
+MIME types are image/jpeg, image/png and image/webp with a maximum of 2 MiB.
+Signature/container checks reject mismatches and obvious truncation. They are
+not a full decoder, transcoder or malware scan. Transport hosts must enforce
+the same limit before buffering an incoming request.
+
+ObjectStorage denies by default. S3ObjectStorage accepts a typed S3Objects client
+compatible with AWS SDK v3's aggregated S3 interface, including MinIO-compatible
+endpoint configuration supplied by the host. No credentials are embedded.
+It uses IfNoneMatch=* and content-addressed keys, with exact-byte comparison on
+precondition-conflict recovery. Host policy must prevent overwrites/deletes and
+restrict the bucket to the service. Object version IDs are retained when supplied.
+The placeholder immutable-key means the bucket must preserve that exact key.
+No runtime module installs an accepting storage or authority adapter.
+
+Upload authorization is checked before storage, and draft state/revision and
+disclosure are checked again before attachment. Metadata includes key/version,
+MIME, byte count and SHA-256, retained on draft and published version. Binary
+content is never persisted to PostgreSQL. Storage runs outside transactions.
+Orphan uploads can remain after attachment failure; automatic deletion is unsafe
+during uncertainty. Lifecycle cleanup needs an approved reference inventory.
+
+retrieve(proof,courseId) returns image bytes/MIME only for a currently published
+course, verifies hash and length, and rechecks disclosure after object retrieval.
+A future host must apply appropriate image Content-Type and nosniff/no-store
+headers and enforce its reviewed authorization. No HTTP upload/download route
+is enabled by this increment.
+
+Verification for badges/media: TypeScript build and all 40 reported tests passed
+locally against isolated PostgreSQL 17, with zero failures/skips. The 11 additional
+reported tests comprise URL/MIME/S3-adapter unit tests, 8 badge/media database
+subtests and their parent. Coverage includes denied/default runtime behavior,
+concurrent awards/uploads, metadata immutability, storage and integrity failure,
+post-upload permission changes, rollback and lost badge commit acknowledgement.
+Badge policy version is persisted with immutable evidence. The cluster was
+stopped after testing. S3/MinIO transport was tested with a typed client double,
+not a configured real bucket. Hosted Learning checks remain unconfigured.

@@ -34,7 +34,7 @@ test('persistent Learning catalog with synthetic authority', async t => {
   await pool.end();
   const isolated = new Pool({ connectionString: url.toString(), options: '-c search_path=' + schema });
   try {
-    await isolated.query(readFileSync(join(__dirname, '../migrations/001_catalog.sql'), 'utf8'));
+    for (const file of ['001_catalog.sql','002_progress.sql','003_assessments.sql','004_badges_media.sql']) await isolated.query(readFileSync(join(__dirname, '../migrations', file), 'utf8'));
     let denied = null;
     const proof = Symbol('synthetic author');
     const authority = {
