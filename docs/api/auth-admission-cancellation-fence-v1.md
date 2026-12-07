@@ -130,8 +130,16 @@ fixed by this registry/transport, not caller-selected. No provisioning/enable
 endpoint, automatic seed or user-token delegation exists. Independently approved
 operator provisioning and issuer policy are prerequisites; identifiers alone do
 not grant access. Identity is immutable; revocation is one-way and history is
-retained. Runtime cancellation needs SELECT on grants; provisioning/revocation
-requires a separately reviewed administrative role and action authority.
+retained. The proposed runtime grant-table privileges are SELECT plus column-only
+UPDATE(id), needed for the existing FOR UPDATE lock. The non-owner runtime role
+must NOT receive UPDATE(revokedAt), other column updates, INSERT, DELETE, TRUNCATE,
+table ownership or trigger-alter privileges. The immutable-history trigger
+rejects ID edits, including no-op updates. A separate admin revoker receives
+SELECT plus UPDATE(revokedAt), with one-way revocation enforced by that trigger.
+Provisioning remains a separately reviewed operator function, not a runtime API.
+PostgreSQL's [SELECT locking requirements](https://www.postgresql.org/docs/17/sql-select.html)
+require UPDATE privilege on at least one column; SELECT-only is insufficient.
+This is a tested deployment proposal, not approval or activation of production roles.
 
 ### Private wire, not a browser contract
 
@@ -210,7 +218,9 @@ approved defaults. Overall processing time starts after bounded body receipt;
 Gateway/TLS/body-ingress/socket limits remain Member 4 deployment work.
 
 No business retries or backoff are installed. Timeout returns unavailable and
-retains the in-flight slot until underlying work settles; a late database commit
+retains the in-flight slot until underlying work settles, including a replay
+operation that outlives its separate 2-second response deadline. Resolution or
+rejection frees its slot once, without continuing the timed-out request. A late database commit
 is uncertain, not rollback. The original reference remains authoritative. These
 limits do not guarantee physical COMMIT before a deadline. At exhaustion, keep
 unresolved records; no cleanup or new operation is allowed as recovery.
@@ -248,10 +258,17 @@ production restore system. Remaining milestones: reviewed grant provisioning/
 restore authority and budgets; remaining admission/reference transports; then
 payload/context proof plus real BFF custody/browser delivery. No session retirement.
 
-Runtime follow-up local checks: 863 unit tests, 86 HTTP tests, 56 disposable
+Runtime follow-up local checks: 865 unit tests, 86 HTTP tests, 57 disposable
 PostgreSQL groups. New coverage includes default-disabled startup/HTTP, manifest
 and wire rejection, independent local grants without user tokens, real assertion
 replay, stale/expired/revoked scope, both post-check revocation orders, bounded
 lock waits, uncertain commits, actual HTTP projection and protected epoch changes
 during observed waits. Fake-clock tests cover overall timeout and concurrency
-retention while underlying work settles. No production activation was performed.
+retention while underlying work settles, including maxInFlight=1 after both
+successful and failed late replay settlement. Non-owner runtime/admin roles are
+created only in the disposable test cluster: SELECT-only reproduces the lock
+failure; UPDATE(id) permits actual store locking, while runtime revocation,
+identity mutation, provisioning, deletion/truncation and trigger disabling are
+denied. Only the admin role revokes, and neither role can reactivate a revoked
+grant. Existing control-first revocation order is retained. No production
+activation was performed.

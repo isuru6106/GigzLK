@@ -49,6 +49,9 @@ export class RecoveryGrantStore {
     config: RecoveryConfig,
     tx: Prisma.TransactionClient,
   ): Promise<void> {
+    // Row locking needs UPDATE privilege. Runtime receives UPDATE(id) only;
+    // the immutable-history trigger rejects ID edits. UPDATE(revokedAt) belongs
+    // only to the separate administrative role. Runtime must not own this table.
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "AuthRecoveryWorkerGrant" WHERE id=${grant.grantId}::uuid AND version=${grant.grantVersion}
       AND "workerIssuer"=${grant.workerIssuer} AND "workerSubject"=${grant.workerSubject}

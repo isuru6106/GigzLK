@@ -1342,6 +1342,78 @@ async function main() {
         assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:r.binding.namespaceId,attemptComponent:r.binding.attemptComponent}}),0);
       }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;protectedEpoch=runtimeConfig.restoreEpoch;}
     });
+    await check('non-owner runtime locks grant IDs without revocation privilege; separate admin role alone revokes',async()=>{
+      const suffix=randomUUID().replaceAll('-',''),runtimeRole='review_runtime_'+suffix,adminRole='review_admin_'+suffix;
+      const roleUrls=new Map(),rolePools=new Map(),roleDatabases=new Map();
+      // Generated LOGIN roles/passwords exist only in this disposable cluster.
+      for(const role of [runtimeRole,adminRole]){
+        const password=randomBytes(32).toString('hex'),roleUrl=new URL(process.env.DATABASE_URL);
+        roleUrl.username=role;roleUrl.password=password;roleUrls.set(role,roleUrl.toString());
+        await pool.query('CREATE ROLE "'+role+'" LOGIN PASSWORD \''+password+'\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT');
+        await pool.query('GRANT USAGE ON SCHEMA public TO "'+role+'"');
+        await pool.query('GRANT SELECT ON "AuthRecoveryWorkerGrant","AuthAdmissionControl","AuthAdmissionNamespace" TO "'+role+'"');
+        await pool.query('GRANT UPDATE (id,"activeHour","closedThroughHour","updatedAt") ON "AuthAdmissionControl" TO "'+role+'"');
+        await pool.query('GRANT UPDATE ("closedAt") ON "AuthAdmissionNamespace" TO "'+role+'"');
+      }
+      await pool.query('GRANT UPDATE ("revokedAt") ON "AuthRecoveryWorkerGrant" TO "'+adminRole+'"');
+      const r=await runtimeGrant();
+      const roleTransaction=async(role,run)=>{
+        let p=rolePools.get(role);if(!p){p=new Pool({connectionString:roleUrls.get(role),max:2});rolePools.set(role,p);}
+        const c=await p.connect();
+        try{await c.query('BEGIN');const identity=(await c.query('SELECT current_user AS current,session_user AS session')).rows[0];
+          assert.deepEqual(identity,{current:role,session:role});await run(c);await c.query('COMMIT');
+        }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
+      };
+      const roleDatabase=role=>{
+        let db=roleDatabases.get(role);if(db)return db;
+        const previous=process.env.DATABASE_URL;
+        try{process.env.DATABASE_URL=roleUrls.get(role);db=new (require('../dist/database.service.js').DatabaseService)();roleDatabases.set(role,db);}
+        finally{process.env.DATABASE_URL=previous;}
+        return db;
+      };
+      try{
+      await roleTransaction(runtimeRole,async c=>{
+        assert.equal((await c.query('SELECT current_user AS name')).rows[0].name,runtimeRole);
+        await rejected(c,'42501',()=>c.query('SELECT id FROM "AuthRecoveryWorkerGrant" WHERE id=$1 FOR UPDATE',[r.grant.id]));
+      });
+      await pool.query('GRANT UPDATE (id) ON "AuthRecoveryWorkerGrant" TO "'+runtimeRole+'"');
+      const evidence={workerIssuer:r.grant.workerIssuer,workerSubject:r.grant.workerSubject,serviceAudience:r.grant.serviceAudience,
+        grantIssuer:r.grant.grantIssuer,grantId:r.grant.id,grantVersion:r.grant.version,action:'CANCEL_LOGIN',issuedAtMs:r.grant.issuedAt.getTime(),expiresAtMs:r.grant.expiresAt.getTime()};
+      const runtimeDb=roleDatabase(runtimeRole),runtimeStore=new RecoveryGrantStore(runtimeDb);
+      assert.deepEqual((await runtimeDb.client.$queryRaw`SELECT current_user AS current,session_user AS session`)[0],{current:runtimeRole,session:runtimeRole});
+      assert.equal((await runtimeStore.read(r.grant.id,runtimeConfig)).id,r.grant.id);
+      await runtimeDb.client.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`;
+        await runtimeStore.requireCurrent(r.binding,evidence,runtimeConfig,tx);
+      });
+      await roleTransaction(runtimeRole,async c=>{
+        const identity=(await c.query(`SELECT r.rolsuper,r.rolcreaterole,r.rolcreatedb,
+          (SELECT relowner=r.oid FROM pg_class WHERE oid='"AuthRecoveryWorkerGrant"'::regclass) AS owns_grants
+          FROM pg_roles r WHERE rolname=current_user`)).rows[0];
+        assert.deepEqual(identity,{rolsuper:false,rolcreaterole:false,rolcreatedb:false,owns_grants:false});
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET version=version+1 WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('INSERT INTO "AuthRecoveryWorkerGrant" SELECT * FROM "AuthRecoveryWorkerGrant" WHERE id=$1',[r.grant.id]));
+        await rejected(c,'23514',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET id=$2 WHERE id=$1',[r.grant.id,randomUUID()]));
+        await rejected(c,'42501',()=>c.query('DELETE FROM "AuthRecoveryWorkerGrant" WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('TRUNCATE "AuthRecoveryWorkerGrant"'));
+        await rejected(c,'42501',()=>c.query('ALTER TABLE "AuthRecoveryWorkerGrant" DISABLE TRIGGER ALL'));
+      });
+      await new RecoveryGrantStore(roleDatabase(adminRole)).revoke(r.grant.id,1,runtimeConfig,()=>Promise.resolve());
+      await runtimeDb.client.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`;
+        await assert.rejects(()=>runtimeStore.requireCurrent(r.binding,evidence,runtimeConfig,tx),e=>e.getStatus()===403);
+      });
+      await roleTransaction(adminRole,async c=>{
+        assert.equal((await c.query('SELECT current_user AS name')).rows[0].name,adminRole);
+        await rejected(c,'23514',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=NULL WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET version=version+1 WHERE id=$1',[r.grant.id]));
+      });
+      }finally{
+        await Promise.allSettled([...roleDatabases.values()].map(db=>db.onModuleDestroy()));
+        await Promise.allSettled([...rolePools.values()].map(p=>p.end()));
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

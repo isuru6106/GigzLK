@@ -96,6 +96,7 @@ export class RecoveryRuntimeService {
       this.restore.assertCurrent(c.restoreEpoch);
     };
     this.inFlight++;
+    let pendingReplay: Promise<void> | undefined;
     const work = (async () => {
       const request = parseRecoveryCancel(body, c.budgets.bodyBytes);
       const token = extractServiceAssertion([...headers]);
@@ -103,14 +104,12 @@ export class RecoveryRuntimeService {
       const registration = c.registrations.find(
         (row) => row.issuer === admitted.issuer,
       )!;
-      await deadline(
-        this.replay.consume(
-          admitted.issuer,
-          admitted.jti,
-          new Date(admitted.expiresAt * 1000),
-        ),
-        2000,
+      pendingReplay = this.replay.consume(
+        admitted.issuer,
+        admitted.jti,
+        new Date(admitted.expiresAt * 1000),
       );
+      await deadline(pendingReplay, 2000);
       validateAssertionTiming(admitted.issuedAt, admitted.expiresAt);
       assertCurrent();
       const row = await this.grants.read(request.grantId, c);
@@ -161,9 +160,21 @@ export class RecoveryRuntimeService {
         authority,
         { global: c.budgets.fenceGlobal, perCaller: c.budgets.fencePerCaller },
       ).cancel(Object.freeze({}));
-    })().finally(() => {
-      this.inFlight--;
-    });
+    })();
+    // Client-facing replay timeout must not free its still-running DB work.
+    // Keep slot release separate from the response so the 2s replay deadline
+    // still returns promptly. Both settlement paths release exactly once.
+    const release = () => {
+      void (pendingReplay ?? Promise.resolve()).then(
+        () => {
+          this.inFlight--;
+        },
+        () => {
+          this.inFlight--;
+        },
+      );
+    };
+    void work.then(release, release);
     // Timeout does not claim rollback. The slot remains held until underlying
     // work settles; late outcomes cannot trigger a replacement or auto-retry.
     return deadline(work, end - Date.now());

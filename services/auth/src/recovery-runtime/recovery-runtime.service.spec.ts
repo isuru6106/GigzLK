@@ -146,6 +146,42 @@ describe('recovery deadline and concurrency behavior', () => {
     expect(read).not.toHaveBeenCalled();
     expect(consume).toHaveBeenCalledTimes(1);
   });
+  it.each(['resolve', 'reject'])(
+    'retains maxInFlight=1 after replay timeout until replay %s settles',
+    async (settle) => {
+      let resolve!: () => void, reject!: (error: Error) => void;
+      consume.mockReturnValueOnce(
+        new Promise<void>((yes, no) => {
+          resolve = yes;
+          reject = no;
+        }),
+      );
+      const service = runtime(),
+        pending = dispatch(service).catch((error: unknown) => error);
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(await pending).toMatchObject({
+        response: { code: 'AUTH_UNAVAILABLE' },
+      });
+      await expect(dispatch(service)).rejects.toMatchObject({
+        response: { code: 'AUTH_UNAVAILABLE' },
+      });
+      await jest.advanceTimersByTimeAsync(15000);
+      await expect(dispatch(service)).rejects.toMatchObject({
+        response: { code: 'AUTH_UNAVAILABLE' },
+      });
+      expect(consume).toHaveBeenCalledTimes(1);
+      expect(read).not.toHaveBeenCalled();
+      if (settle === 'resolve') resolve();
+      else reject(new Error('synthetic replay failure'));
+      await jest.advanceTimersByTimeAsync(0);
+      read.mockResolvedValue(null);
+      await expect(dispatch(service)).rejects.toMatchObject({
+        response: { code: 'RECOVERY_ACCESS_DENIED' },
+      });
+      expect(consume).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
   it('restore authority remains a distinct mandatory gate before proof admission', async () => {
     await expect(
       dispatch(runtime(new RecoveryRestoreAuthority())),

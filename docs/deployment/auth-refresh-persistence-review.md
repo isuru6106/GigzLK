@@ -280,6 +280,12 @@ from existing Auth health. See the existing
 synthetic budget values, revocation order and rollout/restore checklist. No grant
 seeds, operator/enable endpoint, cleanup, browser delivery or deployment is added.
 New migration/grant privileges need joint review; all tests use disposable DBs.
+
+Review fixes: replay timeout now retains its capacity slot until the underlying
+replay resolves/rejects. Grant locking is tested with distinct non-owner roles:
+runtime SELECT + UPDATE(id) permits FOR UPDATE, but immutable-history enforcement
+and column privileges deny runtime mutation/revocation; the admin revoker alone
+has UPDATE(revokedAt). No production role is created by these tests or migrations.
 No real browser authority, BFF installation, credential delivery, lost-response
 network protocol or production bulk revocation is tested. Further review and
 implementation are required before persistence/live login/refresh/retirement.
