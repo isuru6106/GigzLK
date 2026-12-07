@@ -1,7 +1,8 @@
 # Isolated admission cancellation fence
 
-Owner: Member 2. Reviewers: Members 1/4. Internal candidate only; no HTTP route,
-accepting worker registration or production migration activation.
+Owner: Member 2. Reviewers: Members 1/4. Isolated runtime candidate: the private
+cancellation route is now registered but remains unavailable under its default
+restore authority. No production grant activation or migration deployment.
 
 `AuthAdmissionFenceService.cancel(proof)` resolves independently verified worker
 authority to `{binding,grant}`. The binding is
@@ -73,3 +74,184 @@ database locks; revoking grant A denies A while grant B can reconfirm the same
 existing fence. This verifies request isolation and current revocation checks,
 not a production registry, cryptographic admission or universal revocation-race
 guarantee. Authority/budgets and registry are synthetic.
+
+## Focused runtime follow-up: cancellation only
+
+This increment implements just `POST /internal/v1/auth/login/admissions/cancel`.
+The other seven proposed namespace/reservation/consumption/login/reference
+transports remain unimplemented. Existing session check and its grants are
+unchanged. Reviewed BFF source: #270/#275 and the admission-fence recovery ports
+in `origin/feat/member1-admission-fence-recovery`; no Member 1 app files changed.
+
+Implementation: `services/auth/src/recovery-runtime/`. Public assertion keys are
+validated using existing RS256 issuer/subject/audience/key-ownership rules. Exact
+operation registration is restricted to this POST path, `CANCEL_LOGIN`,
+`EXACT_ADMISSION`, `INDEPENDENT_WORKER`. Unknown/duplicate/ambiguous entries,
+application audiences used as service audiences and existing configured
+Operations/BFF service identities are rejected. Existing Operations permissions
+do not authorize the new route. Every request uses a fresh assertion; durable
+replay admission occurs once before grant lookup. Revalidation after waits checks
+the admitted assertion's timing; it does not consume its replay ID again.
+
+`AUTH_RECOVERY_REGISTRATIONS_FILE` is a **new candidate configuration name**.
+Omitted means disabled. A supplied JSON file must contain exactly:
+
+```typescript
+{
+  restoreEpoch: string; // canonical lowercase UUID, independently approved
+  registrations: Array<{
+    issuer: string; subject: string; audience: string; grantIssuer: string;
+    method: 'POST'; path: '/internal/v1/auth/login/admissions/cancel';
+    action: 'CANCEL_LOGIN'; scope: 'EXACT_ADMISSION';
+    delegation: 'INDEPENDENT_WORKER';
+    keys: Array<{ kid: string; pem: string }>; // public RSA PEM only
+  }>;
+  budgets: {
+    bodyBytes: number; overallMs: number; maxWaitMs: number;
+    transactionMs: number; statementMs: number; lockMs: number;
+    maxInFlight: number; maxGrantAgeMs: number;
+    fenceGlobal: number; fencePerCaller: number;
+  };
+}
+```
+
+There are no new production defaults or supplied production identities/keys.
+Manifest maximums (review candidates): 128 KiB, 16 registrations, 4 keys each,
+8192-character PEMs, metadata 1–255 characters; existing key parser requires RSA
+2048+ and bounded canonical kid. Key rotation is explicit manifest replacement:
+review old/new public keys during overlap, then remove old kid after outstanding
+proof validity; no remote-key fallback or automatic refresh is added. Cross-system
+key ownership/rotation and deployment approval remain Member 4 review items.
+
+The registry table `AuthRecoveryWorkerGrant` binds grant ID/version to worker
+issuer/subject, receiving service audience, grant issuer, exact original scope,
+restore epoch and issued/expiry/revocation timestamps. The cancellation action is
+fixed by this registry/transport, not caller-selected. No provisioning/enable
+endpoint, automatic seed or user-token delegation exists. Independently approved
+operator provisioning and issuer policy are prerequisites; identifiers alone do
+not grant access. Identity is immutable; revocation is one-way and history is
+retained. Runtime cancellation needs SELECT on grants; provisioning/revocation
+requires a separately reviewed administrative role and action authority.
+
+### Private wire, not a browser contract
+
+Content-Type is application/json with optional charset=utf-8. Exact request:
+
+```typescript
+{
+  grantId: string; // lowercase canonical UUID
+  grantVersion: number; // integer 1..2147483647
+  reference: {
+    callerIssuer: string; audience: 'MARKETPLACE'; contextBinding: string;
+    namespaceId: string; epoch: string; attemptComponent: string;
+  };
+}
+```
+
+All UUID fields are 36-character lowercase canonical values. Caller/context
+strings are 1–255 characters, without surrounding whitespace/control characters.
+Strict UTF-8 JSON rejects duplicate keys, comments, trailing commas, unknown
+fields, tokens/passwords and invalid types. The raw HTTP ceiling is 4096 bytes;
+the configured body budget may be smaller. Authorization is exactly one Bearer
+service assertion using the existing assertion format/size/timing policy. No
+grant evidence, authorization token, verification claim or password goes in URLs.
+
+Confirmed HTTP 200 is the six original reference fields plus
+`status: AUTH_ADMISSION_CANCELLED`; it does not echo grantId/version or worker
+proof. This matches Member 1's domain AdmissionCancellationScope/AdmissionCancellation
+after server-side parsing. [Synthetic request fixture](../../services/auth/test/fixtures/recovery-cancel-v1.json).
+It carries no Date fields. Future/private timestamp parsing is strict
+`YYYY-MM-DDTHH:mm:ss.SSSZ`, round-trip validated; internal registry dates use that
+precision. JWT iat/exp remain seconds. No browser date/proof mapping is approved.
+
+| Status | Safe code | Interpretation |
+| --- | --- | --- |
+| 400 | INVALID_RECOVERY_REQUEST | Invalid bounded wire; no credential echo |
+| 401 | SERVICE_AUTH_INVALID | Invalid/expired/replayed service assertion, not an invalid user session |
+| 403 | RECOVERY_ACCESS_DENIED | Missing, expired, stale, revoked, wrong-identity/version/resource grant |
+| 404 | NOT_FOUND | Wrong method/path/query alias; no operation dispatch |
+| 503 | AUTH_UNAVAILABLE | Disabled, unapproved restore, capacity, dependency, timeout or uncertain commit |
+
+Controller failures carry `{code,outcome:'UNCONFIRMED'}`; existing outer Auth
+404 handling may also supply its fixed message. None of these errors confirms
+cancellation or authorizes replacement. Responses are no-store with no internal
+diagnostics. A repeated confirmed cancellation still requires a fresh assertion
+and current grant. A revoked grant cannot recover a previous success; another
+independently valid grant for the same scope may reconfirm it. Changed binding
+does not inherit the fence/grant. No credential response is stored or replayed.
+
+### Ordering and budgets
+
+Auth owns service admission, grant freshness/revocation and cancellation state.
+Resolve/read grant evidence before mutation, then copy/freeze it per request.
+The current check rereads exact ID/version/identity/scope/restore epoch and uses
+PostgreSQL time for issued/expiry/max-age. Missing/unavailable data denies.
+Mutation ordering remains control first; then current grant row FOR UPDATE;
+then existing fence/reservation/attempt/session ordering. The new internal
+administrative `RecoveryGrantStore.revoke` also takes control first. Therefore:
+if cancellation owns control first, it may finish before revocation; if revocation
+commits first, cancellation is denied. This is **local serialization**, not
+immediate revocation of a response or atomic coordination with another service.
+Time-based grant validity is evaluated at that under-lock authorization statement;
+row locks do not stop wall-clock expiry afterward. Member 4 must explicitly accept
+that boundary or require a stronger reviewed final-statement/lease mechanism.
+No physical-COMMIT expiry guarantee is claimed and production acceptance stays gated.
+Issuance, acknowledgement, reconciliation and cleanup locks are not reordered.
+
+Explicit positive budgets satisfy lockMs < statementMs < transactionMs and
+overallMs >= 2000 + 2*(maxWaitMs + transactionMs): durable replay uses the existing
+2-second DB budget, followed by bounded grant-read and mutation transactions.
+Prisma transaction/connection-acquisition limits and SET LOCAL statement/lock
+timeouts apply. `maxInFlight` (maximum 64) is per process, not a cluster-wide limit;
+retained fence per-caller/global caps remain atomic under control. Grant max age
+and all numeric budgets need production evidence. Rehearsal values such as
+15s overall / 3s transaction / 1s statement / 0.5s lock are **synthetic**, not
+approved defaults. Overall processing time starts after bounded body receipt;
+Gateway/TLS/body-ingress/socket limits remain Member 4 deployment work.
+
+No business retries or backoff are installed. Timeout returns unavailable and
+retains the in-flight slot until underlying work settles; a late database commit
+is uncertain, not rollback. The original reference remains authoritative. These
+limits do not guarantee physical COMMIT before a deadline. At exhaustion, keep
+unresolved records; no cleanup or new operation is allowed as recovery.
+
+### Activation and restore checklist
+
+- Member 2: deploy/review both fence and worker-grant migrations, trigger/FK
+  state and every affected writer. Retain schema/evidence on rollback.
+- Member 4 with Member 2: approve actual issuer/subject/service audience,
+  grant-issuer/provisioning authority, public keys/rotation, exact resource scopes,
+  runtime/admin DB roles and measured budgets/headroom. No grants are seeded here.
+- Members 1/2/4: review the candidate wire and BFF claim/disable/reconciliation
+  mapping and joint negative tests. Context/payload authority for login remains
+  unresolved and is not authorized by a cancellation grant.
+- Independent restore owner (Member 4 with Members 1/2): implement a reviewed
+  `RecoveryRestoreAuthority.assertCurrent` local gate. Its production implementation
+  currently always denies. A manifest/DB epoch or caller boolean cannot enable it.
+  `/health/recovery` stays 503 unless this gate and required schema/trigger/control
+  checks pass; ordinary Auth liveness/readiness semantics are unchanged.
+- Safe disable: deny the protected gate; reject new admissions and recheck after
+  waits. In-flight outcomes remain uncertain if disable occurs after the final
+  check; retain intent and reconcile the original scope. Approval must settle
+  quiescing and external-fence/commit coordination rather than claiming it exists.
+- Restore: externally fence pre-restore grants/workers, advance independently
+  protected authority and deny stale epochs. **The new path does not revoke all
+  restored user sessions/BFF contexts.** Keep Auth/BFF delivery unavailable at
+  deployment boundaries until those references and credentials are independently
+  fenced. Existing session-check behavior is not silently changed by this PR.
+- Rollback: disable the candidate path, preserve grant/fence/replay evidence and
+  schema; never reset identities, remove restrictive FKs or revive revoked grants.
+
+Tests use real PostgreSQL/HTTP/RSA/replay and synthetic registrations, operator
+authority and external epoch gates. The synthetic gate is not an implemented
+production restore system. Remaining milestones: reviewed grant provisioning/
+restore authority and budgets; remaining admission/reference transports; then
+payload/context proof plus real BFF custody/browser delivery. No session retirement.
+
+Runtime follow-up local checks: 863 unit tests, 86 HTTP tests, 56 disposable
+PostgreSQL groups. New coverage includes default-disabled startup/HTTP, manifest
+and wire rejection, independent local grants without user tokens, real assertion
+replay, stale/expired/revoked scope, both post-check revocation orders, bounded
+lock waits, uncertain commits, actual HTTP projection and protected epoch changes
+during observed waits. Fake-clock tests cover overall timeout and concurrency
+retention while underlying work settles. No production activation was performed.

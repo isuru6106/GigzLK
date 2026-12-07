@@ -1,4 +1,5 @@
 const INTERNAL_AUTH_OPERATIONS = [
+  '/internal/v1/auth/login/admissions/cancel',
   '/internal/v1/auth/login',
   '/internal/v1/auth/refresh',
   '/internal/v1/auth/session/check',

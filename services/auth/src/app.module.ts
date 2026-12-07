@@ -1,4 +1,11 @@
 import { Module } from '@nestjs/common';
+import { RecoveryRuntimeController } from './recovery-runtime/recovery-runtime.controller';
+import { RecoveryRuntimeService } from './recovery-runtime/recovery-runtime.service';
+import { RecoveryRuntimeConfig } from './recovery-runtime/recovery-config';
+import {
+  RecoveryGrantStore,
+  RecoveryRestoreAuthority,
+} from './recovery-runtime/recovery-store';
 import { AppController } from './app.controller';
 import { CredentialsService } from './credentials/credentials.service';
 import { DatabaseService } from './database.service';
@@ -19,6 +26,7 @@ import { MarketplaceSessionStateService } from './sessions/marketplace-session-s
 
 @Module({
   controllers: [
+    RecoveryRuntimeController,
     AppController,
     RegistrationController,
     EmailVerificationController,
@@ -27,6 +35,10 @@ import { MarketplaceSessionStateService } from './sessions/marketplace-session-s
   ],
 
   providers: [
+    RecoveryRuntimeService,
+    RecoveryRuntimeConfig,
+    RecoveryGrantStore,
+    RecoveryRestoreAuthority,
     AccessSigningKeyService,
     CredentialsService,
     InternalAuthHttpService,
