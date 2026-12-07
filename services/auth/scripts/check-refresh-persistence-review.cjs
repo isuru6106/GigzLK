@@ -868,6 +868,85 @@ async function main() {
         assert.equal((await pool.query('SELECT "consumedAt" FROM "PasswordResetProof" WHERE id=$1',[issued.proofId])).rows[0].consumedAt,null);
       }
     });
+    const {MarketplaceLoginReferenceService,MarketplaceLoginReferenceAuthority}=require('../dist/sessions/marketplace-login-reference.service.js');
+    const {AuthSessionRecoveryService}=require('../dist/sessions/auth-session-recovery.service.js');
+    const referenceAuthority=f=>({async resolve(){return {callerIssuer:caller,audience:'MARKETPLACE',contextBinding:f.context,attemptId:f.attempt};},async requireCurrentPermission(){}});
+    const referenceService=(db,f,authority=referenceAuthority(f))=>new MarketplaceLoginReferenceService(db,authority,new AuthSessionRecoveryService(db));
+    await check('login reference lookup separates historical outcome from current validity without replaying credentials',async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));const service=referenceService(database,f);
+      await assert.rejects(()=>referenceService(database,f,new MarketplaceLoginReferenceAuthority()).lookup(Symbol('fixture'),f.attempt),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+      const outcome=await service.lookup(Symbol('fixture'),f.attempt);
+      assert.deepEqual(Object.keys(outcome).sort(),['attemptId','attemptState','session']);
+      assert.equal(outcome.attemptState,'COMMITTED');assert.equal(outcome.session.validity,'VALID');assert.equal(outcome.session.sessionId,f.session);
+      await pool.query('UPDATE "AuthSession" SET "expiresAt"=now()-interval \'1 second\' WHERE id=$1',[f.session]);
+      const expired=await service.lookup(Symbol('fixture'),f.attempt);assert.equal(expired.attemptState,'COMMITTED');assert.equal(expired.session.validity,'INVALID');
+      const other=referenceAuthority({...f,context:randomUUID()});
+      await assert.rejects(()=>referenceService(database,f,other).lookup(Symbol('fixture'),f.attempt),e=>e.getResponse().code==='LOGIN_REFERENCE_UNRESOLVED');
+      await assert.rejects(()=>referenceService(database,f,other).logout(Symbol('fixture'),f.attempt),e=>e.getResponse().code==='LOGIN_REFERENCE_UNRESOLVED');
+    });
+    await check('reference logout atomically cancels original attempt and only its session; repeat confirms the same terminal state',async()=>{
+      const {MarketplaceSessionService}=require('../dist/sessions/marketplace-session.service.js');
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));const service=referenceService(database,f);
+      const other=await new MarketplaceSessionService(database).createForAccount(f.account,new Date(),1,1);
+      const result=await service.logout(Symbol('fixture'),f.attempt);assert.deepEqual(result,{attemptId:f.attempt,status:'AUTH_ATTEMPT_CANCELLED'});
+      const revoked=(await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt;assert.ok(revoked);
+      await service.logout(Symbol('fixture'),f.attempt);
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt.getTime(),revoked.getTime());
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[other.sessionId])).rows[0].revokedAt,null);
+      const outcome=await service.lookup(Symbol('fixture'),f.attempt);assert.equal(outcome.attemptState,'CANCELLED');assert.equal(outcome.session.validity,'INVALID');
+    });
+    await check('reference logout rollback and current grant denial preserve the original operation',async()=>{
+      const {ForbiddenException}=require('@nestjs/common');const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+      const rolledBack={client:{$transaction:run=>database.client.$transaction(async tx=>{await run(tx);throw new Error('synthetic rollback');})}};
+      await assert.rejects(()=>referenceService(rolledBack,f).logout(Symbol('fixture'),f.attempt),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+      const authority=referenceAuthority(f);authority.requireCurrentPermission=async()=>{throw new ForbiddenException();};
+      await assert.rejects(()=>referenceService(database,f,authority).logout(Symbol('fixture'),f.attempt),e=>e.getStatus()===403);
+      assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[f.attempt])).rows[0].state,'COMMITTED');
+      assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt,null);
+    });
+    await check('reference cancellation and real attempt issuance serialize in both commit orders',async()=>{
+      const {AttemptSessionService}=require('../dist/sessions/attempt-session.service.js');
+      for(const mode of ['issuance-first','logout-first']){
+        const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+        await pool.query('DELETE FROM "AuthSession" WHERE id=$1',[f.session]);
+        await pool.query('UPDATE "AuthLoginAttempt" SET state=\'ADMITTED\',"reservationId"=NULL,"issuanceExpiresAt"=now()+interval \'5 minutes\',"recoveryExpiresAt"=now()+interval \'24 hours\' WHERE id=$1',[f.attempt]);
+        const binding={callerIssuer:caller,audience:'MARKETPLACE',contextBinding:f.context};
+        const create=db=>new AttemptSessionService(db).createForAttempt(binding,f.attempt,{accountId:f.account,authenticatedAt:new Date(),credentialVersion:1,marketplaceAuthGeneration:1});
+        let ready,release;const entered=new Promise(r=>{ready=r;}),gate=new Promise(r=>{release=r;});
+        const held={client:{$transaction:run=>database.client.$transaction(async tx=>{
+          const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;const result=await run(tx);ready(pid);await gate;return result;
+        },{timeout:15000})}};
+        const first=(mode==='issuance-first'?create(held):referenceService(held,f).logout(Symbol('fixture'),f.attempt)).then(value=>({value}),error=>{ready(null);return {error};});
+        const pid=await entered;assert.ok(pid);
+        const second=(mode==='issuance-first'?referenceService(database,f).logout(Symbol('fixture'),f.attempt):create(database)).then(value=>({value}),error=>({error}));
+        try{let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[pid])).rows[0];if(waiter)break;await delay(20);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});
+        }finally{release();}
+        const [one,two]=await Promise.all([first,second]);assert.equal(one.error,undefined);
+        if(mode==='issuance-first'){
+          assert.equal(two.error,undefined);assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[one.value.sessionId])).rows[0].revokedAt);
+        }else{assert.ok(two.error);assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[f.attempt])).rows[0].n,0);}
+        assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[f.attempt])).rows[0].state,'CANCELLED');
+      }
+    });
+    await check('reference lookup and logout recheck local permission after an observed control wait',async()=>{
+      const {ForbiddenException}=require('@nestjs/common');
+      for(const action of ['lookup','logout']){
+        const f=await transaction(c=>fixture(c,{withoutFamily:true}));let allowed=true;
+        const authority=referenceAuthority(f);authority.requireCurrentPermission=async()=>{if(!allowed)throw new ForbiddenException();};
+        const holder=await pool.connect();let pending;
+        try{
+          await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+          pending=referenceService(database,f,authority)[action](Symbol('fixture'),f.attempt).then(value=>({value}),error=>({error}));
+          let waiter;const deadline=Date.now()+4000;
+          while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[holder.processID])).rows[0];if(waiter)break;await delay(20);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},holder);allowed=false;await holder.query('COMMIT');
+          assert.equal((await pending).error.getStatus(),403);
+          assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[f.attempt])).rows[0].state,'COMMITTED');
+          assert.equal((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt,null);
+        }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;}
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

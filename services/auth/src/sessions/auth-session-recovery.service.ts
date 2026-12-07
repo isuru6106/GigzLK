@@ -1,9 +1,11 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
+import type { Prisma } from '../generated/prisma/client';
 import { lockAdmissionControl } from './auth-admission-lock';
 
 export type AuthRecoveryAuthority = {
@@ -30,6 +32,9 @@ export class AuthSessionRecoveryService {
   async cancelAttempt(
     authority: AuthRecoveryAuthority,
     attemptId: string,
+    requireCurrentPermission?: (
+      transaction: Prisma.TransactionClient,
+    ) => Promise<void>,
   ): Promise<{ status: 'CANCELLED' }> {
     this.validateInput(authority, attemptId);
 
@@ -88,6 +93,10 @@ export class AuthSessionRecoveryService {
           throw new Error('Unexpected attempt state.');
         }
 
+        // Optional request-bound authority check for the new isolated adapter.
+        // It executes after waits and before mutation, without network calls.
+        await requireCurrentPermission?.(transaction);
+
         if (session) {
           await transaction.authSession.updateMany({
             where: {
@@ -113,7 +122,10 @@ export class AuthSessionRecoveryService {
         return { status: 'CANCELLED' as const };
       });
     } catch (error) {
-      if (error instanceof ConflictException) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
 

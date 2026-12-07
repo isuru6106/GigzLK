@@ -214,6 +214,17 @@ record budgets, retention/release, restore controls, delivery authorization,
 abuse limits and live proof/expiry policy require review before enabling use.
 Future refresh-family invalidation remains outside this increment.
 
+### Isolated login-reference follow-up
+
+The [candidate reference slice](../api/marketplace-login-reference-slice-v1.md)
+adds shared metadata/logout types and a default-denying adapter. Lookup reports
+historical attempt outcome separately from current session validity. Logout
+reuses existing attempt cancellation, with a current-permission callback inside
+its transaction; it does not create another revocation writer. No live login
+issuance, controller, BFF disabling or browser delivery is added. New PostgreSQL
+groups cover exact scope, repeat cancellation, rollback, both actual issuance/
+cancellation commit orders and permission loss after observed lock waits.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response
