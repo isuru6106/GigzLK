@@ -9,6 +9,16 @@ export type MarketplaceLoginBinding = Readonly<{
 
 export type MarketplaceLoginAction = 'READ_LOGIN_OUTCOME' | 'CANCEL_LOGIN';
 
+// Initial confirmed access-only issuance, not a replayable recovery response.
+// Dates are internal values; no browser/wire serialization is approved here.
+export type MarketplaceLoginAccessResult = Readonly<{
+  sessionId: string;
+  audience: 'marketplace';
+  sessionExpiresAt: Date;
+  accessToken: string;
+  accessExpiresAt: Date;
+}>;
+
 export type MarketplaceLoginOutcome = Readonly<{
   attemptId: string;
   attemptState: 'ADMITTED' | 'COMMITTED' | 'CANCELLED' | 'REJECTED' | 'EXPIRED';

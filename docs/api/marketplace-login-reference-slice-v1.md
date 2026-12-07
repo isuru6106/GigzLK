@@ -37,14 +37,34 @@ preserves the original reference and independently rechecks its authority.
 
 Auth cancellation confirms neither BFF disabling nor credential deletion,
 cookie delivery or browser receipt. Re-login still needs the separately reviewed
-browser/context recovery protocol. Login credential issuance/signing remains a
-later increment: this slice does not assemble independently committed session
-and signing helpers into a credential endpoint.
+browser/context recovery protocol.
 
-Local verification: 790 Auth unit tests, 82 HTTP tests and 38 disposable
+The access-only issuance follow-up uses
+[MarketplaceLoginIssuanceService](../../services/auth/src/sessions/marketplace-login-issuance.service.ts)
+and the same admitted-session transaction, rather than independently committing
+session storage and signing. `issue(proof, validatedCredentials)` accepts internal
+verification evidence only. It resolves the original admission binding, checks
+current local issuance permission after waits and signs locally before the final
+COMMITTED transition. Session, attempt and token deadlines are checked before
+returning an envelope only after confirmed commit. Signing failure rolls back
+session/attempt writes; uncertain acknowledgement returns unavailable without
+credentials. A committed duplicate cannot issue again or replay the token.
+Deadline enforcement is at the final transition statement; no physical-COMMIT
+deadline guarantee or post-commit browser delivery guarantee is claimed.
+
+The issuer is server-configured via existing `AUTH_ACCESS_TOKEN_ISSUER`; existing
+AccessSigningKeyService owns key configuration. Shared `MarketplaceLoginAccessResult`
+contains an access token and deadlines, never a refresh credential. Default
+issuance authority denies, and no module/controller registration is added.
+Cryptographic admission, safe password-verification orchestration, accepting
+grants, complete recovery/retention and browser delivery remain separate work.
+
+Local verification: 799 Auth unit tests, 82 HTTP tests and 41 disposable
 PostgreSQL groups, plus focused lint and production/spec type checks. The new
 groups cover metadata/history separation, wrong-context denial, exact-session
 cancellation/replay, rollback, both issuance/cancellation orders and permission
-changes during observed lock waits. Authority is synthetic; no live BFF, grant
+changes during observed lock waits. Issuance adds real password verification,
+RSA signature verification, signing/grant/expiry/rollback/uncertain-commit failures
+and both signed-issuance/logout commit orders. Authority is synthetic; no live BFF, grant
 registration, production timeout/budget, restore mechanism or browser acceptance
 is established.

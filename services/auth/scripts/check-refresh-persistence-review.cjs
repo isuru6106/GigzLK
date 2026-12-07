@@ -947,6 +947,92 @@ async function main() {
         }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;}
       }
     });
+    const {AuthAdmissionSessionService}=require('../dist/sessions/auth-admission-session.service.js');
+    const {MarketplaceLoginIssuanceService,MarketplaceLoginIssuanceAuthority}=require('../dist/sessions/marketplace-login-issuance.service.js');
+    const {signMarketplaceAccessToken}=require('../dist/access-tokens/sign-marketplace-access-token.js');
+    const {verifyMarketplaceAccessToken}=require('../dist/access-tokens/verify-marketplace-access-token.js');
+    const signingKey={kid:'isolated-login-test',...require('node:crypto').generateKeyPairSync('rsa',{modulusLength:2048})};
+    const localSigner={sign:input=>signMarketplaceAccessToken(input,signingKey)};
+    const previousIssuer=process.env.AUTH_ACCESS_TOKEN_ISSUER;process.env.AUTH_ACCESS_TOKEN_ISSUER='urn:test:isolated-login';
+    async function loginFixture(){
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+      const {AuthAdmissionNamespaceService}=require('../dist/sessions/auth-admission-namespace.service.js');
+      const {AuthAdmissionReservationService}=require('../dist/sessions/auth-admission-reservation.service.js');
+      const {AuthAdmissionConsumptionService}=require('../dist/sessions/auth-admission-consumption.service.js');
+      const {AuthAdmissionVerificationService}=require('../dist/sessions/auth-admission-verification.service.js');
+      const {CredentialsService}=require('../dist/credentials/credentials.service.js');
+      const argon=require('argon2'),password='synthetic isolated login password';
+      await pool.query('UPDATE "Account" SET "passwordHash"=$2 WHERE id=$1',[f.account,await argon.hash(password,{type:argon.argon2id,memoryCost:19456,timeCost:2,parallelism:1})]);
+      const current=await new AuthAdmissionNamespaceService(database).current();
+      const request={callerIssuer:caller+':issuance:'+randomUUID(),audience:'MARKETPLACE',contextBinding:f.context,namespaceId:current.namespaceId,attemptComponent:randomUUID()};
+      const reserved=await new AuthAdmissionReservationService(database).reserve(request);
+      const admitted=await new AuthAdmissionConsumptionService(database).consume({...request,authorization:reserved.authorization});
+      assert.equal(admitted.status,'ADMITTED');
+      const binding={...request,attemptId:admitted.attemptId,verificationClaim:admitted.verificationClaim};
+      await new AuthAdmissionVerificationService(database).start(binding);
+      const validator=new CredentialsService(database);await validator.onModuleInit();
+      const credentials=await validator.validate({email:f.account+'@example.test',password});
+      const authority={async resolve(){return binding;},async requireCurrentPermission(){}};
+      const reference={async resolve(){return binding;},async requireCurrentPermission(){}};
+      return {f,binding,credentials,authority,reference};
+    }
+    const issuerService=(db,item,keys=localSigner)=>new MarketplaceLoginIssuanceService(new AuthAdmissionSessionService(db),keys,item.authority);
+    try{
+      await check('access-only issuance commits a verifiable RSA token with session and attempt; duplicates do not replay it',async()=>{
+        const item=await loginFixture(),service=issuerService(database,item);
+        await assert.rejects(()=>new MarketplaceLoginIssuanceService(new AuthAdmissionSessionService(database),localSigner,new MarketplaceLoginIssuanceAuthority()).issue(Symbol('fixture'),item.credentials),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+        const result=await service.issue(Symbol('fixture'),item.credentials);
+        const claims=verifyMarketplaceAccessToken(result.accessToken,process.env.AUTH_ACCESS_TOKEN_ISSUER,signingKey);
+        assert.equal(claims.sid,result.sessionId);
+        assert.ok(result.accessExpiresAt<=result.sessionExpiresAt);assert.equal('refreshToken' in result,false);
+        await assert.rejects(()=>service.issue(Symbol('fixture'),item.credentials),e=>e.getStatus()===409);
+        assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,1);
+        const refs=new MarketplaceLoginReferenceService(database,item.reference,new AuthSessionRecoveryService(database));
+        const metadata=await refs.lookup(Symbol('fixture'),item.binding.attemptId);
+        assert.equal(metadata.session.validity,'VALID');assert.equal(JSON.stringify(metadata).includes(result.accessToken),false);
+        await refs.logout(Symbol('fixture'),item.binding.attemptId);assert.equal((await refs.lookup(Symbol('fixture'),item.binding.attemptId)).session.validity,'INVALID');
+      });
+      await check('signing, grant, expiry and transaction failures return no token and roll back session/attempt writes',async()=>{
+        const {ForbiddenException}=require('@nestjs/common');
+        for(const mode of ['sign','grant','expiry','rollback','uncertain']){
+          const item=await loginFixture();let db=database,keys=localSigner;
+          if(mode==='sign')keys={sign(){throw new Error('synthetic signer failure');}};
+          if(mode==='grant')item.authority.requireCurrentPermission=async()=>{throw new ForbiddenException();};
+          if(mode==='expiry')keys={sign(input){return {...localSigner.sign(input),accessExpiresAt:new Date(Date.now()-1000)};}};
+          if(mode==='rollback')db={client:{$transaction:run=>database.client.$transaction(async tx=>{await run(tx);throw new Error('synthetic transaction rollback');})}};
+          if(mode==='uncertain')db={client:{$transaction:async run=>{await database.client.$transaction(run);throw new Error('synthetic lost acknowledgement');}}};
+          await assert.rejects(()=>issuerService(db,item,keys).issue(Symbol('fixture'),item.credentials),e=>e.getStatus()===(mode==='grant'?403:mode==='expiry'?409:503));
+          const count=(await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n;
+          assert.equal(count,mode==='uncertain'?1:0);
+          assert.equal((await pool.query('SELECT state FROM "AuthLoginAttempt" WHERE id=$1',[item.binding.attemptId])).rows[0].state,mode==='uncertain'?'COMMITTED':'ADMITTED');
+          if(mode==='uncertain'){
+            const refs=new MarketplaceLoginReferenceService(database,item.reference,new AuthSessionRecoveryService(database));
+            assert.equal((await refs.lookup(Symbol('fixture'),item.binding.attemptId)).attemptState,'COMMITTED');
+            await refs.logout(Symbol('fixture'),item.binding.attemptId);
+          }
+        }
+      });
+      await check('signed issuance and terminal logout serialize in both actual PostgreSQL commit orders',async()=>{
+        for(const mode of ['issuance-first','logout-first']){
+          const item=await loginFixture();let ready,release;
+          const entered=new Promise(r=>{ready=r;}),gate=new Promise(r=>{release=r;});
+          const held={client:{$transaction:run=>database.client.$transaction(async tx=>{
+            const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;const result=await run(tx);ready(pid);await gate;return result;
+          },{timeout:15000})}};
+          const issue=db=>issuerService(db,item).issue(Symbol('fixture'),item.credentials);
+          const logout=db=>new MarketplaceLoginReferenceService(db,item.reference,new AuthSessionRecoveryService(db)).logout(Symbol('fixture'),item.binding.attemptId);
+          const first=(mode==='issuance-first'?issue(held):logout(held)).then(value=>({value}),error=>{ready(null);return {error};});
+          const pid=await entered;assert.ok(pid);
+          const second=(mode==='issuance-first'?logout(database):issue(database)).then(value=>({value}),error=>({error}));
+          try{let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[pid])).rows[0];if(waiter)break;await delay(20);}
+            assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});
+          }finally{release();}
+          const [one,two]=await Promise.all([first,second]);assert.equal(one.error,undefined);
+          if(mode==='issuance-first'){assert.equal(two.error,undefined);assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[one.value.sessionId])).rows[0].revokedAt);}
+          else {assert.ok(two.error);assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,0);}
+        }
+      });
+    }finally{if(previousIssuer===undefined)delete process.env.AUTH_ACCESS_TOKEN_ISSUER;else process.env.AUTH_ACCESS_TOKEN_ISSUER=previousIssuer;}
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }
