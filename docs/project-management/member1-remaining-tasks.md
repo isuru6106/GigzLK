@@ -13,9 +13,12 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
    minimum BFF candidate/contract review **before further mock screens**.
    [BFF PR #272](https://github.com/isuru6106/GigzLK/pull/272) was merged by
    `isuru6106` into the foundation branch, with hosted jobs passed at `6ef0c8e`.
-   PR #270 now carries both foundations and the BFF candidate. It does not enable live
+   PR #270 has since merged to main at `1d1fc23`. Current follow-up is the proposed
+   pre-admission split on `feat/member1-bff-pre-admission`, base `84ba403`. It does not enable live
    login. [Member 2 reply](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547)
    requests the pre-admission/wire/authority and joint security decisions.
+   Proposed pre-admission follow-up: [PR #275](https://github.com/isuru6106/GigzLK/pull/275),
+   implementation `3a47200`; production ports remain default-denying.
 2. **9–11 December:** close minimum BFF review gates first; then
    profile/application/offer/contract mock screens and reviewed
    registration/verification UI. Maintain clear
@@ -35,9 +38,9 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 
 | Blocker | Responsible member | Next action |
 |---|---|---|
-| Foundation awaiting main review | Team reviewers | Review combined PR #270; no self-merge. PR #272 was merged into its feature branch by isuru6106, not main |
+| Proposed pre-admission sequence awaiting joint review | Members 1/2/4 | Review split types/order and uncertainty tests; approve no live transport or storage merely from passing models |
 | Browser Auth delivery remains proposed | Members 1/2/4 | Agree continuity across tabs/reload, credential-payload binding, delayed cookie ordering, recovery-worker grants, encryption/key/restore lifecycle and retention budgets before enabling BFF |
-| Isolated Auth login references have no live admission/routes | Member 2 | Supply approved live wire schemas and accepting authority with runtime evidence; do not infer it from PRs #264–266 |
+| Isolated Auth login/admission/reference methods lack transports | Member 2 | Supply reviewed wire/Date serialization, namespace/reservation/consumption and historical/cancellation interfaces, plus separately scoped authority; preserve original associations under uncertainty |
 | BFF durable custody, worker and delivery not implemented | Member 1 after Members 2/4 review | Review candidate ports and `docs/api/marketplace-bff-session-reference-inventory-v1.md`; agree real schema/keys/grants/retention/restore and prove atomicity on disposable resources before accepting adapters |
 | Marketplace production business routes disabled | Member 2 | Confirm reviewed source contracts plus current authority and routing for one demo journey |
 | Operations live routes denied | Member 3 | Confirm authorised routes, action schemas, version binding and original-operation uncertainty recovery |

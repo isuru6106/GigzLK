@@ -109,7 +109,7 @@ supports ESLint 10. Do not force an incompatible peer or upgrade backend tools.
 ## BFF candidate branch
 
 BFF implementation `6ef0c8e` (PR #272, now merged into the foundation branch by
-`isuru6106`; main review remains PR #270) adds Node routes POST `/api/v1/auth/login`,
+`isuru6106`, then merged to main through PR #270) adds Node routes POST `/api/v1/auth/login`,
 GET `/api/v1/auth/session` and POST `/api/v1/auth/logout`. Production adapters
 default-deny, so these return 503/no-store and issue no cookies. The sign-in
 page stays disconnected. Unsupported methods return 405/no-store.
@@ -126,3 +126,9 @@ production-route HTTP denial checks. None proves real durable transactions,
 Auth integration or browser cookie ordering. See
 [candidate matrix](../api/marketplace-bff-login-slice-v1.md) and
 [reference inventory](../api/marketplace-bff-session-reference-inventory-v1.md).
+
+The follow-up `feat/member1-bff-pre-admission` models Member 2's proposed ordering:
+BFF intent, persisted Auth namespace/component, reservation/consumption, persisted
+attempt association, then separately authorised verification. Admission and
+verification secrets are transient server-only inputs. All production adapters
+still deny; no new Auth transport or Date wire schema is supplied.
