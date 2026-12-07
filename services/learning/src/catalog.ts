@@ -1,10 +1,12 @@
 import { ConflictException, ForbiddenException, BadRequestException, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
+import { safeVideoUrl, type Thumbnail } from './media';
 
-export type Lesson = Readonly<{ id: string; title: string; body: string }>;
+export type Lesson = Readonly<{ id: string; title: string; body: string; videoUrl?: string }>;
 export type Course = Readonly<{
   id: string; revision: number; state: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
   title: string; lessons: Lesson[]; publishedRevision: number | null;
+  thumbnail: Thumbnail | null;
 }>;
 export type Command =
   | { action: 'CREATE'; courseId: string; title: string }
@@ -49,8 +51,9 @@ function command(value: Command): Command {
     if (!Array.isArray(value.lessons) || value.lessons.length > 50) throw new BadRequestException('Invalid lessons');
     const lessons = value.lessons.map(lesson => {
       if (!lesson || typeof lesson !== 'object') throw new BadRequestException('Invalid lesson');
-      exactKeys(lesson, ['id', 'title', 'body']);
-      return { id: uuid(lesson.id), title: text(lesson.title, 200), body: text(lesson.body, 20_000) };
+      exactKeys(lesson, lesson.videoUrl === undefined ? ['id', 'title', 'body'] : ['id', 'title', 'body', 'videoUrl']);
+      return { id: uuid(lesson.id), title: text(lesson.title, 200), body: text(lesson.body, 20_000),
+        ...(lesson.videoUrl === undefined ? {} : {videoUrl: safeVideoUrl(lesson.videoUrl)}) };
     });
     if (new Set(lessons.map(lesson => lesson.id)).size !== lessons.length) throw new BadRequestException('Duplicate lesson');
     return { action: 'EDIT', courseId, expectedRevision, title: text(value.title, 200), lessons };
@@ -59,7 +62,7 @@ function command(value: Command): Command {
   exactKeys(value, ['action', 'courseId', 'expectedRevision']);
   return { action: value.action, courseId, expectedRevision };
 }
-const projection = 'id, revision, state, title, lessons, published_revision AS "publishedRevision"';
+const projection = 'id, revision, state, title, lessons, published_revision AS "publishedRevision", thumbnail';
 
 export class LearningCatalog {
   constructor(private readonly pool: Pool, private readonly authority: CatalogAuthority = new CatalogAuthority()) {}
@@ -104,8 +107,8 @@ export class LearningCatalog {
           publishedRevision: request.action === 'PUBLISH' ? current.revision + 1 : current.publishedRevision,
         };
         if (request.action === 'PUBLISH') {
-          await tx.query('INSERT INTO learning_course_version(course_id,revision,title,lessons) VALUES($1,$2,$3,$4)',
-            [result.id, result.revision, result.title, JSON.stringify(result.lessons)]);
+          await tx.query('INSERT INTO learning_course_version(course_id,revision,title,lessons,thumbnail) VALUES($1,$2,$3,$4,$5)',
+            [result.id, result.revision, result.title, JSON.stringify(result.lessons), result.thumbnail ? JSON.stringify(result.thumbnail) : null]);
         }
         await tx.query('UPDATE learning_course SET revision=$2,state=$3,title=$4,lessons=$5,published_revision=$6 WHERE id=$1',
           [result.id, result.revision, result.state, result.title, JSON.stringify(result.lessons), result.publishedRevision]);

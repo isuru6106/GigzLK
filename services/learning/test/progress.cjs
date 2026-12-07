@@ -20,7 +20,7 @@ test('version-bound self-reported progress with real PostgreSQL', async t => {
   await bootstrap.end();
   const pool = new Pool({ connectionString: url.toString(), options: '-c search_path=' + schema });
   try {
-    for (const migration of ['001_catalog.sql', '002_progress.sql']) {
+    for (const migration of ['001_catalog.sql', '002_progress.sql','003_assessments.sql','004_badges_media.sql']) {
       await pool.query(readFileSync(join(__dirname, '../migrations', migration), 'utf8'));
     }
     const catalog = new LearningCatalog(pool, { async callerScope() { return 'synthetic-author'; }, async require() {} });
