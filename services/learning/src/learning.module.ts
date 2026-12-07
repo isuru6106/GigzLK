@@ -2,6 +2,7 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { Pool } from 'pg';
 import { CatalogAuthority, LearningCatalog } from './catalog';
 import { LearnerAuthority, LearnerProgress } from './progress';
+import { LearningAssessments } from './assessments';
 
 @Module({})
 export class LearningModule {
@@ -11,8 +12,9 @@ export class LearningModule {
       providers: [
         { provide: LearningCatalog, useFactory: () => new LearningCatalog(pool, new CatalogAuthority()) },
         { provide: LearnerProgress, useFactory: () => new LearnerProgress(pool, new LearnerAuthority()) },
+        { provide: LearningAssessments, useFactory: () => new LearningAssessments(pool, new CatalogAuthority(), new LearnerAuthority()) },
       ],
-      exports: [LearningCatalog, LearnerProgress],
+      exports: [LearningCatalog, LearnerProgress, LearningAssessments],
     };
   }
 }

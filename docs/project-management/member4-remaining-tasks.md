@@ -307,3 +307,34 @@ shared service wiring, which remains outside this milestone.
 Prerequisites and assessment version/grading/retake policy remain planned next,
 then idempotent badges and Crew Dispatch. Live learner identity/session grants,
 disclosure policy and external profile/eligibility mapping remain unagreed.
+
+## Immutable assessment versions and objective grading
+
+PR #269 verified merged at 67383021eea54664fae33c1b04e9b2bbdf22ad28.
+This milestone adds immutable published single-choice question-bank versions
+bound to a published course revision. Definitions configure a 1-100 pass
+percentage, 1-10 lifetime starts per learner/version, optional exact-course
+self-reported acknowledgements and up to 10 exact-version prior-pass requirements.
+Publication requires existing prerequisite versions; answer keys stay internal.
+
+Learner-bound starts serialize through the enrolment row to enforce attempt
+limits across concurrent callers. Attempts count when started; abandonment
+consumes a slot. A new version has its own limit. A retake requires a new operation
+identity and remaining quota. No timed reset or automatic retry is implied.
+Server-side grading requires one valid option for every question and uses exact
+integer threshold comparison. Attempts bind the original immutable definition,
+and concurrent identical submissions recover one result. Existing started
+attempts may finish after course archival; new starts require a published course.
+
+The additive migration preserves published definitions, submitted attempt
+evidence, operation results and audit. Normal module wiring remains denying.
+No learner keys, client scores, live routes, badge/profile mutations or financial
+actions are exposed. Course acknowledgements remain self-reported and quiz passes
+establish no professional accreditation or verified practical skill.
+
+Local TypeScript build and all 29 reported Learning tests passed with PostgreSQL
+17 and synthetic authority (8 assessment database subtests plus their parent,
+one grading unit test, and the existing 19 tests). Verification covers immutable
+versions, threshold boundaries, prerequisites, quota races, identity/disclosure
+denial, rollback and uncertain-commit recovery. Hosted Learning CI remains
+unconfigured. Badge awards/expiry/revocation and Crew Dispatch remain next.

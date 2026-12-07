@@ -101,3 +101,45 @@ All 19 tests passed locally, including real PostgreSQL enrolment/acknowledgement
 races, learner-binding conflict, disclosure rollback and uncertain-commit recovery.
 The test command now runs both catalog and progress suites. Runtime authority,
 hosted service verification and shared provisioning remain pending.
+
+## Versioned assessments
+
+Apply migrations/003_assessments.sql after 001 and 002. LearningAssessments
+provides internal publish, start and submit methods. Normal LearningModule
+wiring supplies denying author and learner authorities.
+
+publish accepts an immutable question-bank definition with assessment UUID and
+positive version, exact course publication, passPercent (1-100), maxAttempts
+(1-10), requireCourseAcknowledgements, prerequisitePasses (up to 10 existing
+assessment/version pairs), and 1-50 single-choice questions. Each question has
+2-8 unique options and one internal correctOptionId. Authoring a new version
+requires a new operation ID. Existing definitions cannot be edited/deleted.
+
+start derives learner/caller identity from authority, requires exact enrolment,
+configured course acknowledgements and prior passes, then consumes one attempt
+slot. Limits count starts per learner/version, including abandoned attempts.
+There is no expiry, timed quota reset or automatic retry. New versions use
+separate limits. Starting requires a currently published course. Already started
+attempts may be submitted after archival, preserving their original terms.
+
+The returned question projection excludes correctOptionId. submit accepts only
+questionId/optionId pairs, exactly one per original question. It returns the
+aggregate correct/total/pass result, never the answer key or per-question marks.
+Passing compares correct*100 with passPercent*total without rounded percentages.
+No client score, pass flag or identity field is accepted.
+
+Version evidence, attempt submission, operation result and audit are local
+PostgreSQL transactions. Identical authorized retries preserve the original
+identity and result; changed bindings conflict. Invalid answers leave the
+attempt STARTED. Disclosure denial rolls back a new mutation. Unknown commit
+outcomes require original-operation reconciliation. No external services are
+called under locks.
+
+Optional completion prerequisites mean self-reported acknowledgement of all
+lessons, not watched content. Prior-pass prerequisites bind an exact assessment
+version. Quiz success grants no badge, accreditation, profile change or hiring
+eligibility. Badge policy and live grants remain subsequent review requirements.
+
+Local build and all 29 reported tests passed with isolated PostgreSQL 17.
+Allowing authority is synthetic and test-only. Shared runtime/CI wiring and
+live authoring/learner disclosure contracts remain pending.
