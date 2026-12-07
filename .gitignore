@@ -22,6 +22,11 @@ ml-service/models/*
 
 # Node
 node_modules/
+.local-tools/
+.next/
+*.tsbuildinfo
+playwright-report/
+test-results/
 
 # Build
 dist/
