@@ -1,5 +1,6 @@
 import {
   BadRequestException, ConflictException, NotFoundException, UnauthorizedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
@@ -32,6 +33,26 @@ function revision(value: number) {
 
 export class Offers {
   constructor(private readonly pool: Pool) {}
+
+  async listOwn(principal: MarketplacePrincipal, limit = 20, after?: string) {
+    const accountId = actor(principal);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        (after !== undefined && (typeof after !== 'string' || !uuid.test(after)))) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    try {
+      const result = await this.pool.query<Offer & {expired:boolean}>(
+        `SELECT ${columns}, (state = 'PENDING' AND expires_at <= clock_timestamp()) AS expired
+         FROM marketplace_offer WHERE (publisher_id = $1::uuid OR worker_id = $1::uuid)
+         AND ($2::uuid IS NULL OR id > $2::uuid) ORDER BY id LIMIT $3`,
+        [accountId, after ?? null, limit + 1],
+      );
+      const items = result.rows.slice(0, limit);
+      return {items, nextCursor:result.rows.length > limit ? items.at(-1)!.id : null};
+    } catch {
+      throw new ServiceUnavailableException({code:'MARKETPLACE_UNAVAILABLE',message:'Offers are unavailable'});
+    }
+  }
 
   private async transaction<T>(action: (client: PoolClient) => Promise<T>) {
     const client = await this.pool.connect();

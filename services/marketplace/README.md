@@ -1,5 +1,17 @@
 # Marketplace Job publication and Application submission
 
+Offer inbox: `GET /internal/v1/marketplace/offers?limit=20&after=<uuid>` returns
+`{ items, nextCursor }` for offers where the verified account is the worker or
+publisher. It uses the same current-session `READ_APPLICATIONS` authority as
+exact offer lookup. Limit is 1–100, with 20 as the default; UUID ordering/cursors
+match existing list APIs. No account, role or state selector is accepted.
+
+Existing PENDING/ACCEPTED/DECLINED history is retained. `expired` is read-only
+metadata computed against PostgreSQL time for pending offers; listing neither
+accepts an offer nor changes its state, assignment, capacity or Payment status.
+Amounts remain decimal strings and responses use no-store. Production runtime
+business routes remain disabled; integration tests use synthetic authority.
+
 Publisher job history: `GET /internal/v1/marketplace/publisher/jobs?limit=20&after=<uuid>`
 returns `{ items, nextCursor }` for the verified account's published OPEN/CLOSED
 jobs, ordered by UUID. Limit is 1–100; omitted defaults to 20. Drafts use their
