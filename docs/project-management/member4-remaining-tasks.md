@@ -561,3 +561,40 @@ fencing/finality contracts. ML real-data validation remains open; private paymen
 exploration produced no estimate or accuracy metric. Live integrations stay off.
 Root tracker edits, both stashes, existing worktrees and unrelated report remain
 preserved; only isolated milestone evidence is included here.
+
+## Learning and Crew CI milestone (2026-12-07)
+
+Verified PR #279 merged at 80f216d65f9c20f6482e26cd55a964f862bbd8dc.
+Root main was safely fast-forwarded to that commit and both service directories
+are present. The two old tracked edits were backed up in stash
+3f022de154a32c1734364280e04c26f1a97a39fd. Applying it conflicted with appended
+milestone evidence; root now preserves main's complete evidence plus all 119
+local lines per tracker under a historical heading. Those root edits remain
+unstaged and are excluded from this CI branch. Both older stashes and the
+unrelated synthetic evaluation report remain untouched.
+
+.github/workflows/learning-crew-dispatch.yml adds separate service matrix jobs
+using Node 24.15.0, locked npm installs, strict builds and all Node/PostgreSQL
+tests. Disposable PostgreSQL 17 jobs apply migrations through the existing
+private-schema test harnesses. Triggers cover both service trees, workflow and
+relevant shared configuration; manual dispatch, read-only permissions,
+timeouts and per-ref concurrency are configured. TAP assertions reject zero
+tests, failures or skips. No production database, secrets or runtime grants.
+
+Observed locally: Learning build and 46 tests passed; Crew build and 41 tests
+passed; both had 0 failures/skips. actionlint 1.7.7 passed structure/context
+validation (external shellcheck/pyflakes unavailable). The local test database
+was stopped. Hosted evidence is checked and reported for the delivered SHA.
+Neither service has a lint script, Dockerfile or health smoke command; none is
+claimed. Docker was unavailable locally. No live integration acceptance.
+
+Cleanup removed 24 rechecked clean/merged/inactive temporary worktrees using
+git worktree remove without force; 25 with local/ignored files were preserved.
+Branches and all stashes remain. Exact local inventory and cleanup report is
+build/member4-ci-cleanup-report.md (uncommitted, excluded from this PR).
+The new active implementation worktree is build/member4-learning-crew-ci.
+
+This milestone explicitly reopens CI for these two services only. Live
+Auth/disclosure, assignment/cancellation fencing, frontend/API, Notification,
+storage configuration and real-data validation remain separate dependencies.
+Business routes and financial dispatch stay disabled. No deployment.

@@ -247,3 +247,34 @@ audited 37 packages with zero reported vulnerabilities. Hosted checks are separa
 Still required: reviewed Auth/session and learner disclosure contracts,
 retention/account-deletion policy, user-facing API/frontend integration and
 approved runtime grants. These reads enable no live integration.
+
+## GitHub Actions coverage (2026-12-07)
+
+.github/workflows/learning-crew-dispatch.yml runs separate Learning and Crew
+matrix jobs for pull requests, main pushes and manual dispatch. Service paths,
+the workflow, .gitattributes and root .npmrc trigger both jobs. Read-only GitHub
+permissions, disabled checkout credentials, a 10-minute job timeout and
+per-ref concurrency bound this workflow.
+
+Each job uses Node 24.15.0, the committed npm lockfile and PostgreSQL 17-bookworm,
+following repository action versions checkout@v7/setup-node@v6. npm ci
+--ignore-scripts --no-audit --no-fund precedes npm run build (strict TypeScript
+checking) and the same Node test glob as npm test, with explicit TAP reporting.
+CI fails on zero tests, any test failure or any skip. Each job has its own
+disposable database and test-only ci credentials. Tests create private schemas
+and apply their service's migrations. These isolated harnesses require schema
+creation rights; they are not a production runtime-role/grant rehearsal.
+
+Local verification of the workflow commands passed Learning 46/46 and Crew
+41/41 tests, zero failures/skips, against isolated native PostgreSQL 17. Both
+strict builds passed. actionlint 1.7.7 validated workflow structure and contexts
+(shellcheck/pyflakes were unavailable and disabled). The temporary validator was
+checksum-verified from its official release. The test cluster was stopped.
+Hosted results must be observed for each PR's current commit separately.
+
+Neither service provides lint scripts, a Dockerfile, a standalone server/health
+smoke script or runtime migration-role wiring. CI adds none of those capabilities.
+Docker was unavailable locally; no container or health smoke is claimed.
+Normal authority/storage/assignment adapters retain their denying/unavailable
+defaults. No route, live dispatch, Payment action, notification or deployment
+is enabled. Synthetic integration fixtures establish internal behavior only.
