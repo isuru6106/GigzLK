@@ -236,6 +236,17 @@ acknowledgement and both signed-issuance/logout orders. Unit/HTTP checks passed
 799/82 tests. Existing storage-only helpers retain their API; no route or
 accepting authority is registered. This is not complete browser login delivery.
 
+### One-time verification workflow follow-up
+
+The isolated workflow now resolves one original binding, spends its durable
+verification claim once, checks credentials outside locks and invokes atomic
+access-only issuance. Default authority denies; no live route or admission/grant
+registration is added. Current verification permission is checked after waits
+before rereading the database clock. The 44-group PostgreSQL suite counts password
+checks under duplicate, invalid-password, uncertain start/issuance and competing
+replica conditions. Unit/HTTP checks passed 811/82 tests; browser/context/payload
+authority, abuse limits and complete recovery/retention remain separate gates.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response

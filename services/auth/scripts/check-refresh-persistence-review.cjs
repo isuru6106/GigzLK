@@ -954,7 +954,7 @@ async function main() {
     const signingKey={kid:'isolated-login-test',...require('node:crypto').generateKeyPairSync('rsa',{modulusLength:2048})};
     const localSigner={sign:input=>signMarketplaceAccessToken(input,signingKey)};
     const previousIssuer=process.env.AUTH_ACCESS_TOKEN_ISSUER;process.env.AUTH_ACCESS_TOKEN_ISSUER='urn:test:isolated-login';
-    async function loginFixture(){
+    async function loginFixture({deferVerification=false}={}){
       const f=await transaction(c=>fixture(c,{withoutFamily:true}));
       const {AuthAdmissionNamespaceService}=require('../dist/sessions/auth-admission-namespace.service.js');
       const {AuthAdmissionReservationService}=require('../dist/sessions/auth-admission-reservation.service.js');
@@ -969,12 +969,15 @@ async function main() {
       const admitted=await new AuthAdmissionConsumptionService(database).consume({...request,authorization:reserved.authorization});
       assert.equal(admitted.status,'ADMITTED');
       const binding={...request,attemptId:admitted.attemptId,verificationClaim:admitted.verificationClaim};
-      await new AuthAdmissionVerificationService(database).start(binding);
-      const validator=new CredentialsService(database);await validator.onModuleInit();
-      const credentials=await validator.validate({email:f.account+'@example.test',password});
+      let credentials;
+      if(!deferVerification){
+        await new AuthAdmissionVerificationService(database).start(binding);
+        const validator=new CredentialsService(database);await validator.onModuleInit();
+        credentials=await validator.validate({email:f.account+'@example.test',password});
+      }
       const authority={async resolve(){return binding;},async requireCurrentPermission(){}};
       const reference={async resolve(){return binding;},async requireCurrentPermission(){}};
-      return {f,binding,credentials,authority,reference};
+      return {f,binding,credentials,authority,reference,password};
     }
     const issuerService=(db,item,keys=localSigner)=>new MarketplaceLoginIssuanceService(new AuthAdmissionSessionService(db),keys,item.authority);
     try{
@@ -1031,6 +1034,59 @@ async function main() {
           if(mode==='issuance-first'){assert.equal(two.error,undefined);assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[one.value.sessionId])).rows[0].revokedAt);}
           else {assert.ok(two.error);assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,0);}
         }
+      });
+      const {MarketplaceLoginWorkflowService}=require('../dist/sessions/marketplace-login-workflow.service.js');
+      const {AuthAdmissionVerificationService}=require('../dist/sessions/auth-admission-verification.service.js');
+      const {CredentialsService}=require('../dist/credentials/credentials.service.js');
+      async function workflow(item,{verificationDb=database,issuanceDb=database}={}){
+        const validator=new CredentialsService(database);await validator.onModuleInit();let checks=0;
+        const original=validator.validate.bind(validator);validator.validate=async input=>{checks++;return original(input);};
+        const authority={...item.authority,async requireVerificationPermission(){}};
+        const service=new MarketplaceLoginWorkflowService(new AuthAdmissionVerificationService(verificationDb),validator,
+          new AuthAdmissionSessionService(issuanceDb),localSigner,authority);
+        return {service,checks:()=>checks};
+      }
+      await check('one-time login workflow verifies outside locks once and supports metadata/logout without credential replay',async()=>{
+        const item=await loginFixture({deferVerification:true}),w=await workflow(item);
+        const input={email:item.f.account+'@example.test',password:item.password};
+        const result=await w.service.login(Symbol('fixture'),input);assert.equal(w.checks(),1);
+        assert.equal(verifyMarketplaceAccessToken(result.accessToken,process.env.AUTH_ACCESS_TOKEN_ISSUER,signingKey).sid,result.sessionId);
+        await assert.rejects(()=>w.service.login(Symbol('fixture'),input),e=>e.getStatus()===409);assert.equal(w.checks(),1);
+        const refs=new MarketplaceLoginReferenceService(database,item.reference,new AuthSessionRecoveryService(database));
+        assert.equal((await refs.lookup(Symbol('fixture'),item.binding.attemptId)).session.validity,'VALID');
+        await refs.logout(Symbol('fixture'),item.binding.attemptId);assert.equal((await refs.lookup(Symbol('fixture'),item.binding.attemptId)).session.validity,'INVALID');
+      });
+      await check('invalid credentials and uncertain start/issuance never repeat password work or authorize replacement',async()=>{
+        for(const mode of ['invalid','uncertain-start','uncertain-issuance']){
+          const item=await loginFixture({deferVerification:true});
+          const uncertain={client:{$transaction:async run=>{await database.client.$transaction(run);throw new Error('synthetic lost commit acknowledgement');}}};
+          const w=await workflow(item,{verificationDb:mode==='uncertain-start'?uncertain:database,issuanceDb:mode==='uncertain-issuance'?uncertain:database});
+          const input={email:item.f.account+'@example.test',password:mode==='invalid'?'wrong synthetic password':item.password};
+          await assert.rejects(()=>w.service.login(Symbol('fixture'),input),e=>e.getStatus()===(mode==='invalid'?401:503));
+          assert.equal(w.checks(),mode==='uncertain-start'?0:1);
+          const before=w.checks();await assert.rejects(()=>w.service.login(Symbol('fixture'),{...input,password:item.password}),e=>e.getStatus()===409);assert.equal(w.checks(),before);
+          assert.ok((await pool.query('SELECT "verificationStartedAt" FROM "AuthLoginAttempt" WHERE id=$1',[item.binding.attemptId])).rows[0].verificationStartedAt);
+          assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,mode==='uncertain-issuance'?1:0);
+          await new MarketplaceLoginReferenceService(database,item.reference,new AuthSessionRecoveryService(database)).logout(Symbol('fixture'),item.binding.attemptId);
+        }
+      });
+      await check('competing workflow replicas spend one verification claim with an observed database lock wait',async()=>{
+        const item=await loginFixture({deferVerification:true});let ready,release;
+        const entered=new Promise(r=>{ready=r;}),gate=new Promise(r=>{release=r;});
+        const held={client:{$transaction:run=>database.client.$transaction(async tx=>{
+          const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;await run(tx);ready(pid);await gate;
+        },{timeout:15000})}};
+        const one=await workflow(item,{verificationDb:held}),two=await workflow(item);
+        const input={email:item.f.account+'@example.test',password:item.password};
+        const first=one.service.login(Symbol('fixture'),input).then(value=>({value}),error=>{ready(null);return {error};});
+        const pid=await entered;assert.ok(pid);
+        const second=two.service.login(Symbol('fixture'),input).then(value=>({value}),error=>({error}));
+        try{let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[pid])).rows[0];if(waiter)break;await delay(20);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});assert.equal(one.checks()+two.checks(),0);
+        }finally{release();}
+        const [firstResult,secondResult]=await Promise.all([first,second]);assert.equal(firstResult.error,undefined);assert.equal(secondResult.error.getStatus(),409);
+        assert.equal(one.checks()+two.checks(),1);
+        assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,1);
       });
     }finally{if(previousIssuer===undefined)delete process.env.AUTH_ACCESS_TOKEN_ISSUER;else process.env.AUTH_ACCESS_TOKEN_ISSUER=previousIssuer;}
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);

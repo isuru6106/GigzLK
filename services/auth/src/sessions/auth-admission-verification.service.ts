@@ -1,6 +1,11 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseService } from '../database.service';
+import type { Prisma } from '../generated/prisma/client';
 import type { AuthRecoveryAuthority } from './auth-session-recovery.service';
 import {
   admissionUnavailable,
@@ -33,7 +38,10 @@ export class AuthAdmissionVerificationService {
 
   // A successful return authorizes one in-process verification execution.
   // Do not automatically retry this operation or password verification.
-  async start(input: VerificationInput): Promise<void> {
+  async start(
+    input: VerificationInput,
+    requireCurrentPermission?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<void> {
     const validUuid = (value: unknown): value is string =>
       typeof value === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -150,6 +158,8 @@ export class AuthAdmissionVerificationService {
           throw this.unresolved();
         }
 
+        await requireCurrentPermission?.(transaction);
+
         const clocks = await transaction.$queryRaw<{ now: Date }[]>`
           SELECT clock_timestamp() AS "now"
         `;
@@ -183,7 +193,10 @@ export class AuthAdmissionVerificationService {
         }
       });
     } catch (error) {
-      if (error instanceof ConflictException) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      ) {
         throw error;
       }
 
