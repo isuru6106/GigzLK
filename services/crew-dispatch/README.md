@@ -80,3 +80,44 @@ external contracts. No Operations-only service grant is reused.
 Local verification passed the TypeScript build and all 10 reported tests using
 Node 24.15.0, npm 11.12.1 and isolated PostgreSQL 17. The test server was stopped
 after the run. Hosted verification and live integration are not established.
+
+## Crew membership consent
+
+Apply migrations/002_crews.sql after 001. CrewGroups.mutate accepts CREATE_CREW
+(crewId/name), INVITE_MEMBER or REMOVE_MEMBER (crewId/expectedRevision/workerId),
+JOIN_CREW, DECLINE_CREW or LEAVE_CREW (crewId only), and ARCHIVE_CREW
+(crewId/expectedRevision). Identity always comes from the authority. Supplying
+another workerId to a self-action is invalid. Crew creation does not imply
+membership or work consent, including for its leader.
+
+Group row locks serialize membership and revision changes. Each crew retains at
+most 100 lifetime worker references. Reinvitations after decline/leave/removal
+require a fresh worker join. No membership expiry or leadership transfer is
+implemented. Archived groups cannot change or supply new staffing batches.
+Historical membership and audit remain retained.
+
+CrewGroups.members is a leader-only, authorized deterministic list bounded to
+100 identities. It remains available after archival under current disclosure
+authority. No public membership projection or live grant is defined.
+
+CrewStaffing INVITE_CREW accepts requestId/expectedRevision/roleId/crewId/
+crewRevision/expiresAt. Both crew and staffing owner must match the derived
+account. Only joined workers are selected, under a shared crew lock, and the
+batch stores crewId/crewRevision in each recipient snapshot. Pending, declined,
+left and removed members are excluded. This does not accept work: each selected
+worker must separately accept their staffing invitation.
+
+Leaving or removing membership prevents future selection. It does not cancel an
+already created staffing invitation or release an accepted reservation. An old
+staffing invitation still requires the worker's independent response and all
+eventual authoritative eligibility checks. Group retries return saved historical
+outcomes and require current attempt/disclosure grants.
+
+The default CrewModule wires CrewGroups with a denying authority. No live Auth,
+Operations, Contract or Notification call occurs. All authority checks under
+locks must be local and bounded when accepting adapters are later reviewed.
+
+Build and all 19 reported tests passed with isolated PostgreSQL 17. The new
+synthetic consent tests cover duplicate operations, self-consent, stale snapshot
+selection, leave/reinvite, join/removal concurrency, disclosure rollback,
+archival and lost-commit recovery. Hosted CI remains a separate dependency.

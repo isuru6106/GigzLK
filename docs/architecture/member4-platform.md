@@ -600,3 +600,8 @@ pending assignment. Operations and Application/Contract retain authoritative
 schedules, conflicts, offers and assignments. Runtime grants deny by default.
 See services/crew-dispatch/README.md and the Member 4 trackers for evidence and
 remaining consent-grouping, assignment-recovery and live-contract requirements.
+
+Crew Dispatch additionally owns explicit crew-member consent and exact-revision
+selection snapshots. Crew membership never implies staffing acceptance or a
+Contract assignment. Member 2/3 retain authoritative eligibility, schedule and
+offer/assignment contracts. Runtime authority remains denying.

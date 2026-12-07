@@ -1392,3 +1392,39 @@ Tests cover capacity/cancellation races, partial fulfilment, caller/worker denia
 duplicate bindings, expiry, rollback and original-identity recovery after a
 lost commit acknowledgement. Synthetic fixtures establish internal behavior only.
 Hosted service checks/shared provisioning remain unconfigured dependencies.
+
+## Crew grouping and explicit membership consent
+
+PR #274 verified merged at 30bb034772104ca255e72c871a0afcb7b2ed5f98.
+CrewGroups now persists leader-owned groups and member invitations. Only the
+derived invited worker can join/decline or leave their joined membership.
+Leaders may invite/remove members and archive groups with optimistic revisions,
+but cannot consent for another worker. Creation does not silently join the leader.
+
+INVITE_CREW selects only joined members from an active exact-revision crew owned
+by the staffing owner. A shared crew lock protects snapshot selection against
+membership changes; request locks continue to enforce local staffing capacity.
+Snapshots retain crew ID/revision and selected worker references. Crew consent
+does not reserve staffing or accept work. Each worker still responds to their
+own staffing invitation. Leaving affects future batches without rewriting old
+invitations or releasing accepted reservations.
+
+Member changes, immutable operation outcomes and audit commit atomically.
+Authorized historical retries remain distinct from new-action prerequisites.
+The default Nest module installs denying authority for both staffing and groups.
+No live grant, assignment handoff, profile change or notification is enabled.
+
+Provisional policies: up to 100 lifetime member identities per crew, owner-only
+member list, same-owner staffing selection, no leadership transfer or delegated
+acceptance, and fresh invitation/self-consent to rejoin after decline/leave/removal.
+Archival prevents new changes/selections and preserves historical membership.
+These internal policies need live product/disclosure review before exposure.
+
+Local TypeScript build and all 19 reported tests passed against isolated
+PostgreSQL 17, including 8 new consent/snapshot subtests and their parent.
+Coverage includes concurrent duplicates, identity denial, exact revisions,
+join/removal race, rollback and uncertain-commit recovery. Fixtures are synthetic.
+The isolated database was stopped. Hosted service verification is unconfigured.
+Downstream assignment submission/confirmation/rejection/uncertainty and safe
+cancellation/reallocation remain the next isolated coordination milestone and
+live Member 2/3 contract dependencies.
