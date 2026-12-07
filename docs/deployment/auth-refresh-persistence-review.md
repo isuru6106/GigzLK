@@ -260,6 +260,13 @@ disposable databases; retained evidence/namespace FKs deliberately block deletio
 Production roles, migration adoption, numeric headroom, grants, timeouts and
 restore authority still require review.
 
+Worker-evidence follow-up: resolved authority now includes an explicitly copied,
+frozen grant identity alongside the resource scope. The under-lock check receives
+worker/issuer/audience, grant ID/version, action and validity interval for that
+request. A synthetic PostgreSQL registry test revokes one of two grants for the
+same worker/scope during a lock wait: only that grant is denied, including when
+the fence already exists. This adds no production grant registry or registration.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response

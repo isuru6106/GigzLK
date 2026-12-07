@@ -4,11 +4,24 @@ Owner: Member 2. Reviewers: Members 1/4. Internal candidate only; no HTTP route,
 accepting worker registration or production migration activation.
 
 `AuthAdmissionFenceService.cancel(proof)` resolves independently verified worker
-authority to `{callerIssuer,audience,contextBinding,namespaceId,epoch,attemptComponent}`.
+authority to `{binding,grant}`. The binding is
+`{callerIssuer,audience,contextBinding,namespaceId,epoch,attemptComponent}`.
 Audience is `MARKETPLACE`, separate from service assertion audience. Current
 local cancellation permission is checked inside the transaction after control
 lock acquisition. It must not depend on deleted user credentials or make network
 calls under locks. Default resolution and permission ports deny.
+
+The grant snapshot explicitly carries `workerIssuer`, `workerSubject`, separate
+`serviceAudience`, `grantIssuer`, `grantId`, `grantVersion`, `action: CANCEL_LOGIN`,
+`issuedAtMs` and `expiresAtMs`. These are internal candidate evidence fields,
+not an accepted wire proof or registration. Both binding and grant are copied
+field-by-field and frozen before transaction waits. The under-lock authority
+receives these exact request-local values; it must validate current local grant
+identity/version, issuer/worker/audience/action/resource binding, freshness and
+independent revocation. Snapshot validation alone does not establish authority.
+There is no shared mutable current-request/grant field. Grant evidence is not
+echoed in cancellation results or added to the durable denial scope. Revoking
+one grant does not remove the fence or revoke another grant for the same scope.
 
 The retained fence is unique by namespace/component, including across callers.
 Its immutable row binds caller, application audience, context and the exact
@@ -49,8 +62,14 @@ Exhaustion denies new fence creation and leaves work unresolved; it is not proof
 of cancellation. Capacity/reserved headroom, timeouts, worker grant issuer/proof/
 freshness/revocation, reference wire schemas and protected restore remain gates.
 
-Local evidence: 815 unit tests, 82 HTTP tests and 49 disposable PostgreSQL groups.
+Local evidence: 822 unit tests, 82 HTTP tests and 50 disposable PostgreSQL groups.
 New groups cover cancellation before reservation and both reservation/consumption
 commit orders, delayed verification, duplicate/changed bindings, post-deadline
 history, atomic rollback, stale grants after observed waits, lost acknowledgement,
-configured exhaustion and retained/FK constraints. Authority/budgets are synthetic.
+configured exhaustion and retained/FK constraints. A synthetic local grant
+registry additionally exercises two distinct grants for the SAME worker and
+resource through one shared service/authority instance. Both requests wait on
+database locks; revoking grant A denies A while grant B can reconfirm the same
+existing fence. This verifies request isolation and current revocation checks,
+not a production registry, cryptographic admission or universal revocation-race
+guarantee. Authority/budgets and registry are synthetic.

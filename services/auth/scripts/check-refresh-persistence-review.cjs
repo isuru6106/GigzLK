@@ -1098,7 +1098,9 @@ async function main() {
     async function fenceBinding(){const ns=await new AuthAdmissionNamespaceService(database).current();return {
       ...ns,callerIssuer:'urn:test:admission-fence:'+randomUUID(),audience:'MARKETPLACE',contextBinding:randomUUID(),attemptComponent:randomUUID(),
     };}
-    const fenceAuthority=b=>({async resolve(){return b;},async requireCancellation(){}});
+    const fixtureGrant=()=>({workerIssuer:'urn:test:fence-worker',workerSubject:'synthetic-worker',serviceAudience:'urn:test:auth',
+      grantIssuer:'urn:test:fence-grants',grantId:randomUUID(),grantVersion:1,action:'CANCEL_LOGIN',issuedAtMs:Date.now(),expiresAtMs:Date.now()+60000});
+    const fenceAuthority=b=>({async resolve(){return {binding:b,grant:fixtureGrant()};},async requireCancellation(){}});
     const fenceService=(db,b,authority=fenceAuthority(b),limits={global:1000,perCaller:100})=>new AuthAdmissionFenceService(new AuthAdmissionCancellationService(db),authority,limits);
     await check('absent-reservation cancellation persists exact retained scope and rejects delayed or changed-binding admission',async()=>{
       const b=await fenceBinding(),service=fenceService(database,b);
@@ -1177,6 +1179,53 @@ async function main() {
       const other=await fenceBinding();await assert.rejects(()=>fenceService(database,other,fenceAuthority(other),full).cancel(Symbol('fixture')),e=>e.getStatus()===503);
       assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:other.namespaceId,attemptComponent:other.attemptComponent}}),0);
       await assert.rejects(()=>new AuthAdmissionReservationService(database).reserve(b),e=>e.getStatus()===503);
+    });
+    await check('two request-bound recovery grants for one scope remain independently revocable during a lock wait',async()=>{
+      const {ForbiddenException}=require('@nestjs/common');const b=await fenceBinding();
+      const firstGrant=fixtureGrant(),secondGrant={...firstGrant,grantId:randomUUID()};
+      // Explicitly synthetic local grant registry, NOT a production migration.
+      await pool.query(`CREATE TABLE review_worker_grant (id text PRIMARY KEY, issuer text NOT NULL, worker_issuer text NOT NULL,
+        subject text NOT NULL, audience text NOT NULL, version integer NOT NULL, action text NOT NULL, resource jsonb NOT NULL,
+        issued_ms bigint NOT NULL, expires_ms bigint NOT NULL, revoked boolean NOT NULL DEFAULT false)`);
+      for(const grant of [firstGrant,secondGrant])await pool.query(`INSERT INTO review_worker_grant
+        (id,issuer,worker_issuer,subject,audience,version,action,resource,issued_ms,expires_ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [grant.grantId,grant.grantIssuer,grant.workerIssuer,grant.workerSubject,grant.serviceAudience,grant.grantVersion,grant.action,JSON.stringify(b),grant.issuedAtMs,grant.expiresAtMs]);
+      const proofA=Symbol('grant-A'),proofB=Symbol('grant-B');
+      const registry=new Map([[proofA,firstGrant],[proofB,secondGrant]]);const seen=[];
+      const authority={async resolve(proof){const grant=registry.get(proof);if(!grant)throw new ForbiddenException();return {binding:b,grant};},
+        async requireCancellation(binding,grant,tx){
+          assert.ok(Object.isFrozen(binding));assert.ok(Object.isFrozen(grant));seen.push(grant.grantId);
+          const rows=await tx.$queryRaw`SELECT id FROM review_worker_grant WHERE id=${grant.grantId} AND issuer=${grant.grantIssuer}
+            AND worker_issuer=${grant.workerIssuer} AND subject=${grant.workerSubject} AND audience=${grant.serviceAudience}
+            AND version=${grant.grantVersion} AND action=${grant.action} AND resource=${JSON.stringify(binding)}::jsonb
+            AND issued_ms=${grant.issuedAtMs}::bigint AND expires_ms=${grant.expiresAtMs}::bigint AND revoked=false
+            AND issued_ms<=extract(epoch FROM clock_timestamp())*1000 AND expires_ms>extract(epoch FROM clock_timestamp())*1000`;
+          if(rows.length!==1)throw new ForbiddenException();
+        }};
+      const service=fenceService(database,b,authority);
+      await service.cancel(proofA); // Existing shared fence must not bypass grants.
+      const holder=await pool.connect();let first,second;
+      try{
+        await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        first=service.cancel(proofA).then(value=>({value}),error=>({error}));
+        second=service.cancel(proofB).then(value=>({value}),error=>({error}));
+        let waiters=[];const deadline=Date.now()+4000;
+        while(Date.now()<deadline){waiters=(await pool.query("SELECT pid,pg_blocking_pids(pid) AS blockers FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%AuthAdmissionControl%' AND pid<>$1",[holder.processID])).rows;if(waiters.length===2)break;await delay(20);}
+        assert.equal(waiters.length,2);
+        assert.ok(waiters.some(waiter=>waiter.blockers.includes(holder.processID)));
+        for(const waiter of waiters){
+          assert.ok(waiter.blockers.some(pid=>pid===holder.processID||waiters.some(other=>other.pid===pid)));
+          await blocked({processID:waiter.pid},{processID:waiter.blockers[0]});
+        }
+        await pool.query('UPDATE review_worker_grant SET revoked=true WHERE id=$1',[firstGrant.grantId]);
+        await holder.query('COMMIT');
+        const [one,two]=await Promise.all([first,second]);assert.equal(one.error.getStatus(),403);assert.equal(two.error,undefined);
+        assert.deepEqual(two.value,{...b,status:'AUTH_ADMISSION_CANCELLED'});
+        await assert.rejects(()=>service.cancel(proofA),e=>e.getStatus()===403);
+        await service.cancel(proofB);
+        assert.ok(seen.includes(firstGrant.grantId)&&seen.includes(secondGrant.grantId));
+        assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),1);
+      }finally{await holder.query('ROLLBACK');holder.release();if(first)await first;if(second)await second;}
     });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
