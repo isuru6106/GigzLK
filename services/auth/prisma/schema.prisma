@@ -131,6 +131,26 @@ model AuthAdmissionCancellationFence {
   @@index([callerIssuer])
 }
 
+// Runtime grants are provisioned only by an independently authorized operator.
+// No grant-creation HTTP endpoint or automatic production seed is provided.
+model AuthRecoveryWorkerGrant {
+  id               String    @id @db.Uuid
+  version          Int
+  workerIssuer     String    @db.VarChar(255)
+  workerSubject    String    @db.VarChar(255)
+  serviceAudience  String    @db.VarChar(255)
+  grantIssuer      String    @db.VarChar(255)
+  callerIssuer     String    @db.VarChar(255)
+  contextBinding   String    @db.VarChar(255)
+  namespaceId      String    @db.Uuid
+  admissionEpoch   String    @db.Uuid
+  attemptComponent String    @db.Uuid
+  restoreEpoch     String    @db.Uuid
+  issuedAt         DateTime  @db.Timestamptz(3)
+  expiresAt        DateTime  @db.Timestamptz(3)
+  revokedAt        DateTime? @db.Timestamptz(3)
+}
+
 model AuthAdmissionReservation {
   id                     String                        @id @default(uuid()) @db.Uuid
   namespaceId            String                        @db.Uuid

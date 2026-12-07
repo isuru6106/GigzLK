@@ -1227,6 +1227,193 @@ async function main() {
         assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:b.namespaceId,attemptComponent:b.attemptComponent}}),1);
       }finally{await holder.query('ROLLBACK');holder.release();if(first)await first;if(second)await second;}
     });
+    const {parseRecoveryConfig}=require('../dist/recovery-runtime/recovery-config.js');
+    const {RecoveryRuntimeService}=require('../dist/recovery-runtime/recovery-runtime.service.js');
+    const {RecoveryGrantStore,RecoveryRestoreAuthority}=require('../dist/recovery-runtime/recovery-store.js');
+    const {AssertionReplayService}=require('../dist/service-auth/assertion-replay.service.js');
+    const {RecoveryRuntimeController}=require('../dist/recovery-runtime/recovery-runtime.controller.js');
+    const {configureHttp}=require('../dist/configure-http.js');
+    const recoveryPath='/internal/v1/auth/login/admissions/cancel';
+    const workerKeys=require('node:crypto').generateKeyPairSync('rsa',{modulusLength:2048});
+    const registration={issuer:'urn:test:runtime-worker',subject:'urn:test:runtime-worker',audience:'urn:test:runtime-auth',grantIssuer:'urn:test:runtime-grants',
+      method:'POST',path:recoveryPath,action:'CANCEL_LOGIN',scope:'EXACT_ADMISSION',delegation:'INDEPENDENT_WORKER',keys:[{kid:'worker-test',pem:workerKeys.publicKey.export({format:'pem',type:'spki'}).toString()}]};
+    const runtimeConfig=parseRecoveryConfig({restoreEpoch:randomUUID(),registrations:[registration],budgets:{bodyBytes:4096,overallMs:15000,maxWaitMs:500,transactionMs:3000,statementMs:1000,lockMs:500,maxInFlight:2,maxGrantAgeMs:60000,fenceGlobal:1000,fencePerCaller:100}});
+    let protectedEpoch=runtimeConfig.restoreEpoch;
+    const restore={assertCurrent(epoch){if(epoch!==protectedEpoch)throw new (require('@nestjs/common').ServiceUnavailableException)({code:'AUTH_UNAVAILABLE'});}};
+    const store=new RecoveryGrantStore(database),runtime=new RecoveryRuntimeService(database,new AssertionReplayService(database),{value:runtimeConfig},store,restore);
+    function serviceProof(change={}){
+      const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url'),now=Math.floor(Date.now()/1000);
+      const input=encode({alg:'RS256',typ:'gigzlk-service-assertion+jwt',kid:'worker-test'})+'.'+encode({iss:registration.issuer,sub:registration.subject,aud:registration.audience,jti:randomUUID().replaceAll('-',''),iat:now,exp:now+30,...change});
+      return input+'.'+require('node:crypto').sign('sha256',Buffer.from(input),workerKeys.privateKey).toString('base64url');
+    }
+    async function runtimeGrant(change={}){
+      const binding=await fenceBinding();
+      const grant=await database.client.authRecoveryWorkerGrant.create({data:{id:randomUUID(),version:1,workerIssuer:registration.issuer,
+        workerSubject:registration.subject,serviceAudience:registration.audience,grantIssuer:registration.grantIssuer,
+        callerIssuer:binding.callerIssuer,contextBinding:binding.contextBinding,namespaceId:binding.namespaceId,admissionEpoch:binding.epoch,
+        attemptComponent:binding.attemptComponent,restoreEpoch:runtimeConfig.restoreEpoch,issuedAt:new Date(Date.now()-100),expiresAt:new Date(Date.now()+60000),...change}});
+      return {binding,grant,body:Buffer.from(JSON.stringify({grantId:grant.id,grantVersion:grant.version,reference:binding}))};
+    }
+    const dispatch=(r,token=serviceProof(),instance=runtime)=>instance.execute('POST',recoveryPath,['Authorization','Bearer '+token],r.body);
+    await check('recovery runtime verifies real service proof, consumes durable replay and rechecks exact local grant scope',async()=>{
+      const r=await runtimeGrant(),token=serviceProof();
+      assert.equal((await dispatch(r,token)).status,'AUTH_ADMISSION_CANCELLED');
+      await assert.rejects(()=>dispatch(r,token),e=>e.getStatus()===401);
+      assert.equal((await dispatch(r)).status,'AUTH_ADMISSION_CANCELLED');
+      for(const claims of [{iss:'urn:test:wrong'},{aud:'marketplace'},{sub:'other-worker'},{exp:Math.floor(Date.now()/1000)-10}])await assert.rejects(()=>dispatch(r,serviceProof(claims)),e=>e.getStatus()===401);
+      const wrong={body:Buffer.from(JSON.stringify({grantId:r.grant.id,grantVersion:1,reference:{...r.binding,contextBinding:'other-context'}}))};
+      await assert.rejects(()=>dispatch(wrong),e=>e.getStatus()===403);
+      await assert.rejects(()=>runtime.execute('GET',recoveryPath,[],r.body),e=>e.getStatus()===404);
+      const unavailable=new RecoveryRuntimeService(database,new AssertionReplayService(database),{value:runtimeConfig},store,new RecoveryRestoreAuthority());
+      await assert.rejects(()=>dispatch(r,serviceProof(),unavailable),e=>e.getStatus()===503);
+    });
+    await check('recovery runtime rejects stale/expired/revoked grants and protected restore epoch changes',async()=>{
+      for(const change of [{issuedAt:new Date(Date.now()-120000)},{expiresAt:new Date(Date.now()-1),issuedAt:new Date(Date.now()-10000)},{revokedAt:new Date()},{workerSubject:'unregistered-worker'}]){
+        const r=await runtimeGrant(change);await assert.rejects(()=>dispatch(r),e=>e.getStatus()===403);
+      }
+      const r=await runtimeGrant();protectedEpoch=randomUUID();
+      await assert.rejects(()=>dispatch(r),e=>e.getStatus()===503);
+      protectedEpoch=runtimeConfig.restoreEpoch;
+    });
+    await check('runtime grant revocation serializes with cancellation in both commit orders, including after the check',async()=>{
+      for(const mode of ['cancel-first','revoke-first']){
+        const r=await runtimeGrant();let ready,release;
+        const entered=new Promise(resolve=>{ready=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+        const held={client:{$transaction:(run,options)=>database.client.$transaction(async tx=>{
+          let control=false;
+          const proxy=new Proxy(tx,{get(target,key){if(key==='$queryRaw')return async(strings,...values)=>{if(strings.join('').includes('FROM "AuthAdmissionControl"'))control=true;return target.$queryRaw(strings,...values);};return Reflect.get(target,key);}});
+          const value=await run(proxy);
+          if(control){const pid=(await tx.$queryRaw`SELECT pg_backend_pid() AS pid`)[0].pid;ready(pid);await gate;}
+          return value;
+        },options)}};
+        const heldStore=new RecoveryGrantStore(held),heldRuntime=new RecoveryRuntimeService(held,new AssertionReplayService(database),{value:runtimeConfig},heldStore,restore);
+        const revoke=(s)=>s.revoke(r.grant.id,1,runtimeConfig,()=>Promise.resolve());
+        const first=(mode==='cancel-first'?dispatch(r,serviceProof(),heldRuntime):revoke(heldStore)).then(value=>({value}),error=>{ready(null);return {error};});
+        const pid=await entered;assert.ok(pid);
+        const second=(mode==='cancel-first'?revoke(store):dispatch(r)).then(value=>({value}),error=>({error}));
+        try{let waiter;const until=Date.now()+400;while(Date.now()<until){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[pid])).rows[0];if(waiter)break;await delay(10);}
+          assert.ok(waiter);await blocked({processID:waiter.pid},{processID:pid});
+        }finally{release();}
+        const [one,two]=await Promise.all([first,second]);assert.equal(one.error,undefined);
+        if(mode==='cancel-first'){assert.equal(two.error,undefined);assert.equal(one.value.status,'AUTH_ADMISSION_CANCELLED');}
+        else assert.equal(two.error.getStatus(),403);
+        await assert.rejects(()=>dispatch(r),e=>e.getStatus()===403);
+      }
+    });
+    await check('runtime cancellation has bounded lock waits and uncertain commits preserve reconfirmable identity',async()=>{
+      const r=await runtimeGrant(),holder=await pool.connect();
+      try{
+        await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        const start=Date.now();await assert.rejects(()=>dispatch(r));assert.ok(Date.now()-start<5000);
+        assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:r.binding.namespaceId,attemptComponent:r.binding.attemptComponent}}),0);
+      }finally{await holder.query('ROLLBACK');holder.release();}
+      const uncertain={client:{$transaction:async(run,options)=>{
+        let mutation=false;const value=await database.client.$transaction(async tx=>{
+          const proxy=new Proxy(tx,{get(target,key){if(key==='$queryRaw')return async(strings,...values)=>{if(strings.join('').includes('FROM "AuthAdmissionControl"'))mutation=true;return target.$queryRaw(strings,...values);};return Reflect.get(target,key);}});
+          return run(proxy);
+        },options);if(mutation)throw new Error('synthetic lost acknowledgement');return value;
+      }}};
+      const uRuntime=new RecoveryRuntimeService(uncertain,new AssertionReplayService(database),{value:runtimeConfig},new RecoveryGrantStore(uncertain),restore);
+      await assert.rejects(()=>dispatch(r,serviceProof(),uRuntime));assert.equal((await dispatch(r)).status,'AUTH_ADMISSION_CANCELLED');
+    });
+    await check('actual recovery HTTP transport validates exact wire and safely projects results/errors',async()=>{
+      const {NestFactory}=require('@nestjs/core');
+      class RuntimeTestModule{}
+      const app=await NestFactory.create({module:RuntimeTestModule,controllers:[RecoveryRuntimeController],providers:[{provide:RecoveryRuntimeService,useValue:runtime}]},{rawBody:true,logger:false,abortOnError:false});
+      configureHttp(app);await app.listen(0,'127.0.0.1');
+      try{
+        const r=await runtimeGrant(),base=await app.getUrl();
+        const send=(body,token=serviceProof())=>fetch(base+recoveryPath,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body});
+        let response=await send(r.body);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+        const result=await response.json();assert.equal(result.status,'AUTH_ADMISSION_CANCELLED');assert.equal('grantId' in result,false);
+        response=await send('{"grantId":"duplicate","grantId":"secret-marker"}');assert.equal(response.status,400);assert.equal(JSON.stringify(await response.json()).includes('secret-marker'),false);
+        response=await send(r.body,serviceProof({aud:'wrong'}));assert.equal(response.status,401);assert.deepEqual(await response.json(),{code:'SERVICE_AUTH_INVALID',outcome:'UNCONFIRMED'});
+        response=await fetch(base+'/health/recovery');assert.equal(response.status,200);
+      }finally{await app.close();}
+    });
+    await check('protected epoch changes during observed waits reject stale recovery workers',async()=>{
+      const r=await runtimeGrant(),holder=await pool.connect();let pending;
+      try{
+        await holder.query('BEGIN');await holder.query(`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`);
+        pending=dispatch(r).then(value=>({value}),error=>({error}));
+        let waiter;const until=Date.now()+400;while(Date.now()<until){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[holder.processID])).rows[0];if(waiter)break;await delay(10);}
+        assert.ok(waiter);await blocked({processID:waiter.pid},holder);protectedEpoch=randomUUID();await holder.query('COMMIT');
+        assert.equal((await pending).error.getStatus(),503);
+        assert.equal(await database.client.authAdmissionCancellationFence.count({where:{namespaceId:r.binding.namespaceId,attemptComponent:r.binding.attemptComponent}}),0);
+      }finally{await holder.query('ROLLBACK');holder.release();if(pending)await pending;protectedEpoch=runtimeConfig.restoreEpoch;}
+    });
+    await check('non-owner runtime locks grant IDs without revocation privilege; separate admin role alone revokes',async()=>{
+      const suffix=randomUUID().replaceAll('-',''),runtimeRole='review_runtime_'+suffix,adminRole='review_admin_'+suffix;
+      const roleUrls=new Map(),rolePools=new Map(),roleDatabases=new Map();
+      // Generated LOGIN roles/passwords exist only in this disposable cluster.
+      for(const role of [runtimeRole,adminRole]){
+        const password=randomBytes(32).toString('hex'),roleUrl=new URL(process.env.DATABASE_URL);
+        roleUrl.username=role;roleUrl.password=password;roleUrls.set(role,roleUrl.toString());
+        await pool.query('CREATE ROLE "'+role+'" LOGIN PASSWORD \''+password+'\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT');
+        await pool.query('GRANT USAGE ON SCHEMA public TO "'+role+'"');
+        await pool.query('GRANT SELECT ON "AuthRecoveryWorkerGrant","AuthAdmissionControl","AuthAdmissionNamespace" TO "'+role+'"');
+        await pool.query('GRANT UPDATE (id,"activeHour","closedThroughHour","updatedAt") ON "AuthAdmissionControl" TO "'+role+'"');
+        await pool.query('GRANT UPDATE ("closedAt") ON "AuthAdmissionNamespace" TO "'+role+'"');
+      }
+      await pool.query('GRANT UPDATE ("revokedAt") ON "AuthRecoveryWorkerGrant" TO "'+adminRole+'"');
+      const r=await runtimeGrant();
+      const roleTransaction=async(role,run)=>{
+        let p=rolePools.get(role);if(!p){p=new Pool({connectionString:roleUrls.get(role),max:2});rolePools.set(role,p);}
+        const c=await p.connect();
+        try{await c.query('BEGIN');const identity=(await c.query('SELECT current_user AS current,session_user AS session')).rows[0];
+          assert.deepEqual(identity,{current:role,session:role});await run(c);await c.query('COMMIT');
+        }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
+      };
+      const roleDatabase=role=>{
+        let db=roleDatabases.get(role);if(db)return db;
+        const previous=process.env.DATABASE_URL;
+        try{process.env.DATABASE_URL=roleUrls.get(role);db=new (require('../dist/database.service.js').DatabaseService)();roleDatabases.set(role,db);}
+        finally{process.env.DATABASE_URL=previous;}
+        return db;
+      };
+      try{
+      await roleTransaction(runtimeRole,async c=>{
+        assert.equal((await c.query('SELECT current_user AS name')).rows[0].name,runtimeRole);
+        await rejected(c,'42501',()=>c.query('SELECT id FROM "AuthRecoveryWorkerGrant" WHERE id=$1 FOR UPDATE',[r.grant.id]));
+      });
+      await pool.query('GRANT UPDATE (id) ON "AuthRecoveryWorkerGrant" TO "'+runtimeRole+'"');
+      const evidence={workerIssuer:r.grant.workerIssuer,workerSubject:r.grant.workerSubject,serviceAudience:r.grant.serviceAudience,
+        grantIssuer:r.grant.grantIssuer,grantId:r.grant.id,grantVersion:r.grant.version,action:'CANCEL_LOGIN',issuedAtMs:r.grant.issuedAt.getTime(),expiresAtMs:r.grant.expiresAt.getTime()};
+      const runtimeDb=roleDatabase(runtimeRole),runtimeStore=new RecoveryGrantStore(runtimeDb);
+      assert.deepEqual((await runtimeDb.client.$queryRaw`SELECT current_user AS current,session_user AS session`)[0],{current:runtimeRole,session:runtimeRole});
+      assert.equal((await runtimeStore.read(r.grant.id,runtimeConfig)).id,r.grant.id);
+      await runtimeDb.client.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`;
+        await runtimeStore.requireCurrent(r.binding,evidence,runtimeConfig,tx);
+      });
+      await roleTransaction(runtimeRole,async c=>{
+        const identity=(await c.query(`SELECT r.rolsuper,r.rolcreaterole,r.rolcreatedb,
+          (SELECT relowner=r.oid FROM pg_class WHERE oid='"AuthRecoveryWorkerGrant"'::regclass) AS owns_grants
+          FROM pg_roles r WHERE rolname=current_user`)).rows[0];
+        assert.deepEqual(identity,{rolsuper:false,rolcreaterole:false,rolcreatedb:false,owns_grants:false});
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET version=version+1 WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('INSERT INTO "AuthRecoveryWorkerGrant" SELECT * FROM "AuthRecoveryWorkerGrant" WHERE id=$1',[r.grant.id]));
+        await rejected(c,'23514',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET id=$2 WHERE id=$1',[r.grant.id,randomUUID()]));
+        await rejected(c,'42501',()=>c.query('DELETE FROM "AuthRecoveryWorkerGrant" WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('TRUNCATE "AuthRecoveryWorkerGrant"'));
+        await rejected(c,'42501',()=>c.query('ALTER TABLE "AuthRecoveryWorkerGrant" DISABLE TRIGGER ALL'));
+      });
+      await new RecoveryGrantStore(roleDatabase(adminRole)).revoke(r.grant.id,1,runtimeConfig,()=>Promise.resolve());
+      await runtimeDb.client.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM "AuthAdmissionControl" WHERE id='admission' FOR UPDATE`;
+        await assert.rejects(()=>runtimeStore.requireCurrent(r.binding,evidence,runtimeConfig,tx),e=>e.getStatus()===403);
+      });
+      await roleTransaction(adminRole,async c=>{
+        assert.equal((await c.query('SELECT current_user AS name')).rows[0].name,adminRole);
+        await rejected(c,'23514',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=NULL WHERE id=$1',[r.grant.id]));
+        await rejected(c,'42501',()=>c.query('UPDATE "AuthRecoveryWorkerGrant" SET version=version+1 WHERE id=$1',[r.grant.id]));
+      });
+      }finally{
+        await Promise.allSettled([...roleDatabases.values()].map(db=>db.onModuleDestroy()));
+        await Promise.allSettled([...rolePools.values()].map(p=>p.end()));
+      }
+    });
     console.log(`PASS: ${groups} isolated review groups. Synthetic rotation/authority only; live flows remain gated.`);
   } finally {
     try { if (database) await database.onModuleDestroy(); }

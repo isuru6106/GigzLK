@@ -269,6 +269,23 @@ the fence already exists. This adds no production grant registry or registration
 
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
+
+Runtime recovery follow-up: the private admission-cancellation route now uses
+validated public-key registrations, durable replay and a local worker-grant
+registry, explicit processing/DB/lock budgets and a mandatory independently
+protected restore gate. The production gate always denies and configuration
+cannot override it. `/health/recovery` reports candidate-path readiness separately
+from existing Auth health. See the existing
+[fence contract](../api/auth-admission-cancellation-fence-v1.md) for wire fields,
+synthetic budget values, revocation order and rollout/restore checklist. No grant
+seeds, operator/enable endpoint, cleanup, browser delivery or deployment is added.
+New migration/grant privileges need joint review; all tests use disposable DBs.
+
+Review fixes: replay timeout now retains its capacity slot until the underlying
+replay resolves/rejects. Grant locking is tested with distinct non-owner roles:
+runtime SELECT + UPDATE(id) permits FOR UPDATE, but immutable-history enforcement
+and column privileges deny runtime mutation/revocation; the admin revoker alone
+has UPDATE(revokedAt). No production role is created by these tests or migrations.
 No real browser authority, BFF installation, credential delivery, lost-response
 network protocol or production bulk revocation is tested. Further review and
 implementation are required before persistence/live login/refresh/retirement.
