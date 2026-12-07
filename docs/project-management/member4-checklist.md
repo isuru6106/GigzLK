@@ -1428,3 +1428,37 @@ The isolated database was stopped. Hosted service verification is unconfigured.
 Downstream assignment submission/confirmation/rejection/uncertainty and safe
 cancellation/reallocation remain the next isolated coordination milestone and
 live Member 2/3 contract dependencies.
+
+## Crew assignment coordination evidence (2026-12-07)
+
+PR #276 is merged at b0d893de0183 (crew consent/snapshots). This isolated
+milestone starts from main 9d2354b and adds CrewAssignments in
+services/crew-dispatch/src/assignments.ts, migration
+003_assignment_coordination.sql and test/assignments.cjs.
+
+Implemented internally: one immutable caller-scoped identity per accepted
+reservation; atomic preparation/audit; persist-before-send; leased claims and
+stale-result fencing; original-identity lookup after uncertainty; matching,
+validated confirmation references; separate assigned/reserved summary counts.
+Normal module authority and AssignmentTransport deny. No live route, worker,
+external API, financial dispatch or Notification integration is enabled.
+
+Observed verification: npm test built TypeScript and passed all 32 reported
+Crew tests on isolated PostgreSQL 17, 0 failed/skipped. The 12 coordinator
+subtests cover current denial, rollback, duplicate operations, malformed receipts,
+lost submission and transaction acknowledgements, pending/rejected retention,
+lease concurrency/stale outcomes, disclosure after recorded confirmation and
+revision exhaustion. npm ci --ignore-scripts audited 37 packages and reported
+0 vulnerabilities. Fixtures/receipts are synthetic. Database stopped afterward.
+Hosted checks are reported separately in delivery, not assumed from local tests.
+
+Boundaries: the typed transport is an internal candidate, not a reviewed Contract
+API. The 60-second lease is provisional. Missing lookup remains uncertain;
+rejection also retains capacity. Confirmation is a historical revision observation.
+No automatic resend, identity expiry or cancellation/reallocation is implemented.
+Live Members 2/3 authority, current eligibility/conflict checks, submit/lookup
+identity/finality/retention/restore contracts remain required. Product routes and
+notifications await those dependencies. Real-data ML validation remains open;
+private payment exploration produced no estimate or accuracy metric.
+Root tracker edits, unrelated report, both stashes and existing worktrees remain
+preserved in the root checkout; only isolated milestone evidence is committed here.

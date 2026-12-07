@@ -181,11 +181,13 @@ export class CrewStaffing {
       const request=(await tx.query('SELECT * FROM crew_staffing_request WHERE id=$1 FOR SHARE',[requestId])).rows[0];
       if(!request||request.owner_id!==identity.accountId)throw new ForbiddenException('Staffing summary unavailable');
       const counts=await tx.query('SELECT role_id,state,count(*)::int AS n FROM crew_invitation WHERE request_id=$1 GROUP BY role_id,state ORDER BY role_id,state',[requestId]);
+      const assignments=await tx.query("SELECT i.role_id,count(*)::int AS n FROM crew_invitation i JOIN crew_assignment_operation o ON o.invitation_id=i.id WHERE i.request_id=$1 AND o.status='CONFIRMED' GROUP BY i.role_id",[requestId]);
       await this.authority.require(proof,'DISCLOSE',requestId,tx);
-      return {requestId,revision:request.revision,state:request.state,assignmentConfirmed:false,
+      return {requestId,revision:request.revision,state:request.state,assignmentConfirmed:assignments.rows.length>0,
         roles:request.roles.map((role:Role)=>{
           const reserved=counts.rows.find(row=>row.role_id===role.id&&row.state==='ACCEPTED_PENDING_ASSIGNMENT')?.n||0;
-          return {...role,reserved,unfilled:role.quantity-reserved,assigned:0};
+          const assigned=assignments.rows.find(row=>row.role_id===role.id)?.n||0;
+          return {...role,reserved:reserved-assigned,unfilled:role.quantity-reserved,assigned};
         }),invitationCounts:counts.rows};
     });
   }

@@ -37,7 +37,8 @@ No background job or external call is installed.
 
 CrewStaffing.summary(proof,requestId) is an owner-authorized, bounded aggregate
 over at most 10 roles and 1000 lifetime invitations. It reports local reserved
-and unfilled counts plus assigned=0. It does not establish authoritative staffing.
+and unfilled counts plus confirmed assignment counts from the isolated coordinator.
+It does not establish current authoritative staffing or worker availability.
 Invitation counts are deterministically ordered by role/state.
 
 The trusted authority derives account identity and caller scope. ATTEMPT and
@@ -53,7 +54,8 @@ future re-invitation require review.
 
 ## Wiring and verification
 
-Apply migrations/001_staffing.sql once in a Crew-owned PostgreSQL database.
+Apply migrations/001_staffing.sql, 002_crews.sql and 003_assignment_coordination.sql
+in order, once in a Crew-owned PostgreSQL database.
 CrewModule.withPool(pool) installs only the denying CrewAuthority. No standalone
 server, business HTTP controller, shared database provisioning or CI wiring is
 included. Accepting authority objects are synthetic tests only.
@@ -121,3 +123,56 @@ Build and all 19 reported tests passed with isolated PostgreSQL 17. The new
 synthetic consent tests cover duplicate operations, self-consent, stale snapshot
 selection, leave/reinvite, join/removal concurrency, disclosure rollback,
 archival and lost-commit recovery. Hosted CI remains a separate dependency.
+
+## Isolated assignment coordination (2026-12-07)
+
+CrewAssignments.prepare records one caller-scoped operation per accepted
+reservation. Work references are derived from the locked invitation/request;
+workers cannot be substituted through input. The operation, immutable binding,
+preparation audit and initial history commit atomically. Exact authorized
+preparation retries return the saved PREPARED result; inspect reads current state.
+
+CrewAssignments.process claims work under request then operation locks, records
+possible submission before transport, and releases database locks before the
+external call. The internal candidate AssignmentTransport has submit/lookup only;
+its default implementation is unavailable. The normal Nest module denies all
+authority. There is no HTTP route, worker loop or live Contract adapter.
+
+The provisional 60-second lease fences stale result writers. One possible
+submission is permitted; every subsequent attempt uses original-identity lookup.
+Lost commit acknowledgements, thrown transport errors, absent lookup, invalid
+receipts and mismatched work remain uncertain. This deliberately can strand work
+if a process dies before sending; reviewed lookup/recovery is required.
+PENDING permits lookup, CONFIRMED and REJECTED are terminal local observations.
+REJECTED requires an authoritative final no-assignment outcome in any future
+adapter. No status authorizes capacity release or a replacement operation.
+
+Confirmation requires matching work plus assignment/contract UUIDs and opaque
+assignment/accepted-contract revisions. A unique assignment receipt identity
+prevents counting the same assignment twice. Receipt conflicts fail closed,
+retaining the uncertain operation for reconciliation. Confirmation is an
+observation at the returned revision, not proof of current eligibility or
+continuing assignment status. Staffing summaries separate assigned from reserved
+counts; both consume capacity. Results and request summary revisions serialize
+under the same request lock. No financial or notification action occurs.
+
+ATTEMPT, PREPARE_ASSIGNMENT, DISPATCH_ASSIGNMENT, RECORD_ASSIGNMENT_OUTCOME,
+LOOKUP_ASSIGNMENT and DISCLOSE_ASSIGNMENT are internal policy names only.
+Future authority adapters must perform bounded local checks under locks and
+derive caller scope securely. These names register no service permission.
+
+Build and all 32 reported Crew tests passed on isolated PostgreSQL 17, with
+zero failures/skips (12 new coordinator subtests plus their parent). Synthetic
+fixtures cover denial, rollback, exact retries, owner/acceptance prerequisites,
+persist-before-send, lost submission/claim/result acknowledgements, pending and
+rejected outcomes, malformed receipts, competing/stale workers, disclosure
+after commit and revision exhaustion. The local test database was stopped.
+npm ci --ignore-scripts audited 37 packages with zero reported vulnerabilities.
+
+Live acceptance still needs Members 2/3 to agree authority/assignment binding,
+current eligibility/conflicts, caller-scoped durable submission/lookup identities,
+final rejection semantics, retention, restore and recovery. Lease/time budgets
+are provisional, not production measurements. Accepted reservation
+cancellation/release/reallocation, durable scheduling, user-facing routes,
+notifications and current assignment status reconciliation remain separate
+unimplemented milestones. Synthetic tests establish no live integration.
