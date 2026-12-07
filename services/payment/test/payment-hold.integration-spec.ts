@@ -641,6 +641,161 @@ describe('owned Payment holds against disposable PostgreSQL', () => {
     ).toBe(0);
   });
 
+  it('concurrent identical removals recover one saved outcome with action separation', async () => {
+    const { command } = await fixture();
+    await service.submit(command);
+    const remove = removal(command);
+    const results = await Promise.all([
+      service.submit(remove),
+      service.submit(remove),
+    ]);
+    expect(results[0]).toEqual(results[1]);
+    expect(results[0]).toMatchObject({ outcome: 'REMOVED', paymentVersion: 2 });
+    expect(
+      await db.paymentHoldOperation.count({
+        where: { ownerScope: auth.owner, operationId: remove.operationId },
+      }),
+    ).toBe(1);
+    await expect(
+      service.submit({ ...remove, action: 'PLACE' }),
+    ).rejects.toThrow('OPERATION_BINDING_CONFLICT');
+    expect(
+      (await db.payment.findUniqueOrThrow({ where: { id: command.paymentId } }))
+        .version,
+    ).toBe(2);
+  });
+
+  it('removing the last hold does not release funds or establish missing approval', async () => {
+    const { command } = await fixture(false, false);
+    await service.submit(command);
+    await service.submit(removal(command));
+    const payment = await db.payment.findUniqueOrThrow({
+      where: { id: command.paymentId },
+    });
+    expect(payment.releasedAt).toBeNull();
+    expect(payment.approvedAt).toBeNull();
+    expect(
+      await db.releaseJournal.count({ where: { paymentId: payment.id } }),
+    ).toBe(0);
+    expect(
+      await db.outboxEvent.count({ where: { aggregateId: payment.id } }),
+    ).toBe(0);
+    expect(
+      await db.simulatedPayout.count({ where: { paymentId: payment.id } }),
+    ).toBe(0);
+    await expect(
+      releases.release(payment.id, 'test', randomUUID()),
+    ).rejects.toThrow('not eligible');
+  });
+
+  it('outcome-write failure rolls back removal without clearing the original hold', async () => {
+    const { command } = await fixture();
+    await service.submit(command);
+    const remove = removal(command);
+    await db.$executeRawUnsafe(
+      'ALTER TABLE "PaymentHoldOperation" ADD CONSTRAINT test_removal_failure CHECK ("operationId" <> \'' +
+        remove.operationId +
+        "')",
+    );
+    try {
+      await expect(service.submit(remove)).rejects.toThrow();
+      expect(
+        await db.paymentHold.findUnique({
+          where: {
+            ownerScope_holdReference: {
+              ownerScope: auth.owner,
+              holdReference: command.holdReference,
+            },
+          },
+        }),
+      ).toMatchObject({ removedAt: null });
+      expect(
+        (
+          await db.payment.findUniqueOrThrow({
+            where: { id: command.paymentId },
+          })
+        ).version,
+      ).toBe(1);
+      expect(
+        await db.paymentHoldOperation.count({
+          where: { ownerScope: auth.owner, operationId: remove.operationId },
+        }),
+      ).toBe(0);
+    } finally {
+      await db.$executeRawUnsafe(
+        'ALTER TABLE "PaymentHoldOperation" DROP CONSTRAINT test_removal_failure',
+      );
+    }
+    expect(await service.submit(remove)).toMatchObject({
+      outcome: 'REMOVED',
+      paymentVersion: 2,
+    });
+  });
+
+  it('rejects supplied ownership and rotating credential fields as business bindings', async () => {
+    const { command } = await fixture();
+    for (const extra of [
+      { ownerScope: auth.owner },
+      { serviceId: auth.owner },
+      { jti: randomUUID() },
+      { sessionId: randomUUID() },
+      { accessToken: 'synthetic-untrusted-proof' },
+    ]) {
+      await expect(service.submit({ ...command, ...extra })).rejects.toThrow(
+        'INVALID_HOLD_INPUT',
+      );
+    }
+    expect(
+      await db.paymentHold.count({ where: { paymentId: command.paymentId } }),
+    ).toBe(0);
+    expect(auth.checks).toHaveLength(0);
+  });
+
+  it('same operation ID across callers recovers only that callers resource and result', async () => {
+    const { command } = await fixture();
+    const firstService = service;
+    const first = await firstService.submit(command);
+    const otherPayment = await db.payment.create({
+      data: { assignmentId: randomUUID(), grossMinor: 1000n },
+    });
+    const other = new SyntheticAuthority();
+    other.owner = 'urn:test:service:separate-owner';
+    const otherService = new PaymentHoldService(db, other);
+    const secondCommand = {
+      ...command,
+      paymentId: otherPayment.id,
+      assignmentId: otherPayment.assignmentId,
+    };
+    const second = await otherService.submit(secondCommand);
+    expect(first).not.toEqual(second);
+    expect(await firstService.lookup(command.operationId)).toEqual(first);
+    expect(await otherService.lookup(command.operationId)).toEqual(second);
+  });
+
+  it('committed removal survives disclosure denial and exact retry does not require new-mutation authority', async () => {
+    const { command } = await fixture();
+    await service.submit(command);
+    const remove = removal(command);
+    auth.denyDisclosure = true;
+    await expect(service.submit(remove)).rejects.toThrow('DISCLOSURE_DENIED');
+    expect(
+      await db.paymentHold.count({
+        where: { paymentId: command.paymentId, removedAt: null },
+      }),
+    ).toBe(0);
+    auth.denyDisclosure = false;
+    auth.onCheck = (stage) =>
+      stage === 'mutation'
+        ? Promise.reject(new Error('NEW_MUTATION_DENIED'))
+        : Promise.resolve();
+    const recovered = await new PaymentHoldService(db, auth).submit(remove);
+    expect(recovered).toMatchObject({ outcome: 'REMOVED', paymentVersion: 2 });
+    expect(await service.lookup(remove.operationId)).toEqual(recovered);
+    await expect(service.submit(removal(command))).rejects.toThrow(
+      'NEW_MUTATION_DENIED',
+    );
+  });
+
   it.each(['operation-lock', 'payment-lock'] as const)(
     'rechecks current authority after a real %s wait',
     async (denied) => {
