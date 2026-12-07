@@ -1,0 +1,10 @@
+import { authHandlers } from '../../../../../server/auth/runtime';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const POST = authHandlers.logout;
+export const GET = authHandlers.logout;
+export const PUT = authHandlers.logout;
+export const PATCH = authHandlers.logout;
+export const DELETE = authHandlers.logout;
+export const OPTIONS = authHandlers.logout;
+export const HEAD = authHandlers.logout;

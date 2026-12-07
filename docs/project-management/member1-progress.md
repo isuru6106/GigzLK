@@ -1,5 +1,10 @@
 # Member 1 progress
 
+Current update: 7 December 2026. Foundation [PR #270](https://github.com/isuru6106/GigzLK/pull/270)
+is open; both hosted frontend jobs passed. Current branch:
+`feat/member1-bff-login-slice`, stacked on foundation `d99f767`. See the final
+section for the BFF candidate and its explicit live-integration blockers.
+
 ## Starting baseline — 7 December 2026
 
 - Workspace initially empty. Windows/PowerShell and VS Code were available;
@@ -81,7 +86,7 @@
   only Member 1 apps, theme, helper, ignore rules, trackers/setup and frontend CI;
   no secrets, generated builds, node_modules or other member changes staged.
 
-## Publishing and resume
+## Publishing and resume — historical foundation session
 
 No push or PR yet. No merged frontend or live integration.
 
@@ -101,3 +106,65 @@ Push/open review PR only after authentication, then record its actual URL
 and hosted CI results. Keep MOCKED statuses until real integration exists.
 Next independent milestone: profile/application/offer/contract UI mocks and
 memory-only email verification UI against reviewed contract.
+
+## Publishing and minimum BFF follow-up — 7 December 2026
+
+This section supersedes the historical publishing/resume status above.
+
+- Reinspected clean branch `d99f767`, origin, worktrees and local/remote refs;
+  no applicable AGENTS.md. Fetched origin/main `8f23b64` (new learning catalog);
+  preserved it. Auth subtree is unchanged against the inspected baseline.
+- Ran interactive `gh auth login --web`; user completed browser/device flow.
+  CLI's final Git setup initially could not find Git on PATH. Set this process's
+  PATH, verified authenticated account and ran `gh auth setup-git` successfully.
+  No passwords or raw tokens requested or printed.
+- Reran **both foundation apps**: locked `npm ci`, typecheck, zero-warning lint,
+  production build; Marketplace 10 tests and Admin 2 passed. Stopped only the
+  two earlier preview processes before running suites. Published existing
+  foundation branch unchanged and opened PR #270 against main.
+- Hosted foundation run [47813890475](https://github.com/isuru6106/GigzLK/actions/runs/47813890475):
+  Marketplace and Admin jobs both SUCCESS, verified through gh PR JSON.
+  No merge/deployment performed.
+- Created separate `feat/member1-bff-login-slice` from foundation `d99f767`.
+  It must target `feat/member1-marketplace-foundation` while PR #270 is open;
+  rebase/retarget after reviewed foundation merge, not duplicate its changes.
+- Inspected Auth workflow/issuance/reference/recovery, AppModule/controllers,
+  admission/acknowledgement/retention/cleanup writers, schema and relevant unit
+  specs/API docs. Current `/internal/v1/auth/session/check` is registered;
+  login and reference lookup/logout remain internal/default-denying. Older
+  design implementation summaries lag source. No Member 2 source changed.
+- Added BFF candidate `server/auth/{ports,orchestrator,http,denied,runtime}.ts`
+  and Node login/session/logout routes. Production ports all deny; no cookie,
+  accepted CSRF/bootstrap, admission, live transport/signer or persistent store.
+  The candidate starts from an already-admitted binding; pre-admission interface
+  and trustworthy browser continuity still need review before new-login wiring.
+- Synthetic ordering covers one original reservation before credential dispatch,
+  same-context CSRF before body reads, payload-authority gate, metadata-only
+  duplicates, authoritative current-state checks and local recheck after IO,
+  disable-before-revoke with pending reconciliation and fenced worker completion.
+  Missing/denied/unavailable lookup never creates a replacement. No refresh or
+  mutation replay. No production fallback/mock adapter exists.
+- Added exact candidate matrix, reference inventory and copyable Member 2 review
+  in docs/api. Inventory explicitly marks absent BFF stores/acks/outboxes/leases/
+  cleanup/restore. Auth retirement remains blocked pending both owners' review.
+- Pinned `server-only@0.0.1` and `jsonc-parser@3.3.1`, verified via official npm
+  metadata; no crypto/database/auth-library installation or backend upgrades.
+- BFF 25 synthetic state-model/in-process handler tests passed; typecheck,
+  strict lint and production build passed. Initial test-only TS narrowing error
+  corrected. Original 23-test pass was broadened for exact context-bound CSRF,
+  malformed UTF-8 and body selector rejection; no failure was skipped.
+- Final BFF clean `npm ci` passed (zero audit vulnerabilities), followed by
+  typecheck, zero-warning lint, production build and `npm test`: **25 synthetic
+  model/handler tests and 12 Playwright executions passed** (8 browser journeys,
+  2 mapping executions, 2 actual Next-route HTTP denial checks). The HTTP checks
+  also verify unsupported methods return 405/no-store. No authenticated browser
+  journey is claimed. BFF commit/PR/hosted evidence follows publication.
+- No BFF database/concurrency, cryptographic key, Auth database/integration,
+  browser cookie-ordering or restore test was run. Test-only memory state and
+  synthetic grants do not prove those properties. No live login is enabled.
+
+Resume on BFF branch after loading `scripts/member1-env.ps1`. Check PR #270 and
+the BFF stacked PR status, do not merge automatically. Next priority is review
+of the admission/wire/authority/continuity/store/key/restore gates, followed by
+real disposable persistence tests once the mechanism is approved. Additional
+mock screens are lower priority under the user's latest instruction.
