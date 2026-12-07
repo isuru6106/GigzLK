@@ -1,10 +1,9 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import * as argon2 from 'argon2';
+import { assertNewPassword, hashNewPassword } from './new-password';
 import { DatabaseService } from '../database.service';
 import type { Prisma } from '../generated/prisma/client';
 import {
@@ -65,20 +64,7 @@ export class MarketplacePasswordChangeService {
     changedAt: Date;
     revokedSessions: number;
   }> {
-    // Match registration's 15..128 character bounds; preserve whitespace and
-    // reject malformed UTF-16 rather than silently changing its UTF-8 bytes.
-    if (
-      typeof newPassword !== 'string' ||
-      newPassword.length > 256 ||
-      Buffer.from(newPassword, 'utf8').toString('utf8') !== newPassword ||
-      Array.from(newPassword).length < 15 ||
-      Array.from(newPassword).length > 128
-    ) {
-      throw new BadRequestException({
-        code: 'INVALID_NEW_PASSWORD',
-        message: 'New password is invalid.',
-      });
-    }
+    assertNewPassword(newPassword);
     try {
       const resolved = await this.authority.resolve(proof);
       const uuid =
@@ -104,12 +90,7 @@ export class MarketplacePasswordChangeService {
       });
 
       // Hash before acquiring C/A/S locks. Never persist the plaintext password.
-      const passwordHash = await argon2.hash(newPassword, {
-        type: argon2.argon2id,
-        memoryCost: 19456,
-        timeCost: 2,
-        parallelism: 1,
-      });
+      const passwordHash = await hashNewPassword(newPassword);
       return await this.database.client.$transaction(async (transaction) => {
         await lockAdmissionControl(transaction);
         const accounts = await transaction.$queryRaw<
