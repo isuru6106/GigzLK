@@ -581,3 +581,13 @@ cross-member integration proposal and open decision register.
 
 This document describes Member 4's scope. Shared implementation
 choices remain proposals until confirmed by their relevant owners.
+
+## Newly authorized product services - 7 December 2026
+
+Member 4 now owns the Learning and planned Crew Dispatch service implementations.
+Cross-member boundaries require confirmation. Learning owns content/progress,
+assessment attempts and badge evidence. Crew Dispatch owns staffing coordination,
+not authoritative schedules, offers, assignments, financial execution or delivery.
+The first Learning catalog foundation is documented in services/learning/README.md.
+Learning uses NestJS/TypeScript/PostgreSQL. Existing Dispute stays Spring Boot and
+ML stays Python. Live grants and public business routes remain gated.

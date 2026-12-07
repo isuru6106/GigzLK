@@ -326,3 +326,14 @@ network policies and injected secrets.
 6. Contract-based integration with domain services.
 7. One complete simulated assignment lifecycle and dispute-block test.
 8. Kubernetes staging, dashboards, alerts and deployment hardening.
+
+## Member 4 scope extension - 7 December 2026
+
+The user authorized services/learning (Micro-Learning, Assessments & Badges)
+and planned services/crew-dispatch (Crew & Bulk Shift Dispatch), both using
+NestJS/TypeScript and service-owned PostgreSQL. Team interface boundaries remain
+proposed. Operations retains scheduling/conflicts/replacement, Application and
+Contract retain offers/acceptance/assignments, User retains profiles, Auth retains
+identity/session validity, and Payment/Notification retain their existing domains.
+Learning's first internal catalog milestone has no live business route.
+See services/learning/README.md and the Member 4 trackers for implementation scope.

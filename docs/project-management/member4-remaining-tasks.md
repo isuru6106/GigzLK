@@ -240,3 +240,43 @@ reference issuance and recovery semantics. No Payment logic changed here.
 
 Root tracker edits, stashes, existing worktrees and unrelated reports remain
 preserved outside this isolated milestone worktree.
+
+## Newly authorized Learning and Crew Dispatch scope
+
+The user authorized two new Member 4 product services on 7 December 2026:
+Micro-Learning, Skill Assessments & Badges (services/learning) and Multi-Worker
+Crew & Bulk Shift Dispatch (planned services/crew-dispatch). Cross-member
+ownership boundaries remain proposed pending confirmation.
+
+Learning owns content, enrolment/progress, objective assessment attempts and
+badge evidence. Auth owns identity/session validity and User owns profiles.
+No badge-to-profile mutation or hiring eligibility is authorized.
+
+Crew Dispatch will own local staffing requests/slots, consent-based crews,
+invitation batches and assignment coordination. Operations retains schedules,
+attendance, conflicts and Emergency Replacement; Application/Contract retains
+offers, acceptance and assignments; Member 3 retains Payment and Notification.
+ML ranking stays advisory. Crew acceptance must not imply assignment.
+
+Milestone sequence:
+1. Learning persistent draft/edit/publish/archive catalog, implemented here.
+2. Enrolment/progress/prerequisites and immutable assessment versions with
+   server-side single-choice grading and attempt limits, planned.
+3. Idempotent badge awards, expiry/revocation and authorized summaries, planned.
+4. Crew requests/slots/invitations and local capacity, planned after Learning review.
+5. Durable uncertain assignment coordination and explicit reconciliation, planned.
+
+The first Learning slice atomically saves course transitions, immutable lesson
+publication snapshots, trusted-caller idempotency results and audit. Normal
+Nest module wiring denies authority. No business routes or live adapters exist.
+Assessment, badge, learner completion, crew and external acceptance are not
+implemented by this milestone. Shared deployment/CI wiring remains separate.
+See services/learning/README.md for actual interface and test prerequisites.
+
+Local verification for the catalog milestone used Node 24.15.0, npm 11.12.1,
+TypeScript build and a fresh loopback-only PostgreSQL 17 cluster. All 10
+reported tests passed (8 PostgreSQL subtests, their parent, and one standalone
+validation/storage-failure test), with zero failures/skips. Synthetic allowing
+authority appears only in tests. Hosted verification is not established.
+The isolated test cluster was stopped after verification. No shared runtime,
+CI, schema or routing changes were made.
