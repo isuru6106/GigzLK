@@ -225,6 +225,17 @@ issuance, controller, BFF disabling or browser delivery is added. New PostgreSQL
 groups cover exact scope, repeat cancellation, rollback, both actual issuance/
 cancellation commit orders and permission loss after observed lock waits.
 
+### Atomic access-only issuance follow-up
+
+Admitted session persistence now offers a shared transaction finalizer. The
+default-denying issuance adapter signs locally before COMMITTED, rolls back on
+signing failure and returns the initial token only after commit acknowledgement.
+No refresh credential is issued or retained. The 41-group PostgreSQL suite now
+also verifies real RSA signatures, signing/grant/deadline failures, lost commit
+acknowledgement and both signed-issuance/logout orders. Unit/HTTP checks passed
+799/82 tests. Existing storage-only helpers retain their API; no route or
+accepting authority is registered. This is not complete browser login delivery.
+
 Numeric capacity/headroom, unresolved-reference release/tombstones, protected
 restore authority, worker grants and bounded current authorization remain open.
 No real browser authority, BFF installation, credential delivery, lost-response

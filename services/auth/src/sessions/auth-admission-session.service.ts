@@ -1,11 +1,16 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseService } from '../database.service';
 import type { ValidatedCredentials } from '../credentials/credentials.service';
+import type { Prisma } from '../generated/prisma/client';
+import type { SignedMarketplaceAccessToken } from '../access-tokens/sign-marketplace-access-token';
+import type { MarketplaceLoginAccessResult } from './marketplace-login-contract';
+import type { MarketplaceAccessClaimsInput } from '../access-tokens/marketplace-access-claims';
 import type { AuthRecoveryAuthority } from './auth-session-recovery.service';
 import {
   admissionUnavailable,
@@ -14,12 +19,19 @@ import {
 
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
-type SessionInput = AuthRecoveryAuthority & {
+export type AuthAdmissionSessionInput = AuthRecoveryAuthority & {
   namespaceId: string;
   attemptComponent: string;
   attemptId: string;
   verificationClaim: string;
 };
+
+type SessionResult = {
+  sessionId: string;
+  audience: 'marketplace';
+  sessionExpiresAt: Date;
+};
+export type MarketplaceAccessIssuance = MarketplaceLoginAccessResult;
 
 type LockedAttempt = {
   id: string;
@@ -48,13 +60,58 @@ export class AuthAdmissionSessionService {
   // Internal session-storage primitive, not complete credential issuance.
   // Credentials must be the result of the authorized verification run.
   async create(
-    input: SessionInput,
+    input: AuthAdmissionSessionInput,
     credentials: ValidatedCredentials,
-  ): Promise<{
-    sessionId: string;
-    audience: 'marketplace';
-    sessionExpiresAt: Date;
-  }> {
+  ): Promise<SessionResult> {
+    return this.persist(input, credentials, (session) =>
+      Promise.resolve({
+        value: session,
+        expiresAt: session.sessionExpiresAt,
+      }),
+    );
+  }
+
+  // Access-only candidate: no refresh credential/family and no mounted endpoint.
+  // Local signing and current local permission run inside the SAME transaction.
+  async issueAccess(
+    input: AuthAdmissionSessionInput,
+    credentials: ValidatedCredentials,
+    issuer: string,
+    sign: (input: MarketplaceAccessClaimsInput) => SignedMarketplaceAccessToken,
+    requireCurrentPermission: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<MarketplaceAccessIssuance> {
+    const accountId = credentials.accountId;
+    const authenticatedAtMs = credentials.authenticatedAt.getTime();
+    return this.persist(input, credentials, async (session, tx) => {
+      await requireCurrentPermission(tx);
+      const signed = sign({
+        issuer,
+        accountId,
+        sessionId: session.sessionId,
+        sessionExpiresAt: new Date(session.sessionExpiresAt.getTime()),
+        authenticatedAt: new Date(authenticatedAtMs),
+      });
+      if (
+        typeof signed.accessToken !== 'string' ||
+        !signed.accessToken ||
+        signed.accessToken.length > 4096
+      )
+        throw admissionUnavailable();
+      return {
+        value: { ...session, ...signed },
+        expiresAt: signed.accessExpiresAt,
+      };
+    });
+  }
+
+  private async persist<Result>(
+    input: AuthAdmissionSessionInput,
+    credentials: ValidatedCredentials,
+    finalize: (
+      session: SessionResult,
+      tx: Prisma.TransactionClient,
+    ) => Promise<{ value: Result; expiresAt: Date }>,
+  ): Promise<Result> {
     const validUuid = (value: unknown): value is string =>
       typeof value === 'string' &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -244,6 +301,21 @@ export class AuthAdmissionSessionService {
           },
         });
 
+        const finalized = await finalize(
+          {
+            sessionId: session.id,
+            audience: 'marketplace',
+            sessionExpiresAt: session.expiresAt,
+          },
+          transaction,
+        );
+        if (
+          !(finalized.expiresAt instanceof Date) ||
+          !Number.isSafeInteger(finalized.expiresAt.getTime()) ||
+          finalized.expiresAt.getTime() > expiresAt.getTime()
+        )
+          throw admissionUnavailable();
+
         // Evaluate expiry in the final transition statement itself.
         // A rejected transition rolls back the session insert.
         const committed = await transaction.$executeRaw`
@@ -254,6 +326,7 @@ export class AuthAdmissionSessionService {
             AND "state" = 'ADMITTED'
             AND "issuanceExpiresAt" > clock_timestamp()
             AND ${expiresAt}::timestamptz > clock_timestamp()
+            AND ${finalized.expiresAt}::timestamptz > clock_timestamp()
             AND EXISTS (
               SELECT 1
               FROM "AuthAdmissionControl"
@@ -267,15 +340,12 @@ export class AuthAdmissionSessionService {
           throw this.unresolved();
         }
 
-        return {
-          sessionId: session.id,
-          audience: 'marketplace' as const,
-          sessionExpiresAt: session.expiresAt,
-        };
+        return finalized.value;
       });
     } catch (error) {
       if (
         error instanceof ConflictException ||
+        error instanceof ForbiddenException ||
         error instanceof UnauthorizedException
       ) {
         throw error;

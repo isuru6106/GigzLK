@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -367,6 +368,108 @@ describe('AuthAdmissionSessionService', () => {
     expect(executeRaw).not.toHaveBeenCalled();
   });
 
+  it('signs before the final transition and returns only after commit', async () => {
+    const accessExpiresAt = new Date(now.getTime() + 600000);
+    const permission = jest.fn().mockResolvedValue(undefined);
+    const sign = jest.fn().mockReturnValue({
+      accessToken: 'synthetic.signed.token',
+      accessExpiresAt,
+    });
+    await expect(
+      service.issueAccess(
+        input,
+        credentials,
+        'urn:test:auth',
+        sign,
+        permission,
+      ),
+    ).resolves.toEqual({
+      sessionId,
+      audience: 'marketplace',
+      sessionExpiresAt,
+      accessToken: 'synthetic.signed.token',
+      accessExpiresAt,
+    });
+    expect(permission).toHaveBeenCalledWith(transactionClient);
+    expect(permission.mock.invocationCallOrder[0]).toBeLessThan(
+      sign.mock.invocationCallOrder[0],
+    );
+    expect(sign.mock.invocationCallOrder[0]).toBeLessThan(
+      executeRaw.mock.invocationCallOrder[0],
+    );
+  });
+  it('signing failure prevents the COMMITTED transition', async () => {
+    await expect(
+      service.issueAccess(
+        input,
+        credentials,
+        'urn:test:auth',
+        () => {
+          throw new Error('synthetic signing failure');
+        },
+        () => Promise.resolve(),
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(executeRaw).not.toHaveBeenCalled();
+  });
+  it('denied current issuance permission prevents signing and commit', async () => {
+    const sign = jest.fn();
+    await expect(
+      service.issueAccess(input, credentials, 'urn:test:auth', sign, () =>
+        Promise.reject(new ForbiddenException()),
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(sign).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
+  });
+  it('lost acknowledgement never returns the signed envelope', async () => {
+    transaction.mockImplementationOnce(async (callback) => {
+      await callback(transactionClient);
+      throw new Error('synthetic uncertain commit');
+    });
+    await expect(
+      service.issueAccess(
+        input,
+        credentials,
+        'urn:test:auth',
+        () => ({
+          accessToken: 'synthetic.token',
+          accessExpiresAt: new Date(now.getTime() + 600000),
+        }),
+        () => Promise.resolve(),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'AUTH_UNAVAILABLE' } });
+  });
+  it('a failed final deadline check discards the signed envelope', async () => {
+    executeRaw.mockResolvedValueOnce(0);
+    await expect(
+      service.issueAccess(
+        input,
+        credentials,
+        'urn:test:auth',
+        () => ({
+          accessToken: 'synthetic.token',
+          accessExpiresAt: new Date(now.getTime() + 600000),
+        }),
+        () => Promise.resolve(),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+  it('rejects access expiry extending past the session deadline', async () => {
+    await expect(
+      service.issueAccess(
+        input,
+        credentials,
+        'urn:test:auth',
+        () => ({
+          accessToken: 'synthetic.token',
+          accessExpiresAt: new Date(sessionExpiresAt.getTime() + 1),
+        }),
+        () => Promise.resolve(),
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(executeRaw).not.toHaveBeenCalled();
+  });
   it('rejects malformed credentials before database work', async () => {
     await expect(
       service.create(input, { ...credentials, credentialVersion: 0 }),
