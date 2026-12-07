@@ -75,3 +75,29 @@ validation/storage-failure test), with zero failures/skips. Synthetic allowing
 authority appears only in tests. Hosted verification is not established.
 The isolated test cluster was stopped after verification. No shared runtime,
 CI, schema or routing changes were made.
+
+## Enrolment and progress increment
+
+Apply migrations/002_progress.sql after 001_catalog.sql in the Learning-owned
+database. LearnerProgress.mutate(proof, operationId, command) supports ENROL
+with courseId/publishedRevision and ACKNOWLEDGE with courseId/lessonId/
+expectedRevision. LearnerAuthority resolves learner identity and caller scope;
+ATTEMPT, action and DISCLOSE checks remain separate. Normal LearningModule
+wiring supplies only the denying implementation.
+
+Enrolment requires the exact currently published revision. Acknowledgement
+validates lesson membership in that immutable version. Repeating a known
+lesson at the current revision creates no second acknowledgement or progress
+revision. Original operation retries return their saved outcome. Archive
+denies new changes, and authorized historical retries remain available.
+No API, profile mutation or notification is exposed.
+
+Progress means self-reported lesson acknowledgement. All lessons acknowledged
+yields SELF_REPORTED_COMPLETE. Watching, comprehension, prerequisite satisfaction,
+assessment pass and badges require later functionality and must not be inferred.
+No prerequisite rules are configured by this increment.
+
+All 19 tests passed locally, including real PostgreSQL enrolment/acknowledgement
+races, learner-binding conflict, disclosure rollback and uncertain-commit recovery.
+The test command now runs both catalog and progress suites. Runtime authority,
+hosted service verification and shared provisioning remain pending.

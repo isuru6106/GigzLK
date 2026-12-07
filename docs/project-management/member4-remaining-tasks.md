@@ -280,3 +280,30 @@ validation/storage-failure test), with zero failures/skips. Synthetic allowing
 authority appears only in tests. Hosted verification is not established.
 The isolated test cluster was stopped after verification. No shared runtime,
 CI, schema or routing changes were made.
+
+## Version-bound enrolment and self-reported progress
+
+PR #268 merged at 8f23b642e10a094d0f68bb974fd62eb8917720ba.
+This follow-up splits the planned progress/assessment milestone into a smaller
+reviewable increment: enrolment and lesson acknowledgements now persist against
+the exact published course revision. Learner identity is derived through a
+default-denying authority. Client learner IDs, scores and completion flags are
+rejected. Complete acknowledgement returns SELF_REPORTED_COMPLETE, not watched
+content, an assessment pass, badge or qualification.
+
+An additive V2 migration stores enrolment, progress operation results and audit.
+Caller-scoped keys bind the exact learner and request. Course shared locks
+serialize with archival; enrolment row locks and optimistic revisions serialize
+acknowledgements. Archived courses reject new enrolment/progress mutations while
+authorized original retries retain their historical outcome. Unknown commit
+outcomes require the same operation identity.
+
+Local build and all 19 reported Node tests passed with PostgreSQL 17, including
+8 new progress subtests and their parent. Tests use synthetic authorities,
+unique disposable schemas and real transaction/concurrency behavior. The
+isolated database server was stopped afterward. Hosted verification is pending
+shared service wiring, which remains outside this milestone.
+
+Prerequisites and assessment version/grading/retake policy remain planned next,
+then idempotent badges and Crew Dispatch. Live learner identity/session grants,
+disclosure policy and external profile/eligibility mapping remain unagreed.

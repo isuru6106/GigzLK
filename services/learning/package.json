@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/catalog.cjs"
+    "test": "npm run build && node --test test/*.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.7",
