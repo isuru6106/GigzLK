@@ -2,6 +2,9 @@
 
 Latest copyable follow-up to Member 2's proposed sequence:
 
+Implementation `3a47200`, [review PR #275](https://github.com/isuru6106/GigzLK/pull/275)
+(published as draft; proposal only).
+
 > I have split pre-admission BFF identity from prepared admission and the returned
 > attempt association. The candidate reserves BFF operation/recovery intent
 > first, persists Auth namespace/epoch/original component before admission, and

@@ -10,6 +10,8 @@ the foundation branch at `9ce0817`. PR #270 was subsequently merged by the
 repository owner into main at `1d1fc23`. Follow-up branch
 `feat/member1-bff-pre-admission` starts at main `84ba403`. This does not approve
 production authentication. Member 2's proposed sequence below is for joint review.
+Follow-up implementation `3a47200`: [review PR #275](https://github.com/isuru6106/GigzLK/pull/275),
+published as draft. No accepting store or Auth transport is supplied.
 
 ## Source evidence
 

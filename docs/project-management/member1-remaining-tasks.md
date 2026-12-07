@@ -17,6 +17,8 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
    pre-admission split on `feat/member1-bff-pre-admission`, base `84ba403`. It does not enable live
    login. [Member 2 reply](https://github.com/isuru6106/GigzLK/pull/266#issuecomment-7481418547)
    requests the pre-admission/wire/authority and joint security decisions.
+   Proposed pre-admission follow-up: [PR #275](https://github.com/isuru6106/GigzLK/pull/275),
+   implementation `3a47200`; production ports remain default-denying.
 2. **9–11 December:** close minimum BFF review gates first; then
    profile/application/offer/contract mock screens and reviewed
    registration/verification UI. Maintain clear

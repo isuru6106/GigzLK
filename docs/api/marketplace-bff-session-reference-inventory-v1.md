@@ -7,6 +7,8 @@ implementation `6ef0c8e`, [PR #272](https://github.com/isuru6106/GigzLK/pull/272
 merged by `isuru6106` into the foundation feature branch at `9ce0817`.
 [PR #270](https://github.com/isuru6106/GigzLK/pull/270) was subsequently merged into
 main at `1d1fc23`. Proposed pre-admission follow-up is based on main `84ba403`.
+Follow-up implementation `3a47200` is published for review in
+[PR #275](https://github.com/isuru6106/GigzLK/pull/275).
 
 **Partial source inventory, not a complete runtime/reference-retirement
 attestation. Auth retirement remains gated on both owners' review, additional

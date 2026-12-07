@@ -8,6 +8,8 @@ CI jobs passed. BFF implementation `6ef0c8e` was reviewed in
 [PR #272](https://github.com/isuru6106/GigzLK/pull/272), then merged by `isuru6106`
 into the foundation branch at `9ce0817`, before the foundation's main merge.
 Current follow-up: `feat/member1-bff-pre-admission`, base main `84ba403`.
+Published implementation `3a47200`: [review PR #275](https://github.com/isuru6106/GigzLK/pull/275),
+created as draft for the proposed sequence.
 Source merge does not establish live integration or approval of security gates.
 
 Statuses: NOT_STARTED / IN_PROGRESS / BLOCKED / MOCKED / LOCALLY_TESTED /

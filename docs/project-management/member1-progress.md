@@ -233,6 +233,11 @@ mock screens are lower priority under the user's latest instruction.
   Auth subtree is unchanged against the reviewed `8f23b64`; no backend, Admin,
   infrastructure, ML or dependency versions changed in this follow-up.
   Relevant staged scope and whitespace were inspected before commit.
+- Published implementation `3a47200` on `feat/member1-bff-pre-admission` as
+  [draft review PR #275](https://github.com/isuru6106/GigzLK/pull/275), against
+  main. This is a proposed interface sequence, not joint acceptance or live
+  enablement. Hosted follow-up results must be checked against the actual head;
+  local evidence above does not stand in for hosted CI.
 
 Resume on the pre-admission branch; use the existing Windows environment helper
 and Marketplace checks. Review this proposed sequence before implementing real
