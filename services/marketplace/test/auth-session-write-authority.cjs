@@ -30,8 +30,12 @@ test('checks Auth state before domain permission and fails closed', async (t) =>
   );
   await authority.requireWrite(principal, 'PUBLISH_JOB', 'proof');
   assert.equal(permissions, 1);
+  await authority.requireWrite(principal, 'READ_OWN_JOBS', 'proof');
+  assert.equal(permissions, 2);
   status = 401; body = { code: 'SESSION_INVALID' };
   await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB', 'proof'),
+    e => e.getStatus() === 401);
+  await assert.rejects(() => authority.requireWrite(principal, 'READ_OWN_JOBS', 'proof'),
     e => e.getStatus() === 401);
   status = 503; body = { code: 'AUTH_UNAVAILABLE' };
   await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB', 'proof'),
@@ -41,6 +45,6 @@ test('checks Auth state before domain permission and fails closed', async (t) =>
     e => e.getStatus() === 503);
   await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB'),
     e => e.getStatus() === 503);
-  assert.equal(permissions, 1);
-  assert.equal(requests, 4);
+  assert.equal(permissions, 2);
+  assert.equal(requests, 6);
 });

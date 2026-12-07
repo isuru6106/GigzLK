@@ -1,5 +1,18 @@
 # Marketplace Job publication and Application submission
 
+Publisher job history: `GET /internal/v1/marketplace/publisher/jobs?limit=20&after=<uuid>`
+returns `{ items, nextCursor }` for the verified account's published OPEN/CLOSED
+jobs, ordered by UUID. Limit is 1–100; omitted defaults to 20. Drafts use their
+existing separate endpoint. No publisher/account selector is accepted.
+
+This private read invokes the current-session authority with `READ_OWN_JOBS`
+before storage, independently of publishing/application-review permissions.
+An inactive profile does not erase ownership history; current session validation
+is still required. Missing/invalid sessions, denied grants and unavailable
+authority fail closed. Responses use `Cache-Control: no-store`. Production
+runtime business routes remain disabled; HTTP tests use explicit synthetic
+authority and real PostgreSQL. The owner read does not establish BFF integration.
+
 This first Member 2 slice implements two NestJS application providers backed
 by PostgreSQL. Supply a pool for a marketplace-owned database via
 `MarketplaceModule.withPool(pool)`. Apply the SQL migration to that database

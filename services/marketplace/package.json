@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/auth-jwks-resolver.cjs test/auth-session-write-authority.cjs test/user-profile-write-authority.cjs test/marketplace.cjs test/job-search.cjs test/job-drafts.cjs",
+    "test": "npm run build && node --test test/auth-jwks-resolver.cjs test/auth-session-write-authority.cjs test/user-profile-write-authority.cjs test/marketplace.cjs test/job-search.cjs test/job-drafts.cjs test/owned-jobs.cjs",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
     "test:runtime": "npm run build && node --test test/runtime.cjs"

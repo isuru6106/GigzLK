@@ -71,6 +71,27 @@ function requiredText(value: unknown, maxLength: number, name: string): string {
 export class JobPublication {
   constructor(private readonly pool: Pool) {}
 
+  async listOwned(principal: MarketplacePrincipal, limit = 20, after?: string) {
+    const publisherId = accountId(principal);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        (after !== undefined && (typeof after !== 'string' || !uuidPattern.test(after)))) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    try {
+      const result = await this.pool.query<PublishedJob>(
+        `SELECT ${jobColumns} FROM marketplace_job WHERE publisher_id = $1::uuid
+         AND ($2::uuid IS NULL OR id > $2::uuid) ORDER BY id LIMIT $3`,
+        [publisherId, after ?? null, limit + 1],
+      );
+      const items = result.rows.slice(0, limit);
+      return { items, nextCursor: result.rows.length > limit ? items.at(-1)!.id : null };
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'MARKETPLACE_UNAVAILABLE', message: 'Owned jobs are unavailable',
+      });
+    }
+  }
+
   async read(principal: MarketplacePrincipal, jobId: string): Promise<PublishedJob> {
     accountId(principal);
     if (typeof jobId !== 'string' || !uuidPattern.test(jobId)) {

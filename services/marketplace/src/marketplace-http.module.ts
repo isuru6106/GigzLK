@@ -130,6 +130,27 @@ class MarketplaceWriteController {
   }
 }
 
+@Controller('internal/v1/marketplace/publisher/jobs')
+class PublisherJobsController {
+  constructor(
+    @Inject(MarketplaceAccessVerifier) private readonly access: MarketplaceAccessVerifier,
+    @Inject(writeAuthority) private readonly authority: MarketplaceWriteAuthority,
+    @Inject(JobPublication) private readonly jobs: JobPublication,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_OWN_JOBS');
+    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+        (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
+        (query.after !== undefined && typeof query.after !== 'string')) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    return this.jobs.listOwned(principal, query.limit === undefined ? 20 : Number(query.limit), query.after as string | undefined);
+  }
+}
+
 @Controller('internal/v1/marketplace/job-drafts')
 class JobDraftController {
   constructor(
@@ -319,7 +340,7 @@ export class MarketplaceHttpModule {
     return {
       module: MarketplaceHttpModule,
       imports: [MarketplaceModule.withPool(options.pool)],
-      controllers: [MarketplaceWriteController, ApplicationManagementController, OffersController, JobDraftController],
+      controllers: [MarketplaceWriteController, PublisherJobsController, ApplicationManagementController, OffersController, JobDraftController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },
         { provide: writeAuthority, useValue: options.writeAuthority },

@@ -26,7 +26,9 @@ export class UserProfileWriteAuthority implements MarketplaceWriteAuthority {
       code: 'USER_UNAVAILABLE', message: 'Profile eligibility unavailable',
     });
     // Existing records remain accessible after profile withdrawal, subject to Auth.
-    if (operation === 'READ_APPLICATIONS' || operation === 'WITHDRAW_APPLICATION') return;
+    // Reading one's retained history does not require an active publisher profile.
+    // AuthSessionWriteAuthority independently validates the current user session.
+    if (operation === 'READ_OWN_JOBS' || operation === 'READ_APPLICATIONS' || operation === 'WITHDRAW_APPLICATION') return;
     if (!['PUBLISH_JOB', 'SUBMIT_APPLICATION', 'REVIEW_APPLICATIONS'].includes(operation)) throw unavailable();
     const accountId = principal.accountId;
     const kind = operation === 'SUBMIT_APPLICATION' ? 'WORKER' : 'PUBLISHER';

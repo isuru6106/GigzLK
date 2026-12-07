@@ -47,6 +47,7 @@ test('binds eligibility to the account and operation and denies unavailable or i
     e => e.getStatus() === 503);
   const beforeRecovery = calls.length;
   await authority.requireWrite(principal, 'READ_APPLICATIONS');
+  await authority.requireWrite(principal, 'READ_OWN_JOBS');
   await authority.requireWrite(principal, 'WITHDRAW_APPLICATION');
   assert.equal(calls.length, beforeRecovery);
   status = 401;
