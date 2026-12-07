@@ -58,6 +58,41 @@ isolated semantics. Cross-service review/live acceptance remains pending.
 Verification evidence is maintained in the primary Member 3 checklist. The
 future-test matrix in D1 below is not a claim that every live contract is tested.
 
+### PAY-14.F1 verification follow-up
+
+Baseline `8ca06da` (#261 merge) already contains F1's implementation from #249
+(`e6cbb90`, merge `e56a8da`). The requested follow-up continues that work; it
+does not introduce duplicate hold tables, rewrite Payment or modify applied SQL.
+
+Operation identity is one shared `(verified owner, operationId)` namespace for
+both actions. The action is part of the immutable saved binding: changing PLACE
+to REMOVE or the reverse conflicts, and removal requires a distinct operation ID.
+Same-owner hold-reference reuse is permanently bound to its original resources.
+New tests explicitly cover identical concurrent removal, removal-write rollback,
+post-removal disclosure recovery, different callers' same operation IDs, rejecting
+supplied ownership/rotating credential fields and final-hold removal without
+release/approval/payout effects. Existing both-winner release races, live-denial
+ports, legacy-preservation migration smoke and retry tests remain in the suite.
+
+Inspection found no implemented refund execution path. Existing release and
+simulated-payout paths check legacy plus owned restrictions; no new refund/release
+HTTP action is exposed. Future refunds must join the same payment serialization
+and independently reviewed financial authority before implementation/dispatch.
+
+The Dispute coordination/authority documents remain proposals. Stable local
+owner/reference semantics follow the user's explicit isolated authorization;
+Payment-issued live reference wording and final wire action/identifier mapping
+still need Member 4 agreement. No newly reviewed contradiction was found, and
+no open live policy was enabled. Lock-wait rechecks do not establish distributed
+commit-time authority; registration, binding/freshness/renewal, retention/recovery,
+joint tests and coordinated writer cutover remain gated. No migration is added.
+
+Current local follow-up verification on December 6 passed 30 hold integration
+cases plus 88 unit, 33 HTTP, 25 Payment repository and 8 outbox repository tests,
+Prisma validation/generation/deploy, build, full source/test lint and the legacy
+migration smoke on disposable PostgreSQL. This is not hosted CI evidence for
+the follow-up branch or live financial integration acceptance.
+
 Related proposals: [coordination](../api/dispute-payment-coordination-v1.md)
 and [authority revision 1](../api/dispute-cross-service-authority-v1.md).
 

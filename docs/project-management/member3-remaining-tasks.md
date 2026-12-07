@@ -11,7 +11,37 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — REV-01.F1: Reviews independent service foundation
+## Current milestone — PAY-14.F1: existing hold foundation verification follow-up
+
+Baseline/local main `8ca06da` (#261 merge) already includes PAY-14.F1 from #249
+(implementation `e6cbb90`, merge `e56a8da`). Continue existing implementation;
+do not scaffold or migrate a second hold model. Requested branch:
+`feat/member3-payment-holds`. Reviews F1 is merged separately in #261; its source
+CI passed and local main includes it. Unrelated local files remain preserved.
+
+- [x] Inspect current Payment schema/transactions, merged design and Member 4
+  proposals. Newer fetched main does not change the inspected Payment/Dispute paths.
+- [x] Reuse existing verified-owner/reference binding, caller-scoped operation
+  records, exact removal, payment-row serialization and default-denying authority.
+- [x] Add missing tests for identical concurrent removals, action/key separation,
+  removal rollback and disclosure recovery, caller-isolated same-ID resources,
+  untrusted owner/token fields and final removal without release/approval effects.
+- [x] Inspect refund/payout/release interactions; no refund execution exists.
+  Keep hold/release/refund transports absent and existing financial guards intact.
+- [x] Current local verification on December 6: Prisma validate/generate/deploy,
+  build, full source/test lint, 88 unit, 33 HTTP, 25 Payment repository, 8 outbox
+  repository and 30 hold integration tests passed against disposable PostgreSQL.
+  Legacy-migration smoke preserved all true/false fixture fields without owners.
+- [x] Validate local documentation links and final tracked/new-file whitespace/
+  diff; only test-owned containers/volumes removed. No runtime or SQL migration edit.
+- [ ] Follow-up review, hosted CI, commit/merge and local-main delivery gates.
+- [ ] Live identity/authority/disclosure, reference issuance/wire mapping, retention,
+  coordinated writer cutover and joint cross-service tests remain pending.
+
+No application code or schema change was needed by the inspected coverage gaps.
+See the [implementation follow-up](../architecture/payment-hold-recovery-design-v1.md).
+
+### Previous milestone — REV-01.F1: Reviews independent service foundation
 
 Baseline/local main: `f5b498c` (#259 merge). #259's three source-head checks passed
 and its merge/local-main update are verified. No existing Reviews service or
@@ -35,7 +65,8 @@ the inspected tracked repository. The earlier suggested defaults remain proposal
   readiness recovery, including isolation from an inherited datasource setting.
 - [x] Validate runner syntax/CI YAML/local documentation targets and inspect
   tracked/new-file whitespace/diff. Temporary resources cleaned up; no shared data touched.
-- [ ] REV-01.F1 review, hosted CI, commit/merge and local-main delivery gates.
+- [x] REV-01.F1 merged as #261 (`8ca06da`); its Reviews CI passed and local main
+  includes it. Required independent review/policy acceptance Needs verification.
 - [ ] Confirm real review eligibility/directions/rating/text/duplicate/edit/
   moderation/visibility rules before business fields, payloads or constraints.
 - [ ] Live Auth/Contract/eligibility/permission contracts and registration, actual
@@ -225,15 +256,15 @@ credentials or shared database configuration are changed; unrelated files stay e
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
 PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
-checkpoint: REV-01.F1 independent foundation; do not automatically enable
+checkpoint: PAY-14.F1 existing-foundation verification; do not automatically enable
 the pending event, Reviews or Emergency Replacement policies. SCH-07.P1's team
 conversation supports participant-only accepted-assignment reads, concealed
 missing/unauthorized responses and final point-in-time disclosure. P1/P2 now record
 the exact permission and source-aware response identifiers. Live registration and
 joint acceptance remain pending; mutation races and business routes are not authorized.
 
-1. **REV-01.F1 (current implementation):** finish service-foundation verification/
-   review; pause before commit. Obtain the exact policy decisions for review data.
+1. **PAY-14.F1 follow-up (current):** verify the existing implementation and new
+   concurrency/recovery coverage; pause before commit. Live authority stays gated.
 2. **NOT-07 live gates:** resolve wire/authority/version policy before subscription
    or dispatch; its isolated inbox foundation is merged in #252.
 3. **SCH-05 + SCH-07:** agree inbound admission/delegation and service namespaces
@@ -368,7 +399,14 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-14 — Independently owned Dispute holds and operation recovery
 
-**State:** Pending implementation and policy review. **Evidence:** [current boolean hold][pay-repo], [coordination proposal][dispute-payment], [authority proposal][cross-authority]; Member 4 Dispute and Member 2 action/binding agreement required.
+**State:** Partial isolated foundation; live policy/integration pending. **Evidence:** [owned-hold service](../../services/payment/src/payments/payment-hold.service.ts), [legacy hold primitive][pay-repo], [coordination proposal][dispute-payment], [authority proposal][cross-authority]; Member 4 Dispute and Member 2 action/binding agreement required.
+
+- [x] Existing F1 is merged in #249; this requested follow-up reuses it and adds
+  focused concurrency/removal/recovery coverage without another schema or migration.
+- [x] Current follow-up tests/build/lint/migration smoke passed: 30 hold cases,
+  88 unit, 33 HTTP, 25 Payment repository and 8 outbox repository tests. This is
+  fresh local evidence, not a historical/hosted CI result for the new branch.
+- [ ] Follow-up review/CI/merge/local-main gates. Live integration remains unaccepted.
 
 - [x] PAY-14.D1 design foundation: document inspected transaction paths,
   [proposed storage/recovery and legacy cutover](../architecture/payment-hold-recovery-design-v1.md),
@@ -951,7 +989,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `f5b498c`, including #249, #252, #257 and #259. REV-01.F1
+Local main is `8ca06da`, including #249, #252, #257, #259 and #261. PAY-14.F1 follow-up
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |

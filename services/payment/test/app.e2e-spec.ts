@@ -57,6 +57,16 @@ describe('Payment HTTP endpoints', () => {
       .expect(404);
   });
 
+  it('does not expose release or refund actions through the Payment HTTP controller', async () => {
+    for (const action of ['release', 'refund']) {
+      await request(server())
+        .post('/api/v1/payments/11111111-1111-4111-8111-111111111111/' + action)
+        .set('Authorization', 'Bearer synthetic-untrusted-proof')
+        .send({})
+        .expect(404);
+    }
+  });
+
   it('reports readiness when the database responds', async () => {
     await request(server())
       .get('/health/ready')

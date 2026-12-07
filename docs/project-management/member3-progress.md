@@ -28,7 +28,27 @@ live feature remains unfinished.
 
 ## Inspected repository baseline
 
-Current work: REV-01.F1 on `f5b498c` (#259 merge). #259's Operations, real-authority
+Current work is a PAY-14.F1 verification follow-up on `8ca06da` (#261 merge),
+requested branch `feat/member3-payment-holds`. F1 already exists from #249
+(`e6cbb90`, merge `e56a8da`); no duplicate implementation or new schema is added.
+Reviewed current hold/release/approval/payout guards and the still-PROPOSED Dispute
+contracts; no newly reviewed conflict was found. Refund execution is not implemented.
+The six new hold cases and explicit release/refund HTTP denial check cover gaps
+without changing runtime authority or financial behavior. Current local verification
+passed Prisma validation/generation/migration, build, full source/test lint, 88
+unit, 33 HTTP, 25 Payment repository, 8 outbox repository and 30 hold tests.
+The legacy migration smoke preserved true/false fixture records without inventing
+owners. Documentation-link and final diff/whitespace checks passed. Only new
+test-owned resources were removed. No migration was added or edited; the existing
+hold migration was applied only to disposable fixtures. Hosted CI/review/merge
+for this follow-up remain pending; no baseline score was recalculated.
+
+Reviews F1 is separately merged in #261 with its CI successful and local main
+updated. Its branch/files are preserved. Pending live authority, wire issuance,
+retention/recovery, distributed authorization races and cutover remain explicit
+in the [Payment design follow-up](../architecture/payment-hold-recovery-design-v1.md).
+
+Previous work: REV-01.F1 on `f5b498c` (#259 merge). #259's Operations, real-authority
 rehearsal and container checks passed; merge/local main are verified. No existing
 Reviews service or confirmed review business policy was found. A separate Java 21/
 Spring Boot/Flyway/PostgreSQL foundation now provides minimal probes, deny-all
@@ -45,7 +65,8 @@ exposed CSRF session-cookie creation on denied writes; Reviews-only stateless
 security was corrected and denial/cookie tests passed. Final checks verified a
 real optimistic-lock conflict and safe overriding of an inherited datasource.
 Runner syntax, CI YAML, local links and tracked/new-file whitespace checks passed.
-Only test-owned resources were removed. Hosted CI/review/merge/live delivery remain pending.
+Only test-owned resources were removed. REV-01.F1 subsequently merged in #261 with
+its hosted CI passed and local main updated; business policy/live delivery remain pending.
 
 Previous milestone was SCH-07.P2 on `c765eab` (#257 merge). All three #257
 source-head checks passed; merge/local main are verified. Member 2's latest
@@ -158,7 +179,7 @@ hosted CI, real email delivery, live policy acceptance or end-to-end delivery.
 | --- | --- |
 | Checklist audit source | `fa6a38b`, PR #243 source; prior merge/check reconciliation retains that source boundary. |
 | Packaging branch base | `0ae33de`, PR #245 merge. DEL-03 added packaging and explicit Node container binding on this base; merged as `cd98df7` in #246. |
-| Local main | Updated to `f5b498c`, including #249, #252, #257 and #259, before REV-01.F1. |
+| Local main | Updated to `8ca06da`, including #249, #252, #257, #259 and #261, before the PAY-14.F1 follow-up. |
 | Instructions | No applicable AGENTS.md found in the inspected ancestors/repository. |
 | Audit activity | Read source, tests, migrations, docs, Git merge history and GitHub merge/check metadata; no application suite rerun and no runtime/credential changes for this documentation audit. |
 | Checklist reconciliation | DEL-06 merged in PR #245 and local main includes it. Formal required review/check policy still needs verification. |
