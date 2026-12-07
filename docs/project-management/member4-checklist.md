@@ -1360,3 +1360,35 @@ post-upload permission changes, rollback and lost badge commit acknowledgement.
 Badge policy version is persisted with immutable evidence. The cluster was
 stopped after testing. S3/MinIO transport was tested with a typed client double,
 not a configured real bucket. Hosted Learning checks remain unconfigured.
+
+## Crew Dispatch local staffing and invitations
+
+PR #273 verified merged at 84ba40337cfe73171a298b14054ed34926604a27.
+The first services/crew-dispatch milestone now implements persistent multi-role
+staffing requests and invitation batches referencing Operations-owned shifts.
+Role capacity and explicit worker consent are checked under request locks;
+one worker cannot reserve multiple roles in a request. Acceptance records
+ACCEPTED_PENDING_ASSIGNMENT with assignmentConfirmed=false. Partial summaries
+distinguish reserved/unfilled capacity from authoritative assignments (zero).
+
+Owner invitation cancellation, explicit expiry, decline and request cancellation
+are implemented. Accepted reservations remain held and cannot be reallocated
+by timeout/expiry/cancellation. Request cancellation refuses accepted work.
+Operation results, audit and local mutations commit atomically under trusted
+caller-scoped identities; identical authorized retries recover original results.
+No assignment dispatch, schedule mutation, financial work or notification occurs.
+Normal Nest wiring denies all authority.
+
+Bounds are provisional: 10 roles, quantities 1-50, 100 recipients per batch,
+1000 lifetime invitations per request, and up to seven-day invitation expiry.
+Declined/expired recipients are not reinvited for the same role in this slice.
+Crew grouping/consent and durable downstream reconciliation remain subsequent
+milestones. Live shift/conflict, offers/acceptance/assignment lookup and cancellation
+fencing require Member 2/3 contracts. Team boundaries remain proposed.
+
+Local build and all 10 reported tests passed with isolated PostgreSQL 17:
+8 database subtests, their parent, and validation/storage-failure unit coverage.
+Tests cover capacity/cancellation races, partial fulfilment, caller/worker denial,
+duplicate bindings, expiry, rollback and original-identity recovery after a
+lost commit acknowledgement. Synthetic fixtures establish internal behavior only.
+Hosted service checks/shared provisioning remain unconfigured dependencies.

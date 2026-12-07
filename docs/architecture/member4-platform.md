@@ -591,3 +591,12 @@ not authoritative schedules, offers, assignments, financial execution or deliver
 The first Learning catalog foundation is documented in services/learning/README.md.
 Learning uses NestJS/TypeScript/PostgreSQL. Existing Dispute stays Spring Boot and
 ML stays Python. Live grants and public business routes remain gated.
+
+### Crew Dispatch implementation boundary
+
+services/crew-dispatch now has an isolated NestJS/PostgreSQL staffing-request,
+invitation and local-capacity foundation. Accepted reservations are explicitly
+pending assignment. Operations and Application/Contract retain authoritative
+schedules, conflicts, offers and assignments. Runtime grants deny by default.
+See services/crew-dispatch/README.md and the Member 4 trackers for evidence and
+remaining consent-grouping, assignment-recovery and live-contract requirements.
