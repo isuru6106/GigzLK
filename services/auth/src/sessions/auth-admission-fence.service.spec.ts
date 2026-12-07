@@ -24,9 +24,20 @@ describe('isolated worker admission cancellation', () => {
   } as unknown as AuthAdmissionCancellationService;
   const authority = { resolve, requireCancellation: permission };
   const limits = { global: 100, perCaller: 10 };
+  const grant = {
+    workerIssuer: 'urn:test:worker',
+    workerSubject: 'worker-1',
+    serviceAudience: 'urn:test:auth',
+    grantIssuer: 'urn:test:grants',
+    grantId: 'grant-1',
+    grantVersion: 1,
+    action: 'CANCEL_LOGIN' as const,
+    issuedAtMs: 1000,
+    expiresAtMs: 2000,
+  };
   beforeEach(() => {
     jest.resetAllMocks();
-    resolve.mockResolvedValue({ ...binding });
+    resolve.mockResolvedValue({ binding: { ...binding }, grant: { ...grant } });
     cancelForRecovery.mockImplementation(
       async (
         _binding: unknown,
@@ -53,7 +64,7 @@ describe('isolated worker admission cancellation', () => {
         {},
       ),
     ).resolves.toEqual({ ...binding, status: 'AUTH_ADMISSION_CANCELLED' });
-    expect(permission).toHaveBeenCalledWith(binding, tx);
+    expect(permission).toHaveBeenCalledWith(binding, grant, tx);
     const args = (cancelForRecovery.mock.calls as unknown[][])[0];
     expect(Object.isFrozen(args[0])).toBe(true);
     expect(Object.isFrozen(args[2])).toBe(true);
@@ -76,5 +87,46 @@ describe('isolated worker admission cancellation', () => {
       ),
     ).rejects.toMatchObject({ response: { code: 'AUTH_UNAVAILABLE' } });
     expect(cancelForRecovery).toHaveBeenCalledTimes(1);
+  });
+  it('snapshots evidence per request before waits and never echoes worker metadata', async () => {
+    const mutable = { ...grant };
+    resolve.mockResolvedValue({ binding, grant: mutable });
+    cancelForRecovery.mockImplementation(
+      async (
+        _binding: unknown,
+        check: (value: Prisma.TransactionClient) => Promise<void>,
+      ) => {
+        mutable.grantId = 'different-grant';
+        mutable.workerSubject = 'other-worker';
+        await check(tx);
+        return { status: 'CANCELLED' };
+      },
+    );
+    const result = await new AuthAdmissionFenceService(
+      cancellations,
+      authority,
+      limits,
+    ).cancel({});
+    expect(permission).toHaveBeenCalledWith(binding, grant, tx);
+    expect(Object.isFrozen((permission.mock.calls as unknown[][])[0][1])).toBe(
+      true,
+    );
+    expect(Object.hasOwn(result, 'grant')).toBe(false);
+  });
+  it.each([
+    { grantId: '' },
+    { workerSubject: '' },
+    { serviceAudience: 'marketplace' },
+    { grantVersion: 0 },
+    { action: 'READ_LOGIN_OUTCOME' },
+    { expiresAtMs: 1000 },
+  ])('rejects incomplete or wrong-action evidence %p', async (change) => {
+    resolve.mockResolvedValue({ binding, grant: { ...grant, ...change } });
+    await expect(
+      new AuthAdmissionFenceService(cancellations, authority, limits).cancel(
+        {},
+      ),
+    ).rejects.toMatchObject({ response: { code: 'AUTH_UNAVAILABLE' } });
+    expect(cancelForRecovery).not.toHaveBeenCalled();
   });
 });
