@@ -582,7 +582,7 @@ cross-member integration proposal and open decision register.
 This document describes Member 4's scope. Shared implementation
 choices remain proposals until confirmed by their relevant owners.
 
-## Newly authorized product services — 7 December 2026
+## Newly authorized product services - 7 December 2026
 
 Member 4 now owns the Learning and planned Crew Dispatch service implementations.
 Cross-member boundaries require confirmation. Learning owns content/progress,

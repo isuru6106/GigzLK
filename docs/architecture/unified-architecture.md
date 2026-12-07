@@ -327,7 +327,7 @@ network policies and injected secrets.
 7. One complete simulated assignment lifecycle and dispute-block test.
 8. Kubernetes staging, dashboards, alerts and deployment hardening.
 
-## Member 4 scope extension — 7 December 2026
+## Member 4 scope extension - 7 December 2026
 
 The user authorized services/learning (Micro-Learning, Assessments & Badges)
 and planned services/crew-dispatch (Crew & Bulk Shift Dispatch), both using
