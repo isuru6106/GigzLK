@@ -288,6 +288,18 @@ class OffersController {
     @Inject(Offers) private readonly offers: Offers,
   ) {}
 
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_APPLICATIONS');
+    if (Object.keys(query).some(key => !['limit', 'after'].includes(key)) ||
+        (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
+        (query.after !== undefined && typeof query.after !== 'string')) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    return this.offers.listOwn(principal, query.limit === undefined ? 20 : Number(query.limit), query.after as string | undefined);
+  }
+
   @Post()
   @Header('Cache-Control', 'no-store')
   async create(@Req() request: IncomingMessage, @Body() body: unknown) {
