@@ -26,7 +26,7 @@ export function harness() {
   let selected: Selection | null = null;
   let fence = 1;
   const events: string[] = [];
-  const calls = { login: 0, current: 0, cancel: 0, activate: 0, reserve: 0, payload: 0, namespace: 0, component: 0, prepare: 0, reserveAdmission: 0, consume: 0, associate: 0, verificationGrant: 0 };
+  const calls = { login: 0, current: 0, cancel: 0, cancelAdmission: 0, activate: 0, reserve: 0, payload: 0, namespace: 0, component: 0, prepare: 0, reserveAdmission: 0, consume: 0, associate: 0, verificationGrant: 0 };
   let grant: Grant = { binding: preBinding, kind: 'ANONYMOUS' };
   const model = {
     reserveUncertain: false, prepareUncertain: false, associationUncertain: false,
@@ -36,6 +36,7 @@ export function harness() {
     get selection() { return selected; }, set selection(value: Selection | null) { selected = value; },
     get grant() { return grant; }, set grant(value: Grant) { grant = value; },
     supersedeClaim() { fence++; },
+    fenceLocally() { if (record) { record.state = 'DISABLED'; selected = null; } },
     seed() { record = { binding: preBinding, admission: prepared, association: binding, state: 'ACTIVE', reconciliation: true }; selected = { ...access, authenticatedContextId: authenticated.authenticatedContextId }; grant = authenticated; },
   };
   const deps: Dependencies = {
@@ -46,7 +47,7 @@ export function harness() {
       requirePayloadBinding: async () => { calls.payload++; },
       requireVerificationBinding: async () => { calls.verificationGrant++; events.push('verification-authority'); },
       requireHistoricalDisclosure: async () => {},
-      requireRecovery: async (_claim, action) => { if (action !== 'CANCEL_LOGIN' || model.denyRecovery) throw Error('Denied'); },
+      requireRecovery: async (_claim, action) => { if (!['CANCEL_LOGIN', 'CANCEL_ADMISSION'].includes(action) || model.denyRecovery) throw Error('Denied'); },
     },
     store: {
       reserve: async b => {
@@ -83,7 +84,9 @@ export function harness() {
       },
       claim: async b => ({ binding: b, jobId: 'synthetic-job', fence }),
       isCurrentClaim: async claim => !model.staleClaim && claim.fence === fence && !!record?.reconciliation,
-      complete: async claim => { if (model.completionUncertain) throw Error('Lost commit acknowledgement'); if (claim.fence !== fence || !record?.reconciliation) return false; record.reconciliation = false; return true; },
+      isDisabledForRecovery: async claim => record?.state === 'DISABLED' && sameOperation(claim.binding, record.binding) &&
+        !!record.admission && 'admission' in claim.binding && sameAdmission(claim.binding, record.admission),
+      complete: async claim => { if (model.completionUncertain) throw Error('Lost commit acknowledgement'); if (claim.fence !== fence || !record?.reconciliation || record.state !== 'DISABLED' || !sameOperation(claim.binding, record.binding)) return false; record.reconciliation = false; return true; },
     },
     auth: {
       namespace: async () => { events.push('auth-namespace'); calls.namespace++; return namespace; },
@@ -93,6 +96,9 @@ export function harness() {
       current: async () => { calls.current++; return { audience: 'marketplace', sessionId: access.sessionId, status: 'ACTIVE' }; },
       lookup: async () => ({ attemptId: binding.admission.attemptId, attemptState: 'COMMITTED', session: { sessionId: access.sessionId, validity: 'INVALID' } }),
       cancel: async b => { calls.cancel++; return { attemptId: b.admission.attemptId, status: 'AUTH_ATTEMPT_CANCELLED' }; },
+      cancelAdmission: async b => { calls.cancelAdmission++; return { status: 'AUTH_ADMISSION_CANCELLED', callerIssuer: b.callerIssuer,
+        audience: b.application, contextBinding: b.contextBinding, namespaceId: b.admission.namespaceId,
+        epoch: b.admission.epoch, attemptComponent: b.admission.attemptComponent }; },
     },
   };
   return { model, calls, events, deps, api: new MarketplaceAuth(deps) };

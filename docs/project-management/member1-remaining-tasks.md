@@ -19,6 +19,8 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
    requests the pre-admission/wire/authority and joint security decisions.
    Proposed pre-admission follow-up: [PR #275](https://github.com/isuru6106/GigzLK/pull/275),
    implementation `3a47200`; production ports remain default-denying.
+   PR #275 is now merged. Current isolated fence-mapping follow-up starts from
+   Auth PR #280/main `a27a51f` on `feat/member1-admission-fence-recovery`.
 2. **9–11 December:** close minimum BFF review gates first; then
    profile/application/offer/contract mock screens and reviewed
    registration/verification UI. Maintain clear
@@ -38,9 +40,10 @@ Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 
 | Blocker | Responsible member | Next action |
 |---|---|---|
-| Proposed pre-admission sequence awaiting joint review | Members 1/2/4 | Review split types/order and uncertainty tests; approve no live transport or storage merely from passing models |
+| Candidate recovery mapping awaiting joint review | Members 1/2/4 | Review Auth PR #280 source and BFF exact-scope/local-disable/conditional-completion mapping; passing isolated models do not enable transport/storage |
 | Browser Auth delivery remains proposed | Members 1/2/4 | Agree continuity across tabs/reload, credential-payload binding, delayed cookie ordering, recovery-worker grants, encryption/key/restore lifecycle and retention budgets before enabling BFF |
 | Isolated Auth login/admission/reference methods lack transports | Member 2 | Supply reviewed wire/Date serialization, namespace/reservation/consumption and historical/cancellation interfaces, plus separately scoped authority; preserve original associations under uncertainty |
+| Retained admission fence deployment/grants/capacity/restore | Members 2/4; BFF review Member 1 | Confirm compatible migration/writers, independent worker issuer/proof/freshness/revocation, canonical scope echoes, explicit per-caller/global limits and reserved headroom/timeouts. Exhaustion stays pending; no cleanup/release shortcut or restored-copy guarantee |
 | BFF durable custody, worker and delivery not implemented | Member 1 after Members 2/4 review | Review candidate ports and `docs/api/marketplace-bff-session-reference-inventory-v1.md`; agree real schema/keys/grants/retention/restore and prove atomicity on disposable resources before accepting adapters |
 | Marketplace production business routes disabled | Member 2 | Confirm reviewed source contracts plus current authority and routing for one demo journey |
 | Operations live routes denied | Member 3 | Confirm authorised routes, action schemas, version binding and original-operation uncertainty recovery |

@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Access, AdmissionBinding, Binding, Claim, Credentials, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
+import type { Access, AdmissionBinding, AdmissionCancellation, Binding, Claim, Credentials, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
 
 export type Result = Readonly<{ status: number; code: string }>;
 const unavailable = (): Result => ({ status: 503, code: 'AUTH_UNAVAILABLE' });
@@ -26,6 +26,23 @@ function snapshotOperation(b: PreAdmissionBinding): PreAdmissionBinding {
 function associated(b: Claim['binding']): b is Binding {
   return 'admission' in b && 'attemptId' in b.admission && typeof b.admission.attemptId === 'string' && !!b.admission.attemptId;
 }
+function preparedAdmission(b: Claim['binding']): b is AdmissionBinding {
+  return 'admission' in b && !!b.admission &&
+    [b.admission.namespaceId, b.admission.epoch, b.admission.attemptComponent]
+      .every(value => typeof value === 'string' && value.length > 0 && value.length <= 255 && value.trim() === value);
+}
+function snapshotAdmission(b: AdmissionBinding): AdmissionBinding {
+  return Object.freeze({ ...snapshotOperation(b), admission: Object.freeze({
+    namespaceId: b.admission.namespaceId, epoch: b.admission.epoch, attemptComponent: b.admission.attemptComponent }) });
+}
+function confirmedAdmission(binding: AdmissionBinding, result: AdmissionCancellation): boolean {
+  const keys = ['status', 'callerIssuer', 'audience', 'contextBinding', 'namespaceId', 'epoch', 'attemptComponent'];
+  return !!result && Object.keys(result).length === keys.length &&
+    keys.every(key => Object.hasOwn(result, key)) && result.status === 'AUTH_ADMISSION_CANCELLED' &&
+    result.callerIssuer === binding.callerIssuer && result.audience === binding.application &&
+    result.contextBinding === binding.contextBinding && result.namespaceId === binding.admission.namespaceId &&
+    result.epoch === binding.admission.epoch && result.attemptComponent === binding.admission.attemptComponent;
+}
 function snapshotBinding(b: Binding): Binding {
   return Object.freeze({ ...snapshotOperation(b), admission: Object.freeze({
     namespaceId: b.admission.namespaceId, epoch: b.admission.epoch,
@@ -36,14 +53,18 @@ export class MarketplaceAuth {
   private readonly deps: Dependencies;
   constructor(deps: Dependencies) { this.deps = deps; }
 
-  private checked(grant: Grant): Grant {
-    const b = grant.binding;
+  private checkedOperation(b: PreAdmissionBinding): void {
     if (b.application !== 'MARKETPLACE' || b.callerIssuer !== this.deps.callerIssuer ||
       b.serviceAudience !== this.deps.serviceAudience || !b.serviceAudience ||
       ['MARKETPLACE', 'marketplace', 'admin', 'ADMIN'].includes(b.serviceAudience) ||
       !b.contextBinding || !b.operationId || !b.bffEpoch ||
       !Number.isSafeInteger(b.selectionGeneration) || b.selectionGeneration < 0 ||
       !Number.isSafeInteger(b.operationFence) || b.operationFence < 0) throw new Error('Denied');
+  }
+
+  private checked(grant: Grant): Grant {
+    const b = grant.binding;
+    this.checkedOperation(b);
     if (grant.kind === 'ANONYMOUS') {
       if ('admission' in b) throw new Error('Pre-admission required');
       return Object.freeze({ kind: 'ANONYMOUS', binding: snapshotOperation(b) });
@@ -176,18 +197,24 @@ export class MarketplaceAuth {
 
   async reconcile(claim: Claim): Promise<boolean> {
     try {
-      // Unassociated admission uncertainty has no reviewed recovery transport.
-      // Keep its durable intent unresolved; never consume again or invent an ID.
       const original = claim.binding;
-      if (!associated(original)) return false;
-      const binding = snapshotBinding(original);
+      // Missing persisted namespace/component cannot authorize a guessed scope.
+      if (!preparedAdmission(original)) return false;
+      const binding = associated(original) ? snapshotBinding(original) : snapshotAdmission(original);
       claim = Object.freeze({ jobId: claim.jobId, fence: claim.fence, binding });
-      this.checked({ kind: 'RECOVERY', binding });
+      this.checkedOperation(binding);
       if (!Number.isSafeInteger(claim.fence) || claim.fence < 0 || !claim.jobId) return false;
-      await this.deps.authority.requireRecovery(claim, 'CANCEL_LOGIN');
+      await this.deps.authority.requireRecovery(claim, associated(binding) ? 'CANCEL_LOGIN' : 'CANCEL_ADMISSION');
       if (!await this.deps.store.isCurrentClaim(claim)) return false;
-      const cancelled = await this.deps.auth.cancel(binding);
-      if (cancelled.attemptId !== binding.admission.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
+      if (!await this.deps.store.isDisabledForRecovery(claim)) return false;
+      if (associated(binding)) {
+        const cancelled = await this.deps.auth.cancel(binding);
+        if (cancelled.attemptId !== binding.admission.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
+      } else {
+        // Isolated candidate only. No HTTP adapter exists. Auth confirmation is
+        // separate from BFF fencing, conditional completion and browser delivery.
+        if (!confirmedAdmission(binding, await this.deps.auth.cancelAdmission(binding))) return false;
+      }
       return await this.deps.store.complete(claim);
     } catch { return false; }
   }

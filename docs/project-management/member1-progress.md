@@ -2,9 +2,10 @@
 
 Current update: 7 December 2026. Repository owner merged foundation
 [PR #270](https://github.com/isuru6106/GigzLK/pull/270) into main at `1d1fc23`.
-Current branch: `feat/member1-bff-pre-admission`, based on main `84ba403`.
-The latest section records Member 2's proposed sequence and the default-denying
-follow-up. Source merge does not approve live Auth or session retirement.
+Current branch: `feat/member1-admission-fence-recovery`, based on main `a27a51f`.
+PR #275's pre-admission candidate is now merged by the repository owner. The
+latest section records review of Auth PR #280 and isolated BFF fence recovery.
+Source merge does not approve live Auth or session retirement.
 
 ## Starting baseline — 7 December 2026
 
@@ -242,3 +243,45 @@ mock screens are lower priority under the user's latest instruction.
 Resume on the pre-admission branch; use the existing Windows environment helper
 and Marketplace checks. Review this proposed sequence before implementing real
 storage/transport. The partial inventory still cannot approve session retirement.
+
+## Admission cancellation fence review/follow-up — 7 December 2026
+
+- Clean starting tree; no applicable AGENTS.md. Fetched main
+  `a27a51f3a07328c5c3ac4ecefb3f15f1dc55f031`. GitHub confirms PR #275 merged and
+  PR #280 merged. All **nine PR #280 checks SUCCESS** verified via gh JSON.
+  Created `feat/member1-admission-fence-recovery` from main; no backend edits.
+- Reviewed `auth-admission-cancellation-fence-v1.md`, AuthAdmissionFenceService,
+  default-denying authority, shared cancellation writer, retained-fence SQL/FK/
+  triggers, schema/unit specs and runtime registration. No fence controller or
+  accepting worker registration exists. Did not apply migrations or rerun Auth's
+  database/unit/HTTP suites; published totals remain owner/hosted evidence.
+- Added isolated `AuthPort.cancelAdmission` domain mapping for persisted original
+  scope with no attempt ID. Exact six-field echo + AUTH_ADMISSION_CANCELLED is
+  required. Known attempt keeps separate AUTH_ATTEMPT_CANCELLED mapping.
+- Reconciliation requires separate CANCEL_ADMISSION authority, current claim and
+  independent authoritative local disabling proof via `isDisabledForRecovery`.
+  Auth confirmation cannot supply BFF fencing/deletion/intent. Conditional
+  completion must recheck binding/lease/local state; uncertainty stays pending.
+- Unknown namespace/component still cannot dispatch. No new component, lookup
+  inference, admission consumption, password verification, credential/cookie
+  installation, implicit anonymous fencing or automatic retries added.
+- Added eleven synthetic mapping tests, including wrong/partial/extra status/
+  scope, denied grants, stale workers, retained old epoch, absent local fence,
+  capacity exhaustion, lost acknowledgement/reconfirmation and uncertain/stale
+  completion. Clean `npm ci` passed with zero audit vulnerabilities, followed by
+  typecheck, zero-warning lint, production build, **51 model/handler tests** and
+  **12 Playwright executions** (8 browser journeys, 2 mapping tests, 2 actual
+  production-route HTTP denial checks). No Auth database tests rerun here.
+- All production ports still deny. Real BFF persistence/worker/transport, worker
+  issuer/proof/freshness/revocation, wire/canonical-reference schema, deployment
+  of compatible migration/writers, capacity/headroom/timeouts and independent
+  custody/browser/restore review remain gates. No session/reference retirement
+  is approved. See `docs/api/member1-admission-fence-review-v1.md` for full review
+  and copyable Member 2 reply.
+
+Resume on the admission-fence branch with the existing environment helper. The
+candidate is for review only; next step is agreement on wire/grants/budgets and
+real durable local-fencing/worker implementation, then disposable persistence
+tests. Do not interpret hosted Auth race evidence as BFF persistence proof.
+
+Published implementation b6ed558 on feat/member1-admission-fence-recovery: https://github.com/isuru6106/GigzLK/pull/283 (created for draft joint review; all production ports deny). Hosted checks are visible on that PR; local model results are not durability or live-integration evidence.

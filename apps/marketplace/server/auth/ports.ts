@@ -26,7 +26,20 @@ export type Grant =
   | Readonly<{ binding: Binding; kind: 'RECOVERY' }>;
 export type Credentials = Readonly<{ email: string; password: string }>;
 export type Action = 'LOGIN' | 'SESSION' | 'LOGOUT' | 'HISTORY';
-export type RecoveryAction = 'READ_LOGIN_OUTCOME' | 'CANCEL_LOGIN';
+export type RecoveryAction = 'READ_LOGIN_OUTCOME' | 'CANCEL_LOGIN' | 'CANCEL_ADMISSION';
+// Exact non-secret domain scope echoed by AuthAdmissionFenceService.cancel.
+// This is not approval of a private HTTP wire or worker proof representation.
+export type AdmissionCancellationScope = Readonly<{
+  callerIssuer: string;
+  audience: 'MARKETPLACE';
+  contextBinding: string;
+  namespaceId: string;
+  epoch: string;
+  attemptComponent: string;
+}>;
+export type AdmissionCancellation = AdmissionCancellationScope & Readonly<{
+  status: 'AUTH_ADMISSION_CANCELLED';
+}>;
 export type Claim = Readonly<{
   binding: PreAdmissionBinding | AdmissionBinding | Binding;
   jobId: string;
@@ -80,7 +93,12 @@ export interface CustodyStore {
   disable(grant: Grant): Promise<'COMMITTED' | 'UNCERTAIN'>;
   claim(binding: Binding): Promise<Claim | null>;
   isCurrentClaim(claim: Claim): Promise<boolean>;
-  // Conditional fenced completion only; false/throw stays unresolved.
+  // Authoritative proof that exact local operation is durably fenced/disabled,
+  // required ciphertext deletion and reconciliation intent committed. Never
+  // infer this from an Auth fence or manufacture a local transition here.
+  isDisabledForRecovery(claim: Claim): Promise<boolean>;
+  // Conditional completion rechecks the same local disabling/fence and current
+  // lease/binding; false/throw stays unresolved. Never recreate missing work.
   // Reconciliation cannot install credentials or reactivate contexts.
   complete(claim: Claim): Promise<boolean>;
 }
@@ -106,6 +124,9 @@ export interface AuthPort {
   }>;
   lookup(binding: Binding): Promise<Outcome>;
   cancel(binding: Binding): Promise<{ attemptId: string; status: 'AUTH_ATTEMPT_CANCELLED' }>;
+  // Existing isolated Auth fence primitive only; transport and accepting grants
+  // remain absent. Must independently authenticate worker and exact old scope.
+  cancelAdmission(binding: AdmissionBinding): Promise<AdmissionCancellation>;
 }
 export interface Dependencies {
   authority: Authority;
