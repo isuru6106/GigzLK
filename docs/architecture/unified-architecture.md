@@ -345,9 +345,15 @@ invitation and local-capacity foundation. Accepted reservations are explicitly
 pending assignment. Operations and Application/Contract retain authoritative
 schedules, conflicts, offers and assignments. Runtime grants deny by default.
 See services/crew-dispatch/README.md and the Member 4 trackers for evidence and
-remaining consent-grouping, assignment-recovery and live-contract requirements.
+implemented consent, isolated assignment coordination and live-contract requirements.
 
 Crew Dispatch additionally owns explicit crew-member consent and exact-revision
 selection snapshots. Crew membership never implies staffing acceptance or a
 Contract assignment. Member 2/3 retain authoritative eligibility, schedule and
 offer/assignment contracts. Runtime authority remains denying.
+
+CrewProgress provides owner-only bounded batch/recipient progress reads with
+separate assignment disclosure checks. A shared request lock gives a coherent
+local view of invitation and assignment observations. This exposes no live route
+or new grant. Assignment coordination retains uncertainty and capacity until
+reviewed recovery/cancellation contracts exist. See the service README for limits.
