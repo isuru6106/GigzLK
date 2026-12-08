@@ -1,5 +1,16 @@
 # Marketplace Job publication and Application submission
 
+Application detail: `GET /internal/v1/marketplace/applications/:applicationId`
+uses existing current-session `READ_APPLICATIONS` authority and returns a record
+only to its applicant or the publisher of that exact job. Missing/nonparticipant
+records share 404 `APPLICATION_NOT_FOUND` / `Application is unavailable.`. UUID
+validation and no query/account selectors prevent ownership overrides. Output
+matches existing application lists: id, jobId, applicantId, message, submittedAt,
+state, revision and jobRevision. Existing states/history remain visible to those
+participants after job closure; this does not create assignments or prove funding.
+Reads are no-store with no authorization cache; database failures return generic
+503 `MARKETPLACE_UNAVAILABLE`. Production business routes remain disabled.
+
 Offer inbox: `GET /internal/v1/marketplace/offers?limit=20&after=<uuid>` returns
 `{ items, nextCursor }` for offers where the verified account is the worker or
 publisher. It uses the same current-session `READ_APPLICATIONS` authority as

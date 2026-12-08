@@ -300,6 +300,27 @@ export class ApplicationSubmission {
 export class ApplicationManagement {
   constructor(private readonly pool: Pool) {}
 
+  async read(principal: MarketplacePrincipal, applicationId: string): Promise<SubmittedApplication> {
+    const participantId = accountId(principal);
+    if (typeof applicationId !== 'string' || !uuidPattern.test(applicationId)) {
+      throw new BadRequestException('Invalid application ID');
+    }
+    let rows: SubmittedApplication[];
+    try {
+      ({ rows } = await this.pool.query<SubmittedApplication>(
+        `SELECT ${applicationColumns} FROM marketplace_application
+         WHERE id = $1::uuid AND (applicant_id = $2::uuid OR EXISTS (
+           SELECT 1 FROM marketplace_job j WHERE j.id = job_id AND j.publisher_id = $2::uuid
+         ))`,
+        [applicationId.toLowerCase(), participantId],
+      ));
+    } catch {
+      throw new ServiceUnavailableException({ code: 'MARKETPLACE_UNAVAILABLE', message: 'Application lookup is unavailable.' });
+    }
+    if (!rows[0]) throw new NotFoundException({ code: 'APPLICATION_NOT_FOUND', message: 'Application is unavailable.' });
+    return rows[0];
+  }
+
   async listOwn(principal: MarketplacePrincipal, limit = 20, after?: string) {
     const applicantId = accountId(principal);
     this.pagination(limit, after);
