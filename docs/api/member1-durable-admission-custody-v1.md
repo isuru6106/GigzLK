@@ -84,18 +84,41 @@ can confirm the terminal state idempotently; no credential or new login is issue
 If completion did not commit, pending intent remains true. This distinction is
 tested rather than hidden by a mocked transaction result.
 
-Tested BFF effective-role permissions in the disposable cluster: the connection
-authenticates as `bff_test_owner` (`session_user`) and selects `bff_joint_runtime`
-as `current_user` through a startup role option. That effective non-owner role has
-schema USAGE, custody
-SELECT/INSERT/UPDATE, control SELECT plus UPDATE(id) solely for row locking.
-The effective role receives no DELETE/TRUNCATE/DDL or permission to change control
-enabled, epoch or capacity. This does **not** establish authentication as a separate
-restricted LOGIN role, nor a deployed privilege matrix; the owner-authenticated
-session can assume other privileges. Tests assert both identities to keep that
-limit explicit. Auth uses its actual migrations/runtime with test-owner database
-credentials. Separate restricted BFF LOGIN evidence and Member 2's full Auth E6
-path remain required. No Auth role or privilege change is made by this follow-up.
+Current BFF evidence uses **direct restricted LOGIN authentication**. The earlier
+`9d67439` evidence authenticated as owner and selected an effective role; that
+connection mode is no longer used by any custody adapter pool in the joint suite.
+Owner connections remain explicitly limited to setup, independent observation,
+fault/lock fixtures and teardown. Auth in this suite still uses test-owner
+credentials; its separate restricted-role E6 evidence is reviewed in PR #292.
+This is not a combined BFF/Auth deployment-role acceptance.
+
+The owner provisions a fresh test password for `bff_joint_runtime` only in the
+runner-owned disposable cluster. Each custody pool URL uses that LOGIN directly;
+there is no startup SET ROLE or owner session in that path. Two simultaneous
+physical connections assert `session_user=current_user=bff_joint_runtime`, LOGIN,
+non-superuser/non-owner status, no memberships, and no CREATEDB/CREATEROLE/
+INHERIT/REPLICATION/BYPASSRLS. Search path is fixed to pg_catalog/public.
+
+| Object | Restricted BFF LOGIN privileges |
+|---|---|
+| BFF database / public schema | CONNECT / USAGE; no database/schema CREATE or TEMP |
+| `bff_admission_custody` | SELECT; INSERT(caller_issuer, context_binding, binding, job_id); UPDATE(admission, lease_fence, lease_until, custody_ciphertext, disabled_at, deleted_at, recovery_pending, completed_at, auth_status) |
+| `bff_admission_control` | SELECT; UPDATE(id) solely for row locking; no enabled/epoch/capacity writes |
+| Sequences | None: the adapter uses client-generated UUIDs |
+| Unrelated tables, Auth database, DDL, ownership or role escalation | None |
+
+PUBLIC database/schema privileges are hardened only in the owned test cluster.
+The LOGIN cannot connect to the separate Auth database. Negative SQL executes in
+rollback-only transactions and requires SQLSTATE 42501 for CREATE/ALTER/DROP,
+ownership/reassignment, owner SET ROLE, trigger alteration, unrelated reads/writes,
+sequence use, custody identity mutation and deletion. A sentinel verifies no
+unrelated table mutation. Incorrect LOGIN credentials must fail with 28P01, so
+trusted/no-password authentication cannot silently satisfy the identity test.
+Teardown closes pools, revokes only generated test ACLs
+and drops the unowned role, without deleting retained custody rows.
+
+These are tested isolated permissions, not deployed grants or provisioner policy.
+No Auth role, production schema or activation setting changes in this follow-up.
 
 ## Running and interpreting the tests
 
@@ -107,6 +130,17 @@ server certificate and test signing keys. It accepts no external database URL,
 does not create host users and removes only its verified fresh temporary directory
 after cluster shutdown. OpenSSL and a non-root test user are required. CI runs this
 in a dedicated `durable-cancellation` job.
+
+The joint suite has **22 test groups**. Every BFF custody adapter pool now uses
+direct restricted LOGIN authentication. The previous 20 groups are retained,
+alongside these two explicit identity/permission groups:
+
+1. `restricted BFF LOGIN authenticates directly on separate pooled connections with minimal custody privileges`
+2. `restricted BFF LOGIN rejects DDL, ownership changes, role escalation and non-BFF mutations`
+
+The existing full completion, lease row-wait/expiry, rollback, acknowledgement-loss
+and explicit original-scope reconciliation groups execute through the same LOGIN
+pool factory; no parallel owner-switched custody suite is retained.
 
 The joint suite uses actual Auth controller/raw parsing, RS256 verification,
 PostgreSQL replay/grant/fence writers, and real BFF PostgreSQL transactions. It

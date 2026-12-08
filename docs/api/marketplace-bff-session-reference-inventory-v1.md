@@ -1,5 +1,13 @@
 # Marketplace BFF session/reference inventory v1
 
+Restricted LOGIN supplement, based on PR #291 at `9d67439`: all BFF custody pools
+in the 22-group joint suite now authenticate directly as a non-owner LOGIN;
+`session_user=current_user` is checked on separate physical connections. Column
+write privileges cover only custody transitions, with no sequence, DDL, ownership
+or unrelated-table authority. This supersedes prior effective-role-only evidence.
+Auth in this harness remains test-owner connected; deployment and protected restore
+acceptance are separate. See [exact privileges and test names](member1-durable-admission-custody-v1.md).
+
 Latest supplement: 8 December 2026, baseline `230f046` (merged #289).
 `PostgresAdmissionCustody` and `admission-custody.sql` now provide **isolated durable
 cancellation storage**, not runtime selection or general credential custody.

@@ -45,10 +45,18 @@ const config = parseRecoveryConfig({ restoreEpoch,
     maxInFlight: 4, maxGrantAgeMs: 60000, fenceGlobal: 500, fencePerCaller: 500 } });
 const admin = new Pool({ connectionString: process.env.BFF_CUSTODY_TEST_URL, max: 3 });
 const pools: Pool[] = [];
+const loginRole = 'bff_joint_runtime';
+const insertColumns = 'caller_issuer,context_binding,binding,job_id';
+const updateColumns = 'admission,lease_fence,lease_until,custody_ciphertext,disabled_at,deleted_at,recovery_pending,completed_at,auth_status';
+let loginUrl: string | undefined, loginProvisioned = false;
 const restore: CustodyRestoreFence = { assertCurrent(epoch) { assert.equal(epoch, bffEpoch); } }; // Explicit test fixture, not protected production authority.
 function pool() {
-  const p = new Pool({ connectionString: process.env.BFF_CUSTODY_TEST_URL, max: 4, connectionTimeoutMillis: 1000,
-    query_timeout: 2000, options: '-c role=bff_joint_runtime' });
+  assert.ok(loginUrl, 'Restricted LOGIN must be provisioned in the owned disposable cluster first');
+  // Every custody adapter pool authenticates directly. No owner credentials or
+  // startup SET ROLE are present on these connections.
+  const p = new Pool({ connectionString: loginUrl, max: 4, connectionTimeoutMillis: 1000,
+    query_timeout: 2000, options: '-c search_path=pg_catalog,public' });
+  p.on('error', () => {}); // Idle connection failure is not a credential log.
   pools.push(p); return p;
 }
 let shared: Pool | undefined;
@@ -116,10 +124,24 @@ function transport(url: string, init: RequestInit): Promise<Response> {
 before(async () => {
   assert.equal(getCACertificates('extra').length, 1, 'Disposable test CA must be loaded at process startup');
   await admin.query("INSERT INTO bff_admission_control(id,epoch,enabled,max_records) VALUES(1,$1,true,500)", [bffEpoch]);
-  await admin.query('CREATE ROLE bff_joint_runtime NOLOGIN');
-  await admin.query('GRANT USAGE ON SCHEMA public TO bff_joint_runtime');
-  await admin.query('GRANT SELECT,INSERT,UPDATE ON bff_admission_custody TO bff_joint_runtime');
-  await admin.query('GRANT SELECT,UPDATE(id) ON bff_admission_control TO bff_joint_runtime');
+  const password = randomBytes(24).toString('hex');
+  const bffDatabase = 'bff_joint_' + nonce, authDatabase = 'auth_joint_' + nonce;
+  // Owner-only setup inside the runner's NEW databases. Never a provisioning
+  // endpoint, production grant or supplied external database.
+  await admin.query(`REVOKE ALL ON DATABASE "${bffDatabase}" FROM PUBLIC`);
+  await admin.query(`REVOKE CONNECT ON DATABASE "${authDatabase}" FROM PUBLIC`);
+  await admin.query('REVOKE ALL ON SCHEMA public FROM PUBLIC');
+  await admin.query(`CREATE ROLE ${loginRole} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
+  loginProvisioned = true;
+  await admin.query(`GRANT CONNECT ON DATABASE "${bffDatabase}" TO ${loginRole}`);
+  await admin.query(`GRANT USAGE ON SCHEMA public TO ${loginRole}`);
+  await admin.query(`GRANT SELECT,INSERT(${insertColumns}),UPDATE(${updateColumns}) ON bff_admission_custody TO ${loginRole}`);
+  await admin.query(`GRANT SELECT,UPDATE(id) ON bff_admission_control TO ${loginRole}`);
+  // Unrelated owner-only fixtures for exact SQLSTATE permission negatives.
+  await admin.query("CREATE TABLE bff_login_unrelated(id integer PRIMARY KEY,value text NOT NULL); INSERT INTO bff_login_unrelated VALUES(1,'owner-only-fixture')");
+  await admin.query('CREATE SEQUENCE bff_login_unrelated_sequence');
+  const restricted = new URL(process.env.BFF_CUSTODY_TEST_URL!);
+  restricted.username = loginRole; restricted.password = password; loginUrl = restricted.href;
   const clocks = await authDb.client.$queryRaw`SELECT clock_timestamp() AS now`;
   const hour = BigInt(Math.floor(clocks[0].now.getTime() / 3600000));
   await authDb.client.authAdmissionControl.create({ data: { id: 'admission', epoch: authEpoch, enabled: true, activeHour: hour, closedThroughHour: hour - BigInt(1) } });
@@ -161,7 +183,21 @@ after(async () => {
   fault?.release?.resolve();
   if (server) { server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); }
   await app?.close(); await authDb.onModuleDestroy();
-  await Promise.all(pools.map(p => p.end())); await admin.end();
+  try {
+    await Promise.all(pools.map(p => p.end()));
+    if (loginProvisioned) {
+      // The role owns nothing. Revoke only its test ACLs; preserve all custody
+      // rows and denial evidence. The parent then destroys its whole cluster.
+      await admin.query(`REVOKE ALL ON bff_admission_custody,bff_admission_control FROM ${loginRole}`);
+      await admin.query(`REVOKE INSERT(${insertColumns}),UPDATE(${updateColumns}) ON bff_admission_custody FROM ${loginRole}`);
+      await admin.query(`REVOKE UPDATE(id) ON bff_admission_control FROM ${loginRole}`);
+      await admin.query(`REVOKE ALL ON SCHEMA public FROM ${loginRole}`);
+      await admin.query(`REVOKE ALL ON DATABASE "bff_joint_${nonce}" FROM ${loginRole}`);
+      await admin.query(`DROP ROLE ${loginRole}`);
+      const removed = await admin.query('SELECT count(*)::integer AS n FROM pg_roles WHERE rolname=$1', [loginRole]);
+      assert.equal(removed.rows[0].n, 0);
+    }
+  } finally { await admin.end(); }
 });
 async function grant(b: AdmissionBinding) {
   const clocks = await authDb.client.$queryRaw`SELECT clock_timestamp() AS now`;
@@ -217,6 +253,81 @@ async function pending(value: Awaited<ReturnType<typeof disabled>>, api: Marketp
   await assert.rejects(value.custody.reserve({ ...value.b, operationId: randomUUID() }));
 }
 
+test('restricted BFF LOGIN authenticates directly on separate pooled connections with minimal custody privileges', async () => {
+  const p = pool(), clients = await Promise.all([p.connect(), p.connect()]);
+  try {
+    const pids = new Set<number>();
+    for (const client of clients) {
+      const identity = await client.query(`SELECT current_user,session_user,pg_backend_pid() AS pid,
+        rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolinherit,rolreplication,rolbypassrls,
+        (SELECT count(*)::integer FROM pg_auth_members WHERE member=r.oid) AS memberships,
+        (SELECT count(*)::integer FROM pg_class WHERE relowner=r.oid) AS owned_relations,
+        (SELECT datdba=r.oid FROM pg_database WHERE datname=current_database()) AS database_owner,
+        has_schema_privilege(current_user,'public','CREATE') AS schema_create,
+        has_database_privilege(current_user,current_database(),'CREATE') AS database_create,
+        has_database_privilege(current_user,current_database(),'TEMP') AS temporary,
+        has_table_privilege(current_user,'bff_admission_custody','SELECT') AS custody_read,
+        has_table_privilege(current_user,'bff_admission_custody','INSERT') AS broad_insert,
+        has_table_privilege(current_user,'bff_admission_custody','UPDATE') AS broad_update,
+        has_column_privilege(current_user,'bff_admission_custody','job_id','INSERT') AS insert_job,
+        has_column_privilege(current_user,'bff_admission_custody','binding','UPDATE') AS rebind,
+        has_column_privilege(current_user,'bff_admission_control','id','UPDATE') AS control_lock,
+        has_column_privilege(current_user,'bff_admission_control','enabled','UPDATE') AS control_enable,
+        has_sequence_privilege(current_user,'bff_login_unrelated_sequence','USAGE') AS sequence_usage
+        FROM pg_roles r WHERE rolname=session_user`);
+      const { pid, ...evidence } = identity.rows[0]; pids.add(pid);
+      assert.deepEqual(evidence, { current_user: loginRole, session_user: loginRole, rolcanlogin: true,
+        rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolinherit: false, rolreplication: false, rolbypassrls: false,
+        memberships: 0, owned_relations: 0, database_owner: false, schema_create: false, database_create: false,
+        temporary: false, custody_read: true, broad_insert: false, broad_update: false, insert_job: true,
+        rebind: false, control_lock: true, control_enable: false, sequence_usage: false });
+      assert.deepEqual((await client.query('SELECT current_schemas(false)::text[] AS schemas')).rows[0].schemas, ['pg_catalog', 'public']);
+    }
+    assert.equal(pids.size, 2, 'Both physical connections must authenticate as the restricted LOGIN');
+  } finally { for (const client of clients) client.release(); }
+});
+
+test('restricted BFF LOGIN rejects DDL, ownership changes, role escalation and non-BFF mutations', async () => {
+  const p = pool(), client = await p.connect();
+  try {
+    for (const sql of [
+      'CREATE TABLE public.bff_login_forbidden(id integer)',
+      'CREATE TEMP TABLE bff_login_forbidden_temp(id integer)',
+      'ALTER TABLE bff_admission_custody ADD COLUMN forbidden integer',
+      'DROP TABLE bff_admission_custody',
+      'ALTER TABLE bff_admission_custody OWNER TO bff_joint_runtime',
+      'REASSIGN OWNED BY bff_test_owner TO bff_joint_runtime',
+      'SET LOCAL ROLE bff_test_owner',
+      'ALTER TABLE bff_admission_custody DISABLE TRIGGER ALL',
+      'SELECT * FROM bff_login_unrelated',
+      "INSERT INTO bff_login_unrelated VALUES(2,'forbidden')",
+      "UPDATE bff_login_unrelated SET value='forbidden' WHERE id=1",
+      'DELETE FROM bff_login_unrelated WHERE id=1',
+      'TRUNCATE bff_login_unrelated',
+      "SELECT nextval('bff_login_unrelated_sequence')",
+      "UPDATE bff_admission_custody SET binding='{}'::jsonb WHERE false",
+      "UPDATE bff_admission_custody SET job_id=gen_random_uuid() WHERE false",
+      'UPDATE bff_admission_control SET enabled=false WHERE id=1',
+      'DELETE FROM bff_admission_custody WHERE false',
+    ]) {
+      await client.query('BEGIN');
+      try { await assert.rejects(client.query(sql), (error: NodeJS.ErrnoException) => error.code === '42501', sql); }
+      finally { await client.query('ROLLBACK'); }
+    }
+    assert.deepEqual((await client.query('SELECT current_user,session_user')).rows[0], { current_user: loginRole, session_user: loginRole });
+  } finally { client.release(); }
+  const badUrl = new URL(loginUrl!); badUrl.password = randomBytes(24).toString('hex');
+  const unauthenticated = new Pool({ connectionString: badUrl.href, connectionTimeoutMillis: 1000 });
+  try { await assert.rejects(unauthenticated.query('SELECT 1'), (error: NodeJS.ErrnoException) => error.code === '28P01'); }
+  finally { await unauthenticated.end(); }
+  // This LOGIN is restricted to the BFF test database, not Auth's database.
+  const authUrl = new URL(loginUrl!); authUrl.pathname = '/auth_joint_' + nonce;
+  const foreign = new Pool({ connectionString: authUrl.href, connectionTimeoutMillis: 1000 });
+  try { await assert.rejects(foreign.query('SELECT 1'), (error: NodeJS.ErrnoException) => error.code === '42501'); }
+  finally { await foreign.end(); }
+  assert.deepEqual((await admin.query('SELECT * FROM bff_login_unrelated')).rows, [{ id: 1, value: 'owner-only-fixture' }]);
+});
+
 test('real PostgreSQL custody survives reconnection; disabled/deleted evidence and fences persist atomically', async () => {
   const value = await disabled(), reopened = store();
   assert.equal(await reopened.isCurrentClaim(value.claim), true);
@@ -227,8 +338,8 @@ test('real PostgreSQL custody survives reconnection; disabled/deleted evidence a
   const inherited = Object.assign(Object.create({ status: 'AUTH_ADMISSION_CANCELLED' }), admissionReference(value.b), { unexpected: true });
   assert.equal(await reopened.complete(value.claim, inherited), false);
   const current = await pool().query('SELECT current_user,session_user');
-  assert.equal(current.rows[0].current_user, 'bff_joint_runtime');
-  assert.equal(current.rows[0].session_user, 'bff_test_owner'); // Effective role, not restricted LOGIN evidence.
+  assert.equal(current.rows[0].current_user, loginRole);
+  assert.equal(current.rows[0].session_user, loginRole);
   await assert.rejects(pool().query('DELETE FROM bff_admission_custody'));
   await assert.rejects(pool().query('UPDATE bff_admission_control SET enabled=false WHERE id=1'));
   const permissions = await pool().query(`SELECT

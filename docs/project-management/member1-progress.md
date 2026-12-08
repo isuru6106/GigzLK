@@ -1,5 +1,40 @@
 # Member 1 progress
 
+## Direct restricted BFF LOGIN follow-up — 8 December 2026
+
+- Started at clean `9d674396f2edb35f2419141e770b2628a8f21521` on PR #291's
+  existing feature branch. Verified PR remains open/draft at that head; one
+  worktree, no stashes/untracked edits, no applicable AGENTS.md. Preserved all
+  workspace state and made no main/worktree/stash changes.
+- Converted the entire joint suite's custody pool factory from owner credentials
+  plus startup role switching to direct `bff_joint_runtime` LOGIN URLs with a fresh
+  disposable test password. Owner setup hardens PUBLIC database/schema rights and
+  grants only CONNECT/USAGE, custody SELECT plus exact INSERT/UPDATE columns and
+  control SELECT/UPDATE(id) for locking. No sequence privileges, role memberships,
+  ownership or elevated role flags. Runtime cannot connect to Auth's database.
+- Added exact groups `restricted BFF LOGIN authenticates directly on separate
+  pooled connections with minimal custody privileges` and `restricted BFF LOGIN
+  rejects DDL, ownership changes, role escalation and non-BFF mutations`.
+  Both physical connection identities must match the restricted LOGIN. Permission
+  negatives require 42501 under that same authenticated identity and roll back;
+  unrelated sentinel data must remain unchanged. No owner-switched custody suite
+  is retained: all prior 20 groups remain, with every custody path using the direct
+  LOGIN, including both row-wait/expiry tests and full completion/reconciliation.
+- Fixture/observation/fault SQL remains explicitly owner-connected. Auth also
+  remains owner-connected here; Member 2's PR #292 supplies its separate E6 tests,
+  not a combined deployment acceptance. Teardown revokes test ACLs and drops the
+  role without deleting original custody records before whole-cluster disposal.
+- Runtime, durable adapter/lease code, production migrations, Auth source, browser
+  routes and activation gates remain unchanged. No real grant/key/provisioner or
+  accepting restore authority was introduced. PR remains Draft pending Members
+  2/4 review of the new commit. Final verification is recorded below/in the PR.
+- Passed locally: **22 joint groups**, including the two new direct LOGIN tests,
+  password rejection 28P01 and permission rejection 42501; **65 regression tests**,
+  **12 browser/default-deny checks**, typecheck, zero-warning lint, production build
+  and whitespace checks. Local joint transport remains validated TLS over a named
+  pipe because of Avast TCP interception; hosted CI uses TCP/native fetch and must
+  be verified at the new head. No deployment or activation evidence is implied.
+
 ## Lease row-wait review correction — 8 December 2026
 
 - Follow-up to static review of PR #291 at `d5cf41a1161f62a6c7905029fca3bb4c21449895`.
