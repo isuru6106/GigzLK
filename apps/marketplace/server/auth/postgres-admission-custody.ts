@@ -13,6 +13,27 @@ export interface CustodyRestoreFence {
   // synchronous local gate must not perform network IO while holding locks.
   assertCurrent(bffEpoch: string): void;
 }
+// Proposed server-only domain attachment for joint review with #293/#295.
+// The provider owns the durable entry/permit and authoritative reconciliation.
+// Callbacks are synchronous local checks: never network IO under row locks.
+export type CustodyTransactionContext = Readonly<{
+  operation: 'reserve' | 'prepare' | 'disable' | 'claim' | 'disable-and-claim' | 'current' | 'disabled' | 'complete';
+  binding: PreAdmissionBinding | AdmissionBinding;
+  claim: Claim | null;
+}>;
+export type CustodyTransactionHooks = Readonly<{
+  afterRowLock(): void;
+  beforeFinalMutation(): void;
+  beforeCommit(): void;
+  settleTransaction(outcome: 'COMMIT_CONFIRMED' | 'ROLLBACK_CONFIRMED' | 'NOT_STARTED'): void;
+  afterCommit(): void; // Withhold late disclosure, after recording the known commit.
+  uncertain(): void;
+}>;
+export interface CustodyTransactionLifecycle {
+  // Must durably enter before pool acquisition. A throw must not orphan an
+  // unreported entry; entry capabilities remain owned by this provider.
+  enterTransaction(context: CustodyTransactionContext): CustodyTransactionHooks;
+}
 const denyRestore: CustodyRestoreFence = Object.freeze({ assertCurrent() { throw Error('Custody unavailable'); } });
 const denied = async (): Promise<never> => { throw Error('Custody operation unavailable'); };
 type Row = QueryResultRow & {
@@ -49,9 +70,10 @@ export class PostgresAdmissionCustody implements CustodyStore {
   private readonly pool: Pool;
   private readonly budgets: CustodyBudgets;
   private readonly restore: CustodyRestoreFence;
+  private readonly lifecycle?: CustodyTransactionLifecycle;
   private inFlight = 0;
   private quarantined = 0;
-  constructor(pool: Pool, budgets: CustodyBudgets, restore: CustodyRestoreFence = denyRestore) {
+  constructor(pool: Pool, budgets: CustodyBudgets, restore: CustodyRestoreFence = denyRestore, lifecycle?: CustodyTransactionLifecycle) {
     if (Object.values(budgets).length !== 6 || Object.values(budgets).some(n => !Number.isSafeInteger(n) || n < 1 || n > 2147483647) ||
       budgets.maxInFlight > 64 || budgets.lockMs >= budgets.statementMs || budgets.statementMs >= budgets.transactionMs ||
       !pool.options.connectionTimeoutMillis || pool.options.connectionTimeoutMillis > budgets.acquireMs ||
@@ -59,39 +81,69 @@ export class PostgresAdmissionCustody implements CustodyStore {
       pool.options.query_timeout <= budgets.statementMs || !pool.options.max || pool.options.max > budgets.maxInFlight) throw Error('Invalid custody budgets');
     this.pool = pool; this.budgets = Object.freeze({ ...budgets });
     this.restore = Object.freeze({ assertCurrent: restore.assertCurrent.bind(restore) });
+    this.lifecycle = lifecycle && Object.freeze({ enterTransaction: lifecycle.enterTransaction.bind(lifecycle) });
   }
   capacity() { return Object.freeze({ inFlight: this.inFlight, quarantined: this.quarantined }); }
 
-  private async transaction<T>(binding: PreAdmissionBinding, run: (query: <R extends QueryResultRow = Row>(sql: string, values?: unknown[]) => Promise<R[]>, capacity: number) => Promise<T>): Promise<T> {
+  private async transaction<T>(binding: PreAdmissionBinding, run: (query: <R extends QueryResultRow = Row>(sql: string, values?: unknown[]) => Promise<R[]>, capacity: number) => Promise<T>,
+    operation: CustodyTransactionContext['operation'], claim: Claim | null = null): Promise<T> {
     this.restore.assertCurrent(binding.bffEpoch);
     if (this.inFlight >= this.budgets.maxInFlight) throw Error('Custody capacity exhausted');
     this.inFlight++;
-    let client: PoolClient | undefined, settled = false;
+    let client: PoolClient | undefined, settled = false, submitted = false, began = false;
+    let hooks: CustodyTransactionHooks | undefined;
     try {
+      const entered = this.lifecycle?.enterTransaction(Object.freeze({ operation, binding, claim }));
+      if (this.lifecycle && !entered) throw Error('Custody lifecycle unavailable');
+      // Capture methods before asynchronous work; mutation of a provider object
+      // must not replace this invocation's entry capability.
+      if (entered) hooks = Object.freeze({ afterRowLock: entered.afterRowLock.bind(entered),
+        beforeFinalMutation: entered.beforeFinalMutation.bind(entered), beforeCommit: entered.beforeCommit.bind(entered),
+        settleTransaction: entered.settleTransaction.bind(entered), afterCommit: entered.afterCommit.bind(entered), uncertain: entered.uncertain.bind(entered) });
       client = await this.pool.connect(); // Pool enforces configured acquisition timeout.
       const end = performance.now() + this.budgets.transactionMs;
       const query = async <R extends QueryResultRow = Row>(sql: string, values: unknown[] = []): Promise<R[]> => {
         this.restore.assertCurrent(binding.bffEpoch);
         if (performance.now() >= end) throw Error('Custody deadline');
+        if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)) hooks?.beforeFinalMutation();
         const result = await client!.query<R>(sql, values);
+        if (/\bFOR UPDATE\b/i.test(sql)) hooks?.afterRowLock();
         this.restore.assertCurrent(binding.bffEpoch);
         if (performance.now() >= end) throw Error('Custody deadline');
         return result.rows;
       };
-      await query('BEGIN');
+      began = true; await query('BEGIN');
       await query("SELECT set_config('statement_timeout',$1,true),set_config('lock_timeout',$2,true),set_config('idle_in_transaction_session_timeout',$3,true)",
         [String(this.budgets.statementMs), String(this.budgets.lockMs), String(this.budgets.transactionMs)]);
       const control = await query<{ epoch: string; max_records: number }>('SELECT epoch,max_records FROM bff_admission_control WHERE id=1 AND enabled FOR UPDATE');
       if (control.length !== 1 || control[0].epoch !== binding.bffEpoch) throw Error('Custody unavailable');
       const value = await run(query, control[0].max_records);
-      await query('COMMIT'); settled = true;
+      this.restore.assertCurrent(binding.bffEpoch);
+      if (performance.now() >= end) throw Error('Custody deadline');
+      hooks?.beforeCommit(); // Last local permit/margin check, directly before submission.
+      submitted = true;
+      const committed = await client.query('COMMIT');
+      if (committed.command !== 'COMMIT') throw Error('Custody commit unconfirmed');
+      hooks?.settleTransaction('COMMIT_CONFIRMED'); settled = true;
+      hooks?.afterCommit();
+      // Settlement is recorded even if the acknowledged commit arrived late.
+      this.restore.assertCurrent(binding.bffEpoch);
+      if (performance.now() >= end) throw Error('Custody deadline');
       return value;
     } catch {
       // A lost COMMIT acknowledgement does not imply rollback. Retain the row
       // and report uncertainty even if the transaction actually committed.
-      if (client) {
-        try { await client.query('ROLLBACK'); settled = true; } catch { /* Unknown server work remains capacity-quarantined. */ }
-      } else settled = true;
+      if (!submitted) {
+        try {
+          if (client && began) {
+            const rollback = await client.query('ROLLBACK');
+            if (rollback.command !== 'ROLLBACK') throw Error('Custody rollback unconfirmed');
+            hooks?.settleTransaction('ROLLBACK_CONFIRMED');
+          } else hooks?.settleTransaction('NOT_STARTED');
+          settled = true;
+        } catch { /* Unknown settlement or journal failure retains capacity. */ }
+      }
+      if (!settled) { try { hooks?.uncertain(); } catch { /* The external entry must remain unresolved. */ } }
       throw Error('Custody unavailable');
     } finally {
       client?.release(!settled);
@@ -128,7 +180,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
       await query('INSERT INTO bff_admission_custody(caller_issuer,context_binding,binding,job_id) VALUES($1,$2,$3::jsonb,$4::uuid)',
         [b.callerIssuer, b.contextBinding, JSON.stringify(b), randomUUID()]);
       return 'RESERVED';
-    });
+    }, 'reserve');
   }
   async prepareAdmission(input: AdmissionBinding): Promise<'COMMITTED' | 'FENCED' | 'UNCERTAIN'> {
     try {
@@ -140,7 +192,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
         await query('UPDATE bff_admission_custody SET admission=$3::jsonb WHERE caller_issuer=$1 AND context_binding=$2',
           [b.callerIssuer, b.contextBinding, JSON.stringify(b.admission)]);
         return 'COMMITTED' as const;
-      });
+      }, 'prepare');
     } catch { return 'UNCERTAIN'; }
   }
   // Internal cancellation writer, not a browser/logout authority resolver. A
@@ -154,7 +206,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
         if (!row.disabled_at) await query(`UPDATE bff_admission_custody SET disabled_at=clock_timestamp(),
           deleted_at=clock_timestamp(),custody_ciphertext=NULL WHERE caller_issuer=$1 AND context_binding=$2`, [b.callerIssuer, b.contextBinding]);
         return 'COMMITTED' as const;
-      });
+      }, 'disable');
     } catch { return 'UNCERTAIN'; }
   }
   async claimAdmission(input: AdmissionBinding): Promise<Claim | null> {
@@ -167,7 +219,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
           lease_until=clock_timestamp()+$3::double precision*interval '1 millisecond'
           WHERE caller_issuer=$1 AND context_binding=$2 RETURNING job_id,lease_fence`, [b.callerIssuer, b.contextBinding, this.budgets.leaseMs]);
         return Object.freeze({ binding: b, jobId: changed[0].job_id, fence: Number(changed[0].lease_fence) });
-      });
+      }, 'claim');
     } catch { return null; }
   }
   // Atomically disable/delete and acquire the original recovery lease. Useful
@@ -184,11 +236,11 @@ export class PostgresAdmissionCustody implements CustodyStore {
           WHERE caller_issuer=$1 AND context_binding=$2 RETURNING job_id,lease_fence`,
         [b.callerIssuer, b.contextBinding, this.budgets.leaseMs]);
         return Object.freeze({ binding: b, jobId: changed[0].job_id, fence: Number(changed[0].lease_fence) });
-      });
+      }, 'disable-and-claim');
     } catch { return null; }
   }
   async isCurrentClaim(input: Claim): Promise<boolean> {
-    try { const c = claimCopy(input); return await this.transaction(c.binding, async query => this.current(await this.row(query, c.binding), c)); }
+    try { const c = claimCopy(input); return await this.transaction(c.binding, async query => this.current(await this.row(query, c.binding), c), 'current', c); }
     catch { return false; }
   }
   async isDisabledForRecovery(input: Claim): Promise<boolean> {
@@ -197,7 +249,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
       return await this.transaction(c.binding, async query => {
         const row = await this.row(query, c.binding);
         return this.current(row, c) && !!row.disabled_at && !!row.deleted_at && !row.has_ciphertext;
-      });
+      }, 'disabled', c);
     } catch { return false; }
   }
   async complete(input: Claim, confirmation?: AdmissionCancellation): Promise<boolean> {
@@ -215,7 +267,7 @@ export class PostgresAdmissionCustody implements CustodyStore {
           WHERE caller_issuer=$1 AND context_binding=$2 AND job_id=$3::uuid AND lease_fence=$4
           AND lease_until>clock_timestamp() RETURNING job_id`, [c.binding.callerIssuer, c.binding.contextBinding, c.jobId, c.fence]);
         return changed.length === 1;
-      });
+      }, 'complete', c);
     } catch { return false; }
   }
   // Unsupported credential and known-attempt paths remain closed. This adapter

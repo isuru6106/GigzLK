@@ -10,11 +10,12 @@ import type { AddressInfo } from 'node:net';
 import type { RequestListener } from 'node:http';
 import { Readable } from 'node:stream';
 import { Pool } from 'pg';
-import { PostgresAdmissionCustody, type CustodyRestoreFence } from '../postgres-admission-custody.ts';
+import { PostgresAdmissionCustody, type CustodyRestoreFence, type CustodyTransactionContext, type CustodyTransactionLifecycle } from '../postgres-admission-custody.ts';
 import { MarketplaceAuth } from '../orchestrator.ts';
 import { createAdmissionCancellationAdapter, admissionCancellationPath } from '../admission-cancellation-adapter.ts';
 import { admissionReference, cancellationRegistration } from '../admission-recovery.ts';
 import { deniedDependencies } from '../denied.ts';
+import { collectPoolInventory, readPgPool } from '../jnp-pool-inventory.ts';
 import type { AdmissionBinding, AdmissionRecoveryAuthorization, Claim, Dependencies } from '../ports.ts';
 
 // Executed ONLY by run-durable-tests.mjs, which owns both fresh databases.
@@ -284,6 +285,10 @@ test('restricted BFF LOGIN authenticates directly on separate pooled connections
       assert.deepEqual((await client.query('SELECT current_schemas(false)::text[] AS schemas')).rows[0].schemas, ['pg_catalog', 'public']);
     }
     assert.equal(pids.size, 2, 'Both physical connections must authenticate as the restricted LOGIN');
+    const inventory = collectPoolInventory([{ id: 'custody-test', replica: 'bff-joint', kind: 'BFF',
+      configuredMax: p.options.max!, observed: readPgPool(p) }]);
+    assert.equal(inventory.configuredConnections, 4); assert.equal(inventory.observedConnections, 2);
+    assert.deepEqual(inventory.unobservedPools, []); // Only this registered pool, not whole-composition evidence.
   } finally { for (const client of clients) client.release(); }
 });
 
@@ -485,15 +490,51 @@ test('lost local COMMIT acknowledgement reports pending, retains original rows, 
     }) as typeof client.query;
     return client;
   }) as typeof p.connect;
-  const uncertain = store(p);
+  const events: string[] = [];
+  const uncertain = new PostgresAdmissionCustody(p, budgets, restore, lifecycleFixture(events));
   const authConfirmation = await h.deps.auth.cancelAdmission(value.b, h.authorization(value.claim));
   assert.equal(authConfirmation.status, 'AUTH_ADMISSION_CANCELLED');
   // Invoke the real completion writer directly so the injected COMMIT is the
   // completion transaction, rather than an earlier current-claim check.
   assert.equal(await uncertain.complete(value.claim, authConfirmation), false);
+  assert.deepEqual(events.slice(-2), ['precommit', 'uncertain']);
+  assert.deepEqual(uncertain.capacity(), { inFlight: 1, quarantined: 1 });
   const row = await record(value.b); assert.ok(row.completed_at); assert.equal(row.job_id, value.claim.jobId);
   assert.equal(await h.api.reconcile(value.claim), true);
   assert.equal((await record(value.b)).job_id, value.claim.jobId);
+});
+
+// Callback authority is a synthetic local fixture; SQL and restricted LOGIN are
+// real. This is NOT Member 4's independently protected durable fence evidence.
+function lifecycleFixture(events: string[], deniedAt?: string, inspect?: (context: CustodyTransactionContext) => void): CustodyTransactionLifecycle {
+  return { enterTransaction(context) {
+    events.push('enter'); inspect?.(context);
+    const check = (name: string) => { events.push(name); if (deniedAt === name) throw Error('Fixture permit expired'); };
+    return { afterRowLock() { check('locked'); }, beforeFinalMutation() { check('mutation'); },
+      beforeCommit() { check('precommit'); }, settleTransaction(outcome) { events.push(outcome); }, afterCommit() { check('disclosure'); }, uncertain() { events.push('uncertain'); } };
+  } };
+}
+
+test('direct restricted LOGIN completion exports immutable original claim and acknowledged settlement lifecycle', async () => {
+  const value = await disabled(), events: string[] = [];
+  const custody = new PostgresAdmissionCustody(pool(), budgets, restore, lifecycleFixture(events, undefined, context => {
+    assert.equal(context.operation, 'complete'); assert.deepEqual(context.claim, value.claim);
+    assert.ok(Object.isFrozen(context.claim)); assert.ok(Object.isFrozen(context.claim!.binding));
+    assert.ok(Object.isFrozen((context.claim!.binding as AdmissionBinding).admission));
+  }));
+  assert.equal(await custody.complete(value.claim, confirmation(value.b)), true);
+  assert.deepEqual(events, ['enter', 'locked', 'locked', 'mutation', 'precommit', 'COMMIT_CONFIRMED', 'disclosure']);
+  assert.equal((await record(value.b)).job_id, value.claim.jobId);
+});
+
+for (const boundary of ['mutation', 'precommit']) test(`direct restricted LOGIN ${boundary} permit denial rolls back completion under original identity`, async () => {
+  const value = await disabled(), events: string[] = [];
+  const custody = new PostgresAdmissionCustody(pool(), budgets, restore, lifecycleFixture(events, boundary));
+  assert.equal(await custody.complete(value.claim, confirmation(value.b)), false);
+  assert.equal(events.at(-1), 'ROLLBACK_CONFIRMED'); assert.ok(!events.includes('COMMIT_CONFIRMED'));
+  const row = await record(value.b); assert.equal(row.completed_at, null);
+  assert.equal(row.job_id, value.claim.jobId); assert.ok(row.recovery_pending);
+  assert.equal(await value.custody.complete(value.claim, confirmation(value.b)), true);
 });
 
 test('PostgreSQL lease expiry is rechecked at completion and explicit reacquisition increments the persisted fence', async () => {
