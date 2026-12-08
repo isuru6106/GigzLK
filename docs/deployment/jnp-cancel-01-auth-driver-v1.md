@@ -69,10 +69,9 @@ the fixture/operator owns its lifecycle and inventory.
 
 ## Remaining joint attachment work
 
-#295 `bad09fe` supplies the lifecycle and disclosure ports but does not yet expose the required
-per-ticket execution-budget getter. Member 4 must export/map that owner getter (including the
-initial end and settlement margin), and bind these executors to the real restricted Auth receiver
-in its owned composition. Its synchronous getter must remain valid for post-settlement checks
+#295 `400d822` supplies the lifecycle/disclosure ports and per-ticket execution-budget getter,
+bound to the real restricted Auth receiver in its isolated composition. Its synchronous getter
+must remain valid for post-settlement checks
 without treating an expired permit as authorization. Register the shared driver pool once, plus
 the receiver/discovery/revoker and other real pools; a per-executor Prisma wrapper is not a new pool.
 
@@ -96,6 +95,9 @@ It builds final Auth and uses only its own PostgreSQL 17 container and temporary
   exact-scope fixture-operator reconciliation (never inferring rollback from missing data);
 - known late commit, independently denied disclosure, promise-returning authority, connection-error
   injection and ROLLBACK command tags;
+- budget expiry or disclosure revocation while actual asynchronous disconnect cleanup is held:
+  the final disclosure barrier runs after cleanup, withholds success with 503 AUTH_UNAVAILABLE,
+  and preserves COMMIT_CONFIRMED, the original fence and associated-session revocation;
 - concurrent invocations over one restricted pool, pending acknowledgement, one-shot refusal,
   mismatched-scope/default-deny rejection and unchanged actual HTTP request/result fields.
 

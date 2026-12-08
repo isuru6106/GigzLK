@@ -8,7 +8,7 @@ module.exports = async function driverChecks(c) {
   const { bindRecoveryLifecycle } = require('../dist/recovery-runtime/recovery-lifecycle.js');
   function fixture(mode = 'success') {
     const events = [], entries = new Map(), proof = Object.freeze({ operator: randomUUID() });
-    const state = { expired:false, committed:false, disclosed:0 };
+    const state = { expired:false, revoked:false, committed:false, disclosed:0 };
     let acknowledge, reached;
     const held = new Promise(resolve => { acknowledge = resolve; });
     const entered = new Promise(resolve => { reached = resolve; });
@@ -68,7 +68,7 @@ module.exports = async function driverChecks(c) {
       driver=createRecoveryDriverExecutor({pool,expectedRole:mode==='wrong-role'?'not-the-runtime':runtimeRole,
         expectedDatabase:'gigzlk_auth_refresh_review',config,lifecycle,receiverDeadline:budget,
         executionBudget:{remainingMs:()=>{assert.ok(entries.has(lifecycle.context.operationId));if(mode==='promise-budget')return Promise.reject(Error('not synchronous'));return state.expired?0:900;}},
-        afterCommit(){state.disclosed++;if(mode==='deny-disclosure')throw Error('synthetic revoked disclosure');if(mode==='promise-disclosure')return Promise.reject(Error('not synchronous'));},
+        afterCommit(){state.disclosed++;if(state.revoked||mode==='deny-disclosure')throw Error('synthetic revoked disclosure');if(mode==='promise-disclosure')return Promise.reject(Error('not synchronous'));},
       });return driver;
     }};
     const dispatch=(record,instance=makeRuntime(runtimeDb),selected=attachment)=>instance.execute('POST',path,
@@ -115,6 +115,34 @@ module.exports = async function driverChecks(c) {
       if(mode==='rollback-tag') {assert.equal(await fenceCount(r),0);assert.equal(f.driver.status().outcome,'UNCONFIRMED');}
       else {assert.equal(await fenceCount(r),1);assert.equal(f.driver.status().outcome,'COMMIT_CONFIRMED');}
       assert.equal(f.events.includes('SETTLE:ROLLBACK_CONFIRMED'),false);
+    }
+  });
+  await check('Auth driver rechecks disclosure after asynchronous cleanup expiry or revocation without losing confirmed commit',async()=>{
+    const {PrismaClient}=require('../dist/generated/prisma/client.js');
+    for(const change of ['expired','revoked']) {
+      const r=await committedRecord(),f=fixture();
+      const original=PrismaClient.prototype.$disconnect;
+      let reached,release;
+      const entered=new Promise(resolve=>{reached=resolve;});
+      const held=new Promise(resolve=>{release=resolve;});
+      // Hold the actual asynchronous disconnect after its native cleanup.
+      // Restore immediately after this sequential fixture; domain SQL is real.
+      PrismaClient.prototype.$disconnect=async function(){await original.call(this);reached();await held;};
+      const pending=f.dispatch(r).then(value=>({value}),error=>({error}));
+      try {
+        assert.equal(await Promise.race([entered.then(()=>'cleanup'),pending.then(()=>'early-result')]),'cleanup');
+        assert.equal(f.driver.status().outcome,'COMMIT_CONFIRMED');
+        assert.equal(f.state.disclosed,0,'No disclosure before cleanup settles');
+        f.state[change]=true;release();
+        const result=await pending;
+        assert.equal(result.error?.getStatus(),503);assert.equal(result.value,undefined);
+        assert.equal(f.driver.status().outcome,'COMMIT_CONFIRMED');
+        assert.equal(f.driver.status().pending,0);
+        assert.equal(await fenceCount(r),1);
+        assert.ok((await database.client.authSession.findUnique({where:{id:r.fixture.session}})).revokedAt);
+        assert.equal(f.events.includes('SETTLE:ROLLBACK_CONFIRMED'),false);
+        assert.equal(f.state.disclosed,change==='expired'?0:1);
+      } finally {release();await pending;PrismaClient.prototype.$disconnect=original;}
     }
   });
   await check('Auth driver concurrent invocations on one restricted pool keep immutable ownership separate',async()=>{

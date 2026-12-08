@@ -314,14 +314,6 @@ export function createRecoveryDriverExecutor(
           timeout: Math.min(limits.timeout, nested.timeout),
         });
         if (outcome !== 'COMMIT_CONFIRMED') throw admissionUnavailable();
-        check();
-        const disclosure: unknown = afterCommit();
-        if (disclosure !== undefined) {
-          if (typeof (disclosure as { then?: unknown })?.then === 'function')
-            void Promise.resolve(disclosure).catch(() => {});
-          throw admissionUnavailable();
-        }
-        check();
       } catch {
         failed = true;
       }
@@ -355,6 +347,16 @@ export function createRecoveryDriverExecutor(
         failed = true;
       }
       if (failed || connectionError) throw admissionUnavailable();
+      // Cleanup can wait beyond the owner's authority/budget. Recheck only
+      // after all asynchronous cleanup, without rewriting known settlement.
+      check();
+      const disclosure: unknown = afterCommit();
+      if (disclosure !== undefined) {
+        if (typeof (disclosure as { then?: unknown })?.then === 'function')
+          void Promise.resolve(disclosure).catch(() => {});
+        throw admissionUnavailable();
+      }
+      check();
       return value as T;
     },
     status: () =>
