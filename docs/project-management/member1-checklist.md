@@ -1,5 +1,19 @@
 # Member 1 delivery checklist
 
+Latest follow-up: `feat/member1-durable-admission-recovery`, baseline `230f046`
+(verified #289 merge). See [durable cancellation scope](../api/member1-durable-admission-custody-v1.md).
+Implementation `b440e79`: [draft review PR #291](https://github.com/isuru6106/GigzLK/pull/291).
+
+- [x] Safely fast-forward clean main; preserve prior branch/worktrees/stashes.
+- [x] Durable cancellation operation/admission/job and atomic disabling/deletion/claim.
+- [x] Persisted leases/fences and conditional completion with exact Auth result.
+- [x] Lease freshness sampled after custody row locking; pre-dispatch row-wait expiry regressions.
+- [x] Direct restricted BFF LOGIN for custody pools in the 22-group suite; exact identity/permission negatives.
+- [ ] Joint deployment-role acceptance with Members 2/4; Auth E6 is separate PR #292 evidence.
+- [x] Real PostgreSQL/Auth HTTP/TLS negative/race suite and dedicated CI job.
+- [ ] Deployment roles/provisioning, protected restore, measured budgets/ingress approval.
+- [ ] General credential custody, browser delivery, live activation and retirement approval.
+
 Current follow-up: 8 December 2026, baseline `752005d`, branch
 `feat/member1-bff-admission-cancellation`. Historical milestones below are retained.
 Implementation `117998d`: [draft review PR #289](https://github.com/isuru6106/GigzLK/pull/289).

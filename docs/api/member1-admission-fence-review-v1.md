@@ -1,5 +1,10 @@
 # Member 1 admission-fence review and candidate recovery mapping
 
+Current durable follow-up, baseline `230f046`:
+[isolated PostgreSQL custody and real joint test contract](member1-durable-admission-custody-v1.md).
+This supersedes historical statements below about absent cancellation persistence
+only for that isolated adapter. Default runtime and activation gates still deny.
+
 ## Cancellation adapter follow-up — 8 December 2026
 
 Current implementation baseline: `752005d73fb75383e634c5c9ae0fd0e7cf1957d6`,

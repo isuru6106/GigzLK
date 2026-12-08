@@ -1,5 +1,10 @@
 # Marketplace BFF minimum login slice — review candidate
 
+Latest cancellation supplement, baseline `230f046`:
+[isolated durable PostgreSQL custody and real joint tests](member1-durable-admission-custody-v1.md).
+This adds cancellation-only persistence; general login custody and runtime
+activation remain unavailable. Earlier milestones below retain their own evidence.
+
 Updated: 7 December 2026, Asia/Colombo. Owners: Member 1 BFF; Member 2 Auth;
 Member 4 infrastructure/security. **Not an approved live authentication protocol.**
 

@@ -9,6 +9,30 @@ on:
 permissions:
   contents: read
 jobs:
+  durable-cancellation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.23.0'
+          cache: npm
+          cache-dependency-path: |
+            apps/marketplace/package-lock.json
+            services/auth/package-lock.json
+      - run: npm ci
+        working-directory: apps/marketplace
+      - run: npm ci
+        working-directory: services/auth
+      # This runner starts and migrates only its own fresh PG17 cluster, creates
+      # ephemeral test keys/CA and cleans up. No accepting runtime env is set.
+      - run: npm run test:joint
+        working-directory: apps/marketplace
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

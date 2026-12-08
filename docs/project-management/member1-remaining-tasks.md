@@ -1,5 +1,23 @@
 # Member 1 remaining work
 
+Latest PR #291 follow-up, based on `9d67439`: every custody adapter pool in the
+22-group joint suite now authenticates directly as a separate restricted LOGIN.
+Owner-switched BFF evidence is superseded. Positive completion, lease row-wait
+expiry and failure/reconciliation paths all use that LOGIN, with explicit DDL,
+ownership and unrelated-mutation permission negatives. Auth in this suite remains
+owner-connected; PR #292 supplies separate E6 evidence. Joint deployed-role review,
+deadline/restore-permit rules and all activation gates remain open.
+
+Latest cancellation update: `PostgresAdmissionCustody` now implements isolated
+durable operation/reference retention, atomic disabling/deletion/lease acquisition
+and conditional completion. This supersedes earlier synthetic-only cancellation
+storage entries. The new joint suite exercises actual Auth and PostgreSQL; fixture
+authority/restore and fault injection remain explicit. Runtime is still default-deny.
+Remaining deployment review: restricted roles, authorized provisioner/worker,
+measured aggregate budgets and ingress deadlines, CA ownership and independently
+protected restore. General login custody and browser delivery remain pending.
+See [current contract](../api/member1-durable-admission-custody-v1.md).
+
 Updated: 8 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 **12 calendar days away**. No percentage completion is claimed.
 

@@ -1,5 +1,128 @@
 # Member 1 progress
 
+## Direct restricted BFF LOGIN follow-up — 8 December 2026
+
+- Started at clean `9d674396f2edb35f2419141e770b2628a8f21521` on PR #291's
+  existing feature branch. Verified PR remains open/draft at that head; one
+  worktree, no stashes/untracked edits, no applicable AGENTS.md. Preserved all
+  workspace state and made no main/worktree/stash changes.
+- Converted the entire joint suite's custody pool factory from owner credentials
+  plus startup role switching to direct `bff_joint_runtime` LOGIN URLs with a fresh
+  disposable test password. Owner setup hardens PUBLIC database/schema rights and
+  grants only CONNECT/USAGE, custody SELECT plus exact INSERT/UPDATE columns and
+  control SELECT/UPDATE(id) for locking. No sequence privileges, role memberships,
+  ownership or elevated role flags. Runtime cannot connect to Auth's database.
+- Added exact groups `restricted BFF LOGIN authenticates directly on separate
+  pooled connections with minimal custody privileges` and `restricted BFF LOGIN
+  rejects DDL, ownership changes, role escalation and non-BFF mutations`.
+  Both physical connection identities must match the restricted LOGIN. Permission
+  negatives require 42501 under that same authenticated identity and roll back;
+  unrelated sentinel data must remain unchanged. No owner-switched custody suite
+  is retained: all prior 20 groups remain, with every custody path using the direct
+  LOGIN, including both row-wait/expiry tests and full completion/reconciliation.
+- Fixture/observation/fault SQL remains explicitly owner-connected. Auth also
+  remains owner-connected here; Member 2's PR #292 supplies its separate E6 tests,
+  not a combined deployment acceptance. Teardown revokes test ACLs and drops the
+  role without deleting original custody records before whole-cluster disposal.
+- Runtime, durable adapter/lease code, production migrations, Auth source, browser
+  routes and activation gates remain unchanged. No real grant/key/provisioner or
+  accepting restore authority was introduced. PR remains Draft pending Members
+  2/4 review of the new commit. Final verification is recorded below/in the PR.
+- Passed locally: **22 joint groups**, including the two new direct LOGIN tests,
+  password rejection 28P01 and permission rejection 42501; **65 regression tests**,
+  **12 browser/default-deny checks**, typecheck, zero-warning lint, production build
+  and whitespace checks. Local joint transport remains validated TLS over a named
+  pipe because of Avast TCP interception; hosted CI uses TCP/native fetch and must
+  be verified at the new head. No deployment or activation evidence is implied.
+
+## Lease row-wait review correction — 8 December 2026
+
+- Follow-up to static review of PR #291 at `d5cf41a1161f62a6c7905029fca3bb4c21449895`.
+  Clean feature branch, one worktree, no stashes/untracked work; PR remains open
+  and draft. No main update or unrelated branch changes were necessary.
+- Corrected `PostgresAdmissionCustody.row`: acquire the custody row lock first,
+  then sample its persisted lease against the database clock in a separate
+  statement. A locking SELECT projection can cache validity before waiting.
+  Existing completion UPDATE retains its fresh expiry predicate.
+- Added two real PostgreSQL pre-dispatch row-wait regressions, covering current
+  claim and durable-disable checks. Backend lock-state observation proves the
+  wait began before expiry; the blocker releases only after the actual DB lease
+  deadline. Expired checks must return false with zero Auth calls/completions,
+  retaining original binding/admission/job/fence and pending disabled state.
+- Both new cases reproduced the cached-true bug against the reviewed lease
+  implementation (18 pass, 2 fail). Restoring the fix passes all **20 joint tests**
+  over local TLS sockets with real PostgreSQL/Auth. Also passed **65 regression
+  tests**, typecheck, zero-warning lint, production build, **12 Playwright checks**
+  and whitespace checks. Hosted TCP results must be verified at the new PR head.
+- Qualified role evidence: BFF connections authenticate as owner and select an
+  effective non-owner role; tests now assert both session_user and current_user.
+  This is not separate restricted LOGIN authentication evidence. Auth uses test
+  owner credentials. Separate BFF LOGIN coverage and Member 2's Auth E6, control-ID
+  privileges, deadline allocations and restore-permit expiry remain open gates.
+- Production/default runtime wiring, Auth contract/source and browser routes
+  remain unchanged. No activation, deployment, signing/grant provisioning or
+  session retirement is authorized. Final verification is recorded in the PR.
+
+## Durable admission cancellation custody — 8 December 2026
+
+- Published implementation `b440e7997076289f6f749636a61e5cf244db70d7` on
+  `feat/member1-durable-admission-recovery` in [draft PR #291](https://github.com/isuru6106/GigzLK/pull/291).
+  Verified open/draft status and exact implementation head. Marketplace, Admin and
+  new durable-cancellation hosted jobs were running at publication; no hosted TCP
+  success is inferred from local named-pipe evidence. No merge/activation requested.
+
+- Inspected actual root/origin, clean status, one worktree, no stashes or
+  untracked files, and main divergence (0 local / 5 remote commits). No applicable
+  AGENTS.md found. Verified #289 merged at `230f04691907b344c1c9ba72c5b09529d7c589ca`;
+  fetched and fast-forwarded main there. Preserved prior branch at `8270f41` and
+  all local work. Created previously absent `feat/member1-durable-admission-recovery`
+  from that baseline. No destructive Git action or service start for Git sync.
+- Added `PostgresAdmissionCustody` and `admission-custody.sql`. Original operation,
+  admission and job are retained; disabling/deletion/lease acquisition can commit
+  atomically. Control-first transactions, independent default-denying restore
+  fence, immutable identities, retained-record bounds, lease expiry/fencing and
+  conditional completion prevent replacement/recreation. Unsupported login and
+  known-attempt credential ports still deny. Runtime wiring is unchanged.
+- `CustodyStore.complete` additionally receives the exact validated admission
+  confirmation. Auth success still requires independent local disabling/deletion
+  and a current lease before terminal BFF state can commit. No record/fence is
+  deleted; no credentials, grant selectors or assertions are written to custody.
+  Existing per-invocation authority snapshots remain intact across database waits.
+- In-flight capacity remains held until confirmed database settlement; an unknown
+  rollback/commit settlement quarantines the slot. Lost completion acknowledgement
+  returns false even if the terminal write committed. Original row/job/fence remain
+  available for explicit idempotent reconciliation; rollback is never inferred.
+- Added pinned `pg` / `@types/pg` 8.23.1 and dev-only disposable PostgreSQL
+  `embedded-postgres` 17.12.0-beta.19. Added `npm run test:joint` and dedicated
+  `durable-cancellation` CI job. Runner owns fresh databases/cluster, applies
+  migrations only there, generates ephemeral TLS/signing material and verifies
+  its fresh temporary path before cleanup; no external database URL is accepted.
+- Local evidence: **18 durable/joint test groups** exercise actual PostgreSQL,
+  Auth controller, assertion verification/replay/grant/fence writers and BFF
+  coordinator/storage. Tests cover real rollback, lease/capacity/fencing, under-lock
+  revocation races, independent grant retry, immutable handoff mutation, associated
+  session revocation, malformed/wrong/late/disconnected HTTP and uncertain local
+  acknowledgement. BFF queries run as a restricted non-owner test role; Auth uses
+  test-owner credentials, not proposed production runtime privileges.
+- TCP TLS on this Windows machine was intercepted by Avast's untrusted root.
+  Kept certificate validation enabled and added explicit test-only `--local-socket`
+  mode. Executed joint tests with real HTTP/TLS over a fresh named pipe, native
+  HTTPS and ephemeral CA/hostname verification; untrusted CA and wrong hostname
+  are rejected. Default CI mode keeps TCP/native fetch. Local named-pipe results
+  do not establish deployed TLS ingress or stand in for hosted TCP results.
+- Also passed **65 existing synthetic BFF unit/model tests**, typecheck,
+  zero-warning lint, production build and **12 Playwright executions** on isolated
+  port 3002 (8 browser journeys, 2 mapping checks, 2 production denial checks).
+  The old model remains fast regression coverage; it is not used as persistence
+  in the new joint suite. New suite's remaining fixtures are explicit authority/
+  restore gates, opaque encrypted-byte placeholders, ephemeral registration/keys,
+  response fault injection and simulated acknowledgement loss after real COMMIT.
+- [Contract, privilege scope and evidence limits](../api/member1-durable-admission-custody-v1.md).
+  No Auth source, browser routes, real keys/grants, production migration or runtime
+  activation is changed. General credential custody/encryption, deployment roles,
+  measured aggregate budgets/ingress, independent protected restore, browser
+  payload/delivery and session/reference retirement remain joint gates.
+
 ## BFF admission cancellation adapter — 8 December 2026
 
 - Published implementation `117998dc6af7ba5f60b27f18aba674a035d7ed8c` on
