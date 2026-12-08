@@ -1,5 +1,59 @@
 # Member 1 progress
 
+## Durable admission cancellation custody — 8 December 2026
+
+- Inspected actual root/origin, clean status, one worktree, no stashes or
+  untracked files, and main divergence (0 local / 5 remote commits). No applicable
+  AGENTS.md found. Verified #289 merged at `230f04691907b344c1c9ba72c5b09529d7c589ca`;
+  fetched and fast-forwarded main there. Preserved prior branch at `8270f41` and
+  all local work. Created previously absent `feat/member1-durable-admission-recovery`
+  from that baseline. No destructive Git action or service start for Git sync.
+- Added `PostgresAdmissionCustody` and `admission-custody.sql`. Original operation,
+  admission and job are retained; disabling/deletion/lease acquisition can commit
+  atomically. Control-first transactions, independent default-denying restore
+  fence, immutable identities, retained-record bounds, lease expiry/fencing and
+  conditional completion prevent replacement/recreation. Unsupported login and
+  known-attempt credential ports still deny. Runtime wiring is unchanged.
+- `CustodyStore.complete` additionally receives the exact validated admission
+  confirmation. Auth success still requires independent local disabling/deletion
+  and a current lease before terminal BFF state can commit. No record/fence is
+  deleted; no credentials, grant selectors or assertions are written to custody.
+  Existing per-invocation authority snapshots remain intact across database waits.
+- In-flight capacity remains held until confirmed database settlement; an unknown
+  rollback/commit settlement quarantines the slot. Lost completion acknowledgement
+  returns false even if the terminal write committed. Original row/job/fence remain
+  available for explicit idempotent reconciliation; rollback is never inferred.
+- Added pinned `pg` / `@types/pg` 8.23.1 and dev-only disposable PostgreSQL
+  `embedded-postgres` 17.12.0-beta.19. Added `npm run test:joint` and dedicated
+  `durable-cancellation` CI job. Runner owns fresh databases/cluster, applies
+  migrations only there, generates ephemeral TLS/signing material and verifies
+  its fresh temporary path before cleanup; no external database URL is accepted.
+- Local evidence: **18 durable/joint test groups** exercise actual PostgreSQL,
+  Auth controller, assertion verification/replay/grant/fence writers and BFF
+  coordinator/storage. Tests cover real rollback, lease/capacity/fencing, under-lock
+  revocation races, independent grant retry, immutable handoff mutation, associated
+  session revocation, malformed/wrong/late/disconnected HTTP and uncertain local
+  acknowledgement. BFF queries run as a restricted non-owner test role; Auth uses
+  test-owner credentials, not proposed production runtime privileges.
+- TCP TLS on this Windows machine was intercepted by Avast's untrusted root.
+  Kept certificate validation enabled and added explicit test-only `--local-socket`
+  mode. Executed joint tests with real HTTP/TLS over a fresh named pipe, native
+  HTTPS and ephemeral CA/hostname verification; untrusted CA and wrong hostname
+  are rejected. Default CI mode keeps TCP/native fetch. Local named-pipe results
+  do not establish deployed TLS ingress or stand in for hosted TCP results.
+- Also passed **65 existing synthetic BFF unit/model tests**, typecheck,
+  zero-warning lint, production build and **12 Playwright executions** on isolated
+  port 3002 (8 browser journeys, 2 mapping checks, 2 production denial checks).
+  The old model remains fast regression coverage; it is not used as persistence
+  in the new joint suite. New suite's remaining fixtures are explicit authority/
+  restore gates, opaque encrypted-byte placeholders, ephemeral registration/keys,
+  response fault injection and simulated acknowledgement loss after real COMMIT.
+- [Contract, privilege scope and evidence limits](../api/member1-durable-admission-custody-v1.md).
+  No Auth source, browser routes, real keys/grants, production migration or runtime
+  activation is changed. General credential custody/encryption, deployment roles,
+  measured aggregate budgets/ingress, independent protected restore, browser
+  payload/delivery and session/reference retirement remain joint gates.
+
 ## BFF admission cancellation adapter — 8 December 2026
 
 - Published implementation `117998dc6af7ba5f60b27f18aba674a035d7ed8c` on

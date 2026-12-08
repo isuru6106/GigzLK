@@ -114,7 +114,8 @@ export interface CustodyStore {
   // Conditional completion rechecks the same local disabling/fence and current
   // lease/binding; false/throw stays unresolved. Never recreate missing work.
   // Reconciliation cannot install credentials or reactivate contexts.
-  complete(claim: Claim): Promise<boolean>;
+  // Admission-only durable adapters additionally validate the exact Auth result.
+  complete(claim: Claim, confirmation?: AdmissionCancellation): Promise<boolean>;
 }
 // Other login results remain server-domain ports without HTTP adapters.
 // The cancellation wire contains no Date fields.

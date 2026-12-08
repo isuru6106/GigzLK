@@ -1,5 +1,18 @@
 # Marketplace BFF session/reference inventory v1
 
+Latest supplement: 8 December 2026, baseline `230f046` (merged #289).
+`PostgresAdmissionCustody` and `admission-custody.sql` now provide **isolated durable
+cancellation storage**, not runtime selection or general credential custody.
+`bff_admission_custody` retains original operation/admission/job, disabling/deletion
+evidence, lease fence/expiry and conditional terminal evidence. Control-first
+transactions and triggers prevent replacement/reactivation/deletion. No grant,
+assertion or key is stored. Explicit retries retain original identity; a lost
+commit acknowledgement may leave a committed terminal row while the caller stays
+pending. The original row/fence is retained for idempotent confirmation.
+See [durable custody contract and test boundaries](member1-durable-admission-custody-v1.md).
+Earlier statements about no database describe their historical baselines; runtime
+and unsupported credential/known-attempt ports still deny. Retirement is unapproved.
+
 Current supplement, 8 December 2026: inspected Auth cancellation runtime at
 `752005d` (merged #286/#287). The earlier rows retain their historical baselines.
 The isolated BFF adapter below does not change retirement approval.

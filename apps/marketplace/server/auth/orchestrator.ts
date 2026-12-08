@@ -210,6 +210,7 @@ export class MarketplaceAuth {
         await this.deps.authority.admissionRecovery(claim, 'CANCEL_ADMISSION'));
       if (!await this.deps.store.isCurrentClaim(claim)) return false;
       if (!await this.deps.store.isDisabledForRecovery(claim)) return false;
+      let admissionConfirmation: AdmissionCancellation | undefined;
       if (associated(binding)) {
         const cancelled = await this.deps.auth.cancel(binding);
         if (cancelled.attemptId !== binding.admission.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
@@ -218,8 +219,9 @@ export class MarketplaceAuth {
         // completion and browser delivery. No grant enters persisted state.
         const result = await this.deps.auth.cancelAdmission(binding, invocation);
         if (result.status === 'RECOVERY_PENDING' || !confirmedAdmission(binding, result)) return false;
+        admissionConfirmation = result;
       }
-      return await this.deps.store.complete(claim);
+      return await this.deps.store.complete(claim, admissionConfirmation);
     } catch { return false; }
   }
 }

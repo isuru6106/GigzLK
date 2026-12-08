@@ -1,5 +1,15 @@
 # Member 1 remaining work
 
+Latest cancellation update: `PostgresAdmissionCustody` now implements isolated
+durable operation/reference retention, atomic disabling/deletion/lease acquisition
+and conditional completion. This supersedes earlier synthetic-only cancellation
+storage entries. The new joint suite exercises actual Auth and PostgreSQL; fixture
+authority/restore and fault injection remain explicit. Runtime is still default-deny.
+Remaining deployment review: restricted roles, authorized provisioner/worker,
+measured aggregate budgets and ingress deadlines, CA ownership and independently
+protected restore. General login custody and browser delivery remain pending.
+See [current contract](../api/member1-durable-admission-custody-v1.md).
+
 Updated: 8 December 2026, Asia/Colombo. Deadline: 20 December 2026,
 **12 calendar days away**. No percentage completion is claimed.
 

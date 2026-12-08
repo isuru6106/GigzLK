@@ -13,11 +13,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "npm run test:bff && playwright test",
-    "test:bff": "node --conditions=react-server --test server/auth/*.test.ts"
+    "test:bff": "node --conditions=react-server --test server/auth/*.test.ts",
+    "test:joint": "node scripts/run-durable-tests.mjs"
   },
   "dependencies": {
     "jsonc-parser": "3.3.1",
     "next": "16.5.0",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"
@@ -26,8 +28,10 @@
     "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "embedded-postgres": "17.12.0-beta.19",
     "eslint": "9.39.1",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.5",
