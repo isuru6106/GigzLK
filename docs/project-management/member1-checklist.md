@@ -2,6 +2,7 @@
 
 Latest follow-up: `feat/member1-durable-admission-recovery`, baseline `230f046`
 (verified #289 merge). See [durable cancellation scope](../api/member1-durable-admission-custody-v1.md).
+Implementation `b440e79`: [draft review PR #291](https://github.com/isuru6106/GigzLK/pull/291).
 
 - [x] Safely fast-forward clean main; preserve prior branch/worktrees/stashes.
 - [x] Durable cancellation operation/admission/job and atomic disabling/deletion/claim.

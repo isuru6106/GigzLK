@@ -2,6 +2,12 @@
 
 ## Durable admission cancellation custody — 8 December 2026
 
+- Published implementation `b440e7997076289f6f749636a61e5cf244db70d7` on
+  `feat/member1-durable-admission-recovery` in [draft PR #291](https://github.com/isuru6106/GigzLK/pull/291).
+  Verified open/draft status and exact implementation head. Marketplace, Admin and
+  new durable-cancellation hosted jobs were running at publication; no hosted TCP
+  success is inferred from local named-pipe evidence. No merge/activation requested.
+
 - Inspected actual root/origin, clean status, one worktree, no stashes or
   untracked files, and main divergence (0 local / 5 remote commits). No applicable
   AGENTS.md found. Verified #289 merged at `230f04691907b344c1c9ba72c5b09529d7c589ca`;
