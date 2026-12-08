@@ -128,6 +128,9 @@ Member 4's database/restore review and Member 2's Auth implementation are separa
 constructor argument supplies an explicitly reviewed server-only provider. No
 runtime selects it. Existing restore denial remains the constructor default;
 omitting this experimental port does not establish protected settlement fencing.
+`jnp-deadline.ts` re-exports that actual `PostgresAdmissionCustody` class and the
+port types, so #295's existing `loadMemberHooks()` can discover the adapter without
+copying its implementation. This export does not construct it or promote readiness.
 
 | Hook | Domain call site / provider obligation |
 |---|---|

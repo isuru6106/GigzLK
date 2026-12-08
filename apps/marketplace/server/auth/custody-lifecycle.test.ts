@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Pool } from 'pg';
 import { PostgresAdmissionCustody, type CustodyTransactionContext, type CustodyTransactionHooks } from './postgres-admission-custody.ts';
 import { prepared } from './test-model.ts';
+import { PostgresAdmissionCustody as CompositionCustody } from './jnp-deadline.ts';
 
 // Driver doubles establish callback order only; real PostgreSQL coverage is separate.
 function fixture(fault?: string) {
@@ -37,6 +38,7 @@ function fixture(fault?: string) {
 }
 
 test('custody lifecycle enters before acquisition and validates locks, final mutation and immediate pre-COMMIT', async () => {
+  assert.equal(CompositionCustody, PostgresAdmissionCustody, '#295 hook loader discovers the actual domain adapter');
   const f = fixture();
   assert.equal(await f.custody.reserve(prepared), 'RESERVED');
   assert.deepEqual(f.events.slice(0, 2), ['enter', 'acquire']);

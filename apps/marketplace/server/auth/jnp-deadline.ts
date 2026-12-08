@@ -1,6 +1,10 @@
 import 'server-only';
 import { admissionReference, wireText } from './admission-recovery.ts';
 import type { AdmissionBinding, Claim } from './ports.ts';
+// Discoverable by #295 loadMemberHooks(), without constructing a provider or
+// changing domainAttachmentReady. The independent lifecycle adapter is pending.
+export { PostgresAdmissionCustody } from './postgres-admission-custody.ts';
+export type { CustodyTransactionLifecycle, CustodyTransactionContext, CustodyTransactionHooks } from './postgres-admission-custody.ts';
 
 // Experimental counterproposal only. Never selected by runtime.ts or an env switch.
 export const JNP_CANCEL_01_PROPOSAL = Object.freeze({ preflight: 500, request: 1000, application: 6500,
