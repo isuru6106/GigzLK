@@ -1,7 +1,16 @@
 # Member 1 remaining work
 
-Updated: 7 December 2026, Asia/Colombo. Deadline: 20 December 2026,
-**13 calendar days away**. No percentage completion is claimed.
+Updated: 8 December 2026, Asia/Colombo. Deadline: 20 December 2026,
+**12 calendar days away**. No percentage completion is claimed.
+
+Current cancellation milestone: isolated adapter, immutable invocation handoff and
+explicit CANCEL_ADMISSION → scoped CANCEL_LOGIN mapping are implemented on
+`feat/member1-bff-admission-cancellation`, baseline `752005d`. This supersedes
+older pending-adapter entries below. Runtime still selects default-denying ports.
+Remaining: joint interface review; verified worker/grant provisioning and signer;
+numeric budgets/CA/gateway ingress; durable BFF custody/fencing/worker and protected
+restore authority; browser/payload proof and delivery. No activation or retirement
+is approved. See [current mapping](../api/member1-admission-fence-review-v1.md#cancellation-adapter-follow-up--8-december-2026).
 
 ## Ordered milestones
 

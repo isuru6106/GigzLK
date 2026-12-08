@@ -1,5 +1,71 @@
 # Member 1 admission-fence review and candidate recovery mapping
 
+## Cancellation adapter follow-up — 8 December 2026
+
+Current implementation baseline: `752005d73fb75383e634c5c9ae0fd0e7cf1957d6`,
+including merged Auth PRs #286/#287. The sections below this follow-up retain
+the historical PR #280 review; their statements about absent cancellation
+transport are superseded by this section, not by production activation.
+
+- `apps/marketplace/server/auth/admission-cancellation-adapter.ts` exports
+  `createAdmissionCancellationAdapter`. Exact HTTPS origin plus fixed
+  `POST /internal/v1/auth/login/admissions/cancel`; no redirects, cookies,
+  telemetry or automatic retries. Native fetch preserves Node TLS/CA validation.
+  Deployment must configure approved CA trust; tests do not exercise real TLS.
+- Wire body is exactly `{grantId, grantVersion, reference}`. Grant ID and Auth
+  namespace/epoch/component are canonical lowercase UUIDs; version is an integer
+  1..2147483647. Reference is exactly `callerIssuer`, `audience: MARKETPLACE`,
+  `contextBinding`, `namespaceId`, `epoch`, `attemptComponent`. No BFF operation,
+  job/fence, worker evidence, action, attempt/session ID or date is sent in JSON.
+- `admission-recovery.ts` exports `registrationFor`, `admissionReference` and
+  `snapshotAdmissionRecovery`. Only local `CANCEL_ADMISSION` maps to fixed
+  `CANCEL_LOGIN / EXACT_ADMISSION / INDEPENDENT_WORKER`. This registration is
+  server-side signer/authority context, not an additional wire field.
+- `Authority.admissionRecovery` must independently resolve current worker/grant
+  ownership for the persisted original claim, separately from `requireRecovery`.
+  Coordinator snapshots and freezes the returned grant ID/version, registration,
+  worker issuer/subject/service audience/grant issuer, complete original binding
+  and job/fence before further asynchronous store checks. Adapter defensively
+  snapshots again before signing. No caller-owned nested objects or shared
+  current-grant state survive. The signer receives this exact immutable context;
+  it must use the approved registered RS256 identity and a fresh assertion.
+  Auth independently verifies that assertion and its persisted grant state.
+- `MarketplaceAuth.reconcile` uses the original durable admission prepared by
+  `prepareAdmission`, via the worker's original claim; it does not accept a browser
+  selector or recreate an admission identity. It requires current claim and
+  independent durable disabling proof before dispatch. Missing authority denies.
+  Known-attempt recovery remains a separate port and result.
+- Only HTTP 200, JSON/no-store, bounded strict UTF-8/duplicate-free JSON with
+  exactly the six matching fields plus `AUTH_ADMISSION_CANCELLED` confirms Auth.
+  Explicit positive configured timeout covers signing, fetch and body reading;
+  request/response bodies are bounded to 4096 bytes. Deadline aborts the request.
+  Network/HTTP/parser/authority/timeout failures return `RECOVERY_PENDING`.
+  Timeout cannot establish server rollback; no late signer dispatch or retry.
+- Auth confirmation does not complete BFF state. Coordinator still calls
+  conditional `CustodyStore.complete`; false/throw remains pending. No credential
+  restoration, browser delivery, replacement login, fence release or record
+  deletion is added. An explicit retry resolves a new invocation's grant while
+  preserving the original operation/reference; there is no retry scheduler.
+- `runtime.ts` still imports `deniedDependencies`. Its new `admissionRecovery`
+  method also denies. No environment flag, production signer, grant provisioner,
+  accepting store, worker, browser route or cookie writer was introduced.
+
+Verification: 65 local Node BFF tests pass (14 new synthetic adapter/coordinator
+tests, including parameterized cases), TypeScript, zero-warning ESLint and
+production build pass. Controlled promises and fake timers cover overlap,
+caller mutation, deadlines, pending retention and conditional completion.
+These use synthetic fetch/signing and the existing single-process custody model,
+not real Auth/database integration or proof of durable commits. Browser/build
+artifact verification and publication evidence are recorded in the progress tracker.
+
+Remaining Members 2/4 review: accepting authority/signer and grant provisioning,
+freshness/revocation/issuer ownership, numeric timeouts and shared capacity,
+gateway ingress/CA trust, database custody/fencing/leases and independently
+protected restore authority. Auth's restore gate still denies. Browser/payload
+proof, session/reference retirement and live activation remain unapproved.
+
+## Historical fence review
+
 Reviewed 7 December 2026 at **a27a51f3a07328c5c3ac4ecefb3f15f1dc55f031**.
 [Auth PR #280](https://github.com/isuru6106/GigzLK/pull/280) is merged; all nine
 GitHub PR checks report SUCCESS. Source review plus hosted evidence only: Member 1

@@ -124,8 +124,9 @@ the candidate now includes an isolated admission-cancellation port corresponding
 to PR #280. It requires independently confirmed local disabling and current
 CANCEL_ADMISSION worker authority, exact echoed original scope, then conditional
 completion. Unknown namespace/component remains unresolved with no dispatch.
-Transport, accepting grants and real local fencing are still unimplemented;
-do not manufacture an attempt ID. See the
+An isolated cancellation transport is now implemented, with no runtime selection;
+accepting grants and real local fencing remain unimplemented. Do not manufacture
+an attempt ID. See the
 [source review and recovery matrix](member1-admission-fence-review-v1.md).
 
 Admission authorization and verificationClaim are separate transient results,
@@ -138,11 +139,12 @@ Accepting
 worker identity/issuer/freshness/independent-revocation proof remains open and
 cannot depend on deleted user credentials.
 
-These ports describe server-domain values, not HTTP wire schemas. Only session
-check is mounted in Auth. Login/admission/reference transports and internal Date
-serialization remain unimplemented/unagreed; no route or serialization is
-invented here. Secure bootstrap, payload proof, persistence and cookie delivery
-are not established by the proposed sequence.
+Most ports still describe server-domain values without transports. Auth now
+mounts admission cancellation as well as session check, but its recovery runtime
+remains default-denying. The isolated BFF cancellation adapter follows the merged
+six-field wire; it has no date fields. Other login/admission/reference transports
+remain absent. Secure bootstrap, payload proof, persistence and cookie delivery
+are not established. See the current [adapter review](member1-admission-fence-review-v1.md#cancellation-adapter-follow-up--8-december-2026).
 
 The store ports require atomic reservation plus recovery intent, conditional
 activation and atomic disabling/deletion/job creation. Comments/types and the
@@ -156,7 +158,8 @@ targets, configured private-gateway CA/TLS validation, redirect rejection,
 bounded responses/timeouts and fresh service assertions for permitted transport
 attempts. Service assertion audience/permissions remain distinct from MARKETPLACE
 session authority. A new assertion never permits another password verification.
-No such HTTP/signing adapter is supplied by this candidate.
+Cancellation has an isolated HTTP adapter with these bounds; no signing
+implementation, production grants or accepting runtime wiring is supplied.
 
 Before production or an accepting adapter: Members 1/2/4 must review browser
 bootstrap/reload/tab continuity, context linkage/cancellation authority,

@@ -1,5 +1,18 @@
 # Member 1 delivery checklist
 
+Current follow-up: 8 December 2026, baseline `752005d`, branch
+`feat/member1-bff-admission-cancellation`. Historical milestones below are retained.
+
+- [x] Preserve prior branch/work; verify merged #286/#287; fast-forward clean main.
+- [x] Isolated server-only cancellation adapter with exact original-reference wire.
+- [x] Immutable per-invocation worker/grant handoff and typed scoped action mapping.
+- [x] Coordinator pending/conditional-completion integration; no new retry identity.
+- [x] 65 synthetic BFF tests, typecheck, zero-warning lint and production build.
+- [ ] Accepting grant authority/signer, database custody/worker and deployment review.
+- [ ] Joint browser/payload/custody/restore approval and live activation; gates deny.
+
+Current mapping/evidence: [adapter review](../api/member1-admission-fence-review-v1.md#cancellation-adapter-follow-up--8-december-2026).
+
 Owner: Member 1. Updated: 7 December 2026 (Asia/Colombo).
 Baseline: `595be1f1863ebd3c6bd88cea501a2692b3ec8f5f5a8d51fbbf3b2a1511cc8772`.
 Foundation: `feat/member1-marketplace-foundation`, commits `776e5ae` / `d99f767`,

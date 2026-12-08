@@ -1,5 +1,60 @@
 # Member 1 progress
 
+## BFF admission cancellation adapter — 8 December 2026
+
+- Inspected root/origin, clean tracked/untracked status, worktrees, branches,
+  stashes and main divergence before editing. One existing worktree and no
+  stashes. Existing `feat/member1-admission-fence-recovery` at `64b04ef` preserved.
+  Local main was 46 commits behind with zero divergent commits; fetched and
+  fast-forwarded it to `752005d73fb75383e634c5c9ae0fd0e7cf1957d6`. GitHub confirms
+  #286 merged at `e7781b3` and #287 at `752005d`. Created the previously absent
+  `feat/member1-bff-admission-cancellation`. No reset, cleanup, stash manipulation
+  or main push; no service was started for Git synchronization.
+- Inspected merged Auth recovery controller/wire/config/authority and tests,
+  service-assertion and gateway TLS/redirect conventions, existing BFF coordinator
+  and ports, model tests and Member 1 trackers. Auth cancellation is mounted but
+  protected restore authority still denies. No Auth contract/schema changes.
+- Added `admission-cancellation-adapter.ts: createAdmissionCancellationAdapter`
+  and `admission-recovery.ts: registrationFor/admissionReference/snapshotAdmissionRecovery`.
+  Added server-only `AdmissionRecoveryAuthorization`, explicit pending result and
+  `Authority.admissionRecovery`; the production implementation denies. Wired the
+  coordinator's unassociated recovery path to snapshot independently resolved
+  authority before further store waits and hand it to `AuthPort.cancelAdmission`.
+- Request is fixed HTTPS POST to `/internal/v1/auth/login/admissions/cancel`,
+  exact `{grantId, grantVersion, reference}`. Original reference is the persisted
+  caller/MARKETPLACE/context/namespace/epoch/component, not a replacement identity.
+  Local CANCEL_ADMISSION maps to fixed scoped CANCEL_LOGIN registration. Bearer
+  worker assertion is separately injected; no production signer or grant exists.
+- Frozen defensive copies include original operation/job/fences, admission,
+  worker identity, grant issuer/ID/version and registration. Overlapping calls
+  have separate snapshots. An explicit retry may resolve another grant while
+  retaining the same original business reference. No shared current-grant field.
+- Exact seven-field Auth result is runtime-validated. Invalid/unknown/denied,
+  timeout/network/parse errors return RECOVERY_PENDING; coordinator remains false
+  and does not complete. Confirmed Auth cancellation only attempts conditional
+  local completion; stale/uncertain local writes remain pending. No reservations,
+  fences, credentials, disabled contexts or replacement permissions are released.
+- Verification passed: **65 Node BFF tests** (14 new synthetic test groups),
+  `npm run typecheck`, zero-warning `npm run lint`, `npm run build` and **12
+  Playwright executions** (8 browser journeys, 2 mapping checks, 2 production HTTP
+  denial checks). Browser run used ignored local configuration on port 3002 to
+  preserve prior previews. All assertions passed; Windows server cleanup needed
+  explicit termination of the verified test-only process tree; runner exited 0.
+  Controlled promises/fake timers cover concurrency, mutation, signer/fetch/body
+  deadlines, original-reference retention and local completion uncertainty.
+- Tests mock fetch/signing and use the existing synthetic custody model. No real
+  Auth/database/TLS/grant, hosted runtime or protected restore verification is
+  claimed. Test fixture Auth namespace/epoch/component now use canonical UUIDs.
+  Built client assets contain no grantVersion/worker-registration/synthetic-secret
+  markers. Runtime/browser routes, Auth and infrastructure are unchanged against
+  baseline; no generated output or dependencies are included.
+- Updated checklist, remaining tasks, login slice and reference inventory; current
+  [mapping and remaining gates](../api/member1-admission-fence-review-v1.md#cancellation-adapter-follow-up--8-december-2026).
+  Real custody/worker, independently verified grant provisioning/signer, numeric
+  budgets/CA/ingress, protected restore and browser/payload/delivery approval remain
+  pending. Default-denying runtime is unchanged. No activation, deployment, merge
+  or session/reference retirement is approved by this milestone.
+
 Current update: 7 December 2026. Repository owner merged foundation
 [PR #270](https://github.com/isuru6106/GigzLK/pull/270) into main at `1d1fc23`.
 Current branch: `feat/member1-admission-fence-recovery`, based on main `a27a51f`.
