@@ -129,7 +129,8 @@ module.exports = async function driverChecks(c) {
   await check('Auth driver pending COMMIT acknowledgement retains its ticket and rejects replacement execution',async()=>{
     const r=await grant(),f=fixture('hold-ack');
     const pending=f.dispatch(r).then(value=>({value}),error=>({error}));
-    await f.entered;
+    const phase=await Promise.race([f.entered.then(()=>'entered'),pending.then(()=>'early-result')]);
+    assert.equal(phase,'entered','Request must reach the real COMMIT acknowledgement barrier');
     const original=f.driver;
     try {
       assert.equal(original.status().outcome,'UNCONFIRMED');assert.ok(original.status().pending>0);
