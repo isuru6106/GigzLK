@@ -48,7 +48,7 @@ DB rights alone do not enforce per-worker resource scope. Keep current applicati
 | Database CONNECT; target schema USAGE | Deployment-time connection and schema ownership | CONNECT, USAGE | CONNECT, USAGE | P explicit CONNECT/ACL policy; T schema USAGE in E1. Revoke inappropriate PUBLIC/inherited rights before testing. |
 | Tables, enums, indexes, FKs, trigger functions and triggers | Own/create/alter through reviewed migrations, including migration history | No ownership/DDL | No ownership/DDL | Migrations exist; complete owner/runtime/admin separation is P. Migration ownership does not require a superuser application account. |
 | `AuthRecoveryWorkerGrant` | DDL/controlled provisioning capability; never an application connection | S + U(id) solely for row locking; no I or U(revokedAt/version/binding) | S + U(revokedAt), one-way revocation only | T E1. Trigger rejects even permitted-column identity edits. Provisioning is not granted to runtime/admin; a separately approved owner-controlled procedure/operator is still required. |
-| `AuthAdmissionControl` | Own; bootstrap/rollout under separate approval | S + U(id, activeHour, closedThroughHour, updatedAt) | Same narrow rights for existing revoke helper | T permissions supplied in E1; end-to-end rollover coverage as restricted identities is P. `id` enables FOR UPDATE; other columns support hour rollover. No U(enabled, epoch, newReservationsPaused). |
+| `AuthAdmissionControl` | Own; bootstrap/rollout under separate approval | S + U(activeHour, closedThroughHour, updatedAt) | Same narrow rights for existing revoke helper | P corrected deployment proposal. E1 historically supplied the unnecessarily broad U(id); it is not evidence for this narrower proposal. Required existing column updates permit row locking/rollover without U(id). E6 must prove both roles cannot mutate id. No U(enabled, epoch, newReservationsPaused). |
 | `AuthAdmissionNamespace` | Own | S + U(closedAt) | S + U(closedAt) for revoke helper's hour rollover | T permissions supplied in E1; boundary-crossing behavior as restricted identities is P. No I/delete/epoch changes. |
 | `AuthAdmissionCancellationFence` | Own; preserve evidence | S + I (all defined columns); no U/delete/truncate | No direct table right; proposed redacted audit view only | P full runtime path. Counts, exact lookup and INSERT RETURNING require S. INSERT trigger also locks C. |
 | `AuthAdmissionReservation` | Own | S + U(state, cancelledAt, reconciliationPending) | No direct right; proposed redacted audit view only | P full runtime path. Current findUnique/include reads the full row, including authorizationHash; narrow projections would require a separate code change. No reservation creation/consumption/activation rights. |
@@ -91,6 +91,9 @@ schema, role, function and parameter operations, including PUBLIC grants/default
 Use restricted non-owner admin with real operator authorization doubles explicitly labelled synthetic.
 Check schema-qualified resolution, safe search_path and trigger modes on all protected objects, not only
 the single trigger currently inspected by readiness. Migration owner must never be used by the request.
+Verify neither table-level UPDATE, PUBLIC privileges nor inherited/SET ROLE membership defeats
+the column restriction. Both runtime and admin must receive SQLSTATE 42501 for control-ID UPDATE,
+while control locking, hour rollover and complete cancellation/revocation paths succeed.
 No restricted deployment role is accepted until this succeeds in an approved disposable rehearsal.
 
 ## 3. Freshness and concurrency contract (proposed acceptance boundary)
@@ -142,7 +145,7 @@ Production values remain unset. Existing test fixture values (15s overall, 3s tr
 | `overallMs` | 8000 | Parser minimum is 2000 + 2*(250+1500) = 5500; 2500ms extra response/processing allowance. Not proof of a hard settlement bound. |
 | `maxGrantAgeMs` | 30000 | Experiment-only current grant age ceiling; grant expiry must independently pass. Fresh assertion per request; existing assertion limits remain 60s lifetime / 65s age / 5s leeway. |
 | `fenceGlobal` / `fencePerCaller` | 1000 / 100 | Small synthetic caps to exercise denial; retained evidence never auto-deleted at capacity. Measure bytes/index/WAL before allocating real headroom. |
-| BFF adapter timeout | 11000ms | Includes upstream connection <=1000ms, Auth application <=8000ms and 2000ms response/transport margin; verify signer cost and receipt before assuming this fits. |
+| BFF adapter timeout | 11000ms | Proposed allocation 1000 + 8000 + 2000ms, detailed below. The current adapter enforces only the encompassing deadline, not three independent phase budgets. |
 | Private ingress experiment | Total header/body receipt <=1000ms each; upstream connect <=1000ms; total upstream interval <=10000ms | Proposed harness/proxy bounds, not existing deployed settings. Bound TLS handshake/socket separately (1000ms initial target). Inactivity timers alone do not enforce total deadlines. |
 | Outer worker observation deadline | 15000ms | Leaves 4000ms after adapter timeout for observing settlement; expiry of this observation must NOT release a still-running slot or create replacement work. |
 | Settlement target | p99 <=1000ms after error; observe for at least 4000ms | A measurement target, not a guaranteed cancellation/rollback deadline. If work remains pending, retain capacity, report failure and investigate. |
@@ -161,6 +164,32 @@ slot early, no duplicate business mutation occurs, and matching-fence reconfirma
 Publish raw sanitized samples, machine/DB versions, workload, row sizes and replica count. A target
 miss blocks adopting the numbers; it does not justify silently raising limits. Owners: Member 2 harness,
 Member 4 deployment/DB allocation/ingress, Member 1 caller/signing and durable worker measurements.
+
+### Proposed adapter phase accounting (not an accepted/enforced allocation)
+
+At PR #289 `8270f41`, `createAdmissionCancellationAdapter` starts one timeout immediately before
+`work()`: that deadline includes asynchronous assertion signing, fetch and complete response parsing.
+It does not expose DNS/connect/TLS phase timers. Auth's `overallMs` starts after body receipt.
+The 11000ms total is an experimental ceiling, not permission to spend another 1000ms outside it.
+
+Proposed **sequential accounting**, subject to Member 1/4 review:
+
+| Phase | Start -> end | Included work |
+|---|---|---|
+| A: <=1000ms | Adapter work starts -> Auth receives the full request body | Signing, DNS, connect/TLS negotiation, request transmission and server body receipt. A 1000ms connection limit is a sub-limit of A, not an extra allowance. |
+| B: <=8000ms | Auth receives body / enters application -> application produces confirmed result or safe error | Auth processing including admission, replay, DB acquisition/locks/mutation/acknowledgement. Actual application timing must be correlated; the client cannot observe both boundaries directly. |
+| C: <=2000ms | Application finishes -> adapter has fully received, parsed and validated response | Response emission/network/body receipt and validation; not another transaction, retry or signing phase. |
+
+Client/server work can physically overlap (e.g. transport buffering); the table allocates elapsed
+time once and does not imply independently observable phase timers exist. Earliest deadline wins:
+the 11000ms adapter deadline, Auth overall/sub-deadlines or ingress/worker bounds. Unused time in
+one phase does not extend assertions, grants or permits. Current fetch/signing injection cannot
+enforce A/B/C independently. Smallest proposed correction is instrumented signer/transport and
+server timestamps plus bounded phase enforcement in an explicitly reviewed accepting adapter;
+until that exists, label only the total as enforced and phase values as measurement targets.
+Abort/timeout is unconfirmed, not proof of remote rollback. Preserve original scope and durable
+pending work through underlying settlement. No automatic retry; later authorized reconciliation
+uses the same business identity and a fresh assertion.
 
 ## 5. Non-activating external restore adapter design
 
@@ -214,6 +243,28 @@ Required restore protocol before an accepting adapter can exist:
 Transaction lifecycle/connection fencing must bridge check-to-commit; merely calling assertCurrent
 again before COMMIT still races an external transition. If distributed quiescing cannot be proved,
 keep denying. Existing under-lock local revocation semantics remain distinct from this stronger protocol.
+
+### Permit expiry vs transaction duration (unresolved acceptance blocker)
+
+The <=1000ms permit and 1500ms transaction numbers are experiment proposals, not compatible
+authorization guarantees by themselves. Transaction timeout is not permit validity. Today's
+production stub denies everything; it has no permit, final-mutation or disclosure validation.
+The runtime checks a synthetic/local epoch before admission and after waits around grant validation,
+but not at every later mutation, physical COMMIT or HTTP disclosure. No such coverage is claimed.
+
+| Expiry point | Proposed behavior; not implemented by the current stub |
+|---|---|
+| Before admission | Deny without dispatch; no expired permit can start work. |
+| During a lock wait | Revalidate after waiting; reject/roll back if expired. Never silently renew under locks. |
+| Before final state-changing statement | Check current permit eligibility immediately before that statement; deny/roll back if expired. Current runtime lacks this permit-aware hook. |
+| After final mutation, before physical commit | A precommit local check cannot prove physical commit-before-expiry. If expiry is observed before commit submission, roll back. If COMMIT is submitted or outcome is uncertain, preserve original identity as unconfirmed; do not claim rollback. Stronger external fencing/transaction settlement coordination remains required. |
+| After commit, before response delivery | A committed mutation remains committed. Proposed response-disclosure gate must withhold success if authority has expired; report recovery pending, then reconcile original scope with fresh independently authorized disclosure/cancellation authority. No new attempt or credential replay. |
+
+Do not automatically extend a permit to 1500ms or treat 1500ms as authorized work. Options requiring
+joint review are a shorter transaction/remaining-lifetime admission margin with a proven settlement
+fence, or a separately defined enter/settle protocol whose authority explicitly covers in-flight
+transactions during quiescing. Neither makes the current code enforce physical commit-before-expiry.
+Until that design is accepted and tested, restore runtime activation remains blocked.
 
 Required future non-activating tests: stale signed snapshot; restored lower revision; old incarnation;
 expired/missing permit; unavailable authority; epoch transition during C wait and after final check;
