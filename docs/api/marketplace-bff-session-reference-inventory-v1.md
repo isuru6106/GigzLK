@@ -1,5 +1,15 @@
 # Marketplace BFF session/reference inventory v1
 
+Current supplement, 8 December 2026: inspected Auth cancellation runtime at
+`752005d` (merged #286/#287). The earlier rows retain their historical baselines.
+The isolated BFF adapter below does not change retirement approval.
+
+| Source/store | Retained reference and invocation ownership | Recovery/retirement boundary |
+|---|---|---|
+| `apps/marketplace/server/auth/orchestrator.ts: MarketplaceAuth.reconcile`; `CustodyStore.prepareAdmission/isCurrentClaim/isDisabledForRecovery/complete` | Existing durable operation intent and original caller/MARKETPLACE/context/namespace/epoch/component remain the business identity. No new store is implemented. Worker claim carries original BFF operation/epoch/generation/fence and job/fence. | Auth confirmation advances only conditional local completion. Errors, timeout and uncertain local write retain pending original work in the custody-model tests; real database guarantees remain pending. No deletion or replacement permission. |
+| `apps/marketplace/server/auth/admission-recovery.ts: snapshotAdmissionRecovery/registrationFor`; `Authority.admissionRecovery` | Per-invocation frozen copies bind exact original claim to worker issuer/subject/service audience/grant issuer and grant ID/version. CANCEL_ADMISSION maps only to scoped CANCEL_LOGIN registration. No grant/assertion is stored in reconciliation records. | Explicit retry obtains its own grant snapshot against the same business identity. No singleton current grant, browser selector or automatic scheduler. Production authority denies; identifiers alone grant nothing. |
+| `apps/marketplace/server/auth/admission-cancellation-adapter.ts: createAdmissionCancellationAdapter` | Server-only transient wire grant selector and six-field original reference; separate bearer service assertion from an injected trusted signer. Exact success allowlist; bounded JSON/deadline, HTTPS CA validation, no redirects/retry/cookies. | Isolated adapter not selected by runtime. All uncertain outcomes return RECOVERY_PENDING. No Auth database/TLS/live grant verification inferred from synthetic fetch tests. Grant provisioning, protected restore and retirement remain gated. |
+
 Updated 7 December 2026. Owners: Member 1 BFF; Member 2 Auth; Member 4 restore/key
 review. Auth inspected at `8f23b642e10a094d0f68bb974fd62eb8917720ba` (subtree
 unchanged since `595be1f`). Original BFF candidate:

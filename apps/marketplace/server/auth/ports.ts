@@ -28,7 +28,7 @@ export type Credentials = Readonly<{ email: string; password: string }>;
 export type Action = 'LOGIN' | 'SESSION' | 'LOGOUT' | 'HISTORY';
 export type RecoveryAction = 'READ_LOGIN_OUTCOME' | 'CANCEL_LOGIN' | 'CANCEL_ADMISSION';
 // Exact non-secret domain scope echoed by AuthAdmissionFenceService.cancel.
-// This is not approval of a private HTTP wire or worker proof representation.
+// Matched by the isolated cancellation HTTP adapter; runtime wiring still denies.
 export type AdmissionCancellationScope = Readonly<{
   callerIssuer: string;
   audience: 'MARKETPLACE';
@@ -45,6 +45,17 @@ export type Claim = Readonly<{
   jobId: string;
   fence: number;
 }>;
+// Server-only invocation authority, never durable reconciliation metadata.
+// Auth independently checks the registered worker and current persisted grant.
+export type AdmissionRecoveryAuthorization = Readonly<{
+  claim: Claim;
+  localAction: 'CANCEL_ADMISSION';
+  registration: Readonly<{ action: 'CANCEL_LOGIN'; scope: 'EXACT_ADMISSION'; delegation: 'INDEPENDENT_WORKER' }>;
+  worker: Readonly<{ issuer: string; subject: string; serviceAudience: string; grantIssuer: string }>;
+  grantId: string;
+  grantVersion: number;
+}>;
+export type AdmissionRecoveryPending = Readonly<{ status: 'RECOVERY_PENDING' }>;
 export type Access = Readonly<{
   binding: Binding;
   audience: 'marketplace';
@@ -74,6 +85,9 @@ export interface Authority {
   // Independent worker identity + issuer, action/resource, freshness and
   // revocation must remain verifiable after user credentials are deleted.
   requireRecovery(claim: Claim, action: RecoveryAction): Promise<void>;
+  // Resolve independently verified worker/grant ownership for THIS original
+  // durable claim. Possession of these identifiers alone grants nothing.
+  admissionRecovery(claim: Claim, action: 'CANCEL_ADMISSION'): Promise<AdmissionRecoveryAuthorization>;
 }
 export interface CustodyStore {
   // Atomically persist the original BFF operation + unresolved recovery intent
@@ -102,8 +116,8 @@ export interface CustodyStore {
   // Reconciliation cannot install credentials or reactivate contexts.
   complete(claim: Claim): Promise<boolean>;
 }
-// These are server-domain adapter results, NOT implemented HTTP schemas.
-// No internal Date serialization is agreed or introduced by these types.
+// Other login results remain server-domain ports without HTTP adapters.
+// The cancellation wire contains no Date fields.
 export type AdmissionAuthorization = Readonly<{ binding: AdmissionBinding; authorization: string }>;
 export type Consumption =
   | Readonly<{ status: 'ADMITTED'; binding: Binding; verificationClaim: string }>
@@ -112,7 +126,8 @@ export interface AuthPort {
   // Future transports must independently validate service assertion audience,
   // identity/permission and exact original context/payload authority; identifiers
   // are not proof. Validate token signature/issuer/session binding for access.
-  // No HTTP route, assertion signer or credential-bearing transport is provided.
+  // Only isolated admission cancellation has a transport implementation; no
+  // assertion signer, accepting authority or credential-bearing login transport.
   namespace(binding: PreAdmissionBinding): Promise<AuthNamespace>;
   reserveAdmission(binding: AdmissionBinding): Promise<AdmissionAuthorization>;
   consumeAdmission(binding: AdmissionBinding, authorization: string): Promise<Consumption>;
@@ -124,9 +139,9 @@ export interface AuthPort {
   }>;
   lookup(binding: Binding): Promise<Outcome>;
   cancel(binding: Binding): Promise<{ attemptId: string; status: 'AUTH_ATTEMPT_CANCELLED' }>;
-  // Existing isolated Auth fence primitive only; transport and accepting grants
-  // remain absent. Must independently authenticate worker and exact old scope.
-  cancelAdmission(binding: AdmissionBinding): Promise<AdmissionCancellation>;
+  // Missing invocation authority fails closed. No browser input or grant state
+  // is retained on the adapter. Pending never implies durable local completion.
+  cancelAdmission(binding: AdmissionBinding, authorization?: AdmissionRecoveryAuthorization): Promise<AdmissionCancellation | AdmissionRecoveryPending>;
 }
 export interface Dependencies {
   authority: Authority;

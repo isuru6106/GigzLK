@@ -1,4 +1,5 @@
 import 'server-only';
+import { snapshotAdmissionRecovery } from './admission-recovery.ts';
 import type { Access, AdmissionBinding, AdmissionCancellation, Binding, Claim, Credentials, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
 
 export type Result = Readonly<{ status: number; code: string }>;
@@ -205,15 +206,18 @@ export class MarketplaceAuth {
       this.checkedOperation(binding);
       if (!Number.isSafeInteger(claim.fence) || claim.fence < 0 || !claim.jobId) return false;
       await this.deps.authority.requireRecovery(claim, associated(binding) ? 'CANCEL_LOGIN' : 'CANCEL_ADMISSION');
+      const invocation = associated(binding) ? undefined : snapshotAdmissionRecovery(claim,
+        await this.deps.authority.admissionRecovery(claim, 'CANCEL_ADMISSION'));
       if (!await this.deps.store.isCurrentClaim(claim)) return false;
       if (!await this.deps.store.isDisabledForRecovery(claim)) return false;
       if (associated(binding)) {
         const cancelled = await this.deps.auth.cancel(binding);
         if (cancelled.attemptId !== binding.admission.attemptId || cancelled.status !== 'AUTH_ATTEMPT_CANCELLED') return false;
       } else {
-        // Isolated candidate only. No HTTP adapter exists. Auth confirmation is
-        // separate from BFF fencing, conditional completion and browser delivery.
-        if (!confirmedAdmission(binding, await this.deps.auth.cancelAdmission(binding))) return false;
+        // Auth confirmation is separate from BFF fencing, conditional durable
+        // completion and browser delivery. No grant enters persisted state.
+        const result = await this.deps.auth.cancelAdmission(binding, invocation);
+        if (result.status === 'RECOVERY_PENDING' || !confirmedAdmission(binding, result)) return false;
       }
       return await this.deps.store.complete(claim);
     } catch { return false; }

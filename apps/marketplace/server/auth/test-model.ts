@@ -1,12 +1,13 @@
 import type { AdmissionBinding, Binding, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
 import { MarketplaceAuth, sameAdmission, sameBinding, sameOperation } from './orchestrator.ts';
+import { cancellationRegistration } from './admission-recovery.ts';
 
 // Test-only single-process model; no DB/encryption/real grants or wire transport.
 export const origin = 'https://marketplace.example.test';
 export const now = 1_800_000_000_000;
 export const preBinding: PreAdmissionBinding = Object.freeze({ callerIssuer: 'urn:synthetic:marketplace-bff', serviceAudience: 'urn:synthetic:auth-internal', application: 'MARKETPLACE', contextBinding: 'synthetic-original-binding', operationId: 'synthetic-original-operation', bffEpoch: 'synthetic-bff-epoch', selectionGeneration: 3, operationFence: 7 });
-export const namespace = Object.freeze({ namespaceId: 'synthetic-namespace', epoch: 'synthetic-auth-epoch' });
-export const prepared: AdmissionBinding = Object.freeze({ ...preBinding, admission: Object.freeze({ ...namespace, attemptComponent: 'synthetic-original-component' }) });
+export const namespace = Object.freeze({ namespaceId: '00000000-0000-4000-8000-000000000001', epoch: '00000000-0000-4000-8000-000000000002' });
+export const prepared: AdmissionBinding = Object.freeze({ ...preBinding, admission: Object.freeze({ ...namespace, attemptComponent: '00000000-0000-4000-8000-000000000003' }) });
 export const binding: Binding = Object.freeze({ ...preBinding, admission: Object.freeze({ ...prepared.admission, attemptId: 'synthetic-original-attempt' }) });
 export const credentials = { email: 'learner@example.test', password: 'synthetic-password-never-real' };
 export const admissionSecret = 'synthetic-admission-secret';
@@ -48,6 +49,12 @@ export function harness() {
       requireVerificationBinding: async () => { calls.verificationGrant++; events.push('verification-authority'); },
       requireHistoricalDisclosure: async () => {},
       requireRecovery: async (_claim, action) => { if (!['CANCEL_LOGIN', 'CANCEL_ADMISSION'].includes(action) || model.denyRecovery) throw Error('Denied'); },
+      admissionRecovery: async (claim, localAction) => {
+        if (model.denyRecovery) throw Error('Denied');
+        return { claim, localAction, registration: cancellationRegistration,
+          worker: { issuer: 'urn:synthetic:worker', subject: 'synthetic-worker', serviceAudience: 'urn:synthetic:recovery', grantIssuer: 'urn:synthetic:grant-issuer' },
+          grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1 };
+      },
     },
     store: {
       reserve: async b => {

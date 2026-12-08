@@ -99,7 +99,7 @@ test('CANCEL_LOGIN authority is not CANCEL_ADMISSION authority; stale worker can
 
 test('retained original Auth epoch is not replaced by current BFF epoch or a new namespace', async () => {
   const h = harness(); h.model.prepareUncertain = true;
-  h.deps.auth.namespace = async () => ({ namespaceId: prepared.admission.namespaceId, epoch: 'retained-old-auth-epoch' });
+  h.deps.auth.namespace = async () => ({ namespaceId: prepared.admission.namespaceId, epoch: '00000000-0000-4000-8000-000000000099' });
   await h.api.login(request(), credentials); h.model.fenceLocally();
   const original = h.model.record!.admission!;
   assert.notEqual(original.admission.epoch, preBinding.bffEpoch);
