@@ -2,6 +2,11 @@
 
 ## JNP-CANCEL-01 proposed boundary hooks — 8 December 2026
 
+- Published implementation `9b8036f94a5f0e8258deb840ac8faa6122614dcd` on
+  `feat/member1-jnp-deadline` in [draft PR #294](https://github.com/isuru6106/GigzLK/pull/294).
+  No accepting composition or activation is requested. Hosted evidence must be
+  checked at the actual review head; the twelve timing groups are synthetic.
+
 - Confirmed Member 4's nomination for disposable test-only provisioning/key
   custody and independent restore-fence ownership; production authority/unlock
   remains unauthorized. Started clean at merged main `eaae90f`, with one worktree,

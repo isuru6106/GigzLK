@@ -1,6 +1,7 @@
 # Member 1 delivery checklist
 
 JNP proposal branch: `feat/member1-jnp-deadline`, baseline `eaae90f`.
+Implementation `9b8036f`: [draft PR #294](https://github.com/isuru6106/GigzLK/pull/294).
 
 - [x] Proposed server-only phase/receiver hooks, corrected 11000ms profile and pool inventory.
 - [x] 77 unit/regression tests and 22 existing PostgreSQL/Auth groups passed.
