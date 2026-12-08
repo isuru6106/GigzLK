@@ -1,0 +1,24 @@
+{
+  "name": "@gigzlk/jnp-cancel-01-disposable",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test:postgres": "node scripts/postgres.mjs",
+    "test:combined": "node scripts/postgres.mjs --dependencies --combined",
+    "test:dependencies": "node --conditions=react-server --test test/dependencies.integration.ts"
+  },
+  "dependencies": { "pg": "8.23.1" },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "embedded-postgres": "17.12.0-beta.19",
+    "eslint": "9.39.1",
+    "typescript": "5.7.3",
+    "typescript-eslint": "8.20.0"
+  }
+}
