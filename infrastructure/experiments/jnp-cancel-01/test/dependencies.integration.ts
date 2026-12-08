@@ -153,3 +153,44 @@ test('actual Auth reconciliation retains original business key independently of 
   await first.lifecycle.reconcileTransaction(proof); assert.equal(invocation.settlementStatus().settled, true);
   assert.equal(invocation.domainAttachmentReady, false); invocation.coordinator.failClosed(); fence.close();
 });
+test('actual Auth SQL-driver factory consumes the lazy per-ticket getter and post-COMMIT binding', async () => {
+  let time = 0, phase = 100;
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-driver-contract-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
+  const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true, activation: false,
+    fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => time }, hooks);
+  const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
+    grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('unavailable'); } };
+  const bound = invocation.bindAuthLifecycle(grant, { remainingMs: () => phase }, authority);
+  const pool = new hooks.RecoveryDriverPool({ host: '127.0.0.1', port: 1, user: 'synthetic-unused', database: 'synthetic-unused', max: 1 });
+  try {
+    const driver = hooks.createRecoveryDriverExecutor({ pool, expectedRole: 'auth_runtime', expectedDatabase: 'synthetic-unused',
+      config: { budgets: { transactionMs: 1500 } }, lifecycle: bound.lifecycle, receiverDeadline: new hooks.RecoveryDeadline(6500),
+      executionBudget: bound.executionBudget, afterCommit: bound.afterCommit });
+    assert.equal(driver.status().used, false); assert.throws(() => bound.executionBudget.remainingMs());
+    bound.lifecycle.enterTransaction(); assert.equal(bound.executionBudget.remainingMs(), 100);
+    phase = 6500; time = 10; assert.equal(bound.executionBudget.remainingMs(), 90);
+    assert.throws(() => bound.afterCommit());
+    bound.lifecycle.settleTransaction({ kind: 'ROLLBACK_CONFIRMED', evidenceId: 'synthetic-no-BEGIN:contract-test' });
+    assert.equal(fence.unresolved().length, 0);
+  } finally { await pool.end(); invocation.coordinator.failClosed(); fence.close(); }
+});
+test('composition attachment uses exact admitted scope and the Auth-exported pool contract', async () => {
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-attachment-contract-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => 0, true);
+  const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true, activation: false,
+    fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => 0 }, hooks);
+  const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
+    grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('unavailable'); } };
+  const bound = invocation.bindAuthLifecycle(grant, { remainingMs: () => 6500 }, authority);
+  const pool = new hooks.RecoveryDriverPool({ host: '127.0.0.1', port: 1, user: 'synthetic-unused', database: 'synthetic-unused', max: 1 });
+  try {
+    const bridge = invocation.authAttachment({ remainingMs: () => 6500 }, { pool, expectedRole: 'auth_runtime', expectedDatabase: 'synthetic-unused', config: { budgets: { transactionMs: 1500 } } }, authority);
+    assert.throws(() => bridge.attachment.bind({ binding: { ...bound.lifecycle.context.binding, contextBinding: 'wrong' }, grant }, new hooks.RecoveryDeadline(6500)));
+    const executor = bridge.attachment.bind({ binding: bound.lifecycle.context.binding, grant }, new hooks.RecoveryDeadline(6500));
+    assert.equal(bridge.invocations().length, 1); assert.equal(executor.status().used, false);
+    assert.equal(bridge.domainAttachmentReady, false); assert.equal(fence.unresolved().length, 0);
+    assert.throws(() => hooks.createRecoveryDriverExecutor({ pool: {}, expectedRole: 'auth_runtime', expectedDatabase: 'synthetic-unused',
+      config: {}, lifecycle: bound.lifecycle, receiverDeadline: new hooks.RecoveryDeadline(6500), executionBudget: bound.executionBudget, afterCommit: bound.afterCommit }));
+  } finally { await pool.end(); invocation.coordinator.failClosed(); fence.close(); }
+});

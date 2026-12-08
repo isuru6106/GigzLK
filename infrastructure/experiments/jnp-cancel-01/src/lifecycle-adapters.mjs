@@ -54,7 +54,9 @@ export function createLifecycleAdapters(options) {
   };
   const check = tx => {
     synchronousAuthority(assertCurrentAuthority, tx.association);
-    if (Math.min(remaining(tx.permit), tx.end - clock()) <= 0) throw denied();
+    const left = Math.floor(Math.min(remaining(tx.permit), tx.end - clock()));
+    if (!Number.isFinite(left) || left <= 0) throw denied();
+    return left;
   };
   const enter = (context, domain, operationId, invocationId, ownerFence, association) => {
     synchronousAuthority(assertCurrentAuthority, association);
@@ -138,6 +140,14 @@ export function createLifecycleAdapters(options) {
     });
   } });
   return Object.freeze({ authPort, bffPort, original, authReference, businessKey,
+    authRemainingMs(context) {
+      const tx = get(context, authOwners.get(key(context)));
+      if (!['ACTIVE', 'SUBMITTED', 'SETTLED'].includes(tx.state) ||
+          (tx.state === 'SETTLED' && tx.proof?.kind !== 'COMMIT_CONFIRMED')) throw denied();
+      // Read-only query of THIS ticket: phase, permit-minus-margin and the
+      // captured entry horizon. Never issue/renew a permit or restart a clock.
+      return check(tx);
+    },
     afterAuthCommit(context) { disclose(context, authOwners.get(key(context))); },
     async reconcileRetained(entry, proof) {
       const association = fence.entryContext(entry);

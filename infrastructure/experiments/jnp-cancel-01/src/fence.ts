@@ -69,6 +69,7 @@ export class ExperimentFence {
     this.last = time; return time;
   }
   private epoch() { return String(this.db.prepare('SELECT epoch FROM authority WHERE id=1').get()!.epoch); }
+  assertCurrentEpoch(expected: string): void { if (this.epoch() !== expected) throw deny(); }
   issue(identity: Operation, epoch: string, lifetimeMs: number): Permit {
     operation(identity);
     if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1 || lifetimeMs > 1000 || this.epoch() !== epoch) throw deny();

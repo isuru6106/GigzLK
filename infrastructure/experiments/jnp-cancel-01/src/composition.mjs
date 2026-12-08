@@ -1,20 +1,23 @@
 // Explicit test composition. No application module imports this file.
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { protectedTransaction } from './transaction.ts';
 import { createLifecycleAdapters } from './lifecycle-adapters.mjs';
-import { BUSINESS_KEY_FORMAT, stableBusinessIdentity, audiencePolicy } from './identity.mjs';
+import { BUSINESS_KEY_FORMAT, stableBusinessIdentity, audiencePolicy, canonical } from './identity.mjs';
 
 export async function loadMemberHooks() {
   // Consume dependency files in place AFTER they are composed/merged. Never copy
   // their implementations into this additive Member 4 change.
   const bff = await import(new URL('../../../../apps/marketplace/server/auth/jnp-deadline.ts', import.meta.url).href);
   const inventory = await import(new URL('../../../../apps/marketplace/server/auth/jnp-pool-inventory.ts', import.meta.url).href);
-  const auth = createRequire(import.meta.url)(fileURLToPath(new URL('../../../../services/auth/dist/recovery-runtime/recovery-deadline.js', import.meta.url)));
-  const lifecycle = createRequire(import.meta.url)(fileURLToPath(new URL('../../../../services/auth/dist/recovery-runtime/recovery-lifecycle.js', import.meta.url)));
-  if (typeof bff.PostgresAdmissionCustody !== 'function' || typeof lifecycle.bindRecoveryLifecycle !== 'function') throw Error('Updated lifecycle dependencies required');
-  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle,
+  const requireAuth = createRequire(new URL('../../../../services/auth/package.json', import.meta.url));
+  const auth = requireAuth('./dist/recovery-runtime/recovery-deadline.js');
+  const lifecycle = requireAuth('./dist/recovery-runtime/recovery-lifecycle.js');
+  const driver = requireAuth('./dist/recovery-runtime/recovery-driver.js');
+  if (typeof bff.PostgresAdmissionCustody !== 'function' || typeof lifecycle.bindRecoveryLifecycle !== 'function' ||
+      typeof driver.createRecoveryDriverExecutor !== 'function') throw Error('Updated lifecycle/SQL-driver dependencies required');
+  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle, ...driver,
+    RecoveryDriverPool: requireAuth('pg').Pool,
     domainAttachmentReady: false });
 }
 
@@ -37,6 +40,12 @@ export function createExperimentInvocation(configuration, hooks) {
     recoveryWorker: Object.freeze({ expectedAudience: policy.workerAudience, registrations: policy.workerRegistrations }) });
   const stages = new Set(['bff-claim', 'bff-disabled', 'auth-cancel', 'bff-complete']);
   const { fence, epoch, settlementMarginMs } = configuration;
+  const bindAuth = (grant, phase, authority) => {
+    const adapters = createLifecycleAdapters({ ...authority, audiencePolicy: trustedAudiencePolicy, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
+    const lifecycle = hooks.bindRecoveryLifecycle({ binding: adapters.authReference, grant, invocationId: randomUUID(), ownerFence: original.fence }, adapters.authPort);
+    return Object.freeze({ lifecycle, executionBudget: Object.freeze({ remainingMs: () => adapters.authRemainingMs(lifecycle.context) }),
+      afterCommit: () => adapters.afterAuthCommit(lifecycle.context), reconcileRetained: adapters.reconcileRetained, domainAttachmentReady: false });
+  };
   return Object.freeze({ coordinator, original,
     async fixtureTransaction(stage, phase, acquire, run) {
       if (!stages.has(stage)) throw Error('Unsupported fixture transaction');
@@ -49,11 +58,18 @@ export function createExperimentInvocation(configuration, hooks) {
     lifecycleAdapters(phase, authority) {
       return createLifecycleAdapters({ ...authority, audiencePolicy: trustedAudiencePolicy, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
     },
-    bindAuthLifecycle(grant, phase, authority) {
-      const adapters = createLifecycleAdapters({ ...authority, audiencePolicy: trustedAudiencePolicy, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
-      const lifecycle = hooks.bindRecoveryLifecycle({ binding: adapters.authReference, grant, invocationId: randomUUID(), ownerFence: original.fence }, adapters.authPort);
-      return Object.freeze({ lifecycle, afterCommit: () => adapters.afterAuthCommit(lifecycle.context),
-        reconcileRetained: adapters.reconcileRetained, domainAttachmentReady: false });
+    bindAuthLifecycle: bindAuth,
+    authAttachment(phase, driverOptions, authority) {
+      const { pool, expectedRole, expectedDatabase, config } = driverOptions;
+      const invocations = [];
+      return Object.freeze({ attachment: Object.freeze({ bind(authorization, receiverDeadline) {
+        const binding = bindAuth(authorization.grant, phase, authority);
+        if (canonical(authorization.binding) !== canonical(binding.lifecycle.context.binding)) throw Error('Original Auth scope mismatch');
+        const executor = hooks.createRecoveryDriverExecutor({ pool, expectedRole, expectedDatabase, config,
+          lifecycle: binding.lifecycle, receiverDeadline, executionBudget: binding.executionBudget, afterCommit: binding.afterCommit });
+        invocations.push(Object.freeze({ executor, binding }));
+        return executor;
+      } }), invocations: () => Object.freeze([...invocations]), domainAttachmentReady: false });
     },
     settlementStatus() {
       // Neither pendingOperations()==0 nor a spent horizon is DB settlement proof.

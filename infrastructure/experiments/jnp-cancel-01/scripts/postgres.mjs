@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { prepareDomain, migrateDomain } from './domain-setup.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'gigzlk-jnp-cancel-01-'));
@@ -43,6 +44,11 @@ try {
   await bootstrap.query(`GRANT CONNECT ON DATABASE ${databases.auth} TO auth_runtime, auth_revoker, jnp_provisioning`);
   await bootstrap.query(`GRANT CONNECT ON DATABASE ${databases.bff} TO bff_joint_runtime`);
   const auth = new Pool(options('jnp_migration_owner', databases.auth)); setupPools.push(auth);
+  if (process.argv.includes('--combined')) {
+    stage = 'Auth migrations in empty owned database';
+    await migrateDomain({ options, database: databases.auth });
+  }
+  stage = 'owned fixture schema';
   await auth.query(`REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO auth_runtime,auth_revoker,jnp_provisioning;
     CREATE TABLE jnp_fixture_operations(id TEXT PRIMARY KEY, value INTEGER NOT NULL);
     CREATE TABLE jnp_fixture_grants(id TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ);
@@ -60,18 +66,26 @@ try {
     GRANT UPDATE(admission,lease_fence,lease_until,custody_ciphertext,disabled_at,deleted_at,recovery_pending,completed_at,auth_status) ON bff_admission_custody TO bff_joint_runtime;
     CREATE TABLE jnp_fixture_operations(id TEXT PRIMARY KEY,value INTEGER NOT NULL);
     GRANT SELECT,INSERT,UPDATE ON jnp_fixture_operations TO bff_joint_runtime;`);
+  stage = 'owned domain fixture';
+  const domain = process.argv.includes('--combined') ? await prepareDomain({ auth }) : null;
   // Close provisioning/migration connections before runtime tests. They never
   // become members of runtime pools or reach the child as credentials.
   for (const pool of setupPools) await pool.end(); setupPools.length = 0;
   stage = 'restricted LOGIN verification';
   const childConfiguration = { nonce, directory, auth: options('auth_runtime', databases.auth),
     bff: options('bff_joint_runtime', databases.bff), revoker: options('auth_revoker', databases.auth),
-    provisioner: options('jnp_provisioning', databases.auth), combined: process.argv.includes('--dependencies') };
+    provisioner: options('jnp_provisioning', databases.auth), combined: process.argv.includes('--dependencies'), domain };
   const env = { ...process.env, JNP_DISPOSABLE_CONFIG: JSON.stringify(childConfiguration) };
   for (const key of ['DATABASE_URL', 'AUTH_RECOVERY_REGISTRATIONS_FILE', 'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE']) delete env[key];
   const child = spawn(process.execPath, ['--conditions=react-server', '--test', '--test-concurrency=1', '--test-timeout=60000', 'test/postgres.integration.ts'],
     { cwd: root, env, windowsHide: true, stdio: 'inherit' });
   process.exitCode = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', code => resolve(code ?? 1)); });
+  if (domain && process.exitCode === 0) {
+    stage = 'combined BFF Auth fence verification';
+    const joint = spawn(process.execPath, ['--conditions=react-server', '--test', '--test-concurrency=1', '--test-timeout=60000', 'test/combined.integration.mjs'],
+      { cwd: root, env, windowsHide: true, stdio: 'inherit' });
+    process.exitCode = await new Promise((resolve, reject) => { joint.once('error', reject); joint.once('exit', code => resolve(code ?? 1)); });
+  }
 } catch (error) {
   console.error(`Disposable JNP verification failed at ${stage} (${error.code ?? 'error'}).`); process.exitCode = 1;
 } finally {

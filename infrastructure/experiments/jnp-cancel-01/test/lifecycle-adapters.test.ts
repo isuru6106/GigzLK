@@ -186,3 +186,38 @@ test('audience separation preserves action, registered worker identity, grant ve
   assert.throws(() => f.owner.authPort.enterTransaction({ ...c, binding: { ...c.binding, callerIssuer: 'urn:other' } }));
   f.fence.close();
 });
+test('per-ticket getter queries phase, permit-minus-margin and original horizon without renewing entry', () => {
+  const f = fixture(); let phase = 100;
+  const owner = createLifecycleAdapters({ ...f.configuration, phase: { remainingMs: () => phase } });
+  const c = authContext(owner);
+  assert.throws(() => owner.authRemainingMs(c));
+  const ticket = owner.authPort.enterTransaction(c), entry = f.fence.unresolved()[0];
+  assert.equal(owner.authRemainingMs(c), 100);
+  phase = 6500; f.set(10); assert.equal(owner.authRemainingMs(c), 90); // Initial horizon cannot restart.
+  phase = 20; assert.equal(owner.authRemainingMs(c), 20); // Smaller current phase wins.
+  assert.equal(f.fence.unresolved()[0].permitId, entry.permitId); assert.equal(f.fence.unresolved().length, 1);
+  owner.authPort.settleTransaction(c, ticket, { kind: 'ROLLBACK_CONFIRMED', evidenceId: 'getter:rollback' });
+  assert.throws(() => owner.authRemainingMs(c)); f.fence.close();
+});
+test('per-ticket getter retains exact ownership and denies permit-minus-margin equality', () => {
+  const f = fixture(), c = authContext(f.owner), ticket = f.owner.authPort.enterTransaction(c);
+  assert.equal(f.owner.authRemainingMs(c), 900);
+  f.set(850); assert.equal(f.owner.authRemainingMs(c), 50);
+  assert.throws(() => f.owner.authRemainingMs({ ...c, ownerFence: 2 }));
+  f.set(900); assert.throws(() => f.owner.authRemainingMs(c));
+  f.owner.authPort.settleTransaction(c, ticket, { kind: 'ROLLBACK_CONFIRMED', evidenceId: 'margin:rollback' }); f.fence.close();
+});
+test('per-ticket getter remains current after confirmed COMMIT for independent disclosure', () => {
+  const f = fixture(), c = authContext(f.owner), ticket = f.owner.authPort.enterTransaction(c);
+  f.owner.authPort.validate(c, ticket, 'BEFORE_COMMIT');
+  f.owner.authPort.settleTransaction(c, ticket, { kind: 'COMMIT_CONFIRMED', evidenceId: 'getter:commit' });
+  assert.equal(f.owner.authRemainingMs(c), 900); f.owner.afterAuthCommit(c);
+  f.set(1000); assert.throws(() => f.owner.authRemainingMs(c)); assert.throws(() => f.owner.afterAuthCommit(c));
+  assert.equal(f.fence.unresolved().length, 0); f.fence.close();
+});
+test('unknown COMMIT outcome cannot use getter as authority or release its fence', () => {
+  const f = fixture(), c = authContext(f.owner), ticket = f.owner.authPort.enterTransaction(c);
+  f.owner.authPort.validate(c, ticket, 'BEFORE_COMMIT'); f.owner.authPort.uncertain(c, ticket);
+  assert.throws(() => f.owner.authRemainingMs(c)); assert.equal(f.fence.unresolved().length, 1);
+  assert.throws(() => f.fence.transition('epoch1', 'epoch2')); f.fence.close();
+});
