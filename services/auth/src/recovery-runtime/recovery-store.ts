@@ -10,6 +10,7 @@ import type {
   AdmissionFenceGrantEvidence,
 } from '../sessions/auth-admission-fence.service';
 import type { RecoveryConfig } from './recovery-config';
+import { RecoveryDeadline } from './recovery-deadline';
 
 // An independently protected authority must supply a synchronous local fence.
 // Reading an epoch from the same restored Auth DB/config is insufficient.
@@ -24,23 +25,40 @@ export async function boundedRecoveryTransaction<T>(
   database: DatabaseService,
   config: RecoveryConfig,
   run: (tx: Prisma.TransactionClient) => Promise<T>,
+  deadline?: RecoveryDeadline,
 ): Promise<T> {
   const b = config.budgets;
-  return database.client.$transaction(
-    async (tx) => {
-      await tx.$queryRaw`SELECT set_config('lock_timeout',${String(b.lockMs)},true),set_config('statement_timeout',${String(b.statementMs)},true)`;
-      return run(tx);
-    },
-    { maxWait: b.maxWaitMs, timeout: b.transactionMs },
-  );
+  const budget =
+    deadline ?? new RecoveryDeadline(b.maxWaitMs + b.transactionMs);
+  const limits = budget.transactionLimits(b);
+  const value = await database.client.$transaction(async (tx) => {
+    // Acquisition already consumed elapsed time. Recompute SQL limits after
+    // the pool wait; never set zero (PostgreSQL would disable the timeout).
+    const remaining = Math.min(limits.timeout, budget.remainingMs());
+    const statementMs = Math.min(b.statementMs, remaining - 1);
+    const lockMs = Math.min(b.lockMs, statementMs - 1);
+    if (lockMs < 1) throw admissionUnavailable();
+    await tx.$queryRaw`SELECT set_config('lock_timeout',${String(lockMs)},true),set_config('statement_timeout',${String(statementMs)},true)`;
+    budget.assertCurrent();
+    const value = await run(tx);
+    budget.assertCurrent(); // Callback boundary, not physical COMMIT fencing.
+    return value;
+  }, limits);
+  // Settlement can arrive after the callback's final check. A late commit is
+  // unconfirmed to this caller; this check does not claim that it rolled back.
+  budget.assertCurrent();
+  return value;
 }
 
 @Injectable()
 export class RecoveryGrantStore {
   constructor(private readonly database: DatabaseService) {}
-  async read(id: string, config: RecoveryConfig) {
-    return boundedRecoveryTransaction(this.database, config, (tx) =>
-      tx.authRecoveryWorkerGrant.findUnique({ where: { id } }),
+  async read(id: string, config: RecoveryConfig, deadline?: RecoveryDeadline) {
+    return boundedRecoveryTransaction(
+      this.database,
+      config,
+      (tx) => tx.authRecoveryWorkerGrant.findUnique({ where: { id } }),
+      deadline,
     );
   }
   async requireCurrent(
@@ -77,14 +95,20 @@ export class RecoveryGrantStore {
     version: number,
     config: RecoveryConfig,
     requireAuthority: (tx: Prisma.TransactionClient) => Promise<void>,
+    deadline?: RecoveryDeadline,
   ): Promise<void> {
-    await boundedRecoveryTransaction(this.database, config, async (tx) => {
-      await lockAdmissionControl(tx);
-      await requireAuthority(tx);
-      const changed =
-        await tx.$executeRaw`UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=clock_timestamp()
+    await boundedRecoveryTransaction(
+      this.database,
+      config,
+      async (tx) => {
+        await lockAdmissionControl(tx);
+        await requireAuthority(tx);
+        const changed =
+          await tx.$executeRaw`UPDATE "AuthRecoveryWorkerGrant" SET "revokedAt"=clock_timestamp()
         WHERE id=${id}::uuid AND version=${version} AND "revokedAt" IS NULL`;
-      if (changed !== 1) throw admissionUnavailable();
-    });
+        if (changed !== 1) throw admissionUnavailable();
+      },
+      deadline,
+    );
   }
 }

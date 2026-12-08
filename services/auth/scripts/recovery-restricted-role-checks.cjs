@@ -25,7 +25,7 @@ module.exports = async function restrictedRoleChecks(context) {
     ['Authorization', 'Bearer ' + serviceProof()], Buffer.from(JSON.stringify({
       grantId: record.grant.id, grantVersion: version, reference: record.binding,
     })));
-  async function grant(binding = null) {
+  async function grant(binding = null, overrides = {}) {
     binding ??= await fenceBinding();
     const grant = await database.client.authRecoveryWorkerGrant.create({ data: {
       id: randomUUID(), version: 1, workerIssuer: registration.issuer, workerSubject: registration.subject,
@@ -33,6 +33,7 @@ module.exports = async function restrictedRoleChecks(context) {
       callerIssuer: binding.callerIssuer, contextBinding: binding.contextBinding,
       namespaceId: binding.namespaceId, admissionEpoch: binding.epoch, attemptComponent: binding.attemptComponent,
       restoreEpoch: config.restoreEpoch, issuedAt: new Date(Date.now() - 100), expiresAt: new Date(Date.now() + 60000),
+      ...overrides,
     } });
     return { binding, grant };
   }
@@ -210,6 +211,40 @@ module.exports = async function restrictedRoleChecks(context) {
         audience: r.binding.audience, contextBinding: r.binding.contextBinding }, r.fixture.session), { status: 'REVOKED' });
       assert.ok((await database.client.authSession.findUnique({ where: { id: r.fixture.session } })).revokedAt);
       assert.equal((await database.client.authLoginAttempt.findUnique({ where: { id: r.fixture.attempt } })).state, 'COMMITTED');
+      assert.equal(await fenceCount(r), 0);
+    });
+    await check('JNP Auth uses 30000ms maximum grant age with independently authenticated runtime and revoker', async () => {
+      assert.equal(config.budgets.maxGrantAgeMs, 30000);
+      assert.equal(config.budgets.overallMs, 6500);
+      assert.equal(config.budgets.maxInFlight, 1);
+      const stale = await grant(null, { issuedAt: new Date(Date.now() - 31000) });
+      await assert.rejects(() => dispatch(stale, runtime), e => e.getStatus() === 403);
+      assert.equal(await fenceCount(stale), 0);
+      const fresh = await grant();
+      assert.equal((await dispatch(fresh, runtime)).status, 'AUTH_ADMISSION_CANCELLED');
+      await revoke(fresh);
+      await assert.rejects(() => dispatch(fresh, runtime), e => e.getStatus() === 403);
+      assert.equal(await fenceCount(fresh), 1);
+    });
+    await check('JNP receiver remaining budget clips actual SQL timeouts and expired revoker work rolls back', async () => {
+      const { RecoveryDeadline } = require('../dist/recovery-runtime/recovery-deadline.js');
+      const { boundedRecoveryTransaction } = require('../dist/recovery-runtime/recovery-store.js');
+      // Synthetic elapsed-time advancement around real restricted connections:
+      // verifies budget propagation, not measured pool/settlement latency.
+      let elapsed = 0;
+      const budget = new RecoveryDeadline(1000, () => elapsed);
+      const limited = { client: { $transaction: (run, options) => {
+        assert.deepEqual(options, { maxWait: 250, timeout: 750 });
+        return runtimeDb.client.$transaction(async tx => { elapsed = 700; return run(tx); }, options);
+      } } };
+      const settings = await boundedRecoveryTransaction(limited, config, tx => tx.$queryRaw`
+        SELECT current_setting('lock_timeout') AS lock,current_setting('statement_timeout') AS statement`, budget);
+      assert.deepEqual(settings, [{ lock: '250ms', statement: '299ms' }]);
+      const r = await grant(); elapsed = 0;
+      const expired = new RecoveryDeadline(1000, () => elapsed);
+      await assert.rejects(() => adminStore.revoke(r.grant.id, 1, config,
+        () => { elapsed = 1000; return Promise.resolve(); }, expired), e => e.getStatus() === 503);
+      assert.equal((await database.client.authRecoveryWorkerGrant.findUnique({ where: { id: r.grant.id } })).revokedAt, null);
       assert.equal(await fenceCount(r), 0);
     });
     await check('E6 restricted readiness accepts O/A and denies R/D; stale epoch/version cannot mutate', async () => {

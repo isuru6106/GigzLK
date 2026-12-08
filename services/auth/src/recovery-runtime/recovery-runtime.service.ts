@@ -17,6 +17,7 @@ import {
 } from '../sessions/auth-admission-fence.service';
 import { admissionUnavailable } from '../sessions/auth-admission-lock';
 import { RecoveryRuntimeConfig } from './recovery-config';
+import { RecoveryDeadline } from './recovery-deadline';
 import {
   boundedRecoveryTransaction,
   RecoveryGrantStore,
@@ -91,9 +92,9 @@ export class RecoveryRuntimeService {
     this.restore.assertCurrent(c.restoreEpoch); // Always denies in production wiring.
     if (this.inFlight >= c.budgets.maxInFlight)
       throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
-    const end = Date.now() + c.budgets.overallMs;
+    const budget = new RecoveryDeadline(c.budgets.overallMs);
     const assertCurrent = () => {
-      if (Date.now() >= end) throw admissionUnavailable();
+      budget.assertCurrent();
       this.restore.assertCurrent(c.restoreEpoch);
     };
     this.inFlight++;
@@ -105,15 +106,16 @@ export class RecoveryRuntimeService {
       const registration = c.registrations.find(
         (row) => row.issuer === admitted.issuer,
       )!;
+      assertCurrent();
       pendingReplay = this.replay.consume(
         admitted.issuer,
         admitted.jti,
         new Date(admitted.expiresAt * 1000),
       );
-      await deadline(pendingReplay, 2000);
+      await deadline(pendingReplay, Math.min(2000, budget.remainingMs()));
       validateAssertionTiming(admitted.issuedAt, admitted.expiresAt);
       assertCurrent();
-      const row = await this.grants.read(request.grantId, c);
+      const row = await this.grants.read(request.grantId, c, budget);
       assertCurrent();
       if (
         !row ||
@@ -139,7 +141,7 @@ export class RecoveryRuntimeService {
         client: {
           $transaction: <T>(
             run: Parameters<typeof boundedRecoveryTransaction<T>>[2],
-          ) => boundedRecoveryTransaction(this.database, c, run),
+          ) => boundedRecoveryTransaction(this.database, c, run, budget),
         },
       } as DatabaseService;
       const authority = {
@@ -156,11 +158,13 @@ export class RecoveryRuntimeService {
           assertCurrent();
         },
       };
-      return new AuthAdmissionFenceService(
+      const result = await new AuthAdmissionFenceService(
         new AuthAdmissionCancellationService(bounded),
         authority,
         { global: c.budgets.fenceGlobal, perCaller: c.budgets.fencePerCaller },
       ).cancel(Object.freeze({}));
+      assertCurrent(); // Late confirmed writes remain uncertain to this caller.
+      return result;
     })();
     // Client-facing replay timeout must not free its still-running DB work.
     // Keep slot release separate from the response so the 2s replay deadline
@@ -178,6 +182,6 @@ export class RecoveryRuntimeService {
     void work.then(release, release);
     // Timeout does not claim rollback. The slot remains held until underlying
     // work settles; late outcomes cannot trigger a replacement or auto-retry.
-    return deadline(work, end - Date.now());
+    return deadline(work, budget.remainingMs());
   }
 }

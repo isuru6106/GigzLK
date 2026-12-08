@@ -1414,8 +1414,12 @@ async function main() {
         await Promise.allSettled([...rolePools.values()].map(p=>p.end()));
       }
     });
+    // JNP-CANCEL-01 parameters are confined to the disposable E6 composition.
+    const jnpConfig=parseRecoveryConfig({...runtimeConfig,budgets:{...runtimeConfig.budgets,
+      overallMs:6500,maxWaitMs:250,transactionMs:1500,statementMs:750,lockMs:250,
+      maxInFlight:1,maxGrantAgeMs:30000}});
     await require('./recovery-restricted-role-checks.cjs')({pool,database,url,check,rejected,fixture,fenceBinding,
-      config:runtimeConfig,serviceProof,path:recoveryPath});
+      config:jnpConfig,serviceProof,path:recoveryPath});
     await check('recovery readiness accepts origin/always triggers and rejects replica-only, disabled and replica-session modes',async()=>{
       const original=(await pool.query(`SELECT tgenabled FROM pg_trigger WHERE tgrelid='"AuthAdmissionReservation"'::regclass AND tgname='auth_admission_reservation_fenced'`)).rows[0].tgenabled;
       const commands={O:'ENABLE',A:'ENABLE ALWAYS',R:'ENABLE REPLICA',D:'DISABLE'};

@@ -5,6 +5,7 @@ import { parseRecoveryConfig } from './recovery-config';
 import { RecoveryGrantStore, RecoveryRestoreAuthority } from './recovery-store';
 import { RecoveryRuntimeService } from './recovery-runtime.service';
 import { RECOVERY_CANCEL_PATH } from './recovery-wire';
+import type { RecoveryDeadline } from './recovery-deadline';
 
 describe('recovery deadline and concurrency behavior', () => {
   const pair = generateKeyPairSync('rsa', { modulusLength: 2048 }),
@@ -188,5 +189,26 @@ describe('recovery deadline and concurrency behavior', () => {
     ).rejects.toMatchObject({ response: { code: 'AUTH_UNAVAILABLE' } });
     expect(consume).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
+  });
+  it('wall-clock rollback cannot extend a pending receiver request', async () => {
+    let release!: (value: null) => void;
+    read.mockReturnValueOnce(
+      new Promise<null>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const service = runtime();
+    const pending = dispatch(service).catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(0);
+    jest.setSystemTime(Date.now() - 3600000);
+    await jest.advanceTimersByTimeAsync(15000);
+    expect(await pending).toMatchObject({
+      response: { code: 'AUTH_UNAVAILABLE' },
+    });
+    const call = read.mock.calls[0] as unknown[];
+    const budget = call[2] as RecoveryDeadline;
+    expect(() => budget.remainingMs()).toThrow();
+    release(null);
+    await jest.advanceTimersByTimeAsync(0);
   });
 });
