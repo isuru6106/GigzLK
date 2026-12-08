@@ -108,6 +108,62 @@ starts Member 1's coordinator before preflight and preserves the frozen business
 claim with a new invocation identity. Operation keys use a digest of the binding
 plus fixture stage, not credentials.
 
+### P2 identity and independent audience corrections
+
+`identity.mjs` derives `JNP-BINDING-V2` business identity with purpose-separated
+SHA-256 over canonical, allowlisted **immutable AdmissionBinding fields** from
+#294: callerIssuer, serviceAudience, application, contextBinding, operationId,
+bffEpoch, selectionGeneration, operationFence and the original admission's
+namespaceId/epoch/attemptComponent. `operationFence` and `selectionGeneration`
+are persisted original-operation fields; they are NOT the changing worker
+`Claim.fence`. Job ID, worker lease/fence, grant and invocation do not enter the
+stable business hash. Their exact historical values remain in ticket ownership.
+
+SQLite now guards the stable business key across ALL unresolved stages/domains,
+in the same serialized transaction as entry; the existing operation guard is also
+preserved. A new worker or lease cannot bypass an earlier active/uncertain read by
+entering `complete` under a different stage key. Confirmed settlement removes that
+guard, permitting the next operation only when its existing contract authorization
+and SQL lease/fence predicates also pass. Historical rows/associations are never
+rebound. Retained reconciliation requires the exact original job/worker fence,
+invocation, scope and entry plus fresh independent operator proof; a newer worker
+must not reconcile an old ticket by substituting its new lease. A fresh operator
+can reconstruct the historical owner from the retained metadata without reusing
+expired invocation/grant authority.
+
+The composition requires an explicit server-only `audiencePolicy`, snapshotted
+before asynchronous invocation work. It has two independent paths:
+
+| Path | Trusted expectation and membership source |
+|---|---|
+| `audiencePolicy.bff.expectedAudience` | Match original `bffBinding.serviceAudience`, plus a matching `callerIssuer/serviceAudience` in `audiencePolicy.bff.registrations` (Member 1's original BFF registration metadata). |
+| `audiencePolicy.recoveryWorker.expectedAudience` | Match `workerGrant.serviceAudience`, plus matching issuer/subject/audience/grantIssuer in `audiencePolicy.recoveryWorker.registrations` (Member 2's RecoveryRegistration metadata). Require existing POST path, CANCEL_LOGIN, EXACT_ADMISSION and INDEPENDENT_WORKER restrictions. |
+
+These expectations must come from independently reviewed server configuration,
+never from the claim/grant being checked. Missing/malformed expectations, empty
+registries, unregistered audiences/callers/workers, wrong action/version/resource
+or a mismatch deny. The two audiences may be different; they are never compared
+to each other as an authorization condition. Registry membership does not provision
+anything or replace Auth signature/current-grant checks. The tests use only labelled
+`test/support/registrations.ts` synthetic snapshots with DISTINCT audiences. No
+production registration/key or new environment switch is added.
+
+### Persisted test-state compatibility
+
+New stores record `fence_format=JNP-BINDING-V2`. Opening a pre-format/old-key store
+fails closed BEFORE schema/PRAGMA writes, including with bootstrap requested.
+There is no silent migration, deletion, rekeying or release of uncertain evidence.
+The regression checks that rejected old-file bytes are unchanged.
+
+For an explicit disposable-state replacement: stop only the identified old
+experiment; retain its application cluster AND SQLite/WAL evidence together;
+reconcile it with its historical owner/previous reviewed tooling where possible.
+Create an entirely NEW owned disposable application cluster and authority file
+with a new marker/identities. Do not copy old operations into an empty V2 authority
+or attach an old application snapshot to it. Old unresolved evidence stays retained;
+starting a new empty fixture does not settle or authorize reuse of the old one.
+This repository adds no automatic reset/deletion or production migration.
+
 Option 1 sequential targets are 500 preflight + 1000 transport + 6500 Auth +
 1000 validation + 1000 completion + 1000 failure/response reserve = **11000 ms**.
 Each transaction is nested within the minimum applicable phase/permit budget.

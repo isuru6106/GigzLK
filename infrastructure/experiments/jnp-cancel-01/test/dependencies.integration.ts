@@ -7,15 +7,16 @@ import { tmpdir } from 'node:os';
 // @ts-expect-error The additive bridge consumes dependency exports only in the combined worktree.
 import { loadMemberHooks, createExperimentInvocation, inventoryWithMember1 } from '../src/composition.mjs';
 import { ExperimentFence } from '../src/fence.ts';
+import { SYNTHETIC_AUDIENCE_POLICY } from './support/registrations.ts';
 const hooks = await loadMemberHooks();
-const claim = { jobId: 'job1', fence: 1, binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:recovery',
+const claim = { jobId: 'job1', fence: 1, binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:bff-service',
   application: 'MARKETPLACE', contextBinding: 'context1', operationId: 'operation1', bffEpoch: 'bff-epoch1', selectionGeneration: 0, operationFence: 0,
   admission: { namespaceId: '00000000-0000-4000-8000-000000000001', epoch: '00000000-0000-4000-8000-000000000002', attemptComponent: '00000000-0000-4000-8000-000000000003' } } };
 test('combined dependency profile, receiver markers and fixture hooks retain original identity', async () => {
   let time = 0;
   const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-combined-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
   const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
-    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => time }, hooks);
   assert.equal(invocation.domainAttachmentReady, false);
   await invocation.coordinator.preflight(async (budget: { remainingMs(): number }) => { assert.equal(budget.remainingMs(), 500); time = 10; });
   await invocation.coordinator.exchange(async (receiver: { requestBodyReceived(): unknown; applicationStarted(): { remainingMs(): number }; applicationFinished(): unknown }) => {
@@ -32,7 +33,7 @@ test('observation expiry and local promise settlement cannot release an unresolv
   let time = 0;
   const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-combined-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
   const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
-    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => time }, hooks);
   await assert.rejects(invocation.fixtureTransaction('auth-cancel', { remainingMs: () => 6500 }, async () => ({
     async query(sql: string) { if (sql === 'COMMIT') throw Error('lost ack'); return { command: sql, rows: [] }; }, release() {},
   }), async () => {}));
@@ -58,12 +59,13 @@ test('actual Auth lifecycle export binds entry, validation, known settlement and
   let time = 0;
   const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-auth-hooks-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
   const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
-    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => time }, hooks);
   const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
     grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
   const bound = invocation.bindAuthLifecycle(grant, { remainingMs: () => 6500 }, {
     assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('not required'); },
   });
+  assert.notEqual(grant.serviceAudience, claim.binding.serviceAudience);
   bound.lifecycle.enterTransaction();
   const entry = fence.unresolved()[0], association = fence.entryContext(entry);
   assert.equal(association!.authOperationId, bound.lifecycle.context.operationId);
@@ -73,11 +75,66 @@ test('actual Auth lifecycle export binds entry, validation, known settlement and
   assert.throws(() => bound.afterCommit()); assert.equal(fence.unresolved().length, 0);
   assert.equal(bound.domainAttachmentReady, false); invocation.coordinator.failClosed(); fence.close();
 });
+test('actual lifecycle contracts reject cross-stage lease takeover and preserve original historical ownership', async () => {
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-p2-dependency-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => 0, true);
+  const proof = Object.freeze({ authorizedOriginalLookup: true });
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {},
+    async reconcileAuthority(association: { ownerFence: number }, _entry: unknown, received: unknown) {
+      assert.equal(association.ownerFence, 1); assert.equal(received, proof); return { kind: 'COMMIT_CONFIRMED', evidenceId: 'original:lookup' };
+    } };
+  const config = { experiment: 'JNP-CANCEL-01', disposableVerification: true, activation: false,
+    fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, now: () => 0 };
+  const oldInvocation = createExperimentInvocation({ ...config, claim }, hooks);
+  const renewedClaim = { ...claim, fence: 2 };
+  const renewedInvocation = createExperimentInvocation({ ...config, claim: renewedClaim }, hooks);
+  const old = oldInvocation.lifecycleAdapters({ remainingMs: () => 6500 }, authority);
+  const renewed = renewedInvocation.lifecycleAdapters({ remainingMs: () => 6500 }, authority);
+  assert.equal(old.businessKey, renewed.businessKey);
+  const first = old.bffPort.enterTransaction({ operation: 'current', binding: claim.binding, claim });
+  const entry = fence.unresolved()[0], historical = fence.entryContext(entry);
+  const next = { operation: 'complete', binding: renewedClaim.binding, claim: renewedClaim };
+  assert.throws(() => renewed.bffPort.enterTransaction(next));
+  first.beforeCommit(); first.uncertain(); assert.throws(() => renewed.bffPort.enterTransaction(next));
+  await assert.rejects(renewed.reconcileRetained(entry, proof));
+  assert.deepEqual(fence.entryContext(entry), historical);
+  await old.reconcileRetained(entry, proof); renewed.bffPort.enterTransaction(next).settleTransaction('NOT_STARTED');
+  assert.deepEqual(fence.entryContext(entry), historical);
+  oldInvocation.coordinator.failClosed(); renewedInvocation.coordinator.failClosed(); fence.close();
+});
+test('actual Auth binder and owner reject unregistered worker audiences and preserve grant/resource checks', () => {
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-p2-audience-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => 0, true);
+  const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true, activation: false,
+    fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => 0 }, hooks);
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('unavailable'); } };
+  const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
+    grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
+  for (const changed of [{ serviceAudience: undefined }, { serviceAudience: '' }, { serviceAudience: ' bad ' },
+    { serviceAudience: 'urn:unregistered' }, { serviceAudience: claim.binding.serviceAudience }, { action: 'RELEASE_PAYMENT' },
+    { grantVersion: 0 }, { workerIssuer: 'urn:unregistered' }]) {
+    assert.throws(() => invocation.bindAuthLifecycle({ ...grant, ...changed }, { remainingMs: () => 6500 }, authority).lifecycle.enterTransaction());
+  }
+  const owner = invocation.lifecycleAdapters({ remainingMs: () => 6500 }, authority);
+  const wrongScope = hooks.bindRecoveryLifecycle({ binding: { ...owner.authReference, contextBinding: 'different-resource' },
+    grant, invocationId: 'wrong-scope', ownerFence: 1 }, owner.authPort);
+  assert.throws(() => wrongScope.enterTransaction()); assert.equal(fence.unresolved().length, 0);
+  invocation.coordinator.failClosed(); fence.close();
+});
+test('actual BFF coordinator claim cannot supply its own audience registration expectations', () => {
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-p2-bff-audience-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => 0, true);
+  const config = { experiment: 'JNP-CANCEL-01', disposableVerification: true, activation: false,
+    fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, now: () => 0 };
+  for (const serviceAudience of [undefined, '', ' bad ', 'urn:unregistered', 'urn:test:recovery']) {
+    assert.throws(() => createExperimentInvocation({ ...config, claim: { ...claim, binding: { ...claim.binding, serviceAudience } } }, hooks));
+  }
+  assert.throws(() => createExperimentInvocation({ ...config, claim, audiencePolicy: undefined }, hooks));
+  const unregistered = { ...SYNTHETIC_AUDIENCE_POLICY, bff: { expectedAudience: claim.binding.serviceAudience, registrations: [] } };
+  assert.throws(() => createExperimentInvocation({ ...config, claim, audiencePolicy: unregistered }, hooks)); fence.close();
+});
 test('actual Auth reconciliation retains original business key independently of fresh grant and invocation', async () => {
   let time = 0;
   const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-auth-hooks-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
   const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
-    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, claim, now: () => time }, hooks);
   const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
     grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
   const proof = Object.freeze({ currentOperator: 'synthetic' });

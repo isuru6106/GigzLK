@@ -18,6 +18,7 @@ export async function protectedTransaction<T>(options: {
   acquire(): Promise<Pick<PoolClient, 'query' | 'release'>>;
   run(hooks: TransactionHooks): Promise<T>;
   now?: () => number;
+  association?: Readonly<Record<string, unknown>>;
 }): Promise<T> {
   const { fence, permit, phase, settlementMarginMs: margin } = options;
   if (!Number.isSafeInteger(margin) || margin < 1 || margin >= 1000) throw Error('Measured settlement margin required');
@@ -30,7 +31,7 @@ export async function protectedTransaction<T>(options: {
   const initial = effective(); // Admission, before the fence/DB work.
   if (initial <= 0) throw Error('No authorized transaction budget');
   const end = now() + initial;
-  const entry = fence.enterTransaction(permit); // Durable entry before acquisition/BEGIN.
+  const entry = fence.enterTransaction(permit, options.association); // Durable entry before acquisition/BEGIN.
   let client: Awaited<ReturnType<typeof options.acquire>> | undefined;
   let submitted = false, began = false, settled = false, acquisitionFailed = false;
   const check = () => {

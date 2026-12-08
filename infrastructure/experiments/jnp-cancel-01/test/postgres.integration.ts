@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool, type PoolConfig, type PoolClient } from 'pg';
 import { ExperimentFence } from '../src/fence.ts';
+import { SYNTHETIC_AUDIENCE_POLICY } from './support/registrations.ts';
 import { protectedTransaction, Unconfirmed } from '../src/transaction.ts';
 // @ts-expect-error Combined-only bridge intentionally has no parallel dependency declarations.
 import { loadMemberHooks, inventoryWithMember1 } from '../src/composition.mjs';
@@ -153,7 +154,7 @@ test('complete registered runtime pool inventory, configured versus sampled tota
 async function domainFixture(suffix: string, callbacks: Record<string, unknown> = {}) {
   const hooks = await loadMemberHooks();
   const original = { jobId: `00000000-0000-4000-8000-${suffix.padStart(12, '0')}`, fence: 1,
-    binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:recovery', application: 'MARKETPLACE',
+    binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:bff-service', application: 'MARKETPLACE',
       contextBinding: 'domain-' + suffix, operationId: 'business-' + suffix, bffEpoch: 'bff-epoch1', selectionGeneration: 0, operationFence: 0,
       admission: { namespaceId: '00000000-0000-4000-8000-000000000001', epoch: '00000000-0000-4000-8000-000000000002', attemptComponent: '00000000-0000-4000-8000-000000000003' } } };
   const { admission, ...pre } = original.binding;
@@ -164,7 +165,7 @@ async function domainFixture(suffix: string, callbacks: Record<string, unknown> 
   await pools.bff.query(`UPDATE bff_admission_custody SET disabled_at=clock_timestamp(),deleted_at=clock_timestamp(),
     lease_fence=1,lease_until=clock_timestamp()+interval '1 minute' WHERE caller_issuer=$1 AND context_binding=$2`, [pre.callerIssuer, pre.contextBinding]);
   const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('No operator authority'); }, ...callbacks };
-  const owner = createLifecycleAdapters({ ...authority, original, fence, epoch: 'epoch1', settlementMarginMs: 100,
+  const owner = createLifecycleAdapters({ ...authority, original, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, fence, epoch: 'epoch1', settlementMarginMs: 100,
     phase: { remainingMs: () => 6500 }, now: () => time });
   const budgets = { acquireMs: 1000, transactionMs: 4000, statementMs: 1000, lockMs: 400, leaseMs: 60000, maxInFlight: 1 };
   const restore = { assertCurrent(epoch: string) { assert.equal(epoch, 'bff-epoch1'); } }; // Explicit synthetic fixture authority.
@@ -212,4 +213,33 @@ test('actual restricted BFF lost COMMIT ACK holds journal and local capacity unt
   await f.owner.reconcileRetained(entry, proof); assert.equal(fence.unresolved().length, 0);
   // #294 intentionally has no local quarantine-release API. Do not mutate private counters.
   assert.equal(store.capacity().inFlight, 1); assert.equal(store.capacity().quarantined, 1);
+});
+test('real BFF newer lease cannot cross an uncertain stage; only exact historical reconciliation permits next progress', { skip: !config.combined }, async () => {
+  const proof = Object.freeze({ originalOperator: true }); let acknowledged = false;
+  const f = await domainFixture('104', { async reconcileAuthority(association: { ownerFence: number }, _entry: unknown, received: unknown) {
+    assert.equal(received, proof); assert.equal(acknowledged, true); assert.equal(association.ownerFence, 1);
+    return { kind: 'COMMIT_CONFIRMED', evidenceId: 'old-read-commit:104' };
+  } });
+  const droppingPool = { options: pools.bff.options, async connect() {
+    const client = await pools.bff.connect();
+    return { async query(sql: string, values?: unknown[]) { const result = await client.query(sql, values);
+      if (sql === 'COMMIT') { acknowledged = result.command === 'COMMIT'; throw Error('synthetic lost read-COMMIT ACK'); } return result; },
+    release(destroy?: boolean) { client.release(destroy); } };
+  } };
+  const oldStore = new f.hooks.PostgresAdmissionCustody(droppingPool, f.budgets, f.restore, f.owner.bffPort);
+  assert.equal(await oldStore.isCurrentClaim(f.original), false);
+  const entry = fence.unresolved()[0], historical = fence.entryContext(entry);
+  await pools.bff.query("UPDATE bff_admission_custody SET lease_fence=2,lease_until=clock_timestamp()+interval '1 minute' WHERE context_binding=$1", [f.original.binding.contextBinding]);
+  const renewed = { ...f.original, fence: 2 };
+  const owner = createLifecycleAdapters({ original: renewed, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY, fence, epoch: 'epoch1',
+    settlementMarginMs: 100, phase: { remainingMs: () => 6500 }, now: () => time,
+    assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('new lease is not original ownership'); } });
+  assert.equal(owner.businessKey, f.owner.businessKey);
+  const nextStore = new f.hooks.PostgresAdmissionCustody(pools.bff, f.budgets, f.restore, owner.bffPort);
+  assert.equal(await nextStore.complete(renewed, f.confirmation), false);
+  await assert.rejects(owner.reconcileRetained(entry, proof)); assert.deepEqual(fence.entryContext(entry), historical);
+  assert.equal(oldStore.capacity().quarantined, 1); assert.equal(fence.unresolved().length, 1);
+  await f.owner.reconcileRetained(entry, proof);
+  assert.equal(await nextStore.isCurrentClaim(renewed), true); assert.equal(await nextStore.complete(renewed, f.confirmation), true);
+  assert.deepEqual(fence.entryContext(entry), historical); assert.equal(fence.unresolved().length, 0);
 });

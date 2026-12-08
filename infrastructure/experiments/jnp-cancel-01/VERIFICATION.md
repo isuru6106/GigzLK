@@ -1,37 +1,39 @@
 # Observed verification — 8 December 2026
 
 Feature: `feat/member4-jnp-cancel-01-wiring`, base
-`eaae90f6b8f57d72ecf5b65737b7065daf1e0476`; the previous fixture increment is
-`f10fe56bd7accf9c7073b89def8276afd8553f85` in Draft PR #295. This record accompanies
-the lifecycle-binding follow-up; it does not approve activation.
+`eaae90f6b8f57d72ecf5b65737b7065daf1e0476`; reviewed parent is
+`79b4386c31054792464381e9e6e06db5ab98537f` in Draft PR #295. This record accompanies
+the P2 stable-identity and independent-audience corrections, not activation.
 
-New combined worktree: `build/member4-jnp-hooks-verification`, branch
-`test/member4-jnp-hooks-verification`, HEAD remains `f10fe56` with an uncommitted
+New combined worktree: `build/member4-jnp-p2-verification`, branch
+`test/member4-jnp-p2-verification`, HEAD remains `79b4386` with an uncommitted
 no-commit merge of exact #293 `a3f81b0c952b5c05ab4273f47e656481d8c3a583` and #294
 `f1eead3c2885d3de4c23c821f81e194572a63f0f`. Member 4 updates are a separate overlay;
 dependency changes are not present in the feature branch. All earlier worktrees,
-including `member4-jnp-cancel-01-composition`, remain untouched.
+including both earlier composition/hook-verification worktrees, remain untouched.
+Fetched PR metadata confirms both dependency heads remain those exact revisions;
+no upgrade or dependency commit is included in the Member 4 feature branch.
 
 | Directory | Exact command | Result |
 |---|---|---|
 | Feature experiment | `npm run typecheck` | Pass |
 | Feature experiment | `npm run lint` | Pass |
-| Feature experiment | `npm test` | 22 passed, 0 failed/skipped |
+| Feature experiment | `npm test` | 29 passed, 0 failed/skipped |
 | Feature experiment | `npm ls --depth=0` | Pass; no invalid/missing peer dependencies |
-| Combined experiment | `npm run test:dependencies` | 6 passed, 0 failed/skipped |
-| Combined experiment | `npm run test:postgres -- --dependencies` | 11 passed, 0 failed/skipped, real owned PostgreSQL 17 |
+| Combined experiment | `npm run test:dependencies` | 9 passed, 0 failed/skipped |
+| Combined experiment | `npm run test:postgres -- --dependencies` | 12 passed, 0 failed/skipped, real owned PostgreSQL 17 |
 | Combined experiment | `npm run typecheck` / `npm run lint` | Pass |
 | Combined Auth | `npm run build` | Pass after Prisma generation |
-| Combined Auth | `npm test -- --runInBand recovery-lifecycle recovery-deadline auth-admission-cancellation` | 3 suites, 29 tests passed |
-| Combined Marketplace | `npm run test:bff` | 85 passed, 0 failed/skipped |
-| Combined Marketplace | `npm run typecheck` | Pass |
-| Combined Marketplace | `npm run lint` | Pass |
+| Feature / staged fix | `git diff --check` / `git diff --cached --check` | Pass |
+
+The previous increment's 29 targeted Auth and 85 BFF regression results remain
+historical evidence, not reruns claimed here. Dependency code did not change.
 
 Auth generation used a synthetic build-only loopback URL on port 1, not a live
 connection or migration. PostgreSQL verification used only the runner-owned fresh
 cluster. The final run stopped its cluster and retained its files in the OS temporary
-directory `gigzlk-jnp-cancel-01-szyR4O`, outside Git (the earlier successful
-`gigzlk-jnp-cancel-01-riBd48` run is also retained). No generated reports, private
+directory `gigzlk-jnp-cancel-01-y0kfi1`, outside Git. All previous stores remain
+retained; none was migrated, reset or deleted. No generated reports, private
 data, credentials, database files or fitted artifacts are included here.
 
 Earlier failures were not passes: incompatible initial TypeScript peer selection
@@ -39,14 +41,38 @@ was corrected to 5.7.3; concurrent dependency installation exhausted host resour
 sandbox restrictions blocked embedded PostgreSQL user lookup and Prisma cache access;
 Auth first lacked generated Prisma types; a fixture incorrectly reset its synthetic
 monotonic clock; the dependency bridge initially passed a URL to CommonJS require.
-Those are historical fixture setup failures, not new lifecycle-binding test results.
+Those are historical fixture setup failures, not P2 follow-up test results.
 The earlier 872-unit/86-HTTP Auth regression run applied to the previous dependency
-composition; it is not claimed as rerun against these revisions. Current targeted
-results are listed above. Scripts do not classify unavailable integration as passing.
+composition; it is not claimed as rerun for this fix. Current results are listed
+above. Scripts do not classify unavailable integration as passing.
+
+## P2 regression evidence
+
+- The stable business hash is derived only from canonical, allowlisted immutable
+  #294 AdmissionBinding fields. Top-level Claim.fence, job/worker/grant/invocation
+  evidence is excluded. The persisted original binding's operationFence and
+  selectionGeneration remain part of immutable business scope.
+- A transactional V2 business guard blocks ALL unresolved stages for that binding,
+  including after worker lease advancement. The previous per-operation guard is
+  retained too. Historical worker/fence/scope metadata is never rewritten.
+- Unit and actual-export compatibility cases reject newer-worker, wrong-owner and
+  wrong-scope settlement/reconciliation. The real PostgreSQL test advances the
+  BFF lease from 1 to 2 while the old read-COMMIT acknowledgement is uncertain;
+  next-stage completion is denied until exact historical operator reconciliation.
+  The correct new lease may then progress under unchanged SQL predicates.
+- Explicit server-only BFF and recovery-worker expected audiences and independent
+  registration snapshots are mandatory. Tests use DISTINCT synthetic audiences;
+  actual #293 bindRecoveryLifecycle entry succeeds without equating them. Wrong,
+  unregistered, malformed, empty or missing audiences/configuration deny. Existing
+  action, grant/version, registered worker identity, caller and resource checks remain.
+- Old pre-version stores are rejected even if bootstrap is requested. A regression
+  compares old-file bytes before/after rejection and preserves uncertain evidence.
+  README documents explicit fresh-disposable-pair replacement; there is no silent
+  uncertain-key migration or deletion.
 
 ## Evidence limits and remaining requirements
 
-- The eleven PostgreSQL tests authenticate restricted BFF/Auth/revoker/provisioner
+- The twelve PostgreSQL tests authenticate restricted BFF/Auth/revoker/provisioner
   simultaneously, check intended SQLSTATE 42501 failures, verify real transaction
   rollback/commit/lock waits and inject acknowledgement loss **after actual database
   settlement**. The fixture operator observes that injected ground truth. This is
@@ -100,7 +126,7 @@ Full domain attachment remains blocked on the Auth SQL-driver pre-COMMIT adapter
 and joint verification; the fixture is not a production protected authority or
 activation path. See README's stage-by-stage binding table.
 
-Validation: 22 unit + 6 dependency + 11 real-PostgreSQL tests passed;
-Auth build/29 targeted tests and Marketplace 85 BFF/typecheck/lint passed. Default-deny
+Validation: 29 unit + 9 dependency + 12 real-PostgreSQL tests passed;
+Auth build, experiment typecheck/lint/dependency and whitespace checks passed. Default-deny
 providers are unchanged. Independent authority, measured margins/capacity, complete
 domain joint verification and explicit activation approval remain separate.

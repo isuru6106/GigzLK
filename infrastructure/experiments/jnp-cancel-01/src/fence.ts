@@ -27,14 +27,24 @@ export class ExperimentFence {
   private last = -Infinity;
   constructor(file: string, namespace: string, epoch: string, now: () => number = () => performance.now(), bootstrapNewDisposable = false) {
     if (!isAbsolute(file) || !label(namespace) || !label(epoch) || (!existsSync(file) && !bootstrapNewDisposable)) throw deny();
+    if (existsSync(file)) {
+      const probe = new DatabaseSync(file, { readOnly: true });
+      try {
+        const format = probe.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='fence_format'").get();
+        if (!format || probe.prepare('SELECT version FROM fence_format WHERE id=1').get()?.version !== 'JNP-BINDING-V2')
+          throw Error('Legacy JNP fence state: retain evidence and create a separately owned fresh disposable fixture');
+      } finally { probe.close(); }
+    }
     this.now = now;
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA busy_timeout=0; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS authority(id INTEGER PRIMARY KEY CHECK(id=1), namespace TEXT NOT NULL, epoch TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS epochs(epoch TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS fence_format(id INTEGER PRIMARY KEY CHECK(id=1), version TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS entries(operationId TEXT NOT NULL, invocationId TEXT NOT NULL, ownerFence INTEGER NOT NULL,
         permitId TEXT NOT NULL UNIQUE, epoch TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('ACTIVE','UNCERTAIN','SETTLED')),
-        outcome TEXT, evidenceId TEXT, PRIMARY KEY(operationId,invocationId,ownerFence));
+        outcome TEXT, evidenceId TEXT, guardKey TEXT NOT NULL, PRIMARY KEY(operationId,invocationId,ownerFence));
+      CREATE UNIQUE INDEX IF NOT EXISTS unresolved_business_guard ON entries(guardKey) WHERE state!='SETTLED';
       CREATE TABLE IF NOT EXISTS entry_context(permitId TEXT PRIMARY KEY REFERENCES entries(permitId), association TEXT NOT NULL);`);
     try {
       this.atomic(() => {
@@ -42,6 +52,7 @@ export class ExperimentFence {
         if (!row) {
           if (!bootstrapNewDisposable) throw deny();
           this.db.prepare('INSERT INTO authority VALUES(1,?,?)').run(namespace, epoch); this.db.prepare('INSERT INTO epochs VALUES(?)').run(epoch);
+          this.db.prepare('INSERT INTO fence_format VALUES(1,?)').run('JNP-BINDING-V2');
         }
         else if (row.namespace !== namespace || row.epoch !== epoch) throw deny();
       });
@@ -73,13 +84,16 @@ export class ExperimentFence {
   enterTransaction(permit: Permit, association?: Readonly<Record<string, unknown>>): Entry {
     const encoded = association === undefined ? undefined : JSON.stringify(association);
     if (encoded !== undefined && (typeof encoded !== 'string' || encoded.length > 16384)) throw deny();
+    if (association !== undefined && (association.identityFormat !== 'JNP-BINDING-V2' ||
+        typeof association.businessKey !== 'string' || !/^[a-f0-9]{64}$/.test(association.businessKey))) throw deny();
+    const guard = association === undefined ? 'operation:' + permit.operationId : 'business:' + association.businessKey;
     return this.atomic(() => {
       this.remainingMs(permit);
       if (Number(this.db.prepare("SELECT count(*) AS n FROM entries WHERE state!='SETTLED'").get()!.n) >= 2) throw deny();
       // One unresolved invocation per business operation; restarting never clears it.
-      if (this.db.prepare("SELECT 1 FROM entries WHERE operationId=? AND state!='SETTLED'").get(permit.operationId)) throw deny();
-      this.db.prepare("INSERT INTO entries VALUES(?,?,?,?,?,'ACTIVE',NULL,NULL)")
-        .run(permit.operationId, permit.invocationId, permit.ownerFence, permit.permitId, permit.epoch);
+      if (this.db.prepare("SELECT 1 FROM entries WHERE (guardKey=? OR operationId=?) AND state!='SETTLED'").get(guard, permit.operationId)) throw deny();
+      this.db.prepare("INSERT INTO entries VALUES(?,?,?,?,?,'ACTIVE',NULL,NULL,?)")
+        .run(permit.operationId, permit.invocationId, permit.ownerFence, permit.permitId, permit.epoch, guard);
       if (encoded !== undefined) this.db.prepare('INSERT INTO entry_context VALUES(?,?)').run(permit.permitId, encoded);
       const entry: Entry = Object.freeze({ operationId: permit.operationId, invocationId: permit.invocationId,
         ownerFence: permit.ownerFence, permitId: permit.permitId, epoch: permit.epoch, state: 'ACTIVE', outcome: null });

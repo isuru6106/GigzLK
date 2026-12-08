@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExperimentFence, type Entry } from '../src/fence.ts';
@@ -17,6 +18,15 @@ function fixture() {
   return { fence, file, set: (v: number) => { time = v; }, now: () => time };
 }
 const proof = Object.freeze({ kind: 'ROLLBACK_CONFIRMED' as const, evidenceId: 'confirmed:1' });
+test('old persisted key format fails closed without changing or deleting uncertain evidence', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'jnp-legacy-')), 'legacy.sqlite');
+  const old = new DatabaseSync(file);
+  old.exec("CREATE TABLE entries(operationId TEXT,state TEXT); INSERT INTO entries VALUES('old-worker-dependent-key','UNCERTAIN')"); old.close();
+  const before = readFileSync(file);
+  assert.throws(() => new ExperimentFence(file, 'JNP-CANCEL-01', 'epoch1'), /Legacy JNP fence state/);
+  assert.throws(() => new ExperimentFence(file, 'JNP-CANCEL-01', 'epoch1', () => 0, true), /Legacy JNP fence state/);
+  assert.deepEqual(readFileSync(file), before);
+});
 test('reconstruction never recreates missing authority without explicit disposable bootstrap', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'jnp-missing-')), 'missing.sqlite');
   assert.throws(() => new ExperimentFence(file, 'JNP-CANCEL-01', 'epoch1'));

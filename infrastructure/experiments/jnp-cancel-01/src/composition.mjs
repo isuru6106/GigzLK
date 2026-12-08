@@ -1,9 +1,10 @@
 // Explicit test composition. No application module imports this file.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { protectedTransaction } from './transaction.ts';
 import { createLifecycleAdapters } from './lifecycle-adapters.mjs';
+import { BUSINESS_KEY_FORMAT, stableBusinessIdentity, audiencePolicy } from './identity.mjs';
 
 export async function loadMemberHooks() {
   // Consume dependency files in place AFTER they are composed/merged. Never copy
@@ -27,7 +28,13 @@ export function createExperimentInvocation(configuration, hooks) {
       profile.total !== 11000 || profile.settlementObservation !== 4000) throw Error('Unexpected dependency profile');
   const coordinator = new hooks.JnpDeadline(configuration.claim, profile, configuration.now);
   const original = coordinator.claim;
-  const fingerprint = createHash('sha256').update(JSON.stringify(original.binding)).digest('hex');
+  let fingerprint, policy;
+  try {
+    fingerprint = stableBusinessIdentity(original.binding);
+    policy = audiencePolicy(configuration.audiencePolicy, original.binding);
+  } catch (error) { coordinator.failClosed(); throw error; }
+  const trustedAudiencePolicy = Object.freeze({ bff: Object.freeze({ expectedAudience: policy.bffAudience, registrations: policy.bffRegistrations }),
+    recoveryWorker: Object.freeze({ expectedAudience: policy.workerAudience, registrations: policy.workerRegistrations }) });
   const stages = new Set(['bff-claim', 'bff-disabled', 'auth-cancel', 'bff-complete']);
   const { fence, epoch, settlementMarginMs } = configuration;
   return Object.freeze({ coordinator, original,
@@ -35,13 +42,15 @@ export function createExperimentInvocation(configuration, hooks) {
       if (!stages.has(stage)) throw Error('Unsupported fixture transaction');
       const identity = { operationId: `${fingerprint}:${stage}`, invocationId: randomUUID(), ownerFence: original.fence };
       const permit = fence.issue(identity, epoch, 1000);
-      return protectedTransaction({ fence, permit, settlementMarginMs, phase, acquire, run, now: configuration.now });
+      return protectedTransaction({ fence, permit, settlementMarginMs, phase, acquire, run, now: configuration.now,
+        association: { identityFormat: BUSINESS_KEY_FORMAT, businessKey: fingerprint, domain: 'FIXTURE', original, stage,
+          invocationId: identity.invocationId, ownerFence: identity.ownerFence } });
     },
     lifecycleAdapters(phase, authority) {
-      return createLifecycleAdapters({ ...authority, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
+      return createLifecycleAdapters({ ...authority, audiencePolicy: trustedAudiencePolicy, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
     },
     bindAuthLifecycle(grant, phase, authority) {
-      const adapters = createLifecycleAdapters({ ...authority, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
+      const adapters = createLifecycleAdapters({ ...authority, audiencePolicy: trustedAudiencePolicy, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
       const lifecycle = hooks.bindRecoveryLifecycle({ binding: adapters.authReference, grant, invocationId: randomUUID(), ownerFence: original.fence }, adapters.authPort);
       return Object.freeze({ lifecycle, afterCommit: () => adapters.afterAuthCommit(lifecycle.context),
         reconcileRetained: adapters.reconcileRetained, domainAttachmentReady: false });
@@ -49,7 +58,7 @@ export function createExperimentInvocation(configuration, hooks) {
     settlementStatus() {
       // Neither pendingOperations()==0 nor a spent horizon is DB settlement proof.
       const unresolved = fence.unresolved().filter(entry => entry.operationId.startsWith(fingerprint + ':') ||
-        JSON.stringify(fence.entryContext(entry)?.original?.binding) === JSON.stringify(original.binding));
+        fence.entryContext(entry)?.businessKey === fingerprint);
       return Object.freeze({ unresolved: Object.freeze(unresolved),
         observationRemainingMs: coordinator.settlementObservationRemainingMs(),
         settled: unresolved.length === 0 });

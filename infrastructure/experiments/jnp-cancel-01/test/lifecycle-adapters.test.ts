@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { ExperimentFence } from '../src/fence.ts';
+import { SYNTHETIC_AUDIENCE_POLICY } from './support/registrations.ts';
 // @ts-expect-error Server-only JS bridge resolves dependency contracts at execution.
 import { createLifecycleAdapters } from '../src/lifecycle-adapters.mjs';
-const original = { jobId: 'job1', fence: 1, binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:recovery',
+const original = { jobId: 'job1', fence: 1, binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:bff-service',
   application: 'MARKETPLACE', contextBinding: 'context1', operationId: 'operation1', bffEpoch: 'bff-epoch1', selectionGeneration: 0, operationFence: 0,
   admission: { namespaceId: '00000000-0000-4000-8000-000000000001', epoch: '00000000-0000-4000-8000-000000000002', attemptComponent: '00000000-0000-4000-8000-000000000003' } } };
 const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
@@ -17,7 +18,7 @@ function fixture() {
   let time = 0;
   const fence = new ExperimentFence(file, 'JNP-CANCEL-01', 'epoch1', () => time, true);
   const proofCapability = Object.freeze({ testOperator: true });
-  const configuration = { fence, epoch: 'epoch1', settlementMarginMs: 100, original,
+  const configuration = { fence, epoch: 'epoch1', settlementMarginMs: 100, original, audiencePolicy: SYNTHETIC_AUDIENCE_POLICY,
     phase: { remainingMs: () => 6500 - time }, now: () => time,
     assertCurrentAuthority() {}, assertDisclosureAuthority() {},
     async reconcileAuthority(_association: unknown, _entry: unknown, proof: unknown) {
@@ -109,4 +110,79 @@ test('admission denies invalid phase and later phases cannot extend initial budg
   const owner = createLifecycleAdapters({ ...f.configuration, phase: { remainingMs: () => remaining } });
   const hooks = owner.bffPort.enterTransaction(bffContext()); remaining = 6500; f.set(100);
   assert.throws(() => hooks.afterRowLock()); hooks.settleTransaction('ROLLBACK_CONFIRMED'); f.fence.close();
+});
+test('stable binding ignores worker lease generations and job evidence but preserves immutable resource identity', () => {
+  const f = fixture();
+  const renewed = createLifecycleAdapters({ ...f.configuration, original: { ...original, jobId: 'worker-job2', fence: 7 } });
+  assert.equal(renewed.businessKey, f.owner.businessKey);
+  const other = createLifecycleAdapters({ ...f.configuration, original: { ...original,
+    binding: { ...original.binding, contextBinding: 'another-resource' } } });
+  assert.notEqual(other.businessKey, f.owner.businessKey);
+  const otherOperation = createLifecycleAdapters({ ...f.configuration, original: { ...original,
+    binding: { ...original.binding, operationFence: 1 } } });
+  assert.notEqual(otherOperation.businessKey, f.owner.businessKey); // Original immutable field, not Claim.fence.
+  f.fence.close();
+});
+test('new worker cannot take over an active or uncertain earlier stage or rebind historical reconciliation', async () => {
+  const f = fixture(), first = f.owner.bffPort.enterTransaction(bffContext());
+  const ticket = f.fence.unresolved()[0], historical = f.fence.entryContext(ticket);
+  const nextOriginal = { ...original, fence: 2 };
+  const next = createLifecycleAdapters({ ...f.configuration, original: nextOriginal });
+  const context = { operation: 'complete', binding: nextOriginal.binding, claim: nextOriginal };
+  assert.throws(() => next.bffPort.enterTransaction(context));
+  first.beforeCommit(); first.uncertain(); assert.throws(() => next.bffPort.enterTransaction(context));
+  await assert.rejects(next.reconcileRetained(ticket, f.proofCapability));
+  await assert.rejects(f.owner.reconcileRetained({ ...ticket, ownerFence: 2 }, f.proofCapability));
+  const wrongScope = createLifecycleAdapters({ ...f.configuration, original: { ...original,
+    binding: { ...original.binding, contextBinding: 'wrong-context' } } });
+  await assert.rejects(wrongScope.reconcileRetained(ticket, f.proofCapability));
+  assert.deepEqual(f.fence.entryContext(ticket), historical); assert.equal(ticket.ownerFence, 1);
+  await f.owner.reconcileRetained(ticket, f.proofCapability); // Explicit fresh operator authorizes exact OLD ownership.
+  const progress = next.bffPort.enterTransaction(context);
+  assert.equal(f.fence.unresolved()[0].ownerFence, 2);
+  assert.deepEqual(f.fence.entryContext(ticket), historical); // Never overwritten by the new owner.
+  assert.throws(() => first.settleTransaction('ROLLBACK_CONFIRMED'));
+  progress.settleTransaction('NOT_STARTED'); f.fence.close();
+});
+test('independently registered distinct BFF and worker audiences admit the Auth entry', () => {
+  const f = fixture(), c = authContext(f.owner);
+  assert.notEqual(c.grant.serviceAudience, original.binding.serviceAudience);
+  const ticket = f.owner.authPort.enterTransaction(c);
+  f.owner.authPort.settleTransaction(c, ticket, { kind: 'ROLLBACK_CONFIRMED', evidenceId: 'distinct-audiences:rollback' });
+  f.fence.close();
+});
+test('worker audience must be explicitly configured, registered, well formed and independently bound', () => {
+  const f = fixture(), c = authContext(f.owner);
+  for (const serviceAudience of [undefined, '', ' wrong ', 'bad\nvalue', 'MARKETPLACE', 'urn:test:unknown', original.binding.serviceAudience]) {
+    assert.throws(() => f.owner.authPort.enterTransaction({ ...c, grant: { ...grant, serviceAudience } }));
+  }
+  for (const recoveryWorker of [undefined, { ...SYNTHETIC_AUDIENCE_POLICY.recoveryWorker, expectedAudience: '' },
+    { ...SYNTHETIC_AUDIENCE_POLICY.recoveryWorker, expectedAudience: 'urn:test:unregistered' },
+    { ...SYNTHETIC_AUDIENCE_POLICY.recoveryWorker, registrations: [] }]) {
+    assert.throws(() => createLifecycleAdapters({ ...f.configuration, audiencePolicy: { ...SYNTHETIC_AUDIENCE_POLICY, recoveryWorker } }));
+  }
+  assert.equal(f.fence.unresolved().length, 0); f.fence.close();
+});
+test('BFF audience must match independent registered original caller and cannot default from its claim', () => {
+  const f = fixture();
+  assert.throws(() => createLifecycleAdapters({ ...f.configuration, audiencePolicy: undefined }));
+  for (const serviceAudience of [undefined, '', ' wrong ', 'bad\nvalue', 'ADMIN', 'urn:test:unknown', grant.serviceAudience]) {
+    assert.throws(() => createLifecycleAdapters({ ...f.configuration, original: { ...original, binding: { ...original.binding, serviceAudience } } }));
+  }
+  for (const bff of [undefined, { ...SYNTHETIC_AUDIENCE_POLICY.bff, expectedAudience: '' },
+    { ...SYNTHETIC_AUDIENCE_POLICY.bff, registrations: [] },
+    { ...SYNTHETIC_AUDIENCE_POLICY.bff, registrations: [{ callerIssuer: 'urn:other', serviceAudience: original.binding.serviceAudience }] }]) {
+    assert.throws(() => createLifecycleAdapters({ ...f.configuration, audiencePolicy: { ...SYNTHETIC_AUDIENCE_POLICY, bff } }));
+  }
+  f.fence.close();
+});
+test('audience separation preserves action, registered worker identity, grant version and exact resource checks', () => {
+  const f = fixture(), c = authContext(f.owner);
+  for (const changed of [{ action: 'RELEASE_PAYMENT' }, { workerIssuer: 'urn:unregistered' }, { workerSubject: 'unknown' },
+    { grantIssuer: 'urn:unregistered' }, { grantVersion: 0 }, { grantId: 'not-uuid' }]) {
+    assert.throws(() => f.owner.authPort.enterTransaction({ ...c, grant: { ...grant, ...changed } }));
+  }
+  assert.throws(() => f.owner.authPort.enterTransaction({ ...c, binding: { ...c.binding, attemptComponent: '00000000-0000-4000-8000-000000000099' } }));
+  assert.throws(() => f.owner.authPort.enterTransaction({ ...c, binding: { ...c.binding, callerIssuer: 'urn:other' } }));
+  f.fence.close();
 });
