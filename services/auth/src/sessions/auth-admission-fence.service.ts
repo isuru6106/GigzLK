@@ -8,6 +8,7 @@ import { admissionUnavailable } from './auth-admission-lock';
 import {
   AuthAdmissionCancellationService,
   type CancellationInput,
+  type AdmissionCancellationHooks,
 } from './auth-admission-cancellation.service';
 
 export type AdmissionFenceBinding = Readonly<
@@ -64,6 +65,7 @@ export class AuthAdmissionFenceService {
 
   async cancel(
     proof: unknown,
+    hooks?: AdmissionCancellationHooks,
   ): Promise<AdmissionFenceBinding & { status: 'AUTH_ADMISSION_CANCELLED' }> {
     try {
       const resolved = await this.authority.resolve(proof);
@@ -118,6 +120,7 @@ export class AuthAdmissionFenceService {
         binding,
         (tx) => this.authority.requireCancellation(binding, grant, tx),
         this.limits,
+        hooks,
       );
       return { ...binding, status: 'AUTH_ADMISSION_CANCELLED' };
     } catch (error) {

@@ -107,7 +107,8 @@ Actual control/attempt lock boundaries and cancellation writes invoke them. `loc
 also guards rollover writes. These checks never replace existing current-grant authorization.
 The mounted receiver does not automatically attach a lifecycle or claim physical-COMMIT coverage.
 
-**Remaining domain adapter blocker:** Prisma 7.10.1 callback return precedes engine COMMIT submission.
+**Historical blocker at a3f81b0** (see the [actual-driver follow-up](jnp-cancel-01-auth-driver-v1.md)):
+Prisma 7.10.1 callback return precedes engine COMMIT submission.
 The pg adapter's `commit()` method itself performs connection cleanup/release; intercepting that
 method alone is not the pre-SQL-COMMIT hook either. A reviewed command-boundary executor must invoke
 the port immediately before actual COMMIT, inspect authoritative command acknowledgement, retain
