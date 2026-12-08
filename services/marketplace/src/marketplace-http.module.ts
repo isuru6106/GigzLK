@@ -244,6 +244,14 @@ class ApplicationManagementController {
     return this.applications.listForJob(principal, jobId, limit, after);
   }
 
+  @Get('applications/:applicationId')
+  @Header('Cache-Control', 'no-store')
+  async read(@Req() request: IncomingMessage, @Param('applicationId') id: string, @Query() query: Record<string, unknown>) {
+    const principal = await authorizeWrite(request, this.access, this.authority, 'READ_APPLICATIONS');
+    if (Object.keys(query).length) throw new BadRequestException('Unexpected application query');
+    return this.applications.read(principal, id);
+  }
+
   @Post('applications/:applicationId/withdraw')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
