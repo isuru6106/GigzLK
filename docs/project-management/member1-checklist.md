@@ -1,5 +1,15 @@
 # Member 1 delivery checklist
 
+JNP proposal branch: `feat/member1-jnp-deadline`, baseline `eaae90f`.
+
+- [x] Proposed server-only phase/receiver hooks, corrected 11000ms profile and pool inventory.
+- [x] 77 unit/regression tests and 22 existing PostgreSQL/Auth groups passed.
+- [ ] Align Member 2/4 interfaces and bind real operation budgets/receiver instrumentation.
+- [ ] Verified settlement/fence/permit integration and complete measured pool catalog.
+- [ ] Explicit environment approval; normal runtime stays default-deny.
+
+See [JNP boundary proposal](../api/member1-jnp-boundary-hooks-v1.md).
+
 Latest follow-up: `feat/member1-durable-admission-recovery`, baseline `230f046`
 (verified #289 merge). See [durable cancellation scope](../api/member1-durable-admission-custody-v1.md).
 Implementation `b440e79`: [draft review PR #291](https://github.com/isuru6106/GigzLK/pull/291).

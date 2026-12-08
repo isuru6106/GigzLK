@@ -1,5 +1,13 @@
 # Marketplace BFF session/reference inventory v1
 
+JNP draft supplement, baseline `eaae90f`: proposed `JnpDeadline` snapshots only
+the original admission claim in server memory and emits identifier-free numeric
+timing samples. It adds no durable state, credential producer, retry identity or
+wire field. Inventory helpers report pool counters/configured limits, not URLs.
+Normal coordinator/adapter/store wiring remains unchanged; actual budget bindings,
+trusted receiver correlation and verified backend settlement await joint review.
+See [boundary-hook proposal](member1-jnp-boundary-hooks-v1.md).
+
 Restricted LOGIN supplement, based on PR #291 at `9d67439`: all BFF custody pools
 in the 22-group joint suite now authenticate directly as a non-owner LOGIN;
 `session_user=current_user` is checked on separate physical connections. Column

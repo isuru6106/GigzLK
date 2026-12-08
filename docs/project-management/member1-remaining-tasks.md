@@ -1,5 +1,13 @@
 # Member 1 remaining work
 
+JNP-CANCEL-01: proposed BFF deadline/receipt/application hooks and inventory are on
+`feat/member1-jnp-deadline` for joint review. The user selected a 1000ms reserve
+to correct the six-phase sum to 11000ms; 4000ms additional observation is not a
+capacity-release deadline. Remaining: frozen Member 2/4 contracts, real authority/
+SQL/transport budget bindings, trusted receiver correlation, complete pool catalog,
+verified backend settlement, permit margin/fence and explicit environment approval.
+No accepting composition or runtime unlock is implemented. [Proposal details](../api/member1-jnp-boundary-hooks-v1.md).
+
 Latest PR #291 follow-up, based on `9d67439`: every custody adapter pool in the
 22-group joint suite now authenticates directly as a separate restricted LOGIN.
 Owner-switched BFF evidence is superseded. Positive completion, lease row-wait

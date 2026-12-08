@@ -1,5 +1,44 @@
 # Member 1 progress
 
+## JNP-CANCEL-01 proposed boundary hooks — 8 December 2026
+
+- Confirmed Member 4's nomination for disposable test-only provisioning/key
+  custody and independent restore-fence ownership; production authority/unlock
+  remains unauthorized. Started clean at merged main `eaae90f`, with one worktree,
+  no stashes/untracked work and no applicable AGENTS.md. Preserved prior branch
+  and created `feat/member1-jnp-deadline` from origin/main; no unrelated branch moved.
+- Member 4 confirmed no frozen fence/instrumentation symbols or PR revision yet
+  and explicitly requested proposed server-only BFF hooks for joint alignment,
+  without new wire fields or an accepting composition.
+- Found and corrected the earlier arithmetic error: the original six allocations
+  summed to 12000ms. User chose counterproposal 1: keep 11000ms and reduce reserve
+  to 1000ms, retaining additional 4000ms observation. This is an unmeasured draft
+  for joint review, not activation approval. Invalid totals are rejected.
+- Added `jnp-deadline.ts`: explicit immutable budget profile/claim, monotonic
+  origin before preflight, remaining-budget/signal contexts, invocation-bound
+  body-receipt/application start/end markers, phase/overall caps and sanitized
+  frozen timing samples. Missing/late/out-of-order markers, concurrent reuse,
+  idle expiry or monotonic rollback deny. Local pending work remains observable
+  after timeout; observation expiry never establishes backend settlement.
+- Added `jnp-pool-inventory.ts`: counter-only PG snapshots, configured aggregate,
+  explicit missing observations, duplicate/invalid entry rejection and frozen
+  reports without URLs/credentials. Real BFF LOGIN pool test verifies two actual
+  borrowed connections; complete Auth/admin/shared pool registration remains a
+  composition requirement, not automatically discovered or measured here.
+- Twelve new synthetic clock/barrier groups bring unit/regression coverage to
+  **77 passing tests**. Existing **22 real PostgreSQL/Auth joint groups** pass;
+  those do not exercise the proposed coordinator phase policy or Member 4's new
+  fence. [Interface and evidence limits](../api/member1-jnp-boundary-hooks-v1.md).
+- Also passed local typecheck, zero-warning lint, production build, **12 browser/
+  default-deny checks** and whitespace checks. Client assets contain no new JNP
+  server-hook or synthetic-identity markers. Hosted results must be checked at
+  the published head; local fake-clock tests do not establish receiver enforcement.
+- Normal runtime/coordinator, HTTP wire/adapter, custody SQL/adapter, Auth source
+  and providers are unchanged. Remaining-budget bindings to real authority,
+  SQL/pool/transport ports, trusted receiver correlation, verified settlement and
+  permit-margin enforcement remain joint review/implementation dependencies.
+  No accepting composition, grants/keys, environment unlock or retirement added.
+
 ## Direct restricted BFF LOGIN follow-up — 8 December 2026
 
 - Started at clean `9d674396f2edb35f2419141e770b2628a8f21521` on PR #291's

@@ -15,6 +15,7 @@ import { MarketplaceAuth } from '../orchestrator.ts';
 import { createAdmissionCancellationAdapter, admissionCancellationPath } from '../admission-cancellation-adapter.ts';
 import { admissionReference, cancellationRegistration } from '../admission-recovery.ts';
 import { deniedDependencies } from '../denied.ts';
+import { collectPoolInventory, readPgPool } from '../jnp-pool-inventory.ts';
 import type { AdmissionBinding, AdmissionRecoveryAuthorization, Claim, Dependencies } from '../ports.ts';
 
 // Executed ONLY by run-durable-tests.mjs, which owns both fresh databases.
@@ -284,6 +285,10 @@ test('restricted BFF LOGIN authenticates directly on separate pooled connections
       assert.deepEqual((await client.query('SELECT current_schemas(false)::text[] AS schemas')).rows[0].schemas, ['pg_catalog', 'public']);
     }
     assert.equal(pids.size, 2, 'Both physical connections must authenticate as the restricted LOGIN');
+    const inventory = collectPoolInventory([{ id: 'custody-test', replica: 'bff-joint', kind: 'BFF',
+      configuredMax: p.options.max!, observed: readPgPool(p) }]);
+    assert.equal(inventory.configuredConnections, 4); assert.equal(inventory.observedConnections, 2);
+    assert.deepEqual(inventory.unobservedPools, []); // Only this registered pool, not whole-composition evidence.
   } finally { for (const client of clients) client.release(); }
 });
 
