@@ -66,7 +66,8 @@ export class RecoveryRuntimeService {
       const triggers = await tx.$queryRaw<
         { n: number }[]
       >`SELECT count(*)::integer AS n FROM pg_trigger WHERE tgrelid='"AuthAdmissionReservation"'::regclass
-        AND tgname='auth_admission_reservation_fenced' AND tgenabled<>'D'`;
+        AND tgname='auth_admission_reservation_fenced' AND tgenabled IN ('O','A')
+        AND current_setting('session_replication_role')='origin'`;
       if (
         migrations[0]?.n !== 2 ||
         controls.length !== 1 ||
