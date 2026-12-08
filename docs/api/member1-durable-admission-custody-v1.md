@@ -35,6 +35,14 @@ ports. It snapshots only allowlisted fields before asynchronous database work.
 | `isCurrentClaim`, `isDisabledForRecovery` | Recheck exact operation/admission/job/fence and live lease after control/row locking. Disabling evidence requires persisted timestamps and absent ciphertext. |
 | `complete(claim, confirmation)` | Requires exact six-field echo plus `AUTH_ADMISSION_CANCELLED`, then rechecks original state, disabling/deletion and live lease under locks before writing terminal evidence. Idempotent original-scope confirmation is supported. |
 
+Lease freshness is sampled in a **separate SQL statement after the custody row
+lock is acquired**. A clock expression projected by the locking SELECT may have
+been evaluated before a lock wait and is not used as current lease evidence.
+Real PostgreSQL regressions block each pre-dispatch check until its original lease
+expires, then require false/pending with no Auth dispatch or local completion.
+Completion retains its additional fresh SQL expiry condition. These are statement
+checks, not a lease or restore-permit guarantee through transport dispatch/commit.
+
 The coordinator now passes its validated admission confirmation into `complete`.
 Auth confirmation cannot manufacture local disabling, release a fence, erase a
 record, install credentials, authorize replacement login or establish browser
@@ -76,13 +84,18 @@ can confirm the terminal state idempotently; no credential or new login is issue
 If completion did not commit, pending intent remains true. This distinction is
 tested rather than hidden by a mocked transaction result.
 
-Tested BFF role separation in the disposable cluster: migration/control owner
-creates schema and control; non-owner runtime has schema USAGE, custody
+Tested BFF effective-role permissions in the disposable cluster: the connection
+authenticates as `bff_test_owner` (`session_user`) and selects `bff_joint_runtime`
+as `current_user` through a startup role option. That effective non-owner role has
+schema USAGE, custody
 SELECT/INSERT/UPDATE, control SELECT plus UPDATE(id) solely for row locking.
-Runtime receives no DELETE/TRUNCATE/DDL or permission to change control enabled,
-epoch or capacity. This is test evidence, not a deployed privilege matrix. Auth
-uses its actual migrations/runtime but test-owner database credentials; restricted
-Auth deployment roles remain Member 2's separate verification requirement.
+The effective role receives no DELETE/TRUNCATE/DDL or permission to change control
+enabled, epoch or capacity. This does **not** establish authentication as a separate
+restricted LOGIN role, nor a deployed privilege matrix; the owner-authenticated
+session can assume other privileges. Tests assert both identities to keep that
+limit explicit. Auth uses its actual migrations/runtime with test-owner database
+credentials. Separate restricted BFF LOGIN evidence and Member 2's full Auth E6
+path remain required. No Auth role or privilege change is made by this follow-up.
 
 ## Running and interpreting the tests
 

@@ -1,5 +1,11 @@
 # Member 1 remaining work
 
+Review follow-up to PR #291 at `d5cf41a`: lease validity is now rechecked in a
+separate statement after custody row locking; regressions cover expiry during both
+pre-dispatch row waits. Role evidence is effective non-owner permissions through owner-authenticated
+connections, not separate restricted LOGIN evidence. Separate BFF LOGIN and Auth
+E6 verification, deadline/restore-permit rules and all activation gates remain open.
+
 Latest cancellation update: `PostgresAdmissionCustody` now implements isolated
 durable operation/reference retention, atomic disabling/deletion/lease acquisition
 and conditional completion. This supersedes earlier synthetic-only cancellation

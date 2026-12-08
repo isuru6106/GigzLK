@@ -1,5 +1,33 @@
 # Member 1 progress
 
+## Lease row-wait review correction — 8 December 2026
+
+- Follow-up to static review of PR #291 at `d5cf41a1161f62a6c7905029fca3bb4c21449895`.
+  Clean feature branch, one worktree, no stashes/untracked work; PR remains open
+  and draft. No main update or unrelated branch changes were necessary.
+- Corrected `PostgresAdmissionCustody.row`: acquire the custody row lock first,
+  then sample its persisted lease against the database clock in a separate
+  statement. A locking SELECT projection can cache validity before waiting.
+  Existing completion UPDATE retains its fresh expiry predicate.
+- Added two real PostgreSQL pre-dispatch row-wait regressions, covering current
+  claim and durable-disable checks. Backend lock-state observation proves the
+  wait began before expiry; the blocker releases only after the actual DB lease
+  deadline. Expired checks must return false with zero Auth calls/completions,
+  retaining original binding/admission/job/fence and pending disabled state.
+- Both new cases reproduced the cached-true bug against the reviewed lease
+  implementation (18 pass, 2 fail). Restoring the fix passes all **20 joint tests**
+  over local TLS sockets with real PostgreSQL/Auth. Also passed **65 regression
+  tests**, typecheck, zero-warning lint, production build, **12 Playwright checks**
+  and whitespace checks. Hosted TCP results must be verified at the new PR head.
+- Qualified role evidence: BFF connections authenticate as owner and select an
+  effective non-owner role; tests now assert both session_user and current_user.
+  This is not separate restricted LOGIN authentication evidence. Auth uses test
+  owner credentials. Separate BFF LOGIN coverage and Member 2's Auth E6, control-ID
+  privileges, deadline allocations and restore-permit expiry remain open gates.
+- Production/default runtime wiring, Auth contract/source and browser routes
+  remain unchanged. No activation, deployment, signing/grant provisioning or
+  session retirement is authorized. Final verification is recorded in the PR.
+
 ## Durable admission cancellation custody — 8 December 2026
 
 - Published implementation `b440e7997076289f6f749636a61e5cf244db70d7` on

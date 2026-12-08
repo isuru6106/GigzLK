@@ -226,7 +226,9 @@ test('real PostgreSQL custody survives reconnection; disabled/deleted evidence a
   assert.equal(await reopened.complete(value.claim, { ...confirmation(value.b), contextBinding: 'other' }), false);
   const inherited = Object.assign(Object.create({ status: 'AUTH_ADMISSION_CANCELLED' }), admissionReference(value.b), { unexpected: true });
   assert.equal(await reopened.complete(value.claim, inherited), false);
-  const current = await pool().query('SELECT current_user'); assert.equal(current.rows[0].current_user, 'bff_joint_runtime');
+  const current = await pool().query('SELECT current_user,session_user');
+  assert.equal(current.rows[0].current_user, 'bff_joint_runtime');
+  assert.equal(current.rows[0].session_user, 'bff_test_owner'); // Effective role, not restricted LOGIN evidence.
   await assert.rejects(pool().query('DELETE FROM bff_admission_custody'));
   await assert.rejects(pool().query('UPDATE bff_admission_control SET enabled=false WHERE id=1'));
   const permissions = await pool().query(`SELECT
@@ -395,6 +397,72 @@ test('PostgreSQL lease expiry is rechecked at completion and explicit reacquisit
   assert.equal(second.jobId, first.jobId); assert.equal(second.fence, first.fence + 1);
   assert.deepEqual(second.binding, first.binding);
 });
+
+for (const stage of ['current-claim', 'disabled-evidence']) {
+  test(`pre-dispatch ${stage} row wait rechecks lease expiry after locking`, async () => {
+    const value = await prepared(), p = pool(), tag = 'row-wait-' + randomUUID();
+    p.options.application_name = tag; p.options.query_timeout = 6000;
+    const custody = new PostgresAdmissionCustody(p, { ...budgets, leaseMs: 1500, lockMs: 3000, statementMs: 4000, transactionMs: 8000 }, restore);
+    const claim = await custody.disableAndClaimAdmission(value.b); assert.ok(claim);
+    const h = await coordinator({ ...value, custody, claim });
+    const original = await record(value.b), firstCheck = deferred(), continueCheck = deferred();
+    if (stage === 'disabled-evidence') {
+      const current = custody.isCurrentClaim.bind(custody);
+      custody.isCurrentClaim = async input => {
+        const valid = await current(input); assert.equal(valid, true);
+        firstCheck.resolve(); await continueCheck.promise; return valid;
+      };
+    }
+    let dispatches = 0, completions = 0, checkedResult: boolean | undefined;
+    if (stage === 'current-claim') {
+      const current = custody.isCurrentClaim.bind(custody);
+      custody.isCurrentClaim = async input => { checkedResult = await current(input); return checkedResult; };
+    } else {
+      const disabled = custody.isDisabledForRecovery.bind(custody);
+      custody.isDisabledForRecovery = async input => { checkedResult = await disabled(input); return checkedResult; };
+    }
+    const cancel = h.deps.auth.cancelAdmission, complete = custody.complete.bind(custody);
+    h.deps.auth.cancelAdmission = async (binding, authority) => { dispatches++; return cancel(binding, authority); };
+    custody.complete = async (input, confirmation) => { completions++; return complete(input, confirmation); };
+    const blocker = await admin.connect(); let recovery: Promise<boolean> | undefined;
+    try {
+      if (stage === 'disabled-evidence') {
+        recovery = h.api.reconcile(claim);
+        assert.equal(await Promise.race([firstCheck.promise.then(() => 'checked'), recovery.then(() => 'early')]), 'checked');
+      }
+      await blocker.query('BEGIN');
+      const blocked = await blocker.query(`SELECT pg_backend_pid() AS pid FROM bff_admission_custody
+        WHERE caller_issuer=$1 AND context_binding=$2 FOR UPDATE`, [value.b.callerIssuer, value.b.contextBinding]);
+      if (!recovery) recovery = h.api.reconcile(claim);
+      continueCheck.resolve();
+      // Real PostgreSQL lock barrier: prove the SELECT is waiting on this row
+      // while the original lease is still valid. No guessed client sleep.
+      const end = performance.now() + 2500; let waiting = false;
+      while (!waiting && performance.now() < end) {
+        const state = await admin.query(`SELECT c.lease_until>clock_timestamp() AS unexpired
+          FROM pg_stat_activity a CROSS JOIN bff_admission_custody c
+          WHERE a.application_name=$1 AND a.wait_event_type='Lock' AND $2::integer=ANY(pg_blocking_pids(a.pid))
+            AND c.caller_issuer=$3 AND c.context_binding=$4`, [tag, blocked.rows[0].pid, value.b.callerIssuer, value.b.contextBinding]);
+        if (state.rows.length) { assert.equal(state.rows[0].unexpired, true); waiting = true; }
+      }
+      assert.equal(waiting, true, 'Recovery must reach the row-lock wait before expiry');
+      await admin.query(`SELECT pg_sleep_until(lease_until+interval '1 millisecond') FROM bff_admission_custody
+        WHERE caller_issuer=$1 AND context_binding=$2`, [value.b.callerIssuer, value.b.contextBinding]);
+      await blocker.query('ROLLBACK');
+      assert.equal(await recovery, false);
+    } finally {
+      continueCheck.resolve(); await blocker.query('ROLLBACK'); blocker.release();
+      if (recovery) await recovery;
+    }
+    assert.equal(checkedResult, false); assert.equal(dispatches, 0); assert.equal(completions, 0);
+    const retained = await record(value.b);
+    assert.equal(retained.recovery_pending, true); assert.equal(retained.completed_at, null);
+    assert.deepEqual(retained.binding, original.binding); assert.deepEqual(retained.admission, original.admission);
+    assert.equal(retained.job_id, original.job_id); assert.equal(retained.lease_fence, original.lease_fence);
+    assert.equal(retained.has_ciphertext, false); assert.ok(retained.disabled_at && retained.deleted_at);
+    assert.equal(await custody.reserve(value.b), 'FENCED');
+  });
+}
 
 test('retained-record exhaustion and database lock timeouts deny without creating a replacement', async () => {
   const b = binding(); const count = await admin.query('SELECT count(*)::integer AS n FROM bff_admission_custody');

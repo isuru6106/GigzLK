@@ -101,12 +101,16 @@ export class PostgresAdmissionCustody implements CustodyStore {
     }
   }
   private async row(query: <R extends QueryResultRow = Row>(sql: string, values?: unknown[]) => Promise<R[]>, b: PreAdmissionBinding): Promise<Row | undefined> {
-    const rows = await query(`SELECT *,custody_ciphertext IS NOT NULL AS has_ciphertext,
-      lease_until>clock_timestamp() AS current_lease FROM bff_admission_custody
+    const rows = await query(`SELECT *,custody_ciphertext IS NOT NULL AS has_ciphertext FROM bff_admission_custody
       WHERE caller_issuer=$1 AND context_binding=$2 FOR UPDATE`, [b.callerIssuer, b.contextBinding]);
     const row = rows[0];
     if (row && !same(operation(row.binding), operation(b))) throw Error('Original operation mismatch');
-    return row;
+    if (!row) return undefined;
+    // SELECT projections can be evaluated before a FOR UPDATE wait. Sample the
+    // database clock in a separate statement only after the row lock is held.
+    const lease = await query<{ current_lease: boolean }>(`SELECT lease_until>clock_timestamp() AS current_lease
+      FROM bff_admission_custody WHERE caller_issuer=$1 AND context_binding=$2`, [b.callerIssuer, b.contextBinding]);
+    return { ...row, current_lease: lease[0]?.current_lease === true };
   }
   private matching(row: Row | undefined, b: AdmissionBinding): row is Row {
     return !!row && !!row.admission && same(admission({ ...row.binding, admission: row.admission }), b);

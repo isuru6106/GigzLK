@@ -7,6 +7,8 @@ Implementation `b440e79`: [draft review PR #291](https://github.com/isuru6106/Gi
 - [x] Safely fast-forward clean main; preserve prior branch/worktrees/stashes.
 - [x] Durable cancellation operation/admission/job and atomic disabling/deletion/claim.
 - [x] Persisted leases/fences and conditional completion with exact Auth result.
+- [x] Lease freshness sampled after custody row locking; pre-dispatch row-wait expiry regressions.
+- [ ] Separate restricted BFF LOGIN evidence and Member 2's full Auth E6 path.
 - [x] Real PostgreSQL/Auth HTTP/TLS negative/race suite and dedicated CI job.
 - [ ] Deployment roles/provisioning, protected restore, measured budgets/ingress approval.
 - [ ] General credential custody, browser delivery, live activation and retirement approval.
