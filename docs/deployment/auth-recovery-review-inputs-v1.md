@@ -83,7 +83,7 @@ All E1–E4 names below are `check(...)` groups in
 | E4 | `recovery readiness accepts origin/always triggers and rejects replica-only, disabled and replica-session modes` | O/A trigger + origin checked on that connection; R/D and replica sessions rejected. Not all pool connections, future privileged changes or ACL completeness. |
 | E5 | `holds concurrency until underlying timed-out work settles and never retries`; `times out durable replay without dispatching grant lookup or mutation` | [recovery-runtime.service.spec.ts](../../services/auth/src/recovery-runtime/recovery-runtime.service.spec.ts), synthetic dependency/timeout evidence; include parameterized late replay resolve/reject cases. No measured server settlement bound. |
 
-E6 (not yet implemented): run the entire private cancellation request using the matrix's restricted
+E6 acceptance scope: run the entire private cancellation request using the matrix's restricted
 runtime identity against actual migrations, including replay INSERT/RETURNING, absent and consumed
 reservations, duplicate fences, capacity exhaustion, hourly rollover, readiness on every pool connection,
 stale grants, admin revocation and both commit orders. Verify effective ACLs and all forbidden table,
@@ -95,6 +95,14 @@ Verify neither table-level UPDATE, PUBLIC privileges nor inherited/SET ROLE memb
 the column restriction. Both runtime and admin must receive SQLSTATE 42501 for control-ID UPDATE,
 while control locking, hour rollover and complete cancellation/revocation paths succeed.
 No restricted deployment role is accepted until this succeeds in an approved disposable rehearsal.
+
+Follow-up local evidence, not deployment approval: [Draft PR #292](https://github.com/isuru6106/GigzLK/pull/292)
+at `0086deca7a5e79a4a37caac46b2f097f2ef0b728` implements E6. The final local PostgreSQL 17 run
+passed 68 groups, including 10 E6 groups, using separate runtime/revoker LOGIN connections. See its
+[tested matrix and exact test names](https://github.com/isuru6106/GigzLK/blob/0086deca7a5e79a4a37caac46b2f097f2ef0b728/docs/deployment/auth-recovery-restricted-role-evidence-v1.md).
+The T/P matrix above records baseline evidence; the linked follow-up supplies local full-path,
+rollover, readiness, effective ACL, control-ID denial and concurrency evidence for its tested scope.
+It does not prove a full Auth deployment role, production provisioning, protected restore or measured budgets.
 
 ## 3. Freshness and concurrency contract (proposed acceptance boundary)
 
@@ -276,13 +284,14 @@ design-specific tests or accepting adapters is claimed implemented by this packe
 ## 6. Ready-to-share update
 
 > Members 1 and 4: Auth's recovery review packet now separates the existing grant-role tests from the
-> proposed full cancellation privilege matrix. The full request has not yet been verified under that
-> restricted role. Migration-owner, runtime and bounded admin remain distinct; runtime cannot provision
+> proposed full cancellation privilege matrix. Draft #292 now supplies 68 passing local PostgreSQL
+> groups, including 10 E6 groups under separate restricted runtime/revoker logins. Migration-owner,
+> runtime and bounded admin remain distinct; runtime cannot provision
 > or revoke grants. The freshness proposal is an under-lock authorization boundary, not commit-time
 > expiry or external-revocation atomicity. Concrete disposable-harness budgets and measurements are
 > specified, but unmeasured and unapproved. Restore design requires an independent owner, protected
 > incarnation/revision, quiescing and receiver/BFF reconciliation; no accepting implementation exists.
 > PR #289 was source-reviewed at 8270f41; its transport/custody tests remain synthetic. All isolated and
-> production activation gates stay locked. Next dependencies: restricted-role full-path rehearsal
-> (Member 2), actual BFF custody/joint failure evidence (Member 1), and deployment/restore ownership,
+> production activation gates stay locked. Next dependencies: review the E6 full-path evidence
+> (Members 2/4), actual BFF custody/joint failure evidence (Member 1), and deployment/restore ownership,
 > measured budgets and explicit environment approval (Member 4 with Members 1/2).
