@@ -1,5 +1,12 @@
 # Member 1 remaining work
 
+Lifecycle follow-up on #294 exports optional actual BFF custody transaction hooks
+for #293/#295 alignment (see proposal details below). Direct restricted-LOGIN tests
+now total 25 joint groups, with synthetic callback authority; unit/regression total
+85. No accepting durable-fence adapter is attached. Agree transaction invocation /
+stage mapping, NOT_STARTED evidence and post-commit disclosure, then bind actual
+Auth writer hooks, remaining SQL/pool budgets and independent settlement authority.
+
 JNP-CANCEL-01: proposed BFF deadline/receipt/application hooks and inventory are on
 `feat/member1-jnp-deadline` for joint review. The user selected a 1000ms reserve
 to correct the six-phase sum to 11000ms; 4000ms additional observation is not a

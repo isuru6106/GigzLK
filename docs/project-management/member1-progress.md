@@ -1,5 +1,27 @@
 # Member 1 progress
 
+## JNP lifecycle alignment with #293 / #295 — 8 December 2026
+
+- Reviewed #295 README/composition at `f10fe56bd7accf9c7073b89def8276afd8553f85`
+  against #293 `ee2694833501a23ef7f798e63d75744f08bc63e8` and #294. No blocker
+  identified in the requested files for additive fixture scope; domain attachment
+  remains false and no environment activation is approved.
+- Exported optional server-only custody lifecycle context/hooks, with frozen
+  original binding/claim, entry before acquisition, post-lock/final-mutation and
+  immediate pre-COMMIT checks, authoritative acknowledgement callbacks, late
+  disclosure check and uncertainty retention. Normal runtime wiring is untouched.
+- Corrected submitted-COMMIT ambiguity: a later rollback acknowledgement cannot
+  release its local capacity or prove rollback. Unknown settlement/journal failure
+  quarantines; known late commit remains committed while success is withheld.
+- Local verification: 85 unit/regression tests (eight new driver-double lifecycle
+  groups), 25 real PostgreSQL/Auth/TLS joint groups (three new restricted-LOGIN
+  callback groups), 12 browser tests, typecheck, lint and production build passed.
+  Lifecycle authority callbacks are fixtures; no Member 4 durable fence attachment
+  or complete coordinator/receiver budget enforcement is claimed.
+- Pending joint decisions: actual Auth writer hooks, independent provider adapter,
+  per-transaction invocation/stage mapping, NOT_STARTED evidence, disclosure policy,
+  real remaining-budget bindings and simultaneous full domain verification.
+
 ## JNP-CANCEL-01 proposed boundary hooks — 8 December 2026
 
 - Published implementation `9b8036f94a5f0e8258deb840ac8faa6122614dcd` on
