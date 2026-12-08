@@ -14,15 +14,27 @@ import { AuthAdmissionCancellationService } from '../sessions/auth-admission-can
 import {
   AuthAdmissionFenceService,
   type AdmissionFenceGrantEvidence,
+  type AdmissionFenceAuthorization,
 } from '../sessions/auth-admission-fence.service';
 import { admissionUnavailable } from '../sessions/auth-admission-lock';
 import { RecoveryRuntimeConfig } from './recovery-config';
+import { RecoveryDeadline } from './recovery-deadline';
+import type { RecoveryDriverExecutor } from './recovery-driver';
 import {
   boundedRecoveryTransaction,
   RecoveryGrantStore,
   RecoveryRestoreAuthority,
 } from './recovery-store';
 import { parseRecoveryCancel, RECOVERY_CANCEL_PATH } from './recovery-wire';
+
+// Explicit trusted in-process test composition only. The controller supplies no
+// attachment; neither HTTP fields nor environment flags select one.
+export type RecoveryCancellationAttachment = Readonly<{
+  bind(
+    authorization: AdmissionFenceAuthorization,
+    budget: RecoveryDeadline,
+  ): RecoveryDriverExecutor;
+}>;
 
 function deadline<T>(task: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -83,6 +95,7 @@ export class RecoveryRuntimeService {
     target: string,
     headers: readonly string[],
     body: Buffer,
+    attachment?: RecoveryCancellationAttachment,
   ) {
     if (method !== 'POST' || target !== RECOVERY_CANCEL_PATH)
       throw new NotFoundException({ code: 'NOT_FOUND' });
@@ -91,13 +104,14 @@ export class RecoveryRuntimeService {
     this.restore.assertCurrent(c.restoreEpoch); // Always denies in production wiring.
     if (this.inFlight >= c.budgets.maxInFlight)
       throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
-    const end = Date.now() + c.budgets.overallMs;
+    const budget = new RecoveryDeadline(c.budgets.overallMs);
     const assertCurrent = () => {
-      if (Date.now() >= end) throw admissionUnavailable();
+      budget.assertCurrent();
       this.restore.assertCurrent(c.restoreEpoch);
     };
     this.inFlight++;
     let pendingReplay: Promise<void> | undefined;
+    let executor: RecoveryDriverExecutor | undefined;
     const work = (async () => {
       const request = parseRecoveryCancel(body, c.budgets.bodyBytes);
       const token = extractServiceAssertion([...headers]);
@@ -105,15 +119,16 @@ export class RecoveryRuntimeService {
       const registration = c.registrations.find(
         (row) => row.issuer === admitted.issuer,
       )!;
+      assertCurrent();
       pendingReplay = this.replay.consume(
         admitted.issuer,
         admitted.jti,
         new Date(admitted.expiresAt * 1000),
       );
-      await deadline(pendingReplay, 2000);
+      await deadline(pendingReplay, Math.min(2000, budget.remainingMs()));
       validateAssertionTiming(admitted.issuedAt, admitted.expiresAt);
       assertCurrent();
-      const row = await this.grants.read(request.grantId, c);
+      const row = await this.grants.read(request.grantId, c, budget);
       assertCurrent();
       if (
         !row ||
@@ -135,11 +150,34 @@ export class RecoveryRuntimeService {
         issuedAtMs: row.issuedAt.getTime(),
         expiresAtMs: row.expiresAt.getTime(),
       });
+      executor = attachment?.bind(
+        Object.freeze({ binding: request.reference, grant: evidence }),
+        budget,
+      );
+      if (executor) {
+        const context = executor.lifecycle.context;
+        if (
+          Object.entries(request.reference).some(
+            ([key, value]) =>
+              context.binding[key as keyof typeof request.reference] !== value,
+          ) ||
+          Object.entries(evidence).some(
+            ([key, value]) =>
+              context.grant[key as keyof typeof evidence] !== value,
+          )
+        )
+          throw admissionUnavailable();
+      }
+      const transactionDatabase = executor
+        ? ({
+            client: { $transaction: executor.run },
+          } as unknown as DatabaseService)
+        : this.database;
       const bounded = {
         client: {
           $transaction: <T>(
             run: Parameters<typeof boundedRecoveryTransaction<T>>[2],
-          ) => boundedRecoveryTransaction(this.database, c, run),
+          ) => boundedRecoveryTransaction(transactionDatabase, c, run, budget),
         },
       } as DatabaseService;
       const authority = {
@@ -156,28 +194,30 @@ export class RecoveryRuntimeService {
           assertCurrent();
         },
       };
-      return new AuthAdmissionFenceService(
+      const result = await new AuthAdmissionFenceService(
         new AuthAdmissionCancellationService(bounded),
         authority,
         { global: c.budgets.fenceGlobal, perCaller: c.budgets.fencePerCaller },
-      ).cancel(Object.freeze({}));
+      ).cancel(Object.freeze({}), executor?.lifecycle);
+      assertCurrent(); // Late confirmed writes remain uncertain to this caller.
+      return result;
     })();
     // Client-facing replay timeout must not free its still-running DB work.
     // Keep slot release separate from the response so the 2s replay deadline
     // still returns promptly. Both settlement paths release exactly once.
     const release = () => {
-      void (pendingReplay ?? Promise.resolve()).then(
-        () => {
-          this.inFlight--;
-        },
-        () => {
-          this.inFlight--;
-        },
-      );
+      const settled = () => {
+        const state = executor?.status();
+        // Unknown SQL settlement keeps local capacity quarantined too. Exact
+        // external reconciliation does not silently reset this process slot.
+        if (state?.used && state.outcome === 'UNCONFIRMED') return;
+        this.inFlight--;
+      };
+      void (pendingReplay ?? Promise.resolve()).then(settled, settled);
     };
     void work.then(release, release);
     // Timeout does not claim rollback. The slot remains held until underlying
     // work settles; late outcomes cannot trigger a replacement or auto-retry.
-    return deadline(work, end - Date.now());
+    return deadline(work, budget.remainingMs());
   }
 }

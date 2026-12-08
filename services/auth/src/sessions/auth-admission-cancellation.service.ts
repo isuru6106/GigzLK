@@ -15,6 +15,13 @@ export type CancellationInput = AuthRecoveryAuthority & {
   namespaceId: string;
   attemptComponent: string;
 };
+// Optional request-bound observation/permit checks for a reviewed executor.
+// These do not replace current grant checks or establish COMMIT settlement.
+export type AdmissionCancellationHooks = Readonly<{
+  context: Readonly<{ binding: CancellationInput & { epoch: string } }>;
+  afterRowLock(): void;
+  beforeFinalMutation(): void;
+}>;
 
 @Injectable()
 export class AuthAdmissionCancellationService {
@@ -33,7 +40,23 @@ export class AuthAdmissionCancellationService {
     input: CancellationInput & { epoch: string },
     requireCurrentPermission: (tx: Prisma.TransactionClient) => Promise<void>,
     limits: Readonly<{ global: number; perCaller: number }>,
+    hooks?: AdmissionCancellationHooks,
   ): Promise<{ status: 'CANCELLED' }> {
+    if (
+      hooks &&
+      (!input ||
+        (
+          [
+            'callerIssuer',
+            'audience',
+            'contextBinding',
+            'namespaceId',
+            'epoch',
+            'attemptComponent',
+          ] as const
+        ).some((key) => hooks.context?.binding?.[key] !== input[key]))
+    )
+      throw admissionUnavailable();
     if (
       !/^[0-9a-f-]{36}$/i.test(input.epoch) ||
       !limits ||
@@ -48,6 +71,22 @@ export class AuthAdmissionCancellationService {
       epoch: input.epoch,
       requireCurrentPermission,
       limits,
+      hooks:
+        hooks &&
+        Object.freeze({
+          context: Object.freeze({
+            binding: Object.freeze({
+              callerIssuer: input.callerIssuer,
+              audience: input.audience,
+              contextBinding: input.contextBinding,
+              namespaceId: input.namespaceId,
+              epoch: input.epoch,
+              attemptComponent: input.attemptComponent,
+            }),
+          }),
+          afterRowLock: hooks.afterRowLock.bind(hooks),
+          beforeFinalMutation: hooks.beforeFinalMutation.bind(hooks),
+        }),
     });
   }
 
@@ -57,6 +96,7 @@ export class AuthAdmissionCancellationService {
       epoch: string;
       requireCurrentPermission: (tx: Prisma.TransactionClient) => Promise<void>;
       limits: Readonly<{ global: number; perCaller: number }>;
+      hooks?: AdmissionCancellationHooks;
     },
   ): Promise<{ status: 'CANCELLED' }> {
     const validUuid = (value: unknown): value is string =>
@@ -93,7 +133,10 @@ export class AuthAdmissionCancellationService {
     try {
       return await this.database.client.$transaction(async (transaction) => {
         // Shared lock prevents consumption from racing cancellation.
-        const control = await lockAdmissionControl(transaction);
+        const control = await lockAdmissionControl(
+          transaction,
+          recovery?.hooks,
+        );
 
         if (recovery) {
           const namespace = await transaction.authAdmissionNamespace.findUnique(
@@ -131,6 +174,7 @@ export class AuthAdmissionCancellationService {
               caller >= recovery.limits.perCaller
             )
               throw admissionUnavailable();
+            recovery.hooks?.beforeFinalMutation();
             await transaction.authAdmissionCancellationFence.create({
               data: {
                 ...binding,
@@ -207,6 +251,7 @@ export class AuthAdmissionCancellationService {
         `;
 
         const attempt = attempts[0];
+        recovery?.hooks?.afterRowLock();
 
         if (
           (reservation.consumedAt !== null && !attempt) ||
@@ -240,6 +285,7 @@ export class AuthAdmissionCancellationService {
           }
 
           if (session) {
+            recovery?.hooks?.beforeFinalMutation();
             await transaction.authSession.updateMany({
               where: {
                 id: session.id,
@@ -252,6 +298,7 @@ export class AuthAdmissionCancellationService {
           }
 
           if (attempt.state !== 'CANCELLED') {
+            recovery?.hooks?.beforeFinalMutation();
             await transaction.authLoginAttempt.update({
               where: { id: attempt.id },
               data: {
@@ -263,6 +310,7 @@ export class AuthAdmissionCancellationService {
         }
 
         if (reservation.state !== 'CANCELLED') {
+          recovery?.hooks?.beforeFinalMutation();
           await transaction.authAdmissionReservation.update({
             where: { id: reservation.id },
             data: {
@@ -272,6 +320,7 @@ export class AuthAdmissionCancellationService {
             },
           });
         } else if (reservation.reconciliationPending) {
+          recovery?.hooks?.beforeFinalMutation();
           await transaction.authAdmissionReservation.update({
             where: { id: reservation.id },
             data: { reconciliationPending: false },
