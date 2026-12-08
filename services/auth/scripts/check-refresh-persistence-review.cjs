@@ -1352,7 +1352,7 @@ async function main() {
         await pool.query('CREATE ROLE "'+role+'" LOGIN PASSWORD \''+password+'\' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT');
         await pool.query('GRANT USAGE ON SCHEMA public TO "'+role+'"');
         await pool.query('GRANT SELECT ON "AuthRecoveryWorkerGrant","AuthAdmissionControl","AuthAdmissionNamespace" TO "'+role+'"');
-        await pool.query('GRANT UPDATE (id,"activeHour","closedThroughHour","updatedAt") ON "AuthAdmissionControl" TO "'+role+'"');
+        await pool.query('GRANT UPDATE ("activeHour","closedThroughHour","updatedAt") ON "AuthAdmissionControl" TO "'+role+'"');
         await pool.query('GRANT UPDATE ("closedAt") ON "AuthAdmissionNamespace" TO "'+role+'"');
       }
       await pool.query('GRANT UPDATE ("revokedAt") ON "AuthRecoveryWorkerGrant" TO "'+adminRole+'"');
@@ -1414,6 +1414,8 @@ async function main() {
         await Promise.allSettled([...rolePools.values()].map(p=>p.end()));
       }
     });
+    await require('./recovery-restricted-role-checks.cjs')({pool,database,url,check,rejected,fixture,fenceBinding,
+      config:runtimeConfig,serviceProof,path:recoveryPath});
     await check('recovery readiness accepts origin/always triggers and rejects replica-only, disabled and replica-session modes',async()=>{
       const original=(await pool.query(`SELECT tgenabled FROM pg_trigger WHERE tgrelid='"AuthAdmissionReservation"'::regclass AND tgname='auth_admission_reservation_fenced'`)).rows[0].tgenabled;
       const commands={O:'ENABLE',A:'ENABLE ALWAYS',R:'ENABLE REPLICA',D:'DISABLE'};
