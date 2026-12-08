@@ -54,3 +54,45 @@ test('experiment bridge rejects activation and normal providers stay disconnecte
   assert.match(runtime, /createAuthHandlers\(deniedDependencies/); assert.doesNotMatch(runtime, /jnp|experiments/i);
   assert.match(restore, /class RecoveryRestoreAuthority[\s\S]*?throw admissionUnavailable\(\)/);
 });
+test('actual Auth lifecycle export binds entry, validation, known settlement and separate disclosure', () => {
+  let time = 0;
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-auth-hooks-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
+  const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+  const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
+    grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
+  const bound = invocation.bindAuthLifecycle(grant, { remainingMs: () => 6500 }, {
+    assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('not required'); },
+  });
+  bound.lifecycle.enterTransaction();
+  const entry = fence.unresolved()[0], association = fence.entryContext(entry);
+  assert.equal(association!.authOperationId, bound.lifecycle.context.operationId);
+  assert.notEqual(bound.lifecycle.context.operationId, claim.binding.operationId);
+  bound.lifecycle.afterRowLock(); bound.lifecycle.beforeFinalMutation(); bound.lifecycle.beforeCommit();
+  time = 1001; bound.lifecycle.settleTransaction({ kind: 'COMMIT_CONFIRMED', evidenceId: 'driver receipt ' + 'x'.repeat(200) });
+  assert.throws(() => bound.afterCommit()); assert.equal(fence.unresolved().length, 0);
+  assert.equal(bound.domainAttachmentReady, false); invocation.coordinator.failClosed(); fence.close();
+});
+test('actual Auth reconciliation retains original business key independently of fresh grant and invocation', async () => {
+  let time = 0;
+  const fence = new ExperimentFence(join(mkdtempSync(join(tmpdir(), 'jnp-auth-hooks-')), 'fence.sqlite'), 'JNP-CANCEL-01', 'epoch1', () => time, true);
+  const invocation = createExperimentInvocation({ experiment: 'JNP-CANCEL-01', disposableVerification: true,
+    activation: false, fence, epoch: 'epoch1', settlementMarginMs: 100, claim, now: () => time }, hooks);
+  const grant = { workerIssuer: 'urn:test:worker', workerSubject: 'worker1', serviceAudience: 'urn:test:recovery', grantIssuer: 'urn:test:grant-owner',
+    grantId: '00000000-0000-4000-8000-000000000004', grantVersion: 1, action: 'CANCEL_LOGIN', issuedAtMs: 1000, expiresAtMs: 61000 };
+  const proof = Object.freeze({ currentOperator: 'synthetic' });
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {},
+    async reconcileAuthority(association: { original: typeof claim }, _entry: unknown, received: unknown) {
+      assert.equal(received, proof); assert.equal(association.original.binding.operationId, 'operation1');
+      return { kind: 'COMMIT_CONFIRMED', evidenceId: 'operator:lookup-original' };
+    } };
+  const first = invocation.bindAuthLifecycle(grant, { remainingMs: () => 6500 }, authority);
+  const fresh = invocation.bindAuthLifecycle({ ...grant, grantId: '00000000-0000-4000-8000-000000000005' }, { remainingMs: () => 6500 }, authority);
+  assert.equal(first.lifecycle.context.operationId, fresh.lifecycle.context.operationId);
+  assert.notEqual(first.lifecycle.context.invocationId, fresh.lifecycle.context.invocationId);
+  first.lifecycle.enterTransaction(); first.lifecycle.beforeCommit(); first.lifecycle.uncertain();
+  time = 15000; assert.equal(invocation.settlementStatus().settled, false);
+  assert.throws(() => first.lifecycle.settleTransaction({ kind: 'ROLLBACK_CONFIRMED', evidenceId: 'not-proof' }));
+  await first.lifecycle.reconcileTransaction(proof); assert.equal(invocation.settlementStatus().settled, true);
+  assert.equal(invocation.domainAttachmentReady, false); invocation.coordinator.failClosed(); fence.close();
+});

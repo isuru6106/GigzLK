@@ -53,6 +53,7 @@ try {
   const bff = new Pool(options('jnp_migration_owner', databases.bff)); setupPools.push(bff);
   await bff.query('REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO bff_joint_runtime');
   await bff.query(await readFile(new URL('../../../../apps/marketplace/server/auth/admission-custody.sql', import.meta.url), 'utf8'));
+  await bff.query("INSERT INTO bff_admission_control VALUES(1,'bff-epoch1',true,100)"); // Newly owned fixture only.
   await bff.query(`GRANT SELECT,UPDATE(max_records) ON bff_admission_control TO bff_joint_runtime;
     GRANT SELECT ON bff_admission_custody TO bff_joint_runtime;
     GRANT INSERT(caller_issuer,context_binding,binding,job_id) ON bff_admission_custody TO bff_joint_runtime;

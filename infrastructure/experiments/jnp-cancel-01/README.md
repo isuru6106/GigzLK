@@ -3,18 +3,52 @@
 This additive Member 4 increment starts at `eaae90f6b8f57d72ecf5b65737b7065daf1e0476`.
 Its dependency inspection/composition uses:
 
-- Member 2 #293 `ee2694833501a23ef7f798e63d75744f08bc63e8`, parent `eaae90f`.
-- Member 1 #294 `82b364a0b6a24fa955fc201fedce4bdc55e258a1`, parent
-  `9b8036f94a5f0e8258deb840ac8faa6122614dcd`, based on `eaae90f`.
+- Member 2 #293 `a3f81b0c952b5c05ab4273f47e656481d8c3a583`, parent `ee26948`.
+- Member 1 #294 `f1eead3c2885d3de4c23c821f81e194572a63f0f`, parent `df19e205`.
 
-Neither dependency exports `enterTransaction`/`settleTransaction`. Member 1 exports
-`JnpDeadline`, `PhaseBudget`, `ReceiverHooks`, `JNP_CANCEL_01_PROPOSAL`,
-`readPgPool` and `collectPoolInventory`; Member 2 exports receiver-local
-`RecoveryDeadline`. Their exact domain transaction wrappers have no final-mutation,
-physical COMMIT-submission, or authoritative settlement lifecycle port. Therefore
-this increment supplies a **test abstraction**, not a silently accepting replacement
-for either domain store. `domainAttachmentReady` is always false. Both normal
+`loadMemberHooks` consumes the compiled #293 `bindRecoveryLifecycle` and the #294
+`PostgresAdmissionCustody` re-export alongside the existing coordinator/profile/
+inventory exports. `lifecycle-adapters.mjs` supplies the exact structural
+`RecoveryLifecyclePort` and `CustodyTransactionLifecycle` interfaces, without
+copying their implementations. `domainAttachmentReady` remains false: Auth still
+requires an actual SQL-driver pre-COMMIT boundary adapter in place of Prisma
+callback/cleanup boundaries, followed by joint end-to-end verification. Both normal
 runtime providers remain untouched and default-denying. No new wire fields exist.
+
+## Exported lifecycle bindings
+
+| Dependency hook | Member 4 binding |
+|---|---|
+| Auth port `enterTransaction(context)` / BFF provider `enterTransaction(context)` | Admission checks, at most 1000 ms permit, permit-minus-margin execution budget, then durable entry BEFORE pool acquisition/BEGIN. |
+| Auth `validate(...,'AFTER_ROW_LOCK')` / BFF `afterRowLock()` | Recheck current authority, phase, original ticket and elapsed permit budget. |
+| Auth `validate(...,'BEFORE_FINAL_MUTATION')` / BFF `beforeFinalMutation()` | Same checks immediately before the domain's final-write call sites. |
+| Auth `validate(...,'BEFORE_COMMIT')` / BFF `beforeCommit()` | Same checks, then mark possible submission. BFF calls this immediately before SQL COMMIT; Auth's accepting driver attachment is still missing. |
+| `settleTransaction` | Persist exact authoritative COMMIT/ROLLBACK result even if permit expired afterward. Reject rollback settlement following possible COMMIT submission. BFF `NOT_STARTED` maps to rollback/no-BEGIN evidence with a distinct evidence ID. |
+| `uncertain` | Preserve the exact entry, operation identity and capacity; never clear on timeout/disconnect/elapsed observation. |
+| BFF `afterCommit` / composition `afterCommit` for bound Auth lifecycle | Require known commit plus current permit/phase/independent disclosure authority. The Auth port has no disclosure method; this composition callback is an explicit additional post-settlement step, not an invented wire contract. |
+| Auth `reconcileTransaction` / provider `reconcileRetained` | Fresh independently authorized exact-entry lookup outside application locks; durably persist authoritative settlement. Never replay an uncertain mutation. |
+
+The composition exposes `lifecycleAdapters(phase, authority)` and
+`bindAuthLifecycle(grant, phase, authority)`. All three synchronous-current/disclosure
+and asynchronous reconciliation authority callbacks are mandatory; no accepting
+callback is supplied by default. Async/promise-returning current/disclosure checks
+are rejected rather than treated as local authorization. Tests supply explicitly
+synthetic callbacks.
+Repeated BFF read transactions and fixture calls receive distinct transaction
+invocations. Their original business binding/job/fence and stable per-stage operation
+identity do not change. Auth's purpose-separated operation key is different from
+the BFF operation ID. Both are associated atomically in the external journal with
+the allowlisted original claim, exact Auth grant metadata and invocation ownership.
+This non-secret association survives reconstruction for fresh-operator reconciliation.
+
+The adapter captures the initial minimum of transaction ceiling, phase and
+permit-minus-margin; later phase changes cannot restart it. It does not shorten
+the BFF driver's pool/statement limits by itself, or turn Prisma callback completion
+into actual COMMIT coverage. The BFF SQL lease predicates remain independent checks;
+callbacks do not establish lease validity at physical commit. A lost COMMIT retains
+both the external entry and BFF local quarantine. Exact reconciliation can release
+the external fence; #294 exposes no local quarantine recovery API, so its local slot
+remains held pending separate reviewed capacity recovery. No private counter is reset.
 
 ## Fence and trust boundary
 
@@ -81,7 +115,7 @@ Receiver markers are trusted local synthetic instrumentation, never inferred fro
 native fetch. Additional 4000 ms is observation only; neither horizon exhaustion
 nor zero locally pending promises proves DB settlement. The fence remains decisive.
 
-Missing domain attachment means the 500 ms preflight (including both custody
+Missing full domain attachment means the 500 ms preflight (including both custody
 checks), all receiver boundaries and whole-service budget propagation are **not
 verified by this fixture**. The bridge validates the profile and actual dependency
 API compatibility; it does not make legacy ports obey budget hints.
@@ -103,8 +137,10 @@ Only restricted runtime/revoker/provisioner configuration reaches the test child
 
 The BFF SQL schema is the existing immutable source applied as migration owner.
 Auth tables prefixed `jnp_fixture_` are labelled synthetic SQL fixtures, **not Auth
-domain migrations or worker grants**. These permission tests establish direct LOGIN
-and fixture SQL boundaries, not the full E6/Auth+BFF cancellation path. Runtime
+domain migrations or worker grants**. Combined tests now attach Member 4 to the
+actual BFF custody adapter for repeated reads, conditional completion, mutation
+denial and COMMIT uncertainty. They do not exercise the full E6/Auth+BFF cancellation
+path or the missing Auth driver attachment. Runtime
 fixture pools total 5 connections: Auth 2, BFF 1, revoker 1, provisioner 1. Setup
 has 3 one-connection pools, all closed before runtime. Embedded cluster admin calls
 are transient setup connections. This is a single-process fixture, not measured
@@ -124,5 +160,7 @@ disposable PostgreSQL. No shared service/database, migration or production role 
 Member 4's feature branch contains only this directory. A separate integration
 worktree contains an uncommitted no-commit merge of the exact dependency heads;
 dependency implementations are not copied into this feature diff. Merge dependencies
-first, review this additive increment second, then agree missing domain hooks and
-verify them before any separate explicit activation decision.
+first, review this additive increment second, then implement the missing Auth
+SQL-driver boundary and joint verification before any separate explicit activation
+decision. The new verification worktree is `build/member4-jnp-hooks-verification`;
+the earlier integration worktree is preserved untouched.

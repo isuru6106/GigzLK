@@ -12,8 +12,10 @@ export type Settlement = Readonly<{ kind: 'ROLLBACK_CONFIRMED' | 'COMMIT_CONFIRM
 export type Reconciliation = (entry: Entry) => Promise<Settlement>;
 const deny = () => Error('JNP fence denied');
 const label = (v: string) => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(v);
+// Match #293's bounded server-only text identifiers without truncating evidence.
+const opaqueText = (v: string) => typeof v === 'string' && v.length > 0 && v.length <= 255 && v.trim() === v && !/[\u0000-\u001f\u007f]/.test(v);
 function operation(o: Operation) {
-  if (!o || !label(o.operationId) || !label(o.invocationId) || !Number.isSafeInteger(o.ownerFence) || o.ownerFence < 1) throw deny();
+  if (!o || !label(o.operationId) || !opaqueText(o.invocationId) || !Number.isSafeInteger(o.ownerFence) || o.ownerFence < 1) throw deny();
 }
 
 export class ExperimentFence {
@@ -32,7 +34,8 @@ export class ExperimentFence {
       CREATE TABLE IF NOT EXISTS epochs(epoch TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS entries(operationId TEXT NOT NULL, invocationId TEXT NOT NULL, ownerFence INTEGER NOT NULL,
         permitId TEXT NOT NULL UNIQUE, epoch TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('ACTIVE','UNCERTAIN','SETTLED')),
-        outcome TEXT, evidenceId TEXT, PRIMARY KEY(operationId,invocationId,ownerFence));`);
+        outcome TEXT, evidenceId TEXT, PRIMARY KEY(operationId,invocationId,ownerFence));
+      CREATE TABLE IF NOT EXISTS entry_context(permitId TEXT PRIMARY KEY REFERENCES entries(permitId), association TEXT NOT NULL);`);
     try {
       this.atomic(() => {
         const row = this.db.prepare('SELECT namespace,epoch FROM authority WHERE id=1').get();
@@ -67,7 +70,9 @@ export class ExperimentFence {
     if (remaining <= 0) throw deny();
     return remaining;
   }
-  enterTransaction(permit: Permit): Entry {
+  enterTransaction(permit: Permit, association?: Readonly<Record<string, unknown>>): Entry {
+    const encoded = association === undefined ? undefined : JSON.stringify(association);
+    if (encoded !== undefined && (typeof encoded !== 'string' || encoded.length > 16384)) throw deny();
     return this.atomic(() => {
       this.remainingMs(permit);
       if (Number(this.db.prepare("SELECT count(*) AS n FROM entries WHERE state!='SETTLED'").get()!.n) >= 2) throw deny();
@@ -75,6 +80,7 @@ export class ExperimentFence {
       if (this.db.prepare("SELECT 1 FROM entries WHERE operationId=? AND state!='SETTLED'").get(permit.operationId)) throw deny();
       this.db.prepare("INSERT INTO entries VALUES(?,?,?,?,?,'ACTIVE',NULL,NULL)")
         .run(permit.operationId, permit.invocationId, permit.ownerFence, permit.permitId, permit.epoch);
+      if (encoded !== undefined) this.db.prepare('INSERT INTO entry_context VALUES(?,?)').run(permit.permitId, encoded);
       const entry: Entry = Object.freeze({ operationId: permit.operationId, invocationId: permit.invocationId,
         ownerFence: permit.ownerFence, permitId: permit.permitId, epoch: permit.epoch, state: 'ACTIVE', outcome: null });
       this.tickets.set(permit.permitId, entry); return entry;
@@ -95,7 +101,7 @@ export class ExperimentFence {
     });
   }
   private record(entry: Entry, proof: Settlement) {
-    if (!proof || !['ROLLBACK_CONFIRMED', 'COMMIT_CONFIRMED'].includes(proof.kind) || !label(proof.evidenceId)) throw deny();
+    if (!proof || !['ROLLBACK_CONFIRMED', 'COMMIT_CONFIRMED'].includes(proof.kind) || !opaqueText(proof.evidenceId)) throw deny();
     this.atomic(() => {
       const row = this.row(entry);
       if (row.state === 'SETTLED') {
@@ -116,6 +122,12 @@ export class ExperimentFence {
     const snapshot = Object.freeze({ ...this.row(entry) });
     const proof = await inspect(snapshot); // Test operator authority, outside application locks.
     this.record(entry, proof);
+    return Object.freeze({ kind: proof.kind, evidenceId: proof.evidenceId });
+  }
+  entryContext(entry: Entry): Readonly<Record<string, unknown>> | null {
+    this.row(entry);
+    const row = this.db.prepare('SELECT association FROM entry_context WHERE permitId=?').get(entry.permitId);
+    return row ? Object.freeze(JSON.parse(String(row.association)) as Record<string, unknown>) : null;
   }
   transition(expected: string, next: string) {
     if (!label(next) || next === expected) throw deny();

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { protectedTransaction } from './transaction.ts';
+import { createLifecycleAdapters } from './lifecycle-adapters.mjs';
 
 export async function loadMemberHooks() {
   // Consume dependency files in place AFTER they are composed/merged. Never copy
@@ -10,7 +11,9 @@ export async function loadMemberHooks() {
   const bff = await import(new URL('../../../../apps/marketplace/server/auth/jnp-deadline.ts', import.meta.url).href);
   const inventory = await import(new URL('../../../../apps/marketplace/server/auth/jnp-pool-inventory.ts', import.meta.url).href);
   const auth = createRequire(import.meta.url)(fileURLToPath(new URL('../../../../services/auth/dist/recovery-runtime/recovery-deadline.js', import.meta.url)));
-  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline,
+  const lifecycle = createRequire(import.meta.url)(fileURLToPath(new URL('../../../../services/auth/dist/recovery-runtime/recovery-lifecycle.js', import.meta.url)));
+  if (typeof bff.PostgresAdmissionCustody !== 'function' || typeof lifecycle.bindRecoveryLifecycle !== 'function') throw Error('Updated lifecycle dependencies required');
+  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle,
     domainAttachmentReady: false });
 }
 
@@ -25,19 +28,28 @@ export function createExperimentInvocation(configuration, hooks) {
   const coordinator = new hooks.JnpDeadline(configuration.claim, profile, configuration.now);
   const original = coordinator.claim;
   const fingerprint = createHash('sha256').update(JSON.stringify(original.binding)).digest('hex');
-  const invocationId = randomUUID();
   const stages = new Set(['bff-claim', 'bff-disabled', 'auth-cancel', 'bff-complete']);
   const { fence, epoch, settlementMarginMs } = configuration;
   return Object.freeze({ coordinator, original,
     async fixtureTransaction(stage, phase, acquire, run) {
       if (!stages.has(stage)) throw Error('Unsupported fixture transaction');
-      const identity = { operationId: `${fingerprint}:${stage}`, invocationId, ownerFence: original.fence };
+      const identity = { operationId: `${fingerprint}:${stage}`, invocationId: randomUUID(), ownerFence: original.fence };
       const permit = fence.issue(identity, epoch, 1000);
       return protectedTransaction({ fence, permit, settlementMarginMs, phase, acquire, run, now: configuration.now });
     },
+    lifecycleAdapters(phase, authority) {
+      return createLifecycleAdapters({ ...authority, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
+    },
+    bindAuthLifecycle(grant, phase, authority) {
+      const adapters = createLifecycleAdapters({ ...authority, fence, epoch, settlementMarginMs, original, phase, now: configuration.now });
+      const lifecycle = hooks.bindRecoveryLifecycle({ binding: adapters.authReference, grant, invocationId: randomUUID(), ownerFence: original.fence }, adapters.authPort);
+      return Object.freeze({ lifecycle, afterCommit: () => adapters.afterAuthCommit(lifecycle.context),
+        reconcileRetained: adapters.reconcileRetained, domainAttachmentReady: false });
+    },
     settlementStatus() {
       // Neither pendingOperations()==0 nor a spent horizon is DB settlement proof.
-      const unresolved = fence.unresolved().filter(entry => entry.operationId.startsWith(fingerprint + ':'));
+      const unresolved = fence.unresolved().filter(entry => entry.operationId.startsWith(fingerprint + ':') ||
+        JSON.stringify(fence.entryContext(entry)?.original?.binding) === JSON.stringify(original.binding));
       return Object.freeze({ unresolved: Object.freeze(unresolved),
         observationRemainingMs: coordinator.settlementObservationRemainingMs(),
         settled: unresolved.length === 0 });

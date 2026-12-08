@@ -7,6 +7,8 @@ import { ExperimentFence } from '../src/fence.ts';
 import { protectedTransaction, Unconfirmed } from '../src/transaction.ts';
 // @ts-expect-error Combined-only bridge intentionally has no parallel dependency declarations.
 import { loadMemberHooks, inventoryWithMember1 } from '../src/composition.mjs';
+// @ts-expect-error Test-only JS owner consumes the exact structural dependency ports.
+import { createLifecycleAdapters } from '../src/lifecycle-adapters.mjs';
 const config = JSON.parse(process.env.JNP_DISPOSABLE_CONFIG ?? 'null');
 if (!config || !/^[a-f0-9]{16}$/.test(config.nonce)) throw Error('Use the container-owning disposable runner');
 const marker = JSON.parse(readFileSync(join(config.directory, 'experiment.json'), 'utf8'));
@@ -146,4 +148,68 @@ test('complete registered runtime pool inventory, configured versus sampled tota
     assert.equal(inventory.configuredConnections, 5); assert.equal(inventory.observedConnections, 5);
     console.log('Member 1 aggregate inventory:', JSON.stringify(inventory));
   } else console.log('Standalone fixture inventory: 5 configured, 5 observed; bootstrap/migration pools already closed.');
+});
+
+async function domainFixture(suffix: string, callbacks: Record<string, unknown> = {}) {
+  const hooks = await loadMemberHooks();
+  const original = { jobId: `00000000-0000-4000-8000-${suffix.padStart(12, '0')}`, fence: 1,
+    binding: { callerIssuer: 'urn:test:bff', serviceAudience: 'urn:test:recovery', application: 'MARKETPLACE',
+      contextBinding: 'domain-' + suffix, operationId: 'business-' + suffix, bffEpoch: 'bff-epoch1', selectionGeneration: 0, operationFence: 0,
+      admission: { namespaceId: '00000000-0000-4000-8000-000000000001', epoch: '00000000-0000-4000-8000-000000000002', attemptComponent: '00000000-0000-4000-8000-000000000003' } } };
+  const { admission, ...pre } = original.binding;
+  await pools.bff.query('INSERT INTO bff_admission_custody(caller_issuer,context_binding,binding,job_id) VALUES($1,$2,$3::jsonb,$4::uuid)',
+    [pre.callerIssuer, pre.contextBinding, JSON.stringify(pre), original.jobId]);
+  await pools.bff.query('UPDATE bff_admission_custody SET admission=$3::jsonb WHERE caller_issuer=$1 AND context_binding=$2',
+    [pre.callerIssuer, pre.contextBinding, JSON.stringify(admission)]);
+  await pools.bff.query(`UPDATE bff_admission_custody SET disabled_at=clock_timestamp(),deleted_at=clock_timestamp(),
+    lease_fence=1,lease_until=clock_timestamp()+interval '1 minute' WHERE caller_issuer=$1 AND context_binding=$2`, [pre.callerIssuer, pre.contextBinding]);
+  const authority = { assertCurrentAuthority() {}, assertDisclosureAuthority() {}, async reconcileAuthority() { throw Error('No operator authority'); }, ...callbacks };
+  const owner = createLifecycleAdapters({ ...authority, original, fence, epoch: 'epoch1', settlementMarginMs: 100,
+    phase: { remainingMs: () => 6500 }, now: () => time });
+  const budgets = { acquireMs: 1000, transactionMs: 4000, statementMs: 1000, lockMs: 400, leaseMs: 60000, maxInFlight: 1 };
+  const restore = { assertCurrent(epoch: string) { assert.equal(epoch, 'bff-epoch1'); } }; // Explicit synthetic fixture authority.
+  const confirmation = { callerIssuer: pre.callerIssuer, audience: 'MARKETPLACE', contextBinding: pre.contextBinding,
+    namespaceId: admission.namespaceId, epoch: admission.epoch, attemptComponent: admission.attemptComponent, status: 'AUTH_ADMISSION_CANCELLED' };
+  return { hooks, original, owner, budgets, restore, confirmation };
+}
+test('actual restricted BFF domain uses durable owner hooks for repeated reads and conditional completion', { skip: !config.combined }, async () => {
+  const invocations = new Set<string>();
+  const f = await domainFixture('101', { assertCurrentAuthority(association: { invocationId: string }) { invocations.add(association.invocationId); } });
+  const store = new f.hooks.PostgresAdmissionCustody(pools.bff, f.budgets, f.restore, f.owner.bffPort);
+  assert.equal(await store.isCurrentClaim(f.original), true); assert.equal(await store.isCurrentClaim(f.original), true);
+  assert.equal(await store.isDisabledForRecovery(f.original), true); assert.equal(await store.complete(f.original, f.confirmation), true);
+  assert.equal(invocations.size, 4); assert.equal(fence.unresolved().length, 0); assert.equal(store.capacity().inFlight, 0);
+  assert.equal((await pools.bff.query('SELECT recovery_pending FROM bff_admission_custody WHERE context_binding=$1', [f.original.binding.contextBinding])).rows[0].recovery_pending, false);
+});
+test('actual restricted BFF domain mutation denial confirms rollback and preserves original pending state', { skip: !config.combined }, async () => {
+  const f = await domainFixture('102');
+  const lifecycle = { enterTransaction(context: unknown) {
+    const owner = f.owner.bffPort.enterTransaction(context);
+    return { ...owner, beforeFinalMutation() { time += 900; owner.beforeFinalMutation(); } }; // Synthetic elapsed permit wait.
+  } };
+  const store = new f.hooks.PostgresAdmissionCustody(pools.bff, f.budgets, f.restore, lifecycle);
+  assert.equal(await store.complete(f.original, f.confirmation), false);
+  assert.equal(fence.unresolved().length, 0); assert.equal(store.capacity().inFlight, 0);
+  assert.equal((await pools.bff.query('SELECT recovery_pending FROM bff_admission_custody WHERE context_binding=$1', [f.original.binding.contextBinding])).rows[0].recovery_pending, true);
+});
+test('actual restricted BFF lost COMMIT ACK holds journal and local capacity until operator reconciliation', { skip: !config.combined }, async () => {
+  const proof = Object.freeze({ syntheticOperator: true }); let observedCommit = false;
+  const f = await domainFixture('103', { async reconcileAuthority(association: { original: { binding: { contextBinding: string } } }, _entry: unknown, received: unknown) {
+    assert.equal(received, proof); assert.equal(observedCommit, true);
+    const row = (await pools.bff.query('SELECT completed_at FROM bff_admission_custody WHERE context_binding=$1', [association.original.binding.contextBinding])).rows[0];
+    assert.ok(row.completed_at); return { kind: 'COMMIT_CONFIRMED', evidenceId: 'actual-bff-commit-ack:103' };
+  } });
+  const droppingPool = { options: pools.bff.options, async connect() {
+    const client = await pools.bff.connect();
+    return { async query(sql: string, values?: unknown[]) { const result = await client.query(sql, values);
+      if (sql === 'COMMIT') { observedCommit = result.command === 'COMMIT'; throw Error('synthetic ACK loss after actual BFF commit'); } return result; },
+    release(destroy?: boolean) { client.release(destroy); } };
+  } };
+  const store = new f.hooks.PostgresAdmissionCustody(droppingPool, f.budgets, f.restore, f.owner.bffPort);
+  assert.equal(await store.complete(f.original, f.confirmation), false);
+  const entry = fence.unresolved()[0]; assert.equal(store.capacity().inFlight, 1); assert.equal(store.capacity().quarantined, 1);
+  time += 15000; assert.throws(() => fence.transition('epoch1', 'epoch2'));
+  await f.owner.reconcileRetained(entry, proof); assert.equal(fence.unresolved().length, 0);
+  // #294 intentionally has no local quarantine-release API. Do not mutate private counters.
+  assert.equal(store.capacity().inFlight, 1); assert.equal(store.capacity().quarantined, 1);
 });
