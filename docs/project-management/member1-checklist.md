@@ -2,6 +2,7 @@
 
 Current follow-up: 8 December 2026, baseline `752005d`, branch
 `feat/member1-bff-admission-cancellation`. Historical milestones below are retained.
+Implementation `117998d`: [draft review PR #289](https://github.com/isuru6106/GigzLK/pull/289).
 
 - [x] Preserve prior branch/work; verify merged #286/#287; fast-forward clean main.
 - [x] Isolated server-only cancellation adapter with exact original-reference wire.

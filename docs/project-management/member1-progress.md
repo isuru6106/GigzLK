@@ -2,6 +2,12 @@
 
 ## BFF admission cancellation adapter — 8 December 2026
 
+- Published implementation `117998dc6af7ba5f60b27f18aba674a035d7ed8c` on
+  `feat/member1-bff-admission-cancellation` in [draft PR #289](https://github.com/isuru6106/GigzLK/pull/289).
+  Verified open/draft status, main base and exact implementation head. Hosted
+  Marketplace/Admin checks were running at publication; local results below do
+  not claim hosted success. Joint review only, no merge or activation requested.
+
 - Inspected root/origin, clean tracked/untracked status, worktrees, branches,
   stashes and main divergence before editing. One existing worktree and no
   stashes. Existing `feat/member1-admission-fence-recovery` at `64b04ef` preserved.
