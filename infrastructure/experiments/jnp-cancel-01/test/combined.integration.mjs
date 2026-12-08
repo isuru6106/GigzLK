@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { generateKeyPairSync, sign, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { DatabaseSync } from 'node:sqlite';
 import { ExperimentFence } from '../src/fence.ts';
 import { loadMemberHooks, createExperimentInvocation, inventoryWithMember1 } from '../src/composition.mjs';
 import { SYNTHETIC_AUDIENCE_POLICY } from './support/registrations.ts';
@@ -49,7 +50,8 @@ function serviceProof() {
 }
 const fenceCount = record => db.client.authAdmissionCancellationFence.count({ where: { namespaceId: record.namespaceId, attemptComponent: record.attemptComponent } });
 async function scenario(index, mode = 'success', shared) {
-  const record = c.domain.records[index], state = { time: 0, committed: false, disclosed: 0, commitConfigExpiry: false, lastMutation: false };
+  const record = c.domain.records[index], state = { time: 0, committed: false, disclosed: 0, disclosureRevoked: false,
+    reconciled: 0, commitEntry: null, commitConfigExpiry: false, lastMutation: false };
   const events = [];
   const fence = shared ?? new ExperimentFence(join(c.directory, `joint-${index}.sqlite`), 'JNP-CANCEL-01', config.restoreEpoch, () => state.time, true);
   await provisioner.query(`INSERT INTO "AuthRecoveryWorkerGrant"(id,version,"workerIssuer","workerSubject","serviceAudience","grantIssuer","callerIssuer","contextBinding",
@@ -68,12 +70,13 @@ async function scenario(index, mode = 'success', shared) {
   const authority = { assertCurrentAuthority(association) {
     assert.equal(association.original.binding.contextBinding, record.contextBinding); events.push('CHECK:' + association.domain);
   }, assertDisclosureAuthority(association) {
-    if (association.domain === 'AUTH') { state.disclosed++; if (mode === 'deny-disclosure') throw Error('Synthetic revoked disclosure'); }
+    if (association.domain === 'AUTH') { state.disclosed++; if (state.disclosureRevoked || mode === 'deny-disclosure') throw Error('Synthetic revoked disclosure'); }
   }, async reconcileAuthority(association, entry, received) {
     assert.equal(received, proof); assert.equal(association.original.binding.contextBinding, record.contextBinding);
     assert.equal(entry.ownerFence, 1); assert.equal(state.committed, true); // Fault fixture saw real COMMIT ACK before dropping it.
     assert.equal(await fenceCount(record), 1);
     assert.ok((await db.client.authSession.findUnique({ where: { id: record.session } })).revokedAt);
+    state.reconciled++;
     return { kind: 'COMMIT_CONFIRMED', evidenceId: 'fixture-pg-receipt:' + record.grantId };
   } };
   let heldResolve, reachedResolve;
@@ -92,12 +95,14 @@ async function scenario(index, mode = 'success', shared) {
           }
           if (command === 'COMMIT' && result.command === 'COMMIT') {
             state.committed = true;
+            state.commitEntry = fence.unresolved().find(entry => fence.entryContext(entry)?.domain === 'AUTH');
             if (mode === 'late-commit') state.time = 1001;
             if (mode === 'pending-ack') { reachedResolve(); await held; }
             if (mode === 'lost-ack') throw Error('Synthetic ACK loss AFTER actual Auth COMMIT');
           }
           return result;
         };
+        if (key === 'release') return (...args) => { events.push('CLIENT:RELEASE'); return connection.release(...args); };
         const value = Reflect.get(connection, key, connection); return typeof value === 'function' ? value.bind(connection) : value;
       } });
     };
@@ -147,6 +152,61 @@ test('combined restricted BFF -> real Auth SQL driver/fence -> exact conditional
     assert.equal(f.invocation.domainAttachmentReady, false);
   } finally { f.close(); }
 });
+// Sequential fixture-only prototype interception holds the REAL asynchronous
+// disconnect after its native cleanup. Always restored; no production hook/wiring.
+for (const [index, change] of [[9, 'expired'], [10, 'revoked']]) {
+  test(`combined post-cleanup disclosure barrier denies ${change} owner without rewriting acknowledged commit`, async () => {
+    const f = await scenario(index), originalDisconnect = PrismaClient.prototype.$disconnect;
+    let reached, release, responseSettled = false;
+    const entered = new Promise(resolve => { reached = resolve; });
+    const held = new Promise(resolve => { release = resolve; });
+    PrismaClient.prototype.$disconnect = async function () {
+      await originalDisconnect.call(this);
+      // Only the one-shot driver Prisma wrapper is intercepted. Discovery and
+      // revoker clients are independently owned and must not be held by this test.
+      if (this !== db.client && this !== revokerDb.client) { reached(); await held; }
+    };
+    const pending = f.run().then(value => { responseSettled = true; return { value }; },
+      error => { responseSettled = true; return { error }; });
+    const readJournal = () => {
+      const journal = new DatabaseSync(join(c.directory, `joint-${index}.sqlite`), { readOnly: true });
+      try { return journal.prepare('SELECT operationId,invocationId,ownerFence,permitId,state,outcome,evidenceId FROM entries WHERE permitId=?').get(f.state.commitEntry.permitId); }
+      finally { journal.close(); }
+    };
+    try {
+      assert.equal(await Promise.race([entered.then(() => 'cleanup'), pending.then(() => 'early-result')]), 'cleanup');
+      const { executor, binding } = f.bridge.invocations()[0], entry = f.state.commitEntry;
+      assert.ok(entry); assert.equal(executor.status().outcome, 'COMMIT_CONFIRMED');
+      assert.equal(f.state.disclosed, 0); assert.equal(responseSettled, false);
+      assert.equal(f.events.includes('CLIENT:RELEASE'), false); assert.equal(await f.pendingBff(), true);
+      const acknowledged = readJournal(), historical = f.fence.entryContext(entry);
+      assert.equal(acknowledged.state, 'SETTLED'); assert.equal(acknowledged.outcome, 'COMMIT_CONFIRMED');
+      assert.equal(f.fence.unresolved().length, 0); // A known ACK is not uncertain DB work.
+      if (change === 'expired') f.state.time = 1001;
+      else f.state.disclosureRevoked = true; // Independent synthetic disclosure authority.
+      release();
+      const result = await pending;
+      assert.ok(result.error); assert.equal(result.value, undefined);
+      assert.equal(f.backendError.getStatus(), 503); assert.equal(f.backendError.getResponse().code, 'AUTH_UNAVAILABLE');
+      assert.equal(executor.status().outcome, 'COMMIT_CONFIRMED'); assert.equal(executor.status().pending, 0);
+      assert.equal(f.state.disclosed, change === 'expired' ? 0 : 1);
+      assert.equal(f.events.includes('CLIENT:RELEASE'), true);
+      assert.equal(await f.pendingBff(), true); assert.equal(await fenceCount(f.record), 1);
+      assert.ok((await db.client.authSession.findUnique({ where: { id: f.record.session } })).revokedAt);
+      assert.deepEqual(readJournal(), acknowledged); assert.deepEqual(f.fence.entryContext(entry), historical);
+      assert.equal(f.events.filter(event => event === 'SQL:COMMIT').length, 1);
+      assert.equal(f.events.includes('SQL:ROLLBACK'), false); assert.equal(f.bridge.invocations().length, 1);
+      assert.equal(f.state.reconciled, 0); assert.equal(f.invocation.domainAttachmentReady, false);
+      await assert.rejects(executor.run(async () => {}, { maxWait: 1, timeout: 1 }));
+      await assert.rejects(binding.lifecycle.reconcileTransaction(f.proof)); // Settled commit is not uncertain.
+      assert.equal(f.state.reconciled, 0); assert.deepEqual(readJournal(), acknowledged);
+      // The separate lost-ACK test retains unresolved guard/capacity UNTIL fresh
+      // exact-ticket reconciliation. Here only disclosure is unconfirmed at BFF.
+    } finally {
+      release(); await pending; PrismaClient.prototype.$disconnect = originalDisconnect; f.close();
+    }
+  });
+}
 test('actual pre-SQL-COMMIT budget expiry rejects submission and confirms real rollback', async () => {
   const f = await scenario(1, 'expire-commit');
   try {
@@ -191,7 +251,7 @@ test('independent restricted revoker denial survives the attached SQL-driver pat
     // Existing control-first administrative primitive; synthetic operator permission,
     // directly authenticated revoker connection, no runtime revocation grant.
     await new RecoveryGrantStore(revokerDb).revoke(f.record.grantId, 1, config, async () => {});
-    // ad42596 projects attached transaction failures (including permission denial)
+    // 062aee6 retains projection of attached failures (including permission denial)
     // to AUTH_UNAVAILABLE. Review this classification separately; no write is authorized.
     await assert.rejects(f.run()); assert.equal(f.backendError.getStatus(), 503);
     assert.equal(await fenceCount(f.record), 0); assert.equal(await f.pendingBff(), true); assert.equal(f.fence.unresolved().length, 0);

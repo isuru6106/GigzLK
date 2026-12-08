@@ -3,7 +3,7 @@
 This additive Member 4 increment starts at `eaae90f6b8f57d72ecf5b65737b7065daf1e0476`.
 Its dependency inspection/composition uses:
 
-- Member 2 #293 `ad42596dff7b86d4d97210e88f120e3ced5d6943`, parent `8b9ae428`.
+- Member 2 #293 `062aee6e9f2d95d592510a596813e05a62b8fac6`, parent `ad42596`.
 - Member 1 #294 `f1eead3c2885d3de4c23c821f81e194572a63f0f`, parent `df19e205`.
 
 `loadMemberHooks` consumes the compiled #293 `bindRecoveryLifecycle`,
@@ -42,7 +42,7 @@ the BFF operation ID. Both are associated atomically in the external journal wit
 the allowlisted original claim, exact Auth grant metadata and invocation ownership.
 This non-secret association survives reconstruction for fresh-operator reconciliation.
 
-## Auth SQL-driver binding and review (ad42596)
+## Auth SQL-driver binding and review (062aee6)
 
 `bindAuthLifecycle` now returns `executionBudget.remainingMs()` in addition to the
 bound lifecycle and `afterCommit`. The getter is lazy: before entry it denies;
@@ -63,9 +63,16 @@ gets private invocation ownership, not a shared current-request slot.
 
 Review observations:
 
-- ad42596 intercepts native PoolClient SQL submission, rechecks immediately before
+- The adapter intercepts native PoolClient SQL submission, rechecks immediately before
   COMMIT with no intervening await, and records only actual command acknowledgements.
   Known late commit remains committed; lost ACK retains the entry and receiver slot.
+- 062aee6 moves the final budget / independent disclosure / budget checks AFTER
+  pending driver work, Prisma disconnect, further pending work and connection
+  release, without changing the exported factory or Member 4 port signatures.
+  There is no awaited cleanup between the final disclosure barrier and returning
+  the result. The separately persisted SQL acknowledgement is never rewritten by
+  expiry/revocation during cleanup. No new blocking code finding was identified
+  in that focused change; this is not a production activation approval.
 - The factory requires `pool instanceof` its own Auth `pg.Pool` class. The loader
   exports `RecoveryDriverPool` from that exact package instance. A structurally
   similar pool from a separate node_modules installation is insufficient.
@@ -77,6 +84,21 @@ Review observations:
   blocks restore until acknowledged/authoritatively reconciled settlement.
 - Neither Auth nor BFF local quarantine has an automatic recovery/reset API.
   External reconciliation does not mutate private capacity counters.
+
+The combined suite includes two cleanup-barrier regressions. They sequentially
+intercept the actual driver Prisma client's `$disconnect`, await its native cleanup
+and hold its continuation (never the discovery/revoker clients). The test restores
+the prototype in `finally` and runs in its own disposable test process. While held,
+the real COMMIT is already acknowledged and the exact SQLite journal entry is
+`SETTLED/COMMIT_CONFIRMED`; the disclosure callback has not run and BFF remains pending.
+The owner clock is then advanced past its permit budget, or the independent test
+disclosure authority is revoked, before releasing cleanup. Final Auth 503 and BFF
+recovery-pending are required, with no rollback, second COMMIT, replacement invocation,
+automatic reconciliation or altered historical ownership/evidence. A known ACK
+does NOT require an invented uncertain entry. The existing lost-ACK test separately
+requires an unresolved durable guard/capacity UNTIL fresh explicit reconciliation.
+These tests prove the committed-versus-disclosure boundary under synthetic authority,
+not a deployment cleanup deadline or atomic external-revocation guarantee.
 
 The adapter captures the initial minimum of transaction ceiling, phase and
 permit-minus-margin; later phase changes cannot restart it. It does not shorten
@@ -264,7 +286,7 @@ From this directory: `npm ci --ignore-scripts`, `npm run typecheck`, `npm run li
 After #293 and #294 are available in a separate composition (or merged first), build
 Auth with its repository `npm run build`, then run `npm run test:dependencies` and
 `npm run test:postgres -- --dependencies` and `npm run test:combined` here. The latter
-runs the 12 foundational cases followed by 8 actual BFF/Auth/fence cases. The script starts/stops only its own
+runs the 12 foundational cases followed by 10 actual BFF/Auth/fence cases. The script starts/stops only its own
 disposable PostgreSQL. No shared service/database, migration or production role is used.
 
 Member 4's feature branch contains only this directory. A separate integration
@@ -272,4 +294,4 @@ worktree contains an uncommitted no-commit merge of the exact dependency heads;
 dependency implementations are not copied into this feature diff. Merge dependencies
 first, review this additive increment and its combined evidence second, before any
 separate explicit activation decision. The new verification worktree is
-`build/member4-jnp-driver-verification`; all earlier worktrees remain untouched.
+`build/member4-jnp-cleanup-verification`; all earlier worktrees remain untouched.
