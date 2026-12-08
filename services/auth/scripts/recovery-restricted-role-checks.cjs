@@ -247,6 +247,33 @@ module.exports = async function restrictedRoleChecks(context) {
       assert.equal((await database.client.authRecoveryWorkerGrant.findUnique({ where: { id: r.grant.id } })).revokedAt, null);
       assert.equal(await fenceCount(r), 0);
     });
+    await check('JNP request-bound final-mutation hooks reject wrong scope and roll back fence or rollover writes', async () => {
+      const { AuthAdmissionCancellationService } = require('../dist/sessions/auth-admission-cancellation.service.js');
+      const service = new AuthAdmissionCancellationService(runtimeDb);
+      for (const rollover of [false, true]) {
+        const r = await grant();
+        const g = r.grant;
+        const evidence = { workerIssuer:g.workerIssuer,workerSubject:g.workerSubject,serviceAudience:g.serviceAudience,
+          grantIssuer:g.grantIssuer,grantId:g.id,grantVersion:g.version,action:'CANCEL_LOGIN',
+          issuedAtMs:g.issuedAt.getTime(),expiresAtMs:g.expiresAt.getTime() };
+        const permission = tx => new RecoveryGrantStore(runtimeDb).requireCurrent(r.binding,evidence,config,tx);
+        let waits = 0, mutations = 0;
+        const hooks = {context:{binding:r.binding},afterRowLock(){waits++;},beforeFinalMutation(){mutations++;throw Error('synthetic expired permit');}};
+        await assert.rejects(() => service.cancelForRecovery(r.binding,permission,{global:1000,perCaller:100},
+          {...hooks,context:{binding:{...r.binding,attemptComponent:randomUUID()}}}),e=>e.getStatus()===503);
+        assert.equal(waits,0);
+        if (rollover) {
+          const hour = BigInt(Math.floor(Date.now()/3600000));
+          await pool.query(`UPDATE "AuthAdmissionControl" SET "activeHour"=$1,"closedThroughHour"=$2 WHERE id='admission'`,[String(hour-1n),String(hour-2n)]);
+        }
+        const before = await database.client.authAdmissionControl.findUnique({where:{id:'admission'}});
+        await assert.rejects(() => service.cancelForRecovery(r.binding,permission,{global:1000,perCaller:100},hooks),e=>e.getStatus()===503);
+        assert.ok(waits>0);assert.equal(mutations,1);assert.equal(await fenceCount(r),0);
+        assert.deepEqual(await database.client.authAdmissionControl.findUnique({where:{id:'admission'}}),before);
+        // Restore the intentional old-hour fixture using the real cooperating helper.
+        if (rollover) await runtimeDb.client.$transaction(tx=>lockAdmissionControl(tx));
+      }
+    });
     await check('E6 restricted readiness accepts O/A and denies R/D; stale epoch/version cannot mutate', async () => {
       try {
         for (const mode of ['O', 'A', 'R', 'D']) {

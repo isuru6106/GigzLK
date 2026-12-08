@@ -70,3 +70,54 @@ Next dependencies: Member 4's reviewed fixture provisioner, protected fence and 
 Member 1's 11000ms coordinator/phase instrumentation and pool inventory; then joint negative-path,
 settlement and capacity evidence and explicit authorization. No live unlock, refresh, browser delivery,
 cleanup or retirement is authorized by this increment.
+
+## Proposed lifecycle exports for joint review
+
+Review inputs: #295 `f10fe56bd7accf9c7073b89def8276afd8553f85` and #294
+`82b364a0b6a24fa955fc201fedce4bdc55e258a1`. Their profile reduces the reserve to
+1000ms: the earlier six allocations with a 2000ms reserve sum to 12000ms, not 11000ms.
+This arithmetic correction is not automatic joint acceptance of phase feasibility.
+No #295 scripts were run as part of this source review.
+
+[recovery-lifecycle.ts](../../services/auth/src/recovery-runtime/recovery-lifecycle.ts) exports
+`RecoveryLifecycleContext`, `RecoveryLifecyclePort`, `RecoverySettlement`, `DenyRecoveryLifecycle`
+and `bindRecoveryLifecycle`. The compiled module is `dist/recovery-runtime/recovery-lifecycle.js`.
+No normal module imports or selects it. Default entry/validation/settlement/reconciliation deny.
+
+The bound object snapshots the original six-field Auth reference and admitted worker/grant evidence.
+Its stable `operationId` hashes the canonical original reference with purpose separation; it is
+independent of retry grant/permit identity. `invocationId` and `ownerFence` come from trusted local
+composition, never a new request field. This Auth operation key is not the BFF operation ID or
+Member 4's BFF-binding/stage hash: the adapter must explicitly retain their exact association.
+Identifiers or construction of this object grant no authority.
+
+| Exported method | Required integration point |
+|---|---|
+| `enterTransaction()` | Persist the exact external ticket BEFORE acquisition/BEGIN. Entry acknowledgement loss keeps the original identity uncertain and forbids re-entry. |
+| `afterRowLock()` | Revalidate current permit/phase after an observed lock wait. |
+| `beforeFinalMutation()` | Revalidate before each potentially final write, including control-hour/namespace rollover and absent-reservation fence creation. |
+| `beforeCommit()` | Validate immediately at the actual SQL COMMIT dispatch boundary, then conservatively mark submission possible. Never call this only at Prisma callback return. |
+| `settleTransaction(evidence)` | Record authoritative same-ticket COMMIT/ROLLBACK acknowledgement. After possible COMMIT submission, later ROLLBACK cannot release the ticket. Late known commit is still recorded committed; disclosure needs separate current authority/deadline checks. |
+| `uncertain()` | Retain the external ticket; no replacement, expiry-based release or capacity reset. |
+| `reconcileTransaction(freshProof)` | Owner-authorized exact-ticket lookup/settlement OUTSIDE application locks. Original admitted evidence is historical metadata, not a requirement to reuse an expired grant; current independent operator authority is supplied separately. Concurrent local reconciliation/settlement callbacks are rejected. |
+
+`AuthAdmissionCancellationService.cancelForRecovery` accepts optional request-bound phase hooks,
+checks their context matches all six original fields before DB work, and snapshots their callables.
+Actual control/attempt lock boundaries and cancellation writes invoke them. `lockAdmissionControl`
+also guards rollover writes. These checks never replace existing current-grant authorization.
+The mounted receiver does not automatically attach a lifecycle or claim physical-COMMIT coverage.
+
+**Remaining domain adapter blocker:** Prisma 7.10.1 callback return precedes engine COMMIT submission.
+The pg adapter's `commit()` method itself performs connection cleanup/release; intercepting that
+method alone is not the pre-SQL-COMMIT hook either. A reviewed command-boundary executor must invoke
+the port immediately before actual COMMIT, inspect authoritative command acknowledgement, retain
+uncertainty on transport/driver failures and validate disclosure afterward. A generic rejected promise,
+socket closure or a ROLLBACK after unknown COMMIT is not settlement evidence. No such accepting
+executor is installed by this PR, and #295 must keep `domainAttachmentReady=false` until it exists.
+
+The lifecycle unit tests use synthetic owner callbacks; PostgreSQL tests prove phase-hook denial
+preserves the original fence/control state, including rollover. They do not prove Member 4 fence
+durability, a final driver COMMIT hook, implicit FK/index wait fencing or complete domain attachment.
+Next coordination: Member 4 maps exact context/tickets into ExperimentFence and reviews the executor
+boundary; Member 1 maps the same event semantics into BFF custody; Member 2 must verify the eventual
+Prisma/driver attachment with real Auth transactions before enabling a combined test composition.

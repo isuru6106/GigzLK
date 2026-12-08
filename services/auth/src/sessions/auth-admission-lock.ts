@@ -27,6 +27,7 @@ export function admissionUnavailable(): ServiceUnavailableException {
 // Always acquire this lock before reservation, attempt or account locks.
 export async function lockAdmissionControl(
   transaction: Prisma.TransactionClient,
+  hooks?: Readonly<{ afterRowLock(): void; beforeFinalMutation(): void }>,
 ): Promise<AdmissionLock> {
   const controls = await transaction.$queryRaw<LockedControl[]>`
     SELECT
@@ -51,6 +52,7 @@ export async function lockAdmissionControl(
   ) {
     throw admissionUnavailable();
   }
+  hooks?.afterRowLock();
 
   // Read time after acquiring the lock, not before waiting for it.
   const clocks = await transaction.$queryRaw<{ now: Date }[]>`
@@ -78,6 +80,7 @@ export async function lockAdmissionControl(
   let closedThroughHour = control.closedThroughHour;
 
   if (databaseHour > control.activeHour) {
+    hooks?.beforeFinalMutation();
     await transaction.authAdmissionNamespace.updateMany({
       where: {
         epoch: control.epoch,
@@ -89,6 +92,7 @@ export async function lockAdmissionControl(
 
     closedThroughHour = databaseHour - 1n;
 
+    hooks?.beforeFinalMutation();
     await transaction.authAdmissionControl.update({
       where: { id: 'admission' },
       data: {
