@@ -1,5 +1,73 @@
 # Observed verification - 9 December 2026
 
+## Current domain-persistence foundation (Draft PR review increment)
+
+Main `133b73c8ee19548ec35ef81beb0f0622d45c04db` includes verified merged PRs
+#293/#294/#295. New branch/worktree:
+`feat/member4-jnp-cancel-01-domain-persistence` /
+`build/member4-jnp-cancel-01-domain-persistence`. No synthetic fixture is relabelled
+as live acceptance. See [DOMAIN-PERSISTENCE.md](DOMAIN-PERSISTENCE.md).
+
+| Executed command | Current observed result |
+|---|---|
+| `npm test` | 37 passed, zero failures/skips |
+| `npm run test:dependencies` | 11 passed, zero failures/skips |
+| `npm run test:persistence` | 12 existing PostgreSQL + 10 existing combined + 13 new persistence/transport cases passed (35 total; existing cases are not counted twice) |
+| `npm run typecheck` / `npm run lint` / `npm ls --depth=0` | Passed |
+| Auth `npm run build` | Passed |
+| Auth `npm test -- --runInBand` | 59 suites / 879 tests passed |
+| Auth `npm run test:e2e -- --runInBand` | 9 suites / 86 tests passed |
+| Marketplace `npm run test:bff` | 85 passed |
+| Marketplace `npm run typecheck` / `npm run lint` | Passed |
+| `git diff --check` | Passed |
+
+New cases prove direct restricted fence LOGIN/42501 denials, admission idempotency,
+capacity and cross-stage ownership, admission/restore race ordering, lost FENCE
+COMMIT ACK reconstruction, real application COMMIT receipt recovery, receipt absence
+remaining UNKNOWN/manual, lease takeover and post-row-lock DB-time expiry, operator
+idempotency and immutable confirmed results, authority/default-deny failures, abrupt
+writer-process exit AFTER actual COMMIT, and real native certificate-verified HTTPS.
+No new application/Auth migrations are altered; only new owner-created disposable
+databases receive the candidate schema/receipt fixture. Test credentials/certificates
+and persistent evidence remain outside Git in the runner-owned OS temporary directory.
+
+The existing combined Auth/BFF suite STILL uses the reviewed SQLite test fence and
+synthetic owner clock/transport markers. The new PostgreSQL store/worker tests use
+real persistence/locks/processes/TLS but explicitly synthetic independent authority
+and a labelled receipt contract proposal. They are separate verification layers,
+not proof of a full real Auth/BFF/PostgreSQL-fence attachment. Sync lifecycle ports,
+reviewed receipt writers, protected authority and distributed transport timing remain
+blocking joint decisions; domainAttachmentReady is false and worker/runtime startup denies.
+
+The former wiring worktree was inspected: merged and tracked-clean, but contains
+ignored node_modules data. It was retained without force/removal. Root main alone
+was fast-forwarded; original stashes and unrelated worktrees remain preserved.
+Publication is limited to a Draft PR; no deployment or activation is authorized.
+The results above apply to the main-based increment, not an integration of Draft #296.
+
+### Static compatibility review of Draft #296
+
+Reviewed `4a87479af9d67cb179342e730bfbfef38430ca84` without merging it.
+`DatabaseService` shares its existing five-connection pool with Prisma using
+`disposeExternalPool:false`; it retains sole shutdown ownership. The explicit,
+unregistered `RecoveryDomainAttachmentFactory` captures that pool/configuration
+and accepts per-invocation lifecycle, synchronous budget and disclosure bindings.
+Its documented 2000ms limits are existing configuration, not approved production budgets.
+
+The revised driver checks cover proof 401, pre-transaction permission 403,
+under-lock denial 503 with confirmed rollback, and cleanup-time expiry/revocation
+503 preserving `COMMIT_CONFIRMED` and session revocation. This is inspected test
+code, not an execution of #296 here. No blocking regression was identified in this
+static diff; these checks do not prove compatibility with an async journal.
+
+The factory is a useful attachment point but does not change synchronous lifecycle,
+budget or disclosure contracts. An explicit awaitable durable boundary and atomic
+per-ticket receipt writers remain necessary; no promise/fire-and-forget bridge is
+safe. Independent protected restore authority and measured distributed transport
+timing remain open. Neither this review nor the factory enables normal runtime.
+
+## Historical merged cleanup-barrier increment (retained evidence)
+
 Feature: `feat/member4-jnp-cancel-01-wiring`, based on
 `eaae90f6b8f57d72ecf5b65737b7065daf1e0476`, following reviewed Member 4 parent
 `400d8222f556073ac73030ffb75429d639c9d349` in Draft PR #295.

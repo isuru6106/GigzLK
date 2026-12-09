@@ -1,5 +1,23 @@
 # Member 4 remaining work
 
+## Latest isolated domain-persistence increment - 9 December 2026
+
+Baseline is now main `133b73c8ee19548ec35ef81beb0f0622d45c04db` (merged #293/#294/#295).
+Implementation is local in `feat/member4-jnp-cancel-01-domain-persistence`; normal
+runtime and `domainAttachmentReady` remain default-denying/false.
+
+| Area | Implemented and observed evidence | Remaining acceptance/dependency |
+|---|---|---|
+| Durable fence/recovery | Async PostgreSQL store with control-first transaction ordering, immutable ownership/results, retained unknown outcomes, unique unresolved-business guard, caller-scoped operator idempotency, DB-clock leased workers and no replacement mutations. | Jointly reviewed async entry/settlement attachment into Members 1/2's currently synchronous lifecycle ports. |
+| Real clocks/transport | System monotonic/wall clocks and existing native HTTPS wire adapter; explicit runtime default-deny. | Real approved signer/current authority, distributed receiver correlation and transport/deadline measurements; no live route/config enabled. |
+| Reconciliation source | Positive exact receipt lookup, missing outcome remains pending/manual-review without releasing capacity. Real process-exit and lost-ACK recovery tested over PostgreSQL. | Members 1/2 must approve and write per-ticket receipts in the same real business transaction; current receipt table is a test-only contract proposal. |
+| Verification | 37 unit, 11 dependency, 12 existing PostgreSQL, 10 existing combined and 13 new persistence/transport tests passed; Auth 879 unit/86 HTTP and BFF 85, build/typecheck/lint passed. | Synthetic independent policy/receipt writers and one owned test cluster do not establish protected production restore authority or live end-to-end acceptance. |
+
+Exact components and isolation/remaining decisions:
+[DOMAIN-PERSISTENCE.md](../../infrastructure/experiments/jnp-cancel-01/DOMAIN-PERSISTENCE.md).
+No stashes or unrelated worktrees were removed; merged wiring worktree is retained
+because it contains ignored dependency data. Earlier tracker rows below are historical.
+
 Evidence reconciled on 4 December 2026 against main 88a0258 (PR #199). The outbox worker milestone builds
 on `c37fb8d` (merged PR #121). Member 4 owns ML, Dispute and shared platform
 delivery. See the [delivery checklist](member4-checklist.md) for the detailed

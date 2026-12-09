@@ -1,5 +1,11 @@
 # JNP-CANCEL-01 disposable wiring — not activation
 
+The next isolated increment is documented in [DOMAIN-PERSISTENCE.md](DOMAIN-PERSISTENCE.md):
+PostgreSQL journal/recovery, real clock and native HTTPS components. It preserves
+all default-deny gates and explicitly identifies missing async lifecycle, receipt
+writer and protected-authority contracts. Historical fixture evidence below does
+not establish that new persistent components are attached to live domain services.
+
 This additive Member 4 increment starts at `eaae90f6b8f57d72ecf5b65737b7065daf1e0476`.
 Its dependency inspection/composition uses:
 

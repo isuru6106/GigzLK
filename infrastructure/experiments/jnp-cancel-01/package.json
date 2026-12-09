@@ -10,6 +10,7 @@
     "lint": "eslint . --max-warnings 0",
     "test:postgres": "node scripts/postgres.mjs",
     "test:combined": "node scripts/postgres.mjs --dependencies --combined",
+    "test:persistence": "node scripts/postgres.mjs --dependencies --combined --persistence",
     "test:dependencies": "node --conditions=react-server --test test/dependencies.integration.ts"
   },
   "dependencies": { "pg": "8.23.1" },
