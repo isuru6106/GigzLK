@@ -1,10 +1,14 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client';
+import { Pool } from 'pg';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   readonly client: PrismaClient;
+  // One service-owned pool for Prisma and explicitly composed recovery drivers.
+  // Exposing it does not install an accepting attachment or grant authority.
+  readonly pool: Pool;
 
   constructor() {
     const connectionString = process.env.DATABASE_URL;
@@ -22,15 +26,20 @@ export class DatabaseService implements OnModuleDestroy {
       throw new Error('DATABASE_URL must be a PostgreSQL URL');
     }
 
-    const adapter = new PrismaPg({
+    this.pool = new Pool({
       connectionString,
       max: 5,
       connectionTimeoutMillis: 2000,
       query_timeout: 2000,
       statement_timeout: 2000,
     });
-
-    this.client = new PrismaClient({ adapter });
+    try {
+      const adapter = new PrismaPg(this.pool, { disposeExternalPool: false });
+      this.client = new PrismaClient({ adapter });
+    } catch (error) {
+      void this.pool.end().catch(() => {});
+      throw error;
+    }
   }
 
   async checkReadiness(): Promise<void> {
@@ -38,6 +47,10 @@ export class DatabaseService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.client.$disconnect();
+    try {
+      await this.client.$disconnect();
+    } finally {
+      await this.pool.end();
+    }
   }
 }

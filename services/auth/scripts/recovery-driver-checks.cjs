@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 module.exports = async function driverChecks(c) {
   const { check, runtimePool, runtimeRole, runtimeDb, database, config, grant, committedRecord,
     fenceCount, makeRuntime, serviceProof, path } = c;
-  const { createRecoveryDriverExecutor } = require('../dist/recovery-runtime/recovery-driver.js');
+  const { RecoveryDomainAttachmentFactory } = require('../dist/recovery-runtime/recovery-domain-attachment.js');
   const { bindRecoveryLifecycle } = require('../dist/recovery-runtime/recovery-lifecycle.js');
   function fixture(mode = 'success') {
     const events = [], entries = new Map(), proof = Object.freeze({ operator: randomUUID() });
@@ -46,6 +46,7 @@ module.exports = async function driverChecks(c) {
       },
       validate(context,ticket,stage) {
         assert.equal(ticket.context,context);events.push('CHECK:'+stage);
+        if(mode==='expire-commit' && stage==='BEFORE_COMMIT') state.expired=true;
         if (state.expired || (mode==='deny-commit' && stage==='BEFORE_COMMIT') ||
           (mode==='deny-mutation' && stage==='BEFORE_FINAL_MUTATION')) throw Error('synthetic permit denied');
       },
@@ -65,16 +66,45 @@ module.exports = async function driverChecks(c) {
     };
     const attachment={bind(authorization,budget) {
       const lifecycle=bindRecoveryLifecycle({...authorization,invocationId:randomUUID(),ownerFence:1},owner);
-      driver=createRecoveryDriverExecutor({pool,expectedRole:mode==='wrong-role'?'not-the-runtime':runtimeRole,
-        expectedDatabase:'gigzlk_auth_refresh_review',config,lifecycle,receiverDeadline:budget,
+      const domainDatabase = new Proxy(runtimeDb,{get(target,key){return key==='pool'?(mode==='owned-pool'?target.pool:pool):Reflect.get(target,key);}});
+      const factory=new RecoveryDomainAttachmentFactory(domainDatabase,{value:config});
+      assert.equal(factory.domainAttachmentReady,false);
+      driver=factory.create({expectedRole:mode==='wrong-role'?'not-the-runtime':runtimeRole,
+        expectedDatabase:'gigzlk_auth_refresh_review',bind:()=>({lifecycle,
         executionBudget:{remainingMs:()=>{assert.ok(entries.has(lifecycle.context.operationId));if(mode==='promise-budget')return Promise.reject(Error('not synchronous'));return state.expired?0:900;}},
         afterCommit(){state.disclosed++;if(state.revoked||mode==='deny-disclosure')throw Error('synthetic revoked disclosure');if(mode==='promise-disclosure')return Promise.reject(Error('not synchronous'));},
-      });return driver;
+      })}).bind(authorization,budget);return driver;
     }};
     const dispatch=(record,instance=makeRuntime(runtimeDb),selected=attachment)=>instance.execute('POST',path,
       ['Authorization','Bearer '+serviceProof()],Buffer.from(JSON.stringify({grantId:record.grant.id,grantVersion:1,reference:record.binding})),selected);
     return {events,state,entries,proof,dispatch,attachment,entered,acknowledge,get driver(){return driver;}};
   }
+  await check('Auth domain attachment uses the service-owned restricted pool and real grant/session tables while default restore still denies',async()=>{
+    const r=await committedRecord(),f=fixture('owned-pool');
+    assert.deepEqual(await f.dispatch(r),{...r.binding,status:'AUTH_ADMISSION_CANCELLED'});
+    assert.equal(f.driver.status().outcome,'COMMIT_CONFIRMED');
+    assert.equal(await fenceCount(r),1);
+    assert.ok((await database.client.authSession.findUnique({where:{id:r.fixture.session}})).revokedAt);
+    const {RecoveryRestoreAuthority}=require('../dist/recovery-runtime/recovery-store.js');
+    const denied=fixture('owned-pool');
+    await assert.rejects(()=>denied.dispatch(r,makeRuntime(runtimeDb,new RecoveryRestoreAuthority())),e=>e.getStatus()===503);
+    assert.equal(denied.driver,undefined);
+    assert.throws(()=>new RecoveryDomainAttachmentFactory(runtimeDb,{value:null}).create({bind(){throw Error('must not run');}}),e=>e.getStatus()===503);
+  });
+  await check('Auth domain attachment preserves pre-transaction proof and permission mappings without starting driver SQL',async()=>{
+    const r=await grant(),f=fixture(),instance=makeRuntime(runtimeDb);
+    const body=Buffer.from(JSON.stringify({grantId:r.grant.id,grantVersion:1,reference:r.binding}));
+    await assert.rejects(()=>instance.execute('POST',path,['Authorization','Bearer invalid'],body,f.attachment),e=>e.getStatus()===401);
+    const missing=Buffer.from(JSON.stringify({grantId:randomUUID(),grantVersion:1,reference:r.binding}));
+    await assert.rejects(()=>instance.execute('POST',path,['Authorization','Bearer '+serviceProof()],missing,f.attachment),e=>e.getStatus()===403);
+    assert.equal(f.driver,undefined);assert.equal(await fenceCount(r),0);
+  });
+  await check('Auth domain attachment maps under-lock grant revocation to 503 with confirmed rollback',async()=>{
+    const r=await grant(),f=fixture('owned-pool');
+    await database.client.authRecoveryWorkerGrant.update({where:{id:r.grant.id},data:{revokedAt:new Date()}});
+    await assert.rejects(()=>f.dispatch(r),e=>e.getStatus()===503);
+    assert.equal(f.driver.status().outcome,'ROLLBACK_CONFIRMED');assert.equal(await fenceCount(r),0);
+  });
   await check('Auth driver validates immediately before real SQL COMMIT and records its command acknowledgement', async()=>{
     const r=await committedRecord(),f=fixture();
     assert.deepEqual(await f.dispatch(r),{...r.binding,status:'AUTH_ADMISSION_CANCELLED'});
@@ -85,7 +115,7 @@ module.exports = async function driverChecks(c) {
     await assert.rejects(()=>f.driver.run(()=>Promise.resolve(),{maxWait:1,timeout:1})); // No second transaction or auto-retry.
   });
   await check('Auth driver denies mutation or pre-COMMIT and confirms real rollback without a fence', async()=>{
-    for(const mode of ['deny-mutation','deny-commit','wrong-role','promise-budget']) {
+    for(const mode of ['deny-mutation','deny-commit','expire-commit','wrong-role','promise-budget']) {
       const r=await grant(),f=fixture(mode);
       await assert.rejects(()=>f.dispatch(r),e=>e.getStatus()===503);
       assert.equal(await fenceCount(r),0);assert.equal(f.events.includes('SEND:COMMIT'),false);

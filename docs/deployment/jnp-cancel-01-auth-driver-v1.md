@@ -84,6 +84,11 @@ authorization remain separate. No automatic local-quarantine recovery is added.
 
 ## Verification
 
+The follow-up [service-owned pool attachment](jnp-cancel-01-auth-domain-v1.md)
+provides an explicit domain factory using DatabaseService's existing pool. The
+restricted PostgreSQL driver checks now exercise that factory; normal controller
+wiring remains default-denying pending joint composition review.
+
 Run `node services/auth/scripts/check-refresh-persistence-review.cjs` from repository root.
 It builds final Auth and uses only its own PostgreSQL 17 container and temporary restricted roles.
 [`recovery-driver-checks.cjs`](../../services/auth/scripts/recovery-driver-checks.cjs) exercises:
