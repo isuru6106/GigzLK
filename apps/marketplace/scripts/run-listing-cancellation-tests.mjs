@@ -40,10 +40,12 @@ try {
   await bff.query('REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO listing_bff_runtime,listing_observer');
   await market.query('REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE ON SCHEMA public TO listing_market_runtime,listing_observer');
   await bff.query(await readFile(new URL('../server/jobs/cancellation-intent.sql', import.meta.url), 'utf8'));
+  await bff.query(await readFile(new URL('../server/jobs/listing-receipt.sql', import.meta.url), 'utf8'));
   await bff.query('INSERT INTO bff_listing_cancel_control VALUES(1,100)');
   await bff.query(`GRANT SELECT,UPDATE(max_records) ON bff_listing_cancel_control TO listing_bff_runtime;
     GRANT SELECT,INSERT(operation_id,command),UPDATE(complete) ON bff_listing_cancel_intent TO listing_bff_runtime;
-    GRANT SELECT ON bff_listing_cancel_intent TO listing_observer;`);
+    GRANT SELECT,INSERT ON bff_listing_cancel_receipt TO listing_bff_runtime;
+    GRANT SELECT ON bff_listing_cancel_intent,bff_listing_cancel_receipt TO listing_observer;`);
   await bff.query(await readFile(new URL('../server/auth/admission-custody.sql', import.meta.url), 'utf8'));
   await bff.query(`INSERT INTO bff_admission_control VALUES(1,'listing-fixture-bff',true,100);
     GRANT SELECT,UPDATE(max_records) ON bff_admission_control TO listing_bff_runtime;
