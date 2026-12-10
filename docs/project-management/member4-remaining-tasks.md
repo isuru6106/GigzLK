@@ -1,5 +1,24 @@
 # Member 4 remaining work
 
+## Current #303 update after merged #300/#302
+
+Feature-only rebase onto `3683fc2`; current evidence and exact remaining gates:
+[JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+| Area | Current verified implementation | Remaining dependency |
+|---|---|---|
+| Auth journal/receipt | #302 awaited exports + actual #297 PostgreSQL store, atomic Auth receipt; former SQLite blocker resolved | Protected settlement/restore authority and reviewed provisioning |
+| BFF custody | Awaited persistence, local synchronous checks, same-transaction receipt; 18 PostgreSQL-only combined cases | Member 1 review of additive contract, private quarantine recovery |
+| Listing journal | Separate listing namespace, dual receipts, leased recovery; 5 real cases | Real issuer/session/CSRF custody, no-write/duplicate recovery, trusted remote context |
+| Deployment | All domain/normal gates deny | Measured deadlines/margins/aggregate capacity, joint environment verification, final scoped audit and explicit unlock |
+
+Observed regressions: experiment 42 unit / 11 dependency; 12 older PostgreSQL,
+13 persistence, 46 Marketplace; BFF 132, listing HTTP 25, TLS joint 25;
+Auth 884 unit / 86 HTTP. Builds/typechecks/lint/diff checks passed. Legacy SQLite
+fixtures remain separate regression tests, never a combined-flow fallback.
+All earlier rows below describe historical revisions; the synchronous Auth export
+dependency was resolved by #302. No live integration or audit acceptance claimed.
+
 ## Current joint wiring — 10 December 2026
 
 #300 `f4f4079` is supported as a default-denying contract foundation. The isolated

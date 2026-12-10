@@ -6,14 +6,14 @@ import { prepared } from './test-model.ts';
 import { PostgresAdmissionCustody as CompositionCustody } from './jnp-deadline.ts';
 
 // Driver doubles establish callback order only; real PostgreSQL coverage is separate.
-function fixture(fault?: string) {
+function fixture(fault?: string, gates?: { entry?: () => Promise<void>; settlement?: () => Promise<void> }) {
   const events: string[] = [];
   let context: CustodyTransactionContext | undefined;
   const hooks: CustodyTransactionHooks = {
     afterRowLock() { events.push('locked'); if (fault === 'lock') throw Error('Expired'); },
     beforeFinalMutation() { events.push('mutation'); if (fault === 'mutation') throw Error('Expired'); },
-    beforeCommit() { events.push('precommit'); if (fault === 'precommit') throw Error('Expired'); },
-    settleTransaction(kind) { events.push(kind); if (fault === 'journal') throw Error('Journal unavailable'); },
+    beforeCommit() { events.push('precommit'); if (fault === 'precommit') throw Error('Expired'); if (fault === 'async-precommit') return Promise.reject(Error('Not local')); },
+    settleTransaction(kind) { events.push(kind); if (fault === 'journal') throw Error('Journal unavailable'); return gates?.settlement?.(); },
     afterCommit() { events.push('disclosure'); if (fault === 'late') throw Error('Late commit'); },
     uncertain() { events.push('uncertain'); },
   };
@@ -33,7 +33,7 @@ function fixture(fault?: string) {
     async connect() { events.push('acquire'); return client; } } as unknown as Pool;
   const custody = new PostgresAdmissionCustody(pool,
     { acquireMs: 100, transactionMs: 1000, statementMs: 500, lockMs: 100, leaseMs: 1000, maxInFlight: 1 },
-    { assertCurrent() {} }, { enterTransaction(input) { events.push('enter'); context = input; return hooks; } });
+    { assertCurrent() {} }, { enterTransaction(input) { events.push('enter'); context = input; return gates?.entry ? gates.entry().then(() => hooks) : hooks; } });
   return { custody, events, hooks, context: () => context };
 }
 
@@ -54,6 +54,34 @@ test('custody lifecycle records a known late commit while withholding success wi
   assert.ok(f.events.includes('COMMIT_CONFIRMED')); assert.ok(!f.events.includes('ROLLBACK'));
   assert.ok(!f.events.includes('uncertain'));
   assert.deepEqual(f.custody.capacity(), { inFlight: 0, quarantined: 0 });
+});
+
+test('custody awaits durable entry before acquiring a business connection', async () => {
+  let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+  const f = fixture(undefined, { entry: () => held }), pending = f.custody.reserve(prepared);
+  await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(f.events, ['enter']);
+  release(); assert.equal(await pending, 'RESERVED');
+});
+test('synchronous custody entry captures its original methods before the first asynchronous yield', async () => {
+  const f = fixture(), pending = f.custody.reserve(prepared);
+  Object.defineProperty(f.hooks, 'beforeCommit', { value() { throw Error('Replaced capability'); } });
+  assert.equal(await pending, 'RESERVED'); assert.ok(f.events.includes('precommit'));
+});
+test('custody awaits post-COMMIT journal settlement before disclosure and capacity release', async () => {
+  let reached!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => { reached = resolve; }), held = new Promise<void>(resolve => { release = resolve; });
+  const f = fixture(undefined, { settlement: async () => { reached(); await held; } }), pending = f.custody.reserve(prepared);
+  await entered; assert.ok(f.events.includes('COMMIT')); assert.ok(!f.events.includes('disclosure')); assert.equal(f.custody.capacity().inFlight, 1);
+  release(); assert.equal(await pending, 'RESERVED'); assert.equal(f.custody.capacity().inFlight, 0);
+});
+test('rejected awaited settlement retains custody quarantine without misleading rollback', async () => {
+  const f = fixture(undefined, { settlement: () => Promise.reject(Error('Journal unavailable')) });
+  await assert.rejects(f.custody.reserve(prepared)); assert.ok(f.events.includes('COMMIT')); assert.ok(!f.events.includes('ROLLBACK'));
+  assert.ok(f.events.includes('uncertain')); assert.equal(f.custody.capacity().quarantined, 1);
+});
+test('async pre-COMMIT authority rejects before SQL submission and confirms rollback', async () => {
+  const f = fixture('async-precommit'); await assert.rejects(f.custody.reserve(prepared));
+  assert.ok(!f.events.includes('COMMIT')); assert.ok(f.events.includes('ROLLBACK_CONFIRMED'));
 });
 for (const fault of ['lock', 'mutation', 'precommit']) test(`custody lifecycle ${fault} denial confirms rollback without submitting COMMIT`, async () => {
   const f = fixture(fault); await assert.rejects(f.custody.reserve(prepared));

@@ -10,6 +10,7 @@ if (!config?.persistence || !t || config.auth.host !== '127.0.0.1' || config.aut
 const client = new Client(config.auth); await client.connect();
 await client.query('BEGIN');
 await client.query('INSERT INTO jnp_fixture_operations VALUES($1,1)',[t.ticketId]);
-await client.query('INSERT INTO jnp_domain_receipt VALUES($1,$2,$3,$4)',[t.ticketId,t.operationKey,t.scopeHash,'receipt:' + t.ticketId]);
+await client.query(`INSERT INTO jnp_domain_receipt(ticket_id,operation_key,scope_hash,evidence_id,domain,stage,auth_reference)
+  VALUES($1,$2,$3,$4,'AUTH_ADMISSION_CANCEL','AUTH_CANCEL',$5)`,[t.ticketId,t.operationKey,t.scopeHash,'receipt:' + t.ticketId,JSON.stringify(t.scope)]);
 if ((await client.query('COMMIT')).command !== 'COMMIT') throw Error('No real acknowledgement');
 process.exit(0); // Intentional abrupt process loss. OS closes connection; never treated as rollback.

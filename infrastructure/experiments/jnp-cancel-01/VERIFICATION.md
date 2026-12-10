@@ -204,9 +204,9 @@ check is described as passing. Prior increment counts are not substituted for th
 current results above.
 # Joint-wiring increment — 10 December 2026
 
-Current #300-based evidence and exact limitations are in
+Current #300/#302-based evidence and exact limitations are in
 [JOINT-WIRING.md](JOINT-WIRING.md). New persistence runs include 12 restricted
-PostgreSQL, 10 shared-pool Auth/BFF, 13 existing persistence, 5 listing-journal
+PostgreSQL, 18 PostgreSQL-only Auth/BFF, 13 existing persistence, 5 listing-journal
 and 46 Marketplace regression cases. Historical results below remain historical.
-The Auth settlement fixture remains SQLite; full PostgreSQL Auth lifecycle
-attachment is still blocked. domainAttachmentReady remains false.
+Auth/BFF combined settlement is now fully PostgreSQL; older SQLite fixtures are
+separate historical/unit regression coverage. domainAttachmentReady remains false.

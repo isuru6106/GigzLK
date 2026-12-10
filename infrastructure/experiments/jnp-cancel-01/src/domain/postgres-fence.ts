@@ -46,7 +46,7 @@ function ticket<S>(row: Row): Ticket<S> {
     scopeHash: row.scope_hash, invocationId: row.invocation_id, ownerFence: Number(row.owner_fence), stage: row.stage,
     epoch: row.epoch, state: row.state, evidenceId: row.evidence_id, attempts: row.attempts, manualReview: row.manual_review });
 }
-function copyScope(input: Claim): Claim & { binding: AdmissionBinding } {
+export function copyScope(input: Claim): Claim & { binding: AdmissionBinding } {
   if (!input || !('admission' in input.binding) || !serverText(input.jobId) || !Number.isSafeInteger(input.fence) || input.fence < 1) throw deny();
   const b = input.binding; stableBusinessIdentity(b);
   return Object.freeze({ jobId: input.jobId, fence: input.fence, binding: Object.freeze({

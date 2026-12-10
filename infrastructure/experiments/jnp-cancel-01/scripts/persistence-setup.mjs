@@ -60,10 +60,12 @@ export async function preparePersistence({ bootstrap, auth, bff, options, nonce,
     GRANT SELECT,UPDATE(max_records) ON bff_listing_cancel_control TO bff_joint_runtime;
     GRANT SELECT,INSERT,UPDATE(complete) ON bff_listing_cancel_intent TO bff_joint_runtime;
     GRANT SELECT,INSERT ON bff_listing_cancel_receipt TO bff_joint_runtime`);
-  // Receipt is a proposed INTERNAL writer contract, applied ONLY to fixture DB.
-  await auth.query(`CREATE TABLE jnp_domain_receipt(ticket_id uuid PRIMARY KEY,operation_key varchar(64) NOT NULL,
-    scope_hash varchar(64) NOT NULL,evidence_id varchar(255) NOT NULL);
-    GRANT SELECT,INSERT ON jnp_domain_receipt TO auth_runtime`);
+  await bff.query(await readFile(new URL('../sql/004_bff_jnp_receipt.sql', import.meta.url), 'utf8'));
+  await bff.query('GRANT SELECT,INSERT ON bff_jnp_receipt TO bff_joint_runtime');
+  await bff.query('GRANT USAGE ON SCHEMA public TO bff_jnp_reader; GRANT SELECT ON bff_jnp_receipt TO bff_jnp_reader');
+  // Exact #302 owner-reviewed layout in a NEW owned DB, never migrate old evidence.
+  await auth.query(await readFile(new URL('../../../../services/auth/sql/recovery-domain-receipt.sql', import.meta.url), 'utf8'));
+  await auth.query('GRANT SELECT,INSERT ON jnp_domain_receipt TO auth_runtime');
   const openssl = process.platform === 'win32' ? 'C:/Program Files/Git/usr/bin/openssl.exe' : 'openssl';
   const cert = args => exec(openssl, args, { cwd: directory, timeout: 30000, windowsHide: true });
   await cert(['req','-x509','-newkey','rsa:2048','-nodes','-keyout','ca.key','-out','ca.crt','-days','1','-subj','/CN=JNP disposable CA']);

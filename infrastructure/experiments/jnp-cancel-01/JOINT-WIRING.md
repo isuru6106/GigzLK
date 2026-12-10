@@ -1,116 +1,140 @@
-# Listing PostgreSQL attachment and shared Auth pool review
+# Awaited PostgreSQL joint attachment - review only
 
-10 December 2026. Based on Draft #300 `f4f4079f65ecda31590a5256ac3f3f8c052bb6f9`,
-whose parent main is `c50721d`. This branch depends on #300; it must be reviewed
-after that contract foundation. No existing checkout was synchronized or rebased.
+PR #303 is rebased onto main `3683fc216d9478619358b2176dbbe8a030ab6f95`, including
+#300 `a24c531` and #302 `3683fc2`. Root and existing worktrees/stashes were preserved.
+The prior #303 synchronous Auth/SQLite limitation is resolved for this experiment.
+`domainAttachmentReady:false` and every normal runtime deny gate remain unchanged.
 
-## Maker-checker verdict on #300
+## Auth composition and ownership
 
-PASS for merging the isolated contract foundation, not for activation or complete
-domain attachment. The listing handler awaits entry, non-terminal close recording,
-settlement and uncertainty outside its business SQL locks. The pre-COMMIT checks
-remain synchronous local snapshots. Listing scope is separate from AdmissionBinding
-and CANCEL_LOGIN. BFF receipt insertion uses the same bounded transaction query as
-intent completion. MarketplaceListingReceiptWriter in #300 is only an interface,
-not a remote writer implementation. The forwarding helper supplies no pool or
-authority of its own and retains Auth's post-cleanup disclosure callback. Browser
-custody/wire policy remains a proposal, not an enabled endpoint or joint acceptance.
+`src/domain/awaitable-recovery.mjs` consumes the actual compiled #302 exports via
+`loadMemberHooks`: `bindAwaitableRecoveryLifecycle`, `createPostgresRecoveryJournal`
+and `snapshotRecoveryReceipt`. Its stores implement `RecoveryPostgresJournalStore`;
+the journal/local callbacks implement `RecoveryAwaitableJournal` and
+`RecoveryLocalAuthority`. The actual factory creates a `RecoveryDriverLifecycle`.
 
-## This increment
+The immutable original Claim, ticket/invocation IDs, V2 business key, exact scope
+hash and receipt reference are captured before any awaited entry. The #300
+`bindSharedAuthAttachment` forwards the COMPLETE binding, including receipt, to
+#296/#302 `RecoveryDomainAttachmentFactory`. Discovery, grant/replay reads and
+the native driver share the real DatabaseService's one five-connection Auth pool.
+Neither Next nor the composition creates a second Auth driver pool.
 
-- Parameterize #297's store/leased worker with an explicit scope codec. The default
-  Auth codec is unchanged. The dedicated listing codec validates the exact
-  domain/action/method/resource and original publisher/listing/revision/session/
-  context/epoch/fence. Foreign rows are rejected before leasing or mutation.
-- PostgresListingJournal implements #300's awaited port. A retained root ticket
-  guards the operation while a distinct immutable Marketplace receipt identity
-  is allocated in listing_progress. HTTP close acknowledgement is informational,
-  non-terminal evidence; it cannot release the root guard. An additive trigger
-  prevents known closure from being reclassified as rollback.
-- LocalListingTicketAuthority consumes an explicitly supplied protected local
-  snapshot; it neither provisions nor verifies an issuer itself. Its default
-  current-authority callback denies. Real monotonic/wall clocks, boot binding,
-  rollback checks, original horizon and permit-minus-margin bounds apply. Test
-  issuer/worker/current decisions are labelled synthetic, not production grants.
-- PostgresMarketplaceListingReceiptWriter writes and verifies an immutable receipt
-  through the same query closure as the actual JobPublication.close transaction.
-  The optional server-only attachment bounds acquisition/query/lock work and never
-  sends a misleading ROLLBACK after submitted COMMIT. Existing HTTP controllers
-  supply no attachment and accept no new wire fields.
-- ListingReceiptVerifier requires exact positive BFF and Marketplace stage receipts
-  plus independent current settlement authority. Absence, conflict, failed lookup
-  or denied authority is unknown. The leased worker never repeats the close.
-  NO_WRITE_CONFIRMED intentionally denies without a reviewed positive no-write
-  evidence interface; this includes otherwise definitive-denial/duplicate paths.
-- The explicit sharedAuthAttachment bridge uses #300's bindSharedAuthAttachment
-  and the actual #296 RecoveryDomainAttachmentFactory. Combined tests instantiate
-  the real DatabaseService; discovery and driver share its one five-connection
-  pool. The fixture inventory is eight configured connections, sampled separately
-  from any production or replica-wide measurement.
+#302's driver awaits durable entry before acquisition and invokes its actual
+`writeRecoveryReceipt` on the SAME cancellation transaction/client as the fence,
+reservation/attempt changes and session revocation. Its synchronous native
+pre-COMMIT validation is unchanged. It records native ACK truth before awaiting
+external journal settlement. Cleanup precedes final budget/disclosure/budget
+checks. Known COMMIT never becomes rollback if persistence/disclosure fails.
 
-## Verification layers and limitations
+`AuthCommitReceiptLookup` validates dedicated Auth domain/stage, exact original
+reference, ticket/key/scope/evidence and `auth-cancel` stage. Missing receipts mean
+UNKNOWN; listing/BFF stages and altered references deny. Independent lookup and
+settlement authority remain required, default-denying if omitted. Operator
+reconciliation uses a separately authenticated restricted store/caller and never
+replays cancellation or resets private receiver capacity.
 
-| Executed verification | Result |
-|---|---|
-| Experiment unit tests | 39 passed |
-| Dependency compatibility | 11 passed |
-| Existing restricted PostgreSQL | 12 passed |
-| Combined real Auth/BFF/shared-pool factory | 10 passed |
-| Existing persistence/native HTTPS | 13 passed |
-| New real listing journal/BFF/Marketplace SQL | 5 passed |
-| Existing Marketplace regressions in owned UTF-8 DB | 46 passed, including nested cases |
-| BFF unit/regression | 127 passed |
-| Listing HTTP/PostgreSQL | 25 passed |
-| Auth/BFF/TLS | 25 passed |
-| Auth unit / HTTP | 879 / 86 passed |
+## Awaited BFF custody transaction journal
+
+Admission custody previously exposed synchronous-only persistence callbacks.
+The additive interface now permits awaited entry, terminal settlement and
+uncertainty. Existing synchronous providers remain compatible. Only persistence
+is awaited: row-lock, mutation, native pre-COMMIT and disclosure checks reject
+thenables. No await intervenes between final local validation and COMMIT dispatch.
+
+`src/domain/awaitable-custody.ts` allocates a fresh PostgreSQL ticket for each BFF
+transaction while retaining the original business Claim/association. It enters
+before pool acquisition and settles only after native ACK. An optional receipt
+writer receives the bounded SAME leased transaction query, so BFF custody updates
+and `bff_jnp_receipt` commit or roll back together. This is SQL work, not a remote
+authority callback inside a locked validation check. An independent read-only
+LOGIN reads the exact receipt after ACK, avoiding reuse of a still-leased BFF
+connection. Unknown ACK/journal failure retains external guard and private
+quarantine. External settlement never resets private quarantine automatically.
+
+This additive BFF contract and new candidate receipt artifact require Member 1
+review as part of #303. No normal BFF runtime selects an accepting provider.
+
+## Listing persistence retained
+
+The listing codec/journal remains strictly separate from AdmissionBinding and
+CANCEL_LOGIN. Awaited root tickets retain ownership/capacity while the distinct
+Marketplace receipt stage and BFF intent are pending. Non-terminal close evidence
+cannot become rollback. The optional in-process JobPublication.close attachment
+writes closure and its receipt on one bounded PostgreSQL transaction. Exact
+positive dual-receipt lookup plus independent current authority permits leased
+reconciliation without another close. No approved cross-process receipt-context
+wire, live issuer, CSRF/session custody or production grant is fabricated.
+
+## Observed verification
+
+| Executed check | Passed |
+|---|---:|
+| Experiment unit | 42 |
+| Dependency compatibility | 11 |
+| Existing restricted PostgreSQL fixtures | 12 |
+| PostgreSQL-only Auth/BFF combined | 18 |
+| Persistence/native HTTPS | 13 |
+| PostgreSQL listing-journal | 5 |
+| Marketplace regressions in owned UTF-8 DB | 46, including nested cases |
+| BFF unit/regression | 132 |
+| Listing HTTP/PostgreSQL | 25 |
+| Auth/BFF/TLS | 25 |
+| Auth unit | 884 in 60 suites |
+| Auth HTTP | 86 in 9 suites |
 | Auth, Marketplace service and BFF builds | Passed |
-| Experiment/BFF typecheck and lint; dependency tree; diff checks | Passed |
+| Typechecks, lint, dependency tree and diff checks | Passed |
 
-The five new cases cover actual dual business receipts and journal settlement;
-lost actual BFF completion ACK with retained known closure and leased idempotent
-reconciliation; SQL rejection of rollback for a known closure; atomic Marketplace
-receipt/close rollback; default denial; and revocation observed after a real
-row-lock wait. The final case uses a separate lock-holder connection. These use
-real clocks, restricted LOGINs and PostgreSQL, but synthetic session/CSRF/publisher/
-issuer/restore authority and an in-process Marketplace attachment. They are not
-a deployed signed cross-process listing handoff.
+The combined suite has NO SQLite imports, construction or fallback. Both Auth and
+BFF external transaction settlement use real PostgreSQL; listing-journal tests
+also use real PostgreSQL. The 12 older low-level PostgreSQL fixtures and historical
+unit/dependency fixtures still exercise SQLite separately. They are retained
+regression coverage, NOT the current combined settlement implementation.
 
-The ten shared-pool Auth cases preserve the existing synchronous SQLite settlement
-fixture. They verify real Auth SQL, independent revocation and post-cleanup
-expiry/disclosure barriers through the actual factory, NOT PostgreSQL settlement
-of Auth lifecycle callbacks. The separate 25-case TLS suite is distinct evidence.
+The 18 combined cases cover normal exact completion, cleanup-time expiry and
+revocation, immediate pre-COMMIT expiry/atomic rollback, lost/pending/late Auth ACK,
+independent revocation, concurrent ownership, held entry, held settlement with no
+remaining Auth row locks, failed journal recovery, lost BFF completion ACK/private
+quarantine, ACL separation, lost entry ACK, atomic receipt conflict and a real
+control-row wait with separately committed grant revocation. Newly retained
+Auth receipts use the EXACT #302 seven-column artifact; no old evidence layout is
+silently adopted, altered or erased. Legacy synthetic receipt tests supply all
+required fields explicitly and remain labelled fixtures.
 
-Initial runs exposed corrected fixture issues: wrong inherited restore epoch,
-pool wait instead of row wait, obsolete pool-total assertion, missing explicit
-Marketplace test URL and Windows default non-UTF-8 encoding. An earlier concurrent
-native HTTPS test also expired its existing 1000ms fixture timeout; the unchanged
-test passed in subsequent complete runs. No production deadline was increased.
+Authority decisions, provisioning, issuer keys, clock-forward fault offsets and
+ACK/cleanup faults are synthetic fixture controls. Real clocks/RS256/SQL/locks/
+receipts are exercised, but receiver timing markers in the combined flow remain
+in-process instrumentation. Separate databases share ONE owned cluster; that is
+not independent physical restore protection. The separate TLS suite remains a
+distinct evidence layer, not deployed end-to-end acceptance.
 
-## Still blocking a full attachment and unlock
+Fixture fixes during verification used the Auth package's pg.Pool for Prisma's
+revoker adapter, valid inventory categories, and ACTIVE/UNCERTAIN unresolved states
+after failed journal settlement. Generated Prisma client header lint was normalized
+using the existing formatter rule locally; no generated files/configuration are
+committed. Initial failed runs are not counted as passing evidence.
 
-1. Member 2 must review/export an awaitable durable Auth entry/settlement boundary
-   outside application locks. #300 changes only listing persistence; Auth's
-   RecoveryLifecyclePort still requires synchronous durable settlement. A pg
-   Promise, deferred in-memory acknowledgement or fire-and-forget write cannot
-   satisfy it. No accepting PostgreSQL Auth lifecycle is claimed here.
-2. Agree positive exact-operation no-write/rollback evidence, original-root
-   duplicate recovery and local Auth/BFF quarantined-capacity recovery. The new
-   verifier conservatively retains guards when those interfaces are absent.
-3. Jointly review trusted cross-process Marketplace receipt-context delivery;
-   there is no approved new wire field. Real session/custody, publisher/CSRF,
-   listing issuer/grant registration and disclosure races remain dependencies.
-4. Independently protected, rollback-resistant restore/settlement authority,
-   provisioning/key ownership and separate backup domains remain unimplemented.
-   Separate test databases share one owned cluster; that is not physical restore
-   independence. Candidate 002/003 DDL is owner-applied only, not a production
-   migration or a modification to applied migrations.
-5. Measure nested dependency/application/ingress deadlines, settlement margin,
-   complete replica/cluster capacity and authenticated receiver-boundary timing.
-   Real clocks/TLS alone prove none of those deployment guarantees.
+## Remaining review and activation prerequisites
 
-Normal runtime imports no new composition. domainAttachmentReady stays false,
-worker daemon startup and createDomainRuntime deny, and no activation switches,
-credentials, roles, migrations, business transport or production grants are enabled.
-All remaining contract/wiring work and joint negative/uncertain-outcome verification
-must precede the final scoped security review and explicit environment approval.
-That review itself is not started by this increment.
+1. Members 1/2/4 review the new BFF awaited hooks, SQL-only receipt callback,
+   cross-stage original identity, owner-applied artifacts and least-privilege role
+   matrix. This isolated implementation is not permission to provision production.
+2. Jointly agree positive listing no-write/duplicate recovery, authenticated
+   Marketplace receipt-context delivery, real session/disclosure/CSRF custody and
+   listing issuer/grant registration. Browser custody/replacement-readiness policy
+   and accepting delivery remain separate contracts.
+3. Supply independently protected, rollback-resistant restore/settlement authority,
+   named provisioning/key operators, physical backup-domain fencing and recovery
+   of private quarantined capacity. Restored data must not authorize itself.
+4. Measure journal/pool/SQL/application/ingress deadlines, settlement margins and
+   complete replica-wide/shared-workload capacity. Experiment inventory now counts
+   twelve configured connections including journal/operator/receipt-reader pools;
+   that is a fixture inventory, not approved cluster capacity. No deadline extension
+   or observer horizon releases unresolved work.
+5. Complete joint negative/uncertain-outcome verification in the explicitly named
+   environment, final scoped security review and explicit activation approval.
+
+Worker daemon startup, createDomainRuntime, normal Auth/BFF providers and all
+production gates remain denying. No shared services, migrations, grants, cleanup,
+session retirement, browser delivery, production routing or deployment is enabled.
+No security audit is started by this implementation.

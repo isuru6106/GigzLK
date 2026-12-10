@@ -303,7 +303,8 @@ separate explicit activation decision. The new verification worktree is
 `build/member4-jnp-cleanup-verification`; all earlier worktrees remain untouched.
 # Joint listing attachment review
 
-See [JOINT-WIRING.md](JOINT-WIRING.md) for the #300-based PostgreSQL listing
-adapter, atomic stage receipts, real shared Auth pool verification and the
-remaining synchronous Auth lifecycle/restore/timing blockers. This does not
-enable domain attachment or any normal runtime.
+See [JOINT-WIRING.md](JOINT-WIRING.md) for the #300/#302-based PostgreSQL listing
+and awaited Auth/BFF settlement adapters, atomic receipts and shared Auth pool.
+The former synchronous Auth/SQLite blocker is resolved for the combined flow.
+Protected restore, joint review and measured distributed timing remain required;
+domain attachment and normal runtime stay disabled.

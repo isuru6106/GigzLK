@@ -1,5 +1,23 @@
 # Member 4 delivery checklist
 
+## Current #303 update - awaited PostgreSQL after #300/#302
+
+Rebased only the feature worktree onto `3683fc216d9478619358b2176dbbe8a030ab6f95`.
+See [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+- [x] Actual #302 awaitable journal/binder/receipt exports attached to #297 store;
+  receipt and cancellation share the Auth transaction and real shared pool.
+- [x] Combined Auth/BFF settlement now PostgreSQL-only, with awaited BFF custody
+  persistence and same-transaction receipts. No SQLite settlement fallback.
+- [x] Verified 18 combined, 13 persistence, 5 listing-journal, 12 older restricted
+  PostgreSQL and 46 Marketplace cases; 42 unit / 11 dependency checks.
+- [x] BFF 132, listing HTTP 25, TLS joint 25, Auth 884 unit / 86 HTTP; builds,
+  typechecks, lint and diff checks passed. Older evidence below is historical.
+- [ ] Joint review of awaited BFF hooks/receipt artifact; real custody/listing
+  permissions, protected restore, private quarantine recovery, measured distributed
+  budgets/capacity, final scoped audit and explicit environment approval.
+  domainAttachmentReady remains false; no production grants or routing enabled.
+
 ## 10 December 2026 — isolated joint listing wiring, not activation
 
 Based on Draft #300 `f4f4079`, in `feat/member4-jnp-cancel-01-joint-wiring`.
@@ -14,8 +32,8 @@ Evidence: [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT
 - [x] Observed 39 unit, 11 dependency, 12 PostgreSQL, 10 shared-pool combined,
   13 persistence, 5 new listing and 46 Marketplace regression cases passed;
   BFF 127, listing HTTP 25, TLS joint 25, Auth 879 unit/86 HTTP passed.
-- [ ] Auth PostgreSQL lifecycle remains blocked by synchronous durable callbacks;
-  current shared-pool Auth tests still use the existing SQLite settlement fixture.
+- [x] Historical synchronous Auth/SQLite blocker resolved by the #302-based update
+  above; the earlier evidence here describes the prior revision only.
 - [ ] Positive no-write/duplicate recovery, live listing grant/custody/transport,
   protected restore, measured distributed deadlines/capacity and joint acceptance.
   domainAttachmentReady stays false; no security-audit or activation claim.

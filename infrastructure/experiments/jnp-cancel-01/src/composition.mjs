@@ -15,9 +15,12 @@ export async function loadMemberHooks() {
   const auth = requireAuth('./dist/recovery-runtime/recovery-deadline.js');
   const lifecycle = requireAuth('./dist/recovery-runtime/recovery-lifecycle.js');
   const driver = requireAuth('./dist/recovery-runtime/recovery-driver.js');
+  const awaitable = requireAuth('./dist/recovery-runtime/recovery-awaitable-lifecycle.js');
+  const journal = requireAuth('./dist/recovery-runtime/recovery-postgres-journal.js');
+  const receipts = requireAuth('./dist/recovery-runtime/recovery-receipt.js');
   if (typeof bff.PostgresAdmissionCustody !== 'function' || typeof lifecycle.bindRecoveryLifecycle !== 'function' ||
       typeof driver.createRecoveryDriverExecutor !== 'function') throw Error('Updated lifecycle/SQL-driver dependencies required');
-  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle, ...driver,
+  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle, ...driver, ...awaitable, ...journal, ...receipts,
     RecoveryDriverPool: requireAuth('pg').Pool,
     domainAttachmentReady: false });
 }
