@@ -1,7 +1,7 @@
-import type { AdmissionOutcome, AuthAdmissionClient } from './client';
+import { replacementProofCurrent, type AdmissionOutcome, type AuthAdmissionClient, type ReplacementProof, type QuarantinedContext } from './client';
 
-export type AdmissionPhase = 'ready' | 'confirming' | 'submitting' | 'pending' | 'checking' | 'cancelled' | 'replacement-ready' | 'handed-off' | 'unauthorized' | 'forbidden' | 'unavailable';
-export type AdmissionState = Readonly<{ phase: AdmissionPhase }>;
+export type AdmissionPhase = 'ready' | 'confirming' | 'submitting' | 'pending' | 'checking' | 'bootstrapping' | 'cancelled' | 'replacement-ready' | 'handing-off' | 'handed-off' | 'unauthorized' | 'forbidden' | 'unavailable';
+export type AdmissionState = Readonly<{ phase: AdmissionPhase; expiresAt?: string }>;
 export type AdmissionLock = Readonly<{ nonce: string; phase: 'pending' | 'cancelled' | 'handed-off' }>;
 export interface AdmissionStore {
   read(scope: string): AdmissionLock | null;
@@ -28,18 +28,23 @@ export class AuthAdmissionController {
   private state: AdmissionState = unavailableState;
   private readonly listeners = new Set<() => void>();
   private nonce: string | undefined;
+  private proof: ReplacementProof | undefined;
   constructor(private readonly scope: string, private readonly client: AuthAdmissionClient | undefined,
-    private readonly store: AdmissionStore, private readonly newNonce: () => string = () => crypto.randomUUID()) {
+    private readonly store: AdmissionStore, private readonly newNonce: () => string = () => crypto.randomUUID(),
+    private readonly now: () => number = Date.now) {
     if (!scope || client?.scope !== scope || !client.ready) return;
     try {
-      const lock = store.read(scope);
+      let lock = store.read(scope);
+      if (!lock && client.initialQuarantine) {
+        lock = { nonce: this.newNonce(), phase: 'pending' }; store.write(scope, lock);
+      }
       this.nonce = lock?.nonce;
       this.state = Object.freeze({ phase: lock?.phase ?? 'ready' });
     } catch { /* Without durable tracking no mutation is safe to initiate. */ }
   }
   snapshot = (): AdmissionState => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private set(phase: AdmissionPhase) { this.state = Object.freeze({ phase }); for (const listener of this.listeners) listener(); }
+  private set(phase: AdmissionPhase) { this.state = Object.freeze(phase === 'replacement-ready' ? { phase, expiresAt: this.proof?.expiresAt } : { phase }); for (const listener of this.listeners) listener(); }
   open = () => { if (this.state.phase === 'ready') this.set('confirming'); };
   dismiss = () => { if (this.state.phase === 'confirming') this.set('ready'); };
 
@@ -58,23 +63,56 @@ export class AuthAdmissionController {
   };
   reconcile = async () => {
     if (!this.client || !this.nonce || !['pending', 'cancelled', 'unauthorized', 'forbidden'].includes(this.state.phase)) return;
+    try { if (this.store.read(this.scope)?.phase === 'handed-off') { this.set('handed-off'); return; } }
+    catch { this.set('unavailable'); return; }
     this.set('checking');
     let outcome: AdmissionOutcome;
     try { outcome = await this.client.reconcile(); } catch { outcome = { kind: 'pending' }; }
     this.apply(outcome, true);
   };
-  // Invoke only a reviewed parent-owned login handoff, never an automatic retry.
-  // Persist the one-shot claim first so another control/reload cannot repeat it.
-  startReplacementLogin = async (handoff: () => Promise<void>) => {
-    if (this.state.phase !== 'replacement-ready' || !this.nonce) return;
+  expireReadiness = () => {
+    if (this.state.phase === 'replacement-ready' && !replacementProofCurrent(this.proof, this.now())) {
+      this.proof = undefined; this.set('cancelled');
+    }
+  };
+  // This reserves a quarantined context; it never invokes login or credentials.
+  handoffReplacement = async (onQuarantine: (context: QuarantinedContext) => Promise<void>) => {
+    this.expireReadiness();
+    if (this.state.phase !== 'replacement-ready' || !this.nonce || !this.proof || !this.client) return;
     try {
       const lock = this.store.read(this.scope);
       if (lock?.nonce !== this.nonce || lock.phase !== 'cancelled') { this.set(lock?.phase ?? 'unavailable'); return; }
       this.store.write(this.scope, { nonce: this.nonce, phase: 'handed-off' });
-      this.set('handed-off');
-      await handoff();
+      this.set('handing-off');
+      const result = await this.client.replace(this.proof); this.proof = undefined;
+      if (this.store.read(this.scope)?.nonce !== this.nonce) { this.set('unavailable'); return; }
+      if (result.kind === 'handoff' && result.context.scope === this.scope) {
+        await this.enterQuarantine(result.context.nextScope, onQuarantine);
+      } else this.set(result.kind === 'unauthorized' || result.kind === 'forbidden' ? result.kind : 'handed-off');
     } catch { this.set('handed-off'); /* An uncertain handoff cannot permit another login. */ }
   };
+  recoverContext = async (onQuarantine: (context: QuarantinedContext) => Promise<void>) => {
+    if (!this.client || !this.client.ready || !['ready', 'pending', 'cancelled', 'replacement-ready', 'handed-off', 'unauthorized', 'forbidden'].includes(this.state.phase)) return;
+    try {
+      const lock = this.store.read(this.scope);
+      this.nonce = lock?.nonce ?? this.newNonce();
+      if (!lock) this.store.write(this.scope, { nonce: this.nonce, phase: 'pending' });
+      this.proof = undefined; this.set('bootstrapping');
+      const result = await this.client.bootstrap();
+      const current = this.store.read(this.scope);
+      if (!current || current.nonce !== this.nonce) { this.set('unavailable'); return; }
+      if (result.kind === 'context' && result.context.previousScope === this.scope && result.context.scope !== this.scope) {
+        this.store.write(this.scope, { nonce: this.nonce, phase: 'handed-off' });
+        await this.enterQuarantine(result.context.scope, onQuarantine);
+      } else this.set(result.kind === 'unauthorized' || result.kind === 'forbidden' ? result.kind : current.phase);
+    } catch { this.set('unavailable'); }
+  };
+  private async enterQuarantine(nextScope: string, onQuarantine: (context: QuarantinedContext) => Promise<void>) {
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(nextScope) || nextScope === this.scope) { this.set('handed-off'); return; }
+    if (!this.store.read(nextScope)) this.store.write(nextScope, { nonce: this.newNonce(), phase: 'pending' });
+    this.set('handed-off');
+    await onQuarantine(Object.freeze({ scope: nextScope, previousScope: this.scope }));
+  }
   private apply(outcome: AdmissionOutcome, reconciliation: boolean) {
     try {
       const lock = this.store.read(this.scope);
@@ -83,10 +121,10 @@ export class AuthAdmissionController {
       // Terminal confirmation is monotonic across mounted controls. A delayed
       // recovery response cannot reopen an already confirmed cancellation.
       if (lock.phase === 'handed-off') { this.set('handed-off'); return; }
-      if (reconciliation && outcome.kind === 'replacement-ready') {
+      if (reconciliation && outcome.kind === 'replacement-ready' && replacementProofCurrent(outcome.proof, this.now())) {
         this.store.write(this.scope, { nonce: this.nonce!, phase: 'cancelled' });
         // Login readiness is never persisted as a reusable authorization decision.
-        this.set('replacement-ready');
+        this.proof = Object.freeze({ ...outcome.proof }); this.set('replacement-ready');
       } else if (outcome.kind === 'unauthorized' || outcome.kind === 'forbidden') {
         // Keep any confirmed cancellation in storage, but disclose the current
         // recovery denial instead of presenting an old result as current access.

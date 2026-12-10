@@ -1,112 +1,121 @@
 # Auth admission cancellation and quarantine UI
 
-Status: reusable isolated frontend foundation, December 10, 2026. No live
-attachment or browser cancellation/reconciliation endpoint is enabled.
+Status: isolated proposed-schema wiring, December 10, 2026. No live attachment.
+AUTH-UI.1 merged in #298 (`18f15c7`, merge `4d75d6c`). AUTH-UI.2 starts from
+Draft #300 at exact source `f4f4079f65ecda31590a5256ac3f3f8c052bb6f9`, based on
+#299 (`c50721d`). Parent #300 merged as `a24c531`; the feature was rebased there,
+then onto main `3683fc2` after #302 advanced the Auth journal/driver. PR #301
+targets main. Root main, its pending documentation
+audit and other worktrees are preserved. Ready/merge is authorized only after
+rebased local verification and hosted CI pass; live attachment remains excluded.
 
-Inspected baseline `133b73c` includes merged #293 (`35a5cf3`), #294 (`cd7928c`)
-and #295 (`133b73c`). References:
-[BFF timing and lifecycle hooks](member1-jnp-boundary-hooks-v1.md),
-[Auth admission cancellation fence](auth-admission-cancellation-fence-v1.md),
-[disposable composition](../../infrastructure/experiments/jnp-cancel-01/README.md),
-[BFF cancellation adapter](../../apps/marketplace/server/auth/admission-cancellation-adapter.ts)
-and [coordinator](../../apps/marketplace/server/auth/orchestrator.ts).
+## Read-only contract review: PASS for the proposal
 
-The Auth internal endpoint cancels a login admission, not a Marketplace job.
-Its exact `AUTH_ADMISSION_CANCELLED` response confirms the Auth fence only.
-The BFF additionally requires its own durable disabling, scoped authority and
-conditional completion. Normal BFF runtime still uses denied dependencies.
-The disposable composition and the new UI default both retain
-`domainAttachmentReady: false`. Existing login/logout/session browser routes
-do not establish a new browser admission-recovery protocol by their existence.
+Reviewed the [Member 1 browser contract](member1-auth-admission-browser-contract-v1.md)
+and [exported schemas/mapper](../../apps/marketplace/lib/auth-admission/bff-contract.ts)
+against #298's UI boundary. All five questions have compatible proposed answers:
 
-## Components and exact client contract
+| Question | Verdict and exact boundary |
+|---|---|
+| Separate cancel/reconcile | PASS: separate POSTs under `/api/v1/auth/admission/`, each exact `{scope}`; reconcile is read-only and cannot create readiness, cancel, grant authority or allocate operations. Origin, Fetch Metadata, CSRF and server disclosure authority remain independent requirements. |
+| Bootstrap/original ownership | PASS: GET context reads protected existing custody and returns `{code,scope,previousScope,csrfToken}`. An opaque UI scope is not authority. Missing context or lost acknowledgement cannot allocate another operation. |
+| Combined completion | PASS: exact `ADMISSION_RECOVERY_COMPLETE` needs confirmed Auth cancellation, independent BFF disabling and completed BFF recovery. Bare 200, Auth-only status, `LOGOUT_COMPLETE` and `JOB_CLOSED` are rejected. |
+| Separate readiness/handoff | PASS: reconcile alone may disclose current `REPLACEMENT_SIGN_IN_READY`. Explicit POST replacement uses `{scope,readinessId}`, revalidates authority server-side and reserves a quarantined next context. No credentials or automatic login. |
+| Denial/cross-tab/retention | PASS: 401/403/503 retain lockout; missing evidence is pending. Cross-tab hints cannot establish success/authority. Unresolved ownership has no automatic expiry/reset. |
+
+This is proposal compatibility, not joint policy/custody approval or live
+acceptance. Concrete #298 gaps addressed here: no retained readiness selector or
+expiry; a zero-argument callback could not verify a reserved next context; no
+exact browser bootstrap or handoff decoder. #300 exports static bootstrap/handoff
+types rather than runtime validators; the client now validates those strictly.
+No shared Member 1 schema/server/job file is modified. Numeric policy and custody
+approval remain explicitly open below.
+
+## Exact frontend contracts
 
 Files live under `apps/marketplace`:
 
-| Export | Contract and responsibility |
+| Export | Contract |
 |---|---|
-| `components/auth-admission.tsx`: `AuthAdmissionRecovery` | Props: `scope: string`, optional `client: AuthAdmissionClient`, optional `store: AdmissionStore`, optional `onReplacementLogin: () => Promise<void>`. Compose in a trusted client auth screen. Missing client denies actions. |
-| `useAuthAdmission` | Same scope/client/store props. Returns `{state, controller, replacementLoginDisabled}`. Parent-owned triggers must call `controller.startReplacementLogin(handoff)`, not only consult a disabled boolean. |
-| `AuthAdmissionView` | Presentational state plus `onOpen`, `onDismiss`, `onConfirm`, `onReconcile`, optional `onReplacementLogin` callbacks. Native accessible confirmation dialog and distinct session/access errors. Use the controller-backed wrapper for real actions. |
-| `AuthAdmissionUnavailable` | Disabled sign-in preview. No scope, credentials, fetch or accepting runtime adapter. Mounted on `/login`; no job screen changes. |
-| `lib/auth-admission/client.ts`: `createAuthAdmissionClient` | `(scope, transport, timeoutMs = 15000, readiness = disabledAdmissionReadiness)`. Dispatch requires **both** `uiEnabled` and `domainAttachmentReady`. Defaults are false; no environment variable or runtime provider activates them here. |
-| `AuthAdmissionTransport` | `cancel(signal): Promise<Response>`, `reconcile(signal): Promise<Response>`, `verify(response, action, signal): Promise<'cancelled' \| 'replacement-ready' \| 'pending'>`. The reconciliation port must recover the original operation; it must not initiate cancellation or login. |
-| `AuthAdmissionClient` | Immutable `scope`, readiness `ready`, `cancel()` and `reconcile()` returning `{kind: 'cancelled' \| 'replacement-ready' \| 'pending' \| 'unauthorized' \| 'forbidden'}`. These are frontend port results, **not accepted HTTP fields**. |
+| `bootstrapAdmissionContext(options?)` | Bounded GET of existing context; returns `{kind:'context',context:AdmissionBootstrap}` or pending/unauthorized/forbidden. Does not allocate, cancel, sign in or clear locks. |
+| `createAuthAdmissionClient(context, options?)` | Takes the validated bootstrap context. Options are `readiness?`, `fetcher?`, `timeoutMs?`, `now?`. `uiEnabled` and `domainAttachmentReady` both default false; no runtime provider enables them here. Default 15000ms is a client deadline, not an accepted readiness/retention policy. |
+| `AuthAdmissionClient` | Immutable `scope`, `ready`, `initialQuarantine`; `cancel()`, `reconcile()`, `bootstrap()`, `replace(proof)`. Outcomes are typed frontend results, not additional wire fields. |
+| `ReplacementProof` | In-memory `{readinessId,expiresAt}` copied only from an exact, current reconciliation result. Not persisted or used as a credential. |
+| `AuthAdmissionRecovery` | Props `{scope,client?,store?,onQuarantinedContext?}`. Callback is `(context:{scope,previousScope})=>Promise<void>` and must only enter the next recovery view. The old `onReplacementLogin()` prop is removed: no direct login callback is accepted. |
+| `useAuthAdmission` | Same scope/client/store props; returns state/controller and `replacementLoginDisabled`. Parent triggers must use `controller.handoffReplacement(onQuarantine)`, not bypass it based on the boolean. |
+| Controller recovery | `recoverContext(onQuarantine)` performs GET bootstrap after uncertain handoff, validates the previous/current association and enters quarantine. It does not replay replacement or login. |
+| `AuthAdmissionView` | State and action callbacks, including `onReplacementContext` and `onRecoverContext`; native confirmation dialog, access errors, pending status and disabled action controls. Use the controller wrapper for actions. |
+| `AuthAdmissionUnavailable` | Existing disabled `/login` preview. No accepting client/provider or bootstrap effect is mounted. |
 
-`scope` is a stable, opaque, non-secret UI tracking namespace for the original
-browser flow, selected by the parent. It is not a service assertion, Auth
-reference, session credential, operation ID or authority to select another
-operation. Member 1 must supply its reviewed relationship to server-owned
-context/cookie custody before attachment. Do not put passwords, tokens, assertion
-claims or the internal six-field Auth reference in props or browser storage.
+Member 1 can explicitly bootstrap using reviewed options, construct the scoped
+client from the returned context, and compose `AuthAdmissionRecovery` inside its
+client auth screen. Bootstrap failure leaves recovery unavailable/pending and
+must never trigger an alternate sign-in. A bootstrap with `previousScope` starts
+the next UI controller quarantined even if local storage is absent. Root/normal
+runtime readiness remains false; test fixtures alone supply accepting options.
 
-Member 1 owns the future BFF transport and `verify` mapping. Verification must
-establish the original browser operation/context and completed BFF disabling
-and recovery. Never accept a bare 200, raw Auth fence, missing lookup, unrelated
-session result or new operation as proof. `replacement-ready` is an explicit
-future integration gate: it additionally requires reviewed **current** permission
-to start a new sign-in; cancellation alone does not grant it. No such wire
-mapping or permission policy is approved by this UI change.
+The transport uses only the exact relative endpoint constants, GET context and
+POST action schemas. Native fetch uses same-origin mode/credentials, no-store,
+redirect rejection and no referrer. Browser-managed Origin/Fetch Metadata and
+HttpOnly recovery custody remain server checks; JS neither reads nor fabricates
+the custody cookie. CSRF stays in closure memory and travels only in the POST
+header. Requests contain only the allowed selectors, never tokens or Auth IDs.
 
-## State and safety behavior
+Responses require JSON/no-store, bounded 4096-byte strict UTF-8, no duplicate or
+extra fields, exact status/code/scope and canonical current expiry. HTTP 401
+`SESSION_INVALID` and 403 `FORBIDDEN` remain distinct; 503 `AUTH_UNAVAILABLE`
+with/without `recovery:PENDING`, unknown/malformed responses and deadlines retain
+quarantine. The client deadline also bounds response-body consumption.
 
-| Event/state | Cancellation control | Replacement sign-in |
-|---|---|---|
-| Ready, original pending admission supplied | Confirmation required; Go back/Escape sends nothing | Locked |
-| Confirm | Persist a pending lock before dispatch; submit once | Locked |
-| 503 `AUTH_UNAVAILABLE`, other unknown status, network error or timeout | **Session verification pending**; duplicate cancel locked | Locked |
-| 401 / 403 | Separate session/access message; original lock preserved | Locked |
-| Verified 200 cancellation | Admission cancellation confirmed; cancellation remains locked | Still locked; separate readiness required |
-| Check session status | Read-only original-operation reconciliation; overlapping checks blocked | Locked until verified readiness |
-| Verified reconciliation `replacement-ready` | No new cancellation allowed | Explicit one-shot handoff allowed |
-| Handoff begun or its outcome uncertain | Persist `handed-off` before invoking the parent; never repeat | **Session verification pending**; original control stays locked |
-| Missing adapter, readiness gate or safe storage | Unavailable; no accepting fallback | Locked |
+## State, handoff and uncertain recovery
 
-The timeout bounds fetch and response verification/body reading. Aborting a
-browser request does not prove a server rollback. No automatic cancel retry,
-replacement login, polling, lock expiry or manual reset is provided.
-Cancelled confirmation is monotonic across mounted controls; stale callbacks
-cannot overwrite another nonce or reopen a handed-off flow. Replacement
-readiness is not persisted: a reload of a cancelled flow needs a fresh check.
+Confirmation persists the local pending lock before dispatch. Duplicate clicks,
+another mounted control and same-tab reload cannot repeat a tracked cancel.
+Confirmed completion stores cancellation but does not grant replacement. Only
+an exact current reconciliation result enables Prepare a new sign-in. A local
+timer removes expired readiness from the view; the controller and client recheck
+the exact expiry again before dispatch. Expiry never removes server ownership.
 
-Session storage persists only the local nonce and pending/cancelled/handed-off
-phase. It supports same-tab reload and multiple mounted controls, **not**
-cross-tab/device idempotency, security authority or server durable recovery.
-Storage failure denies dispatch. Closing a tab, clearing storage or changing
-the local scope must never permit server-side replacement of an unresolved
-operation. The BFF must enforce that independently. A parent handoff must enter
-the reviewed next-context quarantine immediately; this original scope cannot
-recover or retry that new login. Server authorization must be current at action
-time, regardless of the UI's earlier readiness result.
+Explicit replacement persists `handed-off` under the original scope before
+POST, then requires exact `REPLACEMENT_CONTEXT` with original scope, different
+nextScope and `quarantine:PENDING`. The next pending lock is stored BEFORE the
+parent callback; callback/storage failure leaves the old flow locked. The callback
+does not receive CSRF, credentials or authority and must not submit login.
 
-## Member 1 attachment gates
+Lost response, timeout, denial or malformed handoff keeps the old ownership lock.
+Recover session context uses GET bootstrap and accepts only the same original
+scope or a next scope explicitly linked through `previousScope`. A recovered
+association is not cancellation or login success evidence. It only installs the
+next quarantine view; it never repeats the POST or automatically resumes login.
+Readiness is never persisted and requires fresh checks after reload.
 
-Member 1's exact proposed wire/schema answers to all five questions are in
-[Auth admission browser contract v1](member1-auth-admission-browser-contract-v1.md).
-Those endpoints remain unmounted and require joint custody/authority review;
-the typed mapper does not enable the UI or replace its disabled defaults.
+Session storage contains only a local nonce and pending/cancelled/handed-off
+phase. It is not server authority, idempotency or cross-device recovery. No
+BroadcastChannel success/clear mechanism, lock expiry, reset, fallback login or
+replacement operation is introduced. The server registry must independently
+enforce ownership across tabs/devices and after local storage loss.
 
-1. Supply the browser-facing cancellation and read-only reconciliation method,
-   endpoint, CSRF/origin requirements and allowlisted response codes. The internal
-   Auth route requires server assertions and must never be called by the browser.
-2. Define how the server retains the original operation through timeout/reload,
-   lost responses and denial; missing/undisclosable results stay quarantined.
-3. Agree the exact browser-safe result proving completed BFF recovery and the
-   separate current eligibility/authority for a replacement login. Existing
-   `LOGOUT_COMPLETE` or Auth-only status must not be assumed to grant it.
-4. Review the UI scope/bootstrap mapping, next-context handoff, cross-tab/session
-   behavior, retention and recovery ownership. Register and test required live
-   identities through the existing member-owned process.
-5. Only after joint review/tests may Member 1 compose the gated transport with
-   live screens. Synthetic tests use explicit test readiness; no runtime provider
-   in this change enables it. No new live service permission is granted.
+## Remaining joint sign-off (live gates)
 
-## Local verification
+- Members 1/2: exact replacement permission issuer/grants, current revocation and
+  freshness rules; approved numeric readiness lifetime and clock-skew behavior.
+- Members 1/2/4: protected recovery custody approval, cookie registration,
+  rotation/revocation/deletion, original-operation bootstrap and cross-device
+  ownership. CSRF token issuance/rotation must remain coordinated with custody.
+- Members 1/2/4: numeric terminal retention/deletion and account-deletion custody;
+  preserve unresolved contexts, receipts and handoff associations until authorized
+  settlement. No automatic unresolved expiry or capacity release.
+- Independently reviewed durable worker/disclosure authority, cleanup/commit
+  settlement and combined evidence before endpoint mounting or live attachment.
 
-From `apps/marketplace`: `npm run test:admission-ui`, `npm run test:bff`,
-`npm run typecheck`, `npm run lint`, `npm run build`, then `npm test`.
-Unit tests use synthetic transport outcomes and React server-rendered component
-assertions, including 401/403, 503 lockout, transport/body deadlines, stale
-callbacks, duplicate controls and one-shot handoff. They do not prove live Auth
-integration or interactive dialog focus. Playwright exercises the unavailable
-login preview on desktop/mobile alongside existing frontend regression tests.
+## Verification
+
+Run `npm run test:admission-ui`, `npm run test:bff`, `npm run typecheck`,
+`npm run lint`, `npm run build`, then `npx playwright test --reporter=line`.
+Unit/component cases use synthetic HTTP/clock/storage outcomes, including exact
+schemas, denial, expiry-at-click, lost handoff acknowledgement and next-quarantine
+ordering. Component assertions are server-rendered, not interactive focus tests.
+Desktop/mobile checks exercise the disabled preview, confirm all four admission
+endpoints remain unmounted, and run the existing frontend regressions. No live
+custody, Auth identity, joint policy or browser-to-real-admission acceptance is
+claimed. See the checklist/progress record for actual results on this revision.

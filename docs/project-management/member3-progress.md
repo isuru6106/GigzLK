@@ -9,6 +9,31 @@ limitations; it is not a second checklist.
 
 ## Measurement and scope
 
+### December 10: AUTH-UI.2 proposed browser-schema alignment
+
+Exact reviewed base: Draft #300 `f4f4079f65ecda31590a5256ac3f3f8c052bb6f9`,
+following #299 (`c50721d`). Contract review PASS for all five questions as a
+proposal; no numeric policy, custody approval or live acceptance inferred.
+The frontend uses Member 1's exact endpoint constants/types/mapper, adds strict
+bootstrap/handoff validation and keeps CSRF/readiness only in memory. It verifies
+expiry at handoff, persists next quarantine before notifying the parent, and
+recovers a lost acknowledgement through GET's previous/current scope relationship
+without another replacement POST or automatic login. Exact contracts and remaining
+sign-off are in the [UI notes](../api/member3-auth-admission-lockout-ui-v1.md).
+Admission routes remain unmounted, `domainAttachmentReady` false and normal
+authority denied. Root main, its uncommitted DEL-06.R1 documentation audit and
+earlier worktrees are preserved. This isolated branch is authorized for a stacked
+Draft PR #301. After parent #300 merged as `a24c531`, the user authorized rebase
+onto that main revision, lease-protected push, retarget to main and ready/merge
+only after rebased local checks and hosted CI pass. Deployment/live attachment
+remain unauthorized, and root checkout remains untouched.
+Main subsequently advanced through #302 (`3683fc2`); the branch was rebased again
+and checks repeated so the final integration base includes its Auth journal/driver.
+Local verification on this revision: 29 synthetic admission UI/client/controller
+cases, 127 BFF cases, 16 desktop/mobile Playwright checks, typecheck, lint and
+production build passed. The browser checks verify the proposed admission routes
+remain unmounted; no live custody or service authority was exercised.
+
 ### December 10: AUTH-UI.1 isolated frontend foundation
 
 Baseline `133b73c` contains merged #293/#294/#295. After scope clarification,
@@ -23,7 +48,7 @@ review and Member 4 lifecycle/registration coordination. Prepared for feature-PR
 review; live activation remains excluded. Existing historical evidence below is
 not rerun evidence.
 
-Current local verification: 22 synthetic admission client/controller/component
+Recorded AUTH-UI.1 local verification: 22 synthetic admission client/controller/component
 tests, 85 existing BFF unit tests and 14 desktop/mobile browser checks passed;
 typecheck, lint, production build and whitespace checks passed. Windows required
 terminating only the verified test-owned Next server after browser assertions

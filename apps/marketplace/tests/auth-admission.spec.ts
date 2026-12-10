@@ -10,3 +10,12 @@ test('unconfigured auth preview cannot cancel admissions or start replacement si
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(mutations).toEqual([]);
 });
+
+test('proposed admission endpoints remain unmounted', async ({ request }) => {
+  const bootstrap = await request.get('/api/v1/auth/admission/context');
+  expect(bootstrap.status()).toBe(404);
+  for (const action of ['cancel', 'reconcile', 'replacement']) {
+    const response = await request.post('/api/v1/auth/admission/' + action, { data: { scope: 'a'.repeat(32) } });
+    expect(response.status()).toBe(404); expect(response.headers()['set-cookie']).toBeUndefined();
+  }
+});

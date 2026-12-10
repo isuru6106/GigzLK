@@ -2,218 +2,266 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AuthAdmissionView } from '../../components/auth-admission';
-import { createAuthAdmissionClient as createClient, disabledAdmissionReadiness, type AdmissionOutcome, type AuthAdmissionClient, type AuthAdmissionTransport } from '../../lib/auth-admission/client';
-import { AuthAdmissionController, browserAdmissionStore, type AdmissionLock, type AdmissionStore } from '../../lib/auth-admission/controller';
+import { bootstrapAdmissionContext, createAuthAdmissionClient, disabledAdmissionReadiness, type AdmissionBrowserOptions, type AdmissionOutcome, type AuthAdmissionClient } from '../../lib/auth-admission/client';
+import { admissionEndpoints, type AdmissionBootstrap } from '../../lib/auth-admission/bff-contract';
+import { AuthAdmissionController, browserAdmissionStore, type AdmissionLock, type AdmissionStore, type AdmissionState } from '../../lib/auth-admission/controller';
 
-function memoryStore(): AdmissionStore {
+const S = 'a'.repeat(32), N = 'b'.repeat(32), OTHER = 'z'.repeat(32), R = 'r'.repeat(32), NOW = Date.now();
+const context: AdmissionBootstrap = { code: 'ADMISSION_CONTEXT', scope: S, previousScope: null, csrfToken: 'synthetic-csrf-in-memory' };
+const complete = { code: 'ADMISSION_RECOVERY_COMPLETE', scope: S, authCancellation: 'CONFIRMED', bffDisabling: 'CONFIRMED', bffRecovery: 'COMPLETE', replacement: 'NOT_AUTHORIZED' };
+const proof = { readinessId: R, expiresAt: new Date(NOW + 60000).toISOString() };
+const ready = { code: 'REPLACEMENT_SIGN_IN_READY', scope: S, authCancellation: 'CONFIRMED', bffDisabling: 'CONFIRMED', bffRecovery: 'COMPLETE', ...proof };
+const handed = { code: 'REPLACEMENT_CONTEXT', scope: S, nextScope: N, quarantine: 'PENDING' };
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+const syntheticGate = { uiEnabled: true, domainAttachmentReady: true }; // Never used by normal runtime.
+function storage() {
   const records = new Map<string, AdmissionLock>();
-  return { read: key => records.get(key) ?? null, write: (key, value) => { records.set(key, value); } };
+  const store: AdmissionStore = { read: scope => records.get(scope) ?? null, write: (scope, lock) => { records.set(scope, lock); } };
+  return { store, records };
 }
-function fixture(cancel: () => Promise<AdmissionOutcome>, reconcile: () => Promise<AdmissionOutcome> = async () => ({ kind: 'pending' }), store = memoryStore()) {
-  const client: AuthAdmissionClient = { scope: 'opaque-browser-context', ready: true, cancel, reconcile };
-  return { controller: new AuthAdmissionController(client.scope, client, store, () => 'local-fence'), client, store };
+type Call = { path: string; init: RequestInit };
+function fixture(route: (path: string, init: RequestInit) => Response | Promise<Response> = path => json(path === admissionEndpoints.bootstrap ? context : complete), options: AdmissionBrowserOptions = {}) {
+  const calls: Call[] = [];
+  const fetcher: typeof fetch = async (input, init) => { calls.push({ path: String(input), init: init! }); return route(String(input), init!); };
+  const client = createAuthAdmissionClient(context, { readiness: syntheticGate, now: () => NOW, fetcher, ...options });
+  const { store, records } = storage(); let nonce = 0;
+  const c = new AuthAdmissionController(S, client, store, () => 'local-' + ++nonce, options.now ?? (() => NOW));
+  return { client, c, store, records, calls };
 }
-function transport(status: number, verify: AuthAdmissionTransport['verify'] = async () => 'cancelled'): AuthAdmissionTransport {
-  return { cancel: async () => new Response(null, { status }), reconcile: async () => new Response(null, { status }), verify };
-}
-// Explicit synthetic activation only. No application runtime selects this gate.
-const createAuthAdmissionClient = (scope: string, t: AuthAdmissionTransport, timeout = 15000) => createClient(scope, t, timeout, { uiEnabled: true, domainAttachmentReady: true });
+const cancel = async (c: AuthAdmissionController) => { c.open(); await c.confirm(); };
 
-test('default and partial readiness gates deny dispatch and replacement login', async () => {
-  let calls = 0;
-  const t = transport(200); t.cancel = async () => { calls++; return new Response(); };
+test('default/partial readiness denies bootstrap, cancellation, reconciliation and replacement', async () => {
+  let calls = 0; const fetcher: typeof fetch = async () => { calls++; return json(complete); };
   for (const readiness of [undefined, disabledAdmissionReadiness, { uiEnabled: true, domainAttachmentReady: false }, { uiEnabled: false, domainAttachmentReady: true }]) {
-    const client = createClient('scope', t, 20, readiness);
-    assert.equal(client.ready, false); assert.deepEqual(await client.cancel(), { kind: 'pending' });
-    const c = new AuthAdmissionController(client.scope, client, memoryStore());
-    c.open(); await c.confirm(); await c.startReplacementLogin(async () => { calls++; });
-    assert.equal(c.snapshot().phase, 'unavailable');
+    const options = { readiness, fetcher }, client = createAuthAdmissionClient(context, options);
+    assert.equal(client.ready, false);
+    for (const result of [await bootstrapAdmissionContext(options), await client.cancel(), await client.reconcile(), await client.bootstrap(), await client.replace(proof)]) assert.equal(result.kind, 'pending');
+    const { store } = storage(); const c = new AuthAdmissionController(S, client, store);
+    await cancel(c); assert.equal(c.snapshot().phase, 'unavailable');
   }
   assert.equal(calls, 0); assert.equal(disabledAdmissionReadiness.domainAttachmentReady, false);
 });
 
-test('confirmation is required; dismiss does not send; confirmed success locks terminal state', async () => {
-  let calls = 0;
-  const { controller: c } = fixture(async () => { calls++; return { kind: 'cancelled' }; });
-  await c.confirm(); assert.equal(calls, 0);
-  c.open(); c.dismiss(); assert.equal(c.snapshot().phase, 'ready'); assert.equal(calls, 0);
-  c.open(); await c.confirm(); c.open(); await c.confirm();
-  assert.equal(c.snapshot().phase, 'cancelled'); assert.equal(calls, 1);
+test('GET bootstrap resolves only existing custody, returns immutable opaque context and no mutation', async () => {
+  const { calls } = fixture();
+  const fetcher: typeof fetch = async (path, init) => { calls.push({ path: String(path), init: init! }); return json(context); };
+  const result = await bootstrapAdmissionContext({ readiness: syntheticGate, fetcher });
+  assert.equal(result.kind, 'context'); if (result.kind === 'context') assert.ok(Object.isFrozen(result.context));
+  assert.equal(calls[0].path, admissionEndpoints.bootstrap); assert.equal(calls[0].init.method, 'GET'); assert.equal(calls[0].init.body, undefined);
+  assert.equal(new Headers(calls[0].init.headers).has('X-CSRF-Token'), false);
 });
 
-for (const status of [401, 403, 503, 404, 500]) {
-  test(`HTTP ${status} preserves the original lock and prohibits another cancel`, async () => {
-    let posts = 0;
-    const t = transport(status, async () => { throw Error('Must not verify non-200'); });
-    t.cancel = async () => { posts++; return new Response('{"code":"AUTH_UNAVAILABLE"}', { status }); };
-    const client = createAuthAdmissionClient('opaque-browser-context', t);
-    const store = memoryStore();
-    const c = new AuthAdmissionController(client.scope, client, store);
-    c.open(); await c.confirm();
-    assert.equal(c.snapshot().phase, status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'pending');
-    c.open(); await c.confirm(); await c.reconcile();
-    assert.equal(posts, 1); assert.equal(store.read(client.scope)?.phase, 'pending');
-    assert.notEqual(c.snapshot().phase, 'ready');
+test('cancel and reconcile are separate exact POSTs; credentials/CSRF stay out of JSON and storage', async () => {
+  const { client, calls, records } = fixture(); await client.cancel(); await client.reconcile();
+  assert.deepEqual(calls.map(call => call.path), [admissionEndpoints.cancel, admissionEndpoints.reconcile]);
+  for (const { init } of calls) {
+    assert.equal(init.method, 'POST'); assert.equal(init.mode, 'same-origin'); assert.equal(init.credentials, 'same-origin'); assert.equal(init.redirect, 'error'); assert.equal(init.cache, 'no-store');
+    assert.deepEqual(JSON.parse(init.body as string), { scope: S });
+    assert.equal(new Headers(init.headers).get('X-CSRF-Token'), context.csrfToken);
+  }
+  assert.equal(records.size, 0);
+});
+
+test('confirmation/dismissal send nothing; confirmation submits once and never unlocks replacement', async () => {
+  const { c, calls, store } = fixture();
+  await c.confirm(); c.open(); c.dismiss(); assert.equal(calls.length, 0);
+  await cancel(c); await cancel(c); assert.equal(calls.length, 1); assert.equal(c.snapshot().phase, 'cancelled');
+  assert.equal(store.read(S)?.phase, 'cancelled'); await c.handoffReplacement(async () => assert.fail('No readiness'));
+});
+
+for (const [status, body, phase] of [[401, { code: 'SESSION_INVALID' }, 'unauthorized'], [403, { code: 'FORBIDDEN' }, 'forbidden'],
+  [503, { code: 'AUTH_UNAVAILABLE', recovery: 'PENDING' }, 'pending'], [503, { code: 'AUTH_UNAVAILABLE' }, 'pending'],
+  [404, { code: 'NOT_FOUND' }, 'pending'], [400, { code: 'INVALID_REQUEST' }, 'pending']] as const) {
+  test(`HTTP ${status}/${body.code}/${'recovery' in body ? body.recovery : 'bare'} keeps duplicate cancellation and replacement locked`, async () => {
+    const { c, calls, store } = fixture(() => json(body, status));
+    await cancel(c); assert.equal(c.snapshot().phase, phase);
+    await cancel(c); await c.handoffReplacement(async () => assert.fail('Denied replacement'));
+    assert.equal(calls.length, 1); assert.equal(store.read(S)?.phase, 'pending');
   });
 }
 
-test('a bare 200 or Auth-only verdict cannot prove BFF recovery or replacement readiness', async () => {
-  const t = transport(200, async response => { const body = await response.json(); return body.admissionCancellation === 'confirmed' ? 'cancelled' : 'pending'; });
-  t.cancel = async () => Response.json({ status: 'AUTH_ADMISSION_CANCELLED' });
-  assert.deepEqual(await createAuthAdmissionClient('scope', t).cancel(), { kind: 'pending' });
-  assert.deepEqual(await createAuthAdmissionClient('scope', transport(200, async () => 'cancelled')).cancel(), { kind: 'cancelled' });
-  assert.deepEqual(await createAuthAdmissionClient('scope', transport(200, async () => 'replacement-ready')).cancel(), { kind: 'pending' });
+test('status/body mismatches and undisclosable recovery never clear quarantine', async () => {
+  for (const [status, body] of [[401, { code: 'FORBIDDEN' }], [403, { code: 'SESSION_INVALID' }], [401, { code: 'SESSION_INVALID', extra: true }], [200, { code: 'AUTH_UNAVAILABLE', recovery: 'PENDING' }]] as const) {
+    const { client } = fixture(() => json(body, status)); assert.equal((await client.cancel()).kind, 'pending');
+  }
 });
 
-test('only verified settled reconciliation can unlock; never replays cancellation', async () => {
-  let posts = 0, reads = 0;
-  const { controller: c, store, client } = fixture(async () => { posts++; return { kind: 'pending' }; }, async () => { reads++; return { kind: reads === 1 ? 'pending' : 'replacement-ready' }; });
-  c.open(); await c.confirm(); await c.reconcile();
-  assert.equal(c.snapshot().phase, 'pending');
-  await c.reconcile(); assert.equal(c.snapshot().phase, 'replacement-ready');
-  assert.equal(store.read(client.scope)?.phase, 'cancelled'); assert.equal(posts, 1); assert.equal(reads, 2);
-  const remount = new AuthAdmissionController(client.scope, client, store);
-  assert.equal(remount.snapshot().phase, 'cancelled'); // readiness must be rechecked
+test('200 requires every exact combined-completion field and original scope; JOB_CLOSED/Auth-only/bare success fail closed', async () => {
+  const malformed: unknown[] = [{}, { code: 'JOB_CLOSED' }, { status: 'AUTH_ADMISSION_CANCELLED' }, { code: 'LOGOUT_COMPLETE' }, { ...complete, scope: OTHER }, { ...complete, extra: true }];
+  for (const key of Object.keys(complete)) { const body: Record<string, unknown> = { ...complete }; delete body[key]; malformed.push(body); }
+  for (const body of malformed) assert.equal((await fixture(() => json(body)).client.cancel()).kind, 'pending');
+  assert.equal((await fixture().client.cancel()).kind, 'cancelled');
 });
 
-test('reconciliation can confirm cancellation and never enables a new cancel', async () => {
-  const { controller: c } = fixture(async () => ({ kind: 'pending' }), async () => ({ kind: 'cancelled' }));
-  c.open(); await c.confirm(); await c.reconcile();
-  assert.equal(c.snapshot().phase, 'cancelled'); c.open(); assert.equal(c.snapshot().phase, 'cancelled');
+test('strict JSON/no-store validation rejects duplicate/extra fields, invalid UTF-8, oversized body, bad media and redirects', async () => {
+  const raw = JSON.stringify(complete);
+  const responses = [
+    () => new Response(raw.replace('"scope":', '"scope":"' + S + '","scope":'), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }),
+    () => new Response(new Uint8Array([0xff]), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }),
+    () => new Response(' '.repeat(4097), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }),
+    () => Response.json(complete), () => new Response(raw, { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } }),
+    () => { const r = json(complete); Object.defineProperty(r, 'redirected', { value: true }); return r; },
+  ];
+  for (const response of responses) assert.equal((await fixture(response).client.cancel()).kind, 'pending');
 });
 
-test('network rejection and malformed success remain pending', async () => {
-  for (const t of [
-    { ...transport(200), cancel: async () => { throw Error('network unavailable'); } },
-    transport(200, async () => { throw Error('malformed response'); }),
-  ]) assert.deepEqual(await createAuthAdmissionClient('scope', t).cancel(), { kind: 'pending' });
+for (const stage of ['network', 'body']) test(`${stage} timeout aborts and late completion never clears the lock`, async () => {
+  let signal: AbortSignal | undefined, finish!: () => void;
+  const waiting = new Promise<void>(resolve => { finish = resolve; });
+  const { c, calls, store } = fixture(async (_path, init) => {
+    signal = init.signal!;
+    if (stage === 'network') { await waiting; return json(complete); }
+    return new Response(new ReadableStream<Uint8Array>({ async start(stream) { await waiting; try { stream.enqueue(new TextEncoder().encode(JSON.stringify(complete))); stream.close(); } catch { /* cancelled reader */ } } }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  }, { timeoutMs: 15 });
+  await cancel(c); assert.equal(c.snapshot().phase, 'pending'); assert.equal(signal?.aborted, true);
+  await cancel(c); finish(); await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(c.snapshot().phase, 'pending'); assert.equal(calls.length, 1); assert.equal(store.read(S)?.phase, 'pending');
 });
 
-for (const stage of ['transport', 'verification']) {
-  test(`timeout during ${stage} aborts and locks, including late success`, async () => {
-    let signal: AbortSignal | undefined;
-    let finishTransport!: (value: Response) => void;
-    let finishVerification!: (value: 'cancelled') => void;
-    const waitingTransport = new Promise<Response>(resolve => { finishTransport = resolve; });
-    const waitingVerification = new Promise<'cancelled'>(resolve => { finishVerification = resolve; });
-    const t = transport(200);
-    if (stage === 'transport') t.cancel = async s => { signal = s; return waitingTransport; };
-    else t.verify = async (_response, _action, s) => { signal = s; return waitingVerification; };
-    const client = createAuthAdmissionClient('opaque-browser-context', t, 10);
-    const store = memoryStore(); const c = new AuthAdmissionController(client.scope, client, store);
-    c.open(); await c.confirm(); assert.equal(c.snapshot().phase, 'pending'); assert.equal(signal?.aborted, true);
-    finishTransport(new Response()); finishVerification('cancelled');
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(c.snapshot().phase, 'pending');
+test('network rejection locks without retry and duplicate mounted controls/remount cannot dispatch', async () => {
+  const { c, client, store, calls } = fixture(() => { throw Error('network down'); });
+  const second = new AuthAdmissionController(S, client, store); second.open();
+  await cancel(c); await second.confirm();
+  const reloaded = new AuthAdmissionController(S, client, store); await cancel(reloaded);
+  assert.equal(calls.length, 1); assert.equal(reloaded.snapshot().phase, 'pending');
+});
+
+test('readiness is reconciliation-only and expiry is checked again before replacement POST', async () => {
+  let clock = NOW;
+  const { c, client, calls, store } = fixture(() => json(ready), { now: () => clock });
+  assert.equal((await client.cancel()).kind, 'pending');
+  await cancel(c); await c.reconcile(); assert.equal(c.snapshot().phase, 'replacement-ready');
+  const reloaded = new AuthAdmissionController(S, client, store); assert.equal(reloaded.snapshot().phase, 'cancelled');
+  clock = Date.parse(proof.expiresAt); await c.handoffReplacement(async () => assert.fail('Expired readiness'));
+  assert.equal(c.snapshot().phase, 'cancelled'); assert.ok(calls.every(call => call.path !== admissionEndpoints.replacement));
+  assert.equal((await client.replace(proof)).kind, 'pending');
+});
+
+test('expired, malformed and missing readiness metadata cannot enable replacement', async () => {
+  for (const body of [{ ...ready, expiresAt: new Date(NOW).toISOString() }, { ...ready, readinessId: '' }, { ...ready, expiresAt: 'not-a-date' }, { ...ready, extra: true }]) {
+    const { c } = fixture(path => json(path === admissionEndpoints.cancel ? complete : body));
+    await cancel(c); await c.reconcile(); assert.notEqual(c.snapshot().phase, 'replacement-ready');
+  }
+});
+
+test('explicit handoff sends exact readiness selector and persists next quarantine BEFORE parent callback', async () => {
+  const { c, calls, store } = fixture(path => json(path === admissionEndpoints.reconcile ? ready : path === admissionEndpoints.replacement ? handed : complete));
+  await cancel(c); await c.reconcile(); let callbacks = 0;
+  await c.handoffReplacement(async value => {
+    callbacks++; assert.deepEqual(value, { scope: N, previousScope: S });
+    assert.equal(store.read(S)?.phase, 'handed-off'); assert.equal(store.read(N)?.phase, 'pending');
   });
-}
-
-test('duplicate clicks, remount and another mounted control cannot repeat dispatch', async () => {
-  let finish!: (outcome: AdmissionOutcome) => void, calls = 0;
-  const { controller: c, client, store } = fixture(() => { calls++; return new Promise(resolve => { finish = resolve; }); });
-  const second = new AuthAdmissionController(client.scope, client, store); second.open();
-  c.open(); const pending = c.confirm(); await c.confirm();
-  assert.equal(store.read(client.scope)?.phase, 'pending');
-  await second.confirm(); assert.equal(second.snapshot().phase, 'pending');
-  const remounted = new AuthAdmissionController(client.scope, client, store);
-  assert.equal(remounted.snapshot().phase, 'pending'); remounted.open(); await remounted.confirm();
-  assert.equal(calls, 1); finish({ kind: 'pending' }); await pending;
+  await c.handoffReplacement(async () => assert.fail('Repeated handoff'));
+  assert.equal(callbacks, 1); assert.equal(c.snapshot().phase, 'handed-off');
+  assert.deepEqual(JSON.parse(calls.find(call => call.path === admissionEndpoints.replacement)!.init.body as string), { scope: S, readinessId: R });
 });
 
-test('browser tracking survives a new store instance, isolates scopes and rejects corrupt records', () => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  const records = new Map<string, string>();
+test('lost handoff ACK recovers persisted previousScope through GET, never repeats POST or logs in', async () => {
+  const { c, client, calls, store } = fixture(path => {
+    if (path === admissionEndpoints.reconcile) return json(ready);
+    if (path === admissionEndpoints.replacement) throw Error('lost ACK');
+    if (path === admissionEndpoints.bootstrap) return json({ ...context, scope: N, previousScope: S });
+    return json(complete);
+  });
+  await cancel(c); await c.reconcile(); await c.handoffReplacement(async () => assert.fail('No confirmed handoff'));
+  const reload = new AuthAdmissionController(S, client, store); let callbacks = 0;
+  await reload.recoverContext(async value => { callbacks++; assert.equal(value.scope, N); assert.equal(store.read(N)?.phase, 'pending'); });
+  await reload.handoffReplacement(async () => assert.fail('No second handoff'));
+  assert.equal(callbacks, 1); assert.equal(calls.filter(call => call.path === admissionEndpoints.replacement).length, 1);
+  assert.equal(calls.at(-1)?.init.method, 'GET'); assert.equal((await client.cancel()).kind, 'pending');
+});
+
+test('cold bootstrap of a next context starts quarantined even without same-tab storage', async () => {
+  let requests = 0;
+  const client = createAuthAdmissionClient({ ...context, scope: N, previousScope: S }, { readiness: syntheticGate,
+    fetcher: async () => { requests++; return json(complete); } });
+  const { store } = storage(); const c = new AuthAdmissionController(N, client, store);
+  assert.equal(c.snapshot().phase, 'pending'); assert.equal(store.read(N)?.phase, 'pending');
+  await cancel(c); await c.handoffReplacement(async () => assert.fail('Bootstrap is not authority'));
+  assert.equal(requests, 0);
+});
+
+test('two ready controls share a one-shot handoff and callback failure cannot unlock or repeat it', async () => {
+  const { c, client, calls, store } = fixture(path => json(path === admissionEndpoints.reconcile ? ready : path === admissionEndpoints.replacement ? handed : complete));
+  await cancel(c); const second = new AuthAdmissionController(S, client, store);
+  await c.reconcile(); await second.reconcile(); let callbacks = 0;
+  const notify = async () => { callbacks++; throw Error('parent view unavailable'); };
+  await Promise.all([c.handoffReplacement(notify), second.handoffReplacement(notify)]);
+  await c.handoffReplacement(notify);
+  assert.equal(callbacks, 1); assert.equal(calls.filter(call => call.path === admissionEndpoints.replacement).length, 1);
+  assert.equal(store.read(N)?.phase, 'pending'); assert.equal(store.read(S)?.phase, 'handed-off');
+});
+
+test('failure to persist the next quarantine prevents the parent handoff', async () => {
+  const { c, store } = fixture(path => json(path === admissionEndpoints.reconcile ? ready : path === admissionEndpoints.replacement ? handed : complete));
+  await cancel(c); await c.reconcile(); const write = store.write;
+  store.write = (scope, value) => { if (scope === N) throw Error('quota'); write(scope, value); };
+  await c.handoffReplacement(async () => assert.fail('Quarantine must precede callback'));
+  assert.equal(c.snapshot().phase, 'handed-off'); assert.equal(store.read(S)?.phase, 'handed-off');
+});
+
+test('bootstrap rejects malformed selectors/token/extra fields and denials remain distinct', async () => {
+  for (const body of [{ ...context, scope: '' }, { ...context, previousScope: S }, { ...context, csrfToken: '' }, { ...context, csrfToken: 'bad\r\nheader' }, { ...context, extra: true }]) {
+    const result = await bootstrapAdmissionContext({ readiness: syntheticGate, fetcher: async () => json(body) }); assert.equal(result.kind, 'pending');
+  }
+  for (const [status, body, kind] of [[401, { code: 'SESSION_INVALID' }, 'unauthorized'], [403, { code: 'FORBIDDEN' }, 'forbidden'], [503, { code: 'AUTH_UNAVAILABLE' }, 'pending']] as const) {
+    assert.equal((await bootstrapAdmissionContext({ readiness: syntheticGate, fetcher: async () => json(body, status) })).kind, kind);
+  }
+});
+
+test('unrelated bootstrap, missing settlement and cross-tab-like input cannot transfer authority', async () => {
+  for (const body of [{ ...context, scope: OTHER }, { ...context, scope: OTHER, previousScope: N }, { ...context, scope: N, previousScope: S, extra: 'success' }]) {
+    const { c, client, store } = fixture(path => json(path === admissionEndpoints.bootstrap ? body : { code: 'AUTH_UNAVAILABLE', recovery: 'PENDING' }, path === admissionEndpoints.bootstrap ? 200 : 503));
+    await cancel(c); assert.equal((await client.bootstrap()).kind, 'pending');
+    await c.recoverContext(async () => assert.fail('Unrelated context')); assert.equal(store.read(S)?.phase, 'pending');
+  }
+});
+
+test('invalid handoff scope/fields never notify the parent or release old ownership', async () => {
+  for (const body of [{ ...handed, scope: OTHER }, { ...handed, nextScope: S }, { ...handed, quarantine: 'COMPLETE' }, { ...handed, extra: true }]) {
+    const { c, store } = fixture(path => json(path === admissionEndpoints.reconcile ? ready : path === admissionEndpoints.replacement ? body : complete));
+    await cancel(c); await c.reconcile(); await c.handoffReplacement(async () => assert.fail('Unconfirmed next context'));
+    assert.equal(store.read(S)?.phase, 'handed-off'); assert.equal(store.read(N), null);
+  }
+});
+
+test('storage failure, changed scope and stale callbacks fail closed', async () => {
+  const { client } = fixture();
+  const broken: AdmissionStore = { read: () => { throw Error('storage blocked'); }, write: () => { throw Error('quota'); } };
+  for (const c of [new AuthAdmissionController(S, client, broken), new AuthAdmissionController(OTHER, client, storage().store), new AuthAdmissionController(S, undefined, storage().store)]) {
+    await cancel(c); assert.equal(c.snapshot().phase, 'unavailable');
+  }
+  let finish!: (result: AdmissionOutcome) => void;
+  const { store } = storage();
+  const synthetic: AuthAdmissionClient = { ...client, cancel: () => new Promise(resolve => { finish = resolve; }) };
+  const c = new AuthAdmissionController(S, synthetic, store); c.open(); const pending = c.confirm();
+  store.write(S, { nonce: 'another-control', phase: 'pending' }); finish({ kind: 'cancelled' }); await pending;
+  assert.equal(store.read(S)?.nonce, 'another-control'); assert.equal(c.snapshot().phase, 'pending');
+});
+
+test('browser storage persists only UI tracking and rejects corrupt/forged readiness records', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window'), records = new Map<string, string>();
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { sessionStorage: {
-    getItem: (key: string) => records.get(key) ?? null,
-    setItem: (key: string, value: string) => { records.set(key, value); },
-    removeItem: (key: string) => { records.delete(key); },
+    getItem: (key: string) => records.get(key) ?? null, setItem: (key: string, value: string) => { records.set(key, value); },
   } } });
   try {
-    browserAdmissionStore().write('context/one', { nonce: 'local-only', phase: 'pending' });
-    const restored = browserAdmissionStore();
-    assert.equal(restored.read('context/one')?.phase, 'pending'); assert.equal(restored.read('context/two'), null);
+    browserAdmissionStore().write(S, { nonce: 'local-fence', phase: 'pending' });
+    assert.equal(browserAdmissionStore().read(S)?.phase, 'pending'); assert.equal(browserAdmissionStore().read(N), null);
+    assert.doesNotMatch([...records.values()].join(), /csrf|readinessId|expiresAt/);
     const key = [...records.keys()][0];
-    for (const corrupt of ['{', 'null', '{"nonce":"x","phase":"replacement-ready"}']) {
-      records.set(key, corrupt); assert.throws(() => restored.read('context/one'));
-    }
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'window', original);
-    else Reflect.deleteProperty(globalThis, 'window');
-  }
+    for (const corrupt of ['{', 'null', '{"nonce":"x","phase":"replacement-ready"}']) { records.set(key, corrupt); assert.throws(() => browserAdmissionStore().read(S)); }
+  } finally { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window'); }
 });
 
-test('stale reconciliation cannot clear a different local attempt', async () => {
-  let finish!: (outcome: AdmissionOutcome) => void;
-  const { controller: c, store, client } = fixture(async () => ({ kind: 'pending' }), () => new Promise(resolve => { finish = resolve; }));
-  c.open(); await c.confirm(); const pending = c.reconcile();
-  store.write(client.scope, { nonce: 'different-attempt', phase: 'pending' });
-  finish({ kind: 'replacement-ready' }); await pending;
-  assert.equal(store.read(client.scope)?.nonce, 'different-attempt'); assert.equal(c.snapshot().phase, 'pending');
-});
-
-test('a delayed recovery response cannot reopen another control\'s terminal confirmation', async () => {
-  let finish!: (outcome: AdmissionOutcome) => void;
-  const { controller: c, store, client } = fixture(async () => ({ kind: 'pending' }), () => new Promise(resolve => { finish = resolve; }));
-  c.open(); await c.confirm(); const recovery = c.reconcile();
-  const original = store.read(client.scope)!;
-  store.write(client.scope, { ...original, phase: 'cancelled' });
-  finish({ kind: 'pending' }); await recovery;
-  assert.equal(c.snapshot().phase, 'cancelled'); assert.equal(store.read(client.scope)?.phase, 'cancelled');
-});
-
-test('missing adapter, scope mismatch and storage failure fail closed', async () => {
-  let calls = 0;
-  const { client } = fixture(async () => { calls++; return { kind: 'cancelled' }; });
-  const broken: AdmissionStore = { read: () => { throw Error('unavailable'); }, write: () => { throw Error('unavailable'); } };
-  for (const c of [new AuthAdmissionController(client.scope, undefined, memoryStore()), new AuthAdmissionController('different-context', client, memoryStore()), new AuthAdmissionController(client.scope, client, broken)]) {
-    c.open(); await c.confirm(); assert.equal(c.snapshot().phase, 'unavailable');
-  }
-  const store = memoryStore(); store.write = () => { throw Error('quota exceeded'); };
-  const c = new AuthAdmissionController(client.scope, client, store); c.open(); await c.confirm();
-  assert.equal(c.snapshot().phase, 'unavailable'); assert.equal(calls, 0);
-});
-
-test('component renders confirmation, pending lockout, auth messages and verified success', () => {
+test('component renders confirmation, access errors, pending lockout and expiring readiness without login success', () => {
   const noop = () => {};
-  const render = (phase: Parameters<typeof AuthAdmissionView>[0]['state']['phase']) => renderToStaticMarkup(<AuthAdmissionView state={{ phase }} onOpen={noop} onDismiss={noop} onConfirm={noop} onReconcile={noop} onReplacementLogin={noop} />);
-  assert.match(render('confirming'), /role="alertdialog"/); assert.match(render('confirming'), /Go back/); assert.match(render('confirming'), /Confirm cancellation/);
-  for (const phase of ['pending', 'checking', 'unauthorized', 'forbidden', 'cancelled', 'handed-off'] as const) {
-    const html = render(phase); assert.match(html, /Session verification pending/); assert.match(html, /disabled="">Cancel pending sign-in/); assert.match(html, /disabled="">Start a new sign-in/);
+  const render = (state: AdmissionState) => renderToStaticMarkup(<AuthAdmissionView state={state} onOpen={noop} onDismiss={noop} onConfirm={noop} onReconcile={noop} onReplacementContext={noop} onRecoverContext={noop} />);
+  assert.match(render({ phase: 'confirming' }), /role="alertdialog"/);
+  for (const phase of ['pending', 'checking', 'bootstrapping', 'cancelled', 'handing-off', 'handed-off', 'unauthorized', 'forbidden'] as const) {
+    const html = render({ phase }); assert.match(html, /Session verification pending/); assert.match(html, /disabled="">Prepare a new sign-in/);
   }
-  assert.match(render('unauthorized'), /role="alert">Your session/);
-  assert.match(render('forbidden'), /role="alert">You do not have permission/);
-  assert.match(render('cancelled'), /Admission cancellation confirmed/);
-  assert.match(render('replacement-ready'), /Session verification resolved/);
-  assert.doesNotMatch(render('replacement-ready'), /disabled="">Start a new sign-in/);
-});
-
-test('replacement login is explicit, one-shot and remains quarantined after an uncertain handoff', async () => {
-  let logins = 0;
-  const { controller: c, client, store } = fixture(async () => ({ kind: 'cancelled' }), async () => ({ kind: 'replacement-ready' }));
-  const handoff = async () => { logins++; throw Error('lost response'); };
-  await c.startReplacementLogin(handoff); assert.equal(logins, 0);
-  c.open(); await c.confirm(); await c.startReplacementLogin(handoff); assert.equal(logins, 0);
-  await c.reconcile(); assert.equal(logins, 0); assert.equal(c.snapshot().phase, 'replacement-ready');
-  await c.startReplacementLogin(handoff); await c.startReplacementLogin(handoff);
-  assert.equal(logins, 1); assert.equal(c.snapshot().phase, 'handed-off');
-  const remount = new AuthAdmissionController(client.scope, client, store);
-  await remount.startReplacementLogin(handoff); await remount.reconcile();
-  assert.equal(logins, 1); assert.equal(remount.snapshot().phase, 'handed-off');
-});
-
-test('two ready controls cannot hand off replacement login twice', async () => {
-  let logins = 0;
-  const { controller: a, client, store } = fixture(async () => ({ kind: 'cancelled' }), async () => ({ kind: 'replacement-ready' }));
-  a.open(); await a.confirm();
-  const b = new AuthAdmissionController(client.scope, client, store);
-  await a.reconcile(); await b.reconcile();
-  await Promise.all([a.startReplacementLogin(async () => { logins++; }), b.startReplacementLogin(async () => { logins++; })]);
-  assert.equal(logins, 1); assert.equal(store.read(client.scope)?.phase, 'handed-off');
-});
-
-test('current recovery denial is visible without erasing confirmed cancellation', async () => {
-  const { controller: c, client, store } = fixture(async () => ({ kind: 'cancelled' }), async () => ({ kind: 'unauthorized' }));
-  c.open(); await c.confirm(); await c.reconcile();
-  assert.equal(c.snapshot().phase, 'unauthorized'); assert.equal(store.read(client.scope)?.phase, 'cancelled');
-  let calls = 0; await c.startReplacementLogin(async () => { calls++; }); assert.equal(calls, 0);
+  assert.match(render({ phase: 'unauthorized' }), /role="alert">Your session/);
+  assert.match(render({ phase: 'forbidden' }), /role="alert">You do not have permission/);
+  assert.match(render({ phase: 'replacement-ready', expiresAt: 'invalid' }), /disabled="">Prepare a new sign-in/);
+  assert.doesNotMatch(render({ phase: 'replacement-ready', expiresAt: proof.expiresAt }), /disabled="">Prepare a new sign-in/);
 });
