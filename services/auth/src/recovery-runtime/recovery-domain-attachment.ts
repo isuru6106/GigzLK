@@ -7,7 +7,10 @@ import type { RecoveryCancellationAttachment } from './recovery-runtime.service'
 
 type DriverOptions = Parameters<typeof createRecoveryDriverExecutor>[0];
 export type RecoveryDomainBinding = Readonly<
-  Pick<DriverOptions, 'lifecycle' | 'executionBudget' | 'afterCommit'>
+  Pick<
+    DriverOptions,
+    'lifecycle' | 'executionBudget' | 'afterCommit' | 'receipt'
+  >
 >;
 
 // Explicit server-side composition only. No environment switch, controller or
@@ -50,6 +53,7 @@ export class RecoveryDomainAttachmentFactory {
           lifecycle: binding.lifecycle,
           executionBudget: binding.executionBudget,
           afterCommit: binding.afterCommit,
+          receipt: binding.receipt,
           receiverDeadline,
         });
       },
