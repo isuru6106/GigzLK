@@ -1,5 +1,46 @@
 # Member 1 progress
 
+## Marketplace listing cancellation attachment — 9 December 2026
+
+- Fetched main `133b73c` (merged #293/#294/#295), read applicable instructions
+  (no AGENTS.md found), and created the new isolated branch/worktree
+  `feat/member1-jnp-cancel-01-domain-wiring` at
+  `build/member1-jnp-cancel-01-domain-wiring`. Original checkout/stashes preserved.
+- User clarified that cancellation targets a publisher's Marketplace listing.
+  Added default-denying `POST /api/v1/jobs/:jobId/cancel`, mapping expectedRevision
+  to the existing Marketplace listing-close API. No Auth admission-cancellation
+  grant is repurposed to close a listing or revoke its publisher's session.
+- Added durable bounded listing intent, exact original-session association,
+  server-only selection/quarantine bridge, protected disclosure, explicit listing
+  ticket and strict internal transport. Uncertain responses/commits remain pending;
+  original identity is retained and no automatic retry/replacement occurs.
+- New owned integration harness uses actual Marketplace HTTP/JWT/SQL, restricted
+  direct PostgreSQL LOGINs, durable BFF intent/admission quarantine reader and the
+  merged generic fence. Auth session/selection, permission, CSRF, ticket authority
+  and clocks remain labelled fixtures, not full joint runtime acceptance.
+- Normal runtimes are unchanged; new `domainAttachmentReady` stays false with no
+  enable switch. Joint listing-specific authority, real session custody, restore,
+  measured budgets and reconciliation interfaces remain prerequisites. Draft
+  publication was authorized on 10 December. No production grant/key or migration,
+  activation, merge or deployment is performed.
+- Local verification: 104 BFF unit/regression groups (19 new listing/session
+  groups), 15 new actual listing HTTP/PostgreSQL/fence groups, 25 existing real
+  Auth/BFF/PostgreSQL/TLS groups, typecheck, zero-warning lint and Next production
+  build passed. Browser route-denial checks passed for desktop/mobile; the broader
+  run had 10 passes and two pre-existing desktop failures, both passed on targeted
+  rerun without UI changes. Hosted CI must be checked at the published review head.
+- Member 4 supports a separate listing namespace on its #297 PostgreSQL journal /
+  leased-reconciliation pattern. This branch does not contain that adapter or claim
+  its verification; current listing fence authority remains a labelled fixture.
+- Published Draft PR #299 on 10 December. Refreshed the feature branch with main
+  `4d75d6c` after #298; resolved only the package-script conflict by retaining both
+  Member 3's admission UI suite and the BFF/listing test commands. No other member's
+  checkout or branch is modified. Domain attachment and activation remain denied.
+- The first listing fixture attempt failed with 23502 because its seed omitted
+  lifecycle migration's original_* columns. Corrected fixture only; final runs
+  pass without weakening migrations. Owned listing/fence databases are stopped
+  and retained outside Git, including pending/lost-ACK evidence.
+
 ## JNP lifecycle alignment with #293 / #295 — 8 December 2026
 
 - Reviewed #295 README/composition at `f10fe56bd7accf9c7073b89def8276afd8553f85`

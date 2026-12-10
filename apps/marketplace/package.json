@@ -14,7 +14,8 @@
     "lint": "eslint . --max-warnings 0",
     "test": "npm run test:bff && npm run test:admission-ui && playwright test",
     "test:admission-ui": "tsc -p tsconfig.admission-tests.json && node scripts/run-admission-tests.mjs",
-    "test:bff": "node --conditions=react-server --test server/auth/*.test.ts",
+    "test:bff": "node --conditions=react-server --test server/auth/*.test.ts server/jobs/*.test.ts",
+    "test:listings": "node scripts/run-listing-cancellation-tests.mjs",
     "test:joint": "node scripts/run-durable-tests.mjs"
   },
   "dependencies": {
