@@ -2,10 +2,12 @@ import 'server-only';
 import type { Pool, PoolClient, QueryConfig, QueryResultRow } from 'pg';
 import type { PhaseBudget } from '../auth/jnp-deadline.ts';
 import type { ListingCancellation, ListingCancellationStore, ListingTicket } from './cancel-listing.ts';
+import { listingReceipt, writeListingIntentReceipt } from './listing-receipts.ts';
 
 export function createListingCancellationStore(pool: Pool): ListingCancellationStore {
   async function transaction<T>(command: ListingCancellation, budget: PhaseBudget, ticket: ListingTicket, write: boolean): Promise<T> {
     const assertTicket = ticket.assertCurrent.bind(ticket), ownerRemaining = ticket.remainingMs.bind(ticket);
+    const receipt = ticket.intentReceipt && listingReceipt(ticket.intentReceipt, command, 'BFF_INTENT_COMPLETE');
     const ownerCheck = () => {
       const result: unknown = assertTicket();
       if (result !== undefined) {
@@ -68,6 +70,7 @@ export function createListingCancellationStore(pool: Pool): ListingCancellationS
       if (write) {
         if (!row) throw Error('Original listing intent missing');
         await query('UPDATE bff_listing_cancel_intent SET complete=true WHERE operation_id=$1', [command.operationId]); result = true;
+        if (receipt) await writeListingIntentReceipt(query, receipt);
       } else if (row) result = row.complete ? 'COMPLETE' : 'PENDING';
       else {
         await query('INSERT INTO bff_listing_cancel_intent(operation_id,command) VALUES($1,$2::jsonb)', [command.operationId, JSON.stringify(command)]); result = 'RESERVED';

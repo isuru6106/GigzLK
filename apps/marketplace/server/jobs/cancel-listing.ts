@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { visit } from 'jsonc-parser';
 import { canonicalUuid, wireText } from '../auth/admission-recovery.ts';
 import type { PhaseBudget } from '../auth/jnp-deadline.ts';
+import type { ListingReceipt } from './listing-receipts.ts';
 
 export type PublisherSelection = Readonly<{
   accountId: string; sessionId: string; accessToken: string;
@@ -19,11 +20,12 @@ export type ListingTicket = Readonly<{
   // Current min(phase, permit minus settlement margin, original horizon).
   // A raw permit lifetime or outer request budget is NOT this contract.
   remainingMs(): number;
+  readonly intentReceipt?: ListingReceipt;
   // Non-terminal durable evidence only. Must NOT release the unfinished
   // cancellation/intent guard or permit a confirmed close to become rollback.
-  listingClosed(): void;
-  confirmed(kind: 'WRITE_CONFIRMED' | 'NO_WRITE_CONFIRMED'): void;
-  uncertain(): void;
+  listingClosed(): void | Promise<void>;
+  confirmed(kind: 'WRITE_CONFIRMED' | 'NO_WRITE_CONFIRMED'): void | Promise<void>;
+  uncertain(): void | Promise<void>;
 }>;
 export type ListingCancellationStore = Readonly<{
   prepare(command: ListingCancellation, budget: PhaseBudget, ticket: ListingTicket): Promise<'RESERVED' | 'PENDING' | 'COMPLETE'>;
@@ -45,7 +47,7 @@ export type ListingCancellationDependencies = Readonly<{
   store: ListingCancellationStore;
   // A listing-specific ticket. CANCEL_LOGIN / EXACT_ADMISSION grants MUST NOT
   // be used here. Member 4 must separately approve listing resource authority.
-  enterListing(command: ListingCancellation, budget: PhaseBudget): ListingTicket;
+  enterListing(command: ListingCancellation, budget: PhaseBudget): ListingTicket | Promise<ListingTicket>;
   close(command: ListingCancellation, selection: PublisherSelection, budget: PhaseBudget): Promise<ListingCancellationReply>;
 }>;
 export class ListingAccessDenied extends Error {
@@ -143,27 +145,28 @@ export function createListingCancellationHandler(input?: ListingCancellationDepe
       // during body receipt or authorization. No admission cancellation is called.
       const before = await deps.sessions.state(selection, budget);
       if (before !== 'ACTIVE') return before === 'INVALID' ? reply(401, { code: 'SESSION_INVALID' }) : pending(before === 'QUARANTINED' ? 'QUARANTINED' : 'UNCONFIRMED');
-      const entered = deps.enterListing(command, budget);
+      const entered = await deps.enterListing(command, budget);
       ticket = Object.freeze({ assertCurrent: entered.assertCurrent.bind(entered), remainingMs: entered.remainingMs.bind(entered), listingClosed: entered.listingClosed.bind(entered),
+        intentReceipt: entered.intentReceipt && Object.freeze({ ...entered.intentReceipt }),
         confirmed: entered.confirmed.bind(entered), uncertain: entered.uncertain.bind(entered) });
       started = true; ticket.assertCurrent();
       const prepared = await deps.store.prepare(command, budget, ticket); check(); ticket.assertCurrent();
-      if (prepared === 'PENDING') { ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; return pending(); }
+      if (prepared === 'PENDING') { await ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; return pending(); }
       if (prepared === 'RESERVED') {
         const result = await deps.close(command, selection, budget);
         // Only this exact trusted internal endpoint's contract supplies definitive
         // PRE-WRITE authentication/authorization/precondition denials.
         if ([401, 403, 409].includes(result.status)) {
-          ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true;
+          await ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true;
           return reply(result.status, { code: result.status === 401 ? 'SESSION_INVALID' : result.status === 403 ? 'FORBIDDEN' : 'REVISION_CONFLICT' });
         }
         const body = result.body as Record<string, unknown> | null;
         if (result.status !== 200 || !body || body.id !== jobId || body.publisherId !== selection.accountId || body.state !== 'CLOSED' || body.revision !== revision + 1) return pending();
-        ticket.listingClosed(); // Retain the known remote close WITHOUT settling unfinished BFF intent SQL.
+        await ticket.listingClosed(); // No fire-and-forget journal writes or waits inside SQL pre-COMMIT checks.
         check();
         if (!await deps.store.complete(command, budget, ticket)) return pending();
-        ticket.confirmed('WRITE_CONFIRMED'); settled = true; // Both acknowledgements confirmed; disclosure is still separate.
-      } else { ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; }
+        await ticket.confirmed('WRITE_CONFIRMED'); settled = true; // Both acknowledgements confirmed; disclosure is still separate.
+      } else { await ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; }
       check();
       const after = await deps.sessions.state(selection, budget);
       if (after !== 'ACTIVE') return pending(after === 'QUARANTINED' ? 'QUARANTINED' : 'UNCONFIRMED');
@@ -173,7 +176,7 @@ export function createListingCancellationHandler(input?: ListingCancellationDepe
       if (!started && error instanceof ListingAccessDenied) return reply(error.status, { code: error.status === 401 ? 'SESSION_INVALID' : 'FORBIDDEN' });
       return attached ? pending() : unavailable();
     } finally {
-      if (ticket && !settled) { try { ticket.uncertain(); } catch { /* Never reset or replace unresolved ownership. */ } }
+      if (ticket && !settled) { try { await ticket.uncertain(); } catch { /* Never reset or replace unresolved ownership. */ } }
       if (timer !== undefined) clearTimeout(timer); controller.abort();
     }
   };

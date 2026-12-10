@@ -81,6 +81,11 @@ time, regardless of the UI's earlier readiness result.
 
 ## Member 1 attachment gates
 
+Member 1's exact proposed wire/schema answers to all five questions are in
+[Auth admission browser contract v1](member1-auth-admission-browser-contract-v1.md).
+Those endpoints remain unmounted and require joint custody/authority review;
+the typed mapper does not enable the UI or replace its disabled defaults.
+
 1. Supply the browser-facing cancellation and read-only reconciliation method,
    endpoint, CSRF/origin requirements and allowlisted response codes. The internal
    Auth route requires server assertions and must never be called by the browser.

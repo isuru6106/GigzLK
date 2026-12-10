@@ -1,5 +1,12 @@
 # Proposed JNP-CANCEL-01 BFF timing hooks
 
+Post-merge follow-up: [awaitable listing lifecycle, atomic receipt and shared
+Auth factory contracts](member1-post-merge-wiring-v1.md). That follow-up supersedes
+the synchronous-only listing lifecycle signatures below while retaining local
+synchronous SQL authority checks and all default-denying activation gates.
+The [separate browser admission contract](member1-auth-admission-browser-contract-v1.md)
+never treats Marketplace listing closure as Auth admission cancellation.
+
 ## Marketplace listing attachment follow-up — 9 December 2026
 
 Worktree `build/member1-jnp-cancel-01-domain-wiring`, branch

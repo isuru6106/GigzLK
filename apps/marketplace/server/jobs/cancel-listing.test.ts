@@ -42,6 +42,31 @@ test('actual Next listing cancellation route stays default-denying without selec
   assert.equal(result.headers.get('cache-control'), 'no-store'); assert.equal(result.headers.get('set-cookie'), null);
   f.disable(); assert.equal((await f.run()).status, 503); assert.deepEqual(f.events, []);
 });
+
+test('listing handler awaits asynchronous entry, close evidence, completion settlement and uncertain persistence', async () => {
+  const f = fixture(); let release!: () => void, settled = false;
+  const barrier = new Promise<void>(resolve => { release = resolve; });
+  const enterListing = async () => {
+    f.events.push('async-entry'); await Promise.resolve();
+    return { assertCurrent() {}, remainingMs: () => 900,
+      async listingClosed() { f.events.push('recording-close'); await barrier; f.events.push('recorded-close'); },
+      async confirmed() { await Promise.resolve(); settled = true; }, async uncertain() { await Promise.resolve(); f.events.push('durable-uncertain'); } };
+  };
+  const result = createListingCancellationHandler({ ...f.deps, enterListing })(f.request(), f.jobId);
+  while (!f.events.includes('recording-close')) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!f.events.includes('complete')); assert.equal(settled, false);
+  release(); assert.equal((await result).status, 200); assert.equal(settled, true);
+  assert.ok(f.events.indexOf('recorded-close') < f.events.indexOf('complete'));
+});
+
+test('async journal settlement failure withholds success and awaits uncertainty without losing the known close', async () => {
+  const f = fixture(); let closed = false, uncertain = false;
+  const enterListing = async () => ({ assertCurrent() {}, remainingMs: () => 900,
+    async listingClosed() { closed = true; }, async confirmed() { throw Error('Journal ACK lost'); },
+    async uncertain() { await Promise.resolve(); uncertain = true; } });
+  assert.equal((await createListingCancellationHandler({ ...f.deps, enterListing })(f.request(), f.jobId)).status, 503); assert.equal(closed, true); assert.equal(uncertain, true);
+  assert.equal([...f.rows.values()][0].complete, true);
+});
 for (const status of [401, 403]) test(`pre-transaction ${status} remains distinct and cannot reserve or dispatch a listing operation`, async () => {
   const f = fixture(); f.deny(status); const result = await f.run();
   assert.equal(result.status, status); assert.deepEqual(f.events, ['resolve']); assert.equal(f.rows.size, 0);
