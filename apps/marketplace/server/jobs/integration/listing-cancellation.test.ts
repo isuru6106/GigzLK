@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { Pool } from 'pg';
+import type { QueryConfig } from 'pg';
+import { DatabaseSync } from 'node:sqlite';
 import { createListingCancellationHandler, ListingAccessDenied, type ListingCancellationDependencies } from '../cancel-listing.ts';
 import { createMarketplaceCancellationTransport } from '../marketplace-cancellation.ts';
 import { createListingCancellationStore } from '../postgres-cancellation-intent.ts';
@@ -104,6 +106,12 @@ async function fixture(index: number, mode = 'success') {
   const sessionState = createListingSessionState({ deps,
     async grantFor() { return { kind: 'AUTHENTICATED', binding, authenticatedContextId: record.contextId }; }, async recoveryFor() { return recovery; } });
   const fence = new ExperimentFence(join(c.directory, 'listing-' + index + '.sqlite'), 'LISTING-CANCEL-REVIEW', 'listing-review-epoch', () => 0, true);
+  // Non-terminal listing evidence is durable and separate from cancellation /
+  // BFF-intent settlement. This is fixture-only, not the pending #297 adapter.
+  const journal = new DatabaseSync(join(c.directory, 'listing-' + index + '.sqlite'));
+  journal.exec('CREATE TABLE listing_close_ack(operation_id text PRIMARY KEY,job_id text NOT NULL,publisher_id text NOT NULL,revision integer NOT NULL)');
+  let revoked = false, allowance = 900, commits = 0;
+  const sqlLimits: number[] = [], sqlEvents: string[] = [];
   let dispatches = 0, ready = true, disclosure = true;
   const close = createMarketplaceCancellationTransport({ origin: marketOrigin, allowDisposableLoopback: true, async fetcher(url, init) {
     dispatches++; if (mode === 'backend503') state.auth = 503;
@@ -113,11 +121,22 @@ async function fixture(index: number, mode = 'success') {
     if (mode === 'disclosure') disclosure = false;
     return response;
   } });
-  const intentPool = mode !== 'intent-ack' ? bffPool : new Proxy(bffPool, { get(target, key) {
+  const intentPool = new Proxy(bffPool, { get(target, key) {
     if (key === 'connect') return async () => {
-      const client = await target.connect();
+      const client = await target.connect(); let previous = '';
       return new Proxy(client, { get(connection, property) {
-        if (property === 'query') return async (sql: string, values?: unknown[]) => { const result = await connection.query(sql, values); if (sql === 'COMMIT') throw Error('Lost actual reservation ACK'); return result; };
+        if (property === 'query') return async (input: string | (QueryConfig & { query_timeout?: number }), values?: unknown[]) => {
+          const sql = typeof input === 'string' ? input : input.text; sqlEvents.push(sql);
+          const result = await connection.query(input, values);
+          if (typeof input !== 'string' && sql.startsWith('SELECT set_config')) sqlLimits.push(...input.values!.map(Number));
+          const change = () => { if (mode.startsWith('expired')) allowance = 0; else revoked = true; };
+          if ((mode.endsWith('lock') && sql.includes('SELECT command')) ||
+              (mode.endsWith('mutation') && sql.startsWith('SELECT set_config') && previous.includes('SELECT command')) ||
+              (mode.endsWith('commit') && sql.startsWith('SELECT set_config') && previous.startsWith('INSERT'))) change();
+          if (!sql.startsWith('SELECT set_config')) previous = sql;
+          if (sql === 'COMMIT') { commits++; if (mode === 'intent-ack' || (mode === 'complete-ack' && commits === 2)) throw Error('Lost actual intent ACK'); }
+          return result;
+        };
         const value = Reflect.get(connection, property, connection); return typeof value === 'function' ? value.bind(connection) : value;
       } });
     };
@@ -134,7 +153,9 @@ async function fixture(index: number, mode = 'success') {
       // The generic merged journal guards the entire dispatched command interval.
       const permit = fence.issue({ operationId: 'listing:' + command.operationId, invocationId: randomUUID(), ownerFence: command.fence }, 'listing-review-epoch', 1000);
       const entry = fence.enterTransaction(permit);
-      return { assertCurrent() { budget.assertCurrent(); assert.ok(fence.remainingMs(permit) > 100); },
+      return { assertCurrent() { budget.assertCurrent(); if (revoked) throw Error('Ticket revoked'); assert.ok(fence.remainingMs(permit) > 100); },
+        remainingMs() { return Math.min(allowance, budget.remainingMs(), fence.remainingMs(permit) - 100); },
+        listingClosed() { journal.prepare('INSERT OR IGNORE INTO listing_close_ack VALUES(?,?,?,?)').run(command.operationId, command.jobId, command.publisherId, command.expectedRevision + 1); },
         confirmed(kind) { fence.settleTransaction(entry, { kind: kind === 'WRITE_CONFIRMED' ? 'COMMIT_CONFIRMED' : 'ROLLBACK_CONFIRMED', evidenceId: 'listing-http-ack:' + permit.permitId }); },
         uncertain() { fence.uncertain(entry); } };
     },
@@ -144,7 +165,8 @@ async function fixture(index: number, mode = 'success') {
     post: () => fetch(bffOrigin + '/api/v1/jobs/' + record.jobId + '/cancel', { method: 'POST', headers: { Origin: bffOrigin, 'Content-Type': 'application/json', 'x-csrf-token': 'fixture' }, body: '{"expectedRevision":1}' }),
     row: async () => (await observer.query('SELECT state,revision FROM marketplace_job WHERE id=$1', [record.jobId])).rows[0],
     intents: async () => (await bffObserver.query('SELECT command,complete FROM bff_listing_cancel_intent WHERE command->>\'jobId\'=$1', [record.jobId])).rows,
-    dispatches: () => dispatches, disable() { ready = false; }, close() { fence.close(); },
+    dispatches: () => dispatches, sqlLimits, sqlEvents, expire() { allowance = 0; }, revoke() { revoked = true; }, allowance(value: number) { allowance = value; },
+    knownClose: () => journal.prepare('SELECT * FROM listing_close_ack').all(), disable() { ready = false; }, close() { journal.close(); fence.close(); },
   };
 }
 
@@ -211,4 +233,49 @@ test('durable listing intent capacity exhaustion denies before dispatch without 
   try { assert.equal((await f.post()).status, 503); assert.equal((await f.intents()).length, 0); assert.equal(f.dispatches(), 0);
     assert.deepEqual(await f.row(), { state: 'OPEN', revision: 1 }); assert.equal(Number((await bffPool.query('SELECT count(*) AS n FROM bff_listing_cancel_intent')).rows[0].n), count);
   } finally { await bffPool.query('UPDATE bff_listing_cancel_control SET max_records=100 WHERE id=1'); f.close(); }
+});
+test('lost completion COMMIT ACK keeps known remote close separate from unresolved BFF intent and capacity', async () => {
+  const f = await fixture(20, 'complete-ack');
+  try {
+    const response = await f.post(); assert.equal(response.status, 503); assert.equal((await response.json()).recovery, 'PENDING');
+    assert.deepEqual(await f.row(), { state: 'CLOSED', revision: 2 });
+    const original = await f.intents(); assert.equal(original[0].complete, true); // Fault injected AFTER actual completion COMMIT.
+    const known = f.knownClose(); assert.equal(known.length, 1); assert.equal(known[0].job_id, f.record.jobId);
+    const retained = f.fence.unresolved(); assert.equal(retained.length, 1); assert.equal(retained[0].state, 'UNCERTAIN');
+    assert.throws(() => f.fence.transition('listing-review-epoch', 'replacement-epoch'));
+    assert.equal(f.sqlEvents.filter(sql => sql === 'COMMIT').length, 2); assert.ok(!f.sqlEvents.includes('ROLLBACK'));
+    assert.equal((await f.post()).status, 503); assert.equal(f.dispatches(), 1);
+    assert.deepEqual(await f.intents(), original); assert.deepEqual(f.knownClose(), known); assert.deepEqual(f.fence.unresolved(), retained);
+  } finally { f.close(); }
+});
+for (const [index, mode] of [[14, 'revoked-lock'], [15, 'expired-lock'], [16, 'revoked-mutation'], [17, 'expired-mutation'], [18, 'revoked-commit'], [19, 'expired-commit']] as const)
+  test(`real intent SQL ${mode} denies the boundary and rolls back without dispatching listing closure`, async () => {
+    const f = await fixture(index, mode);
+    try {
+      assert.equal((await f.post()).status, 503); assert.equal(f.dispatches(), 0); assert.equal((await f.intents()).length, 0);
+      assert.deepEqual(await f.row(), { state: 'OPEN', revision: 1 }); assert.ok(f.sqlEvents.includes('ROLLBACK')); assert.ok(!f.sqlEvents.includes('COMMIT'));
+      assert.equal(f.fence.unresolved().length, 1);
+    } finally { f.close(); }
+  });
+test('actual row-lock wait samples revoked ticket authority only after the row lock is acquired', async () => {
+  const f = await fixture(21), holder = await bffPool.connect();
+  let result: Promise<Response> | undefined;
+  try {
+    await holder.query('BEGIN'); await holder.query('SELECT max_records FROM bff_listing_cancel_control WHERE id=1 FOR UPDATE');
+    const pid = (await holder.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    result = f.post(); let blocked = false;
+    for (let i = 0; i < 60; i++) {
+      await holder.query('SELECT pg_stat_clear_snapshot()');
+      const rows = (await holder.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::int=ANY(pg_blocking_pids(pid))", [pid])).rows;
+      if (rows.length) { blocked = true; break; } await new Promise(resolve => setTimeout(resolve, 2));
+    }
+    assert.equal(blocked, true); f.revoke(); await holder.query('ROLLBACK');
+    assert.equal((await result).status, 503); assert.equal(f.dispatches(), 0); assert.equal((await f.intents()).length, 0);
+    assert.equal(f.fence.unresolved().length, 1);
+  } finally { await holder.query('ROLLBACK'); holder.release(); if (result) await result; f.close(); }
+});
+test('real SQL statement settings use the ticket remainder rather than pool/outer request ceilings', async () => {
+  const f = await fixture(22); f.allowance(500);
+  try { assert.equal((await f.post()).status, 200); assert.ok(f.sqlLimits.length > 0); assert.ok(f.sqlLimits.every(n => n >= 1 && n <= 500)); }
+  finally { f.close(); }
 });

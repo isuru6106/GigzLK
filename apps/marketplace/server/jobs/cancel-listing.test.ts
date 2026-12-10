@@ -21,7 +21,7 @@ function fixture() {
       if (existing) { assert.deepEqual(existing.command, command); return existing.complete ? 'COMPLETE' : 'PENDING'; }
       rows.set(command.operationId, { command, complete: false }); return 'RESERVED';
     }, async complete(command) { events.push('complete'); if (completion) rows.get(command.operationId)!.complete = true; return completion; } },
-    enterListing() { events.push('enter'); return { assertCurrent() {}, confirmed(kind) { events.push(kind); }, uncertain() { events.push('uncertain'); } }; },
+    enterListing() { events.push('enter'); return { assertCurrent() {}, remainingMs: () => 900, listingClosed() { events.push('listing-closed'); }, confirmed(kind) { events.push(kind); }, uncertain() { events.push('uncertain'); } }; },
     async close(command) { events.push('close'); if (afterClose) state = afterClose; return { status: response, body: {
       id: badEcho ? randomUUID() : command.jobId, publisherId: command.publisherId, state: 'CLOSED', revision: command.expectedRevision + 1,
       accessToken: actor.accessToken, privateBackendField: 'never-deliver',
@@ -82,7 +82,8 @@ test('post-write quarantine or revoked disclosure withholds success without rewr
   for (const mode of ['quarantine', 'disclosure', 'completion']) {
     const f = fixture(); if (mode === 'quarantine') f.afterClose('QUARANTINED'); else if (mode === 'disclosure') f.revokeDisclosure(); else f.uncertainCompletion();
     const result = await f.run(); assert.equal(result.status, 503); assert.equal((await result.json()).recovery, 'PENDING');
-    assert.ok(f.events.includes('WRITE_CONFIRMED')); assert.ok(!f.events.includes('uncertain'));
+    assert.ok(f.events.includes('listing-closed'));
+    assert.equal(f.events.includes('WRITE_CONFIRMED'), mode !== 'completion'); assert.equal(f.events.includes('uncertain'), mode === 'completion');
     assert.equal([...f.rows.values()][0].complete, mode !== 'completion');
   }
 });
@@ -103,10 +104,10 @@ test('ticket expiry during final disclosure denies success after known listing c
 });
 test('per-invocation ticket and selected publisher cannot be swapped across durable preparation waits', async () => {
   const f = fixture(), original = structuredClone(f.actor);
-  const owner = { assertCurrent() {}, confirmed(kind: string) { f.events.push(kind); }, uncertain() { f.events.push('uncertain'); } };
+  const owner = { assertCurrent() {}, remainingMs: () => 900, listingClosed() { f.events.push('listing-closed'); }, confirmed(kind: string) { f.events.push(kind); }, uncertain() { f.events.push('uncertain'); } };
   const handler = createListingCancellationHandler({ ...f.deps, enterListing: () => owner,
-    store: { ...f.deps.store, async prepare(command, budget) {
-      const result = await f.deps.store.prepare(command, budget);
+    store: { ...f.deps.store, async prepare(command, budget, ticket) {
+      const result = await f.deps.store.prepare(command, budget, ticket);
       f.actor.accountId = randomUUID(); f.actor.accessToken = 'replacement';
       owner.confirmed = () => { throw Error('Replaced capability'); }; return result;
     } }, async close(command, selected, budget) {
@@ -115,6 +116,25 @@ test('per-invocation ticket and selected publisher cannot be swapped across dura
     },
   });
   assert.equal((await handler(f.request(), f.jobId)).status, 200); assert.ok(f.events.includes('WRITE_CONFIRMED'));
+});
+test('lost completion ACK retains separate known listing close and uncertain intent capacity without retry', async () => {
+  const f = fixture(); let active = false, knownClose = false, reached!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => { reached = resolve; }), held = new Promise<void>(resolve => { release = resolve; });
+  const handler = createListingCancellationHandler({ ...f.deps,
+    enterListing() {
+      if (active) throw Error('Original ticket still unresolved'); active = true;
+      return { assertCurrent() {}, remainingMs: () => 900, listingClosed() { knownClose = true; },
+        confirmed() { active = false; }, uncertain() { f.events.push('uncertain'); } };
+    }, store: { ...f.deps.store, async complete(command, budget, ticket) {
+      await f.deps.store.complete(command, budget, ticket); reached(); await held; throw Error('Lost completion COMMIT acknowledgement');
+    } },
+  });
+  const pending = handler(f.request(), f.jobId); await entered;
+  assert.equal(knownClose, true); assert.equal(active, true); assert.equal([...f.rows.values()][0].complete, true);
+  release(); const result = await pending; assert.equal(result.status, 503); assert.equal((await result.json()).recovery, 'PENDING');
+  assert.equal(active, true); assert.ok(f.events.includes('uncertain')); const original = structuredClone([...f.rows.values()]);
+  assert.equal((await handler(f.request(), f.jobId)).status, 503); assert.equal(f.events.filter(e => e === 'close').length, 1);
+  assert.deepEqual([...f.rows.values()], original); assert.equal(knownClose, true); assert.equal(active, true);
 });
 test('unavailable preflight Auth remains recovery-pending without manufacturing a listing intent', async () => {
   const f = fixture();

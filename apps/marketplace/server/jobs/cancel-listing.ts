@@ -16,12 +16,18 @@ export type ListingCancellation = Readonly<{
 export type SessionState = 'ACTIVE' | 'INVALID' | 'QUARANTINED' | 'RECOVERY_PENDING';
 export type ListingTicket = Readonly<{
   assertCurrent(): void;
+  // Current min(phase, permit minus settlement margin, original horizon).
+  // A raw permit lifetime or outer request budget is NOT this contract.
+  remainingMs(): number;
+  // Non-terminal durable evidence only. Must NOT release the unfinished
+  // cancellation/intent guard or permit a confirmed close to become rollback.
+  listingClosed(): void;
   confirmed(kind: 'WRITE_CONFIRMED' | 'NO_WRITE_CONFIRMED'): void;
   uncertain(): void;
 }>;
 export type ListingCancellationStore = Readonly<{
-  prepare(command: ListingCancellation, budget: PhaseBudget): Promise<'RESERVED' | 'PENDING' | 'COMPLETE'>;
-  complete(command: ListingCancellation, budget: PhaseBudget): Promise<boolean>;
+  prepare(command: ListingCancellation, budget: PhaseBudget, ticket: ListingTicket): Promise<'RESERVED' | 'PENDING' | 'COMPLETE'>;
+  complete(command: ListingCancellation, budget: PhaseBudget, ticket: ListingTicket): Promise<boolean>;
 }>;
 export type ListingCancellationReply = Readonly<{ status: number; body?: unknown }>;
 export type ListingCancellationDependencies = Readonly<{
@@ -138,9 +144,10 @@ export function createListingCancellationHandler(input?: ListingCancellationDepe
       const before = await deps.sessions.state(selection, budget);
       if (before !== 'ACTIVE') return before === 'INVALID' ? reply(401, { code: 'SESSION_INVALID' }) : pending(before === 'QUARANTINED' ? 'QUARANTINED' : 'UNCONFIRMED');
       const entered = deps.enterListing(command, budget);
-      ticket = Object.freeze({ assertCurrent: entered.assertCurrent.bind(entered), confirmed: entered.confirmed.bind(entered), uncertain: entered.uncertain.bind(entered) });
+      ticket = Object.freeze({ assertCurrent: entered.assertCurrent.bind(entered), remainingMs: entered.remainingMs.bind(entered), listingClosed: entered.listingClosed.bind(entered),
+        confirmed: entered.confirmed.bind(entered), uncertain: entered.uncertain.bind(entered) });
       started = true; ticket.assertCurrent();
-      const prepared = await deps.store.prepare(command, budget); check(); ticket.assertCurrent();
+      const prepared = await deps.store.prepare(command, budget, ticket); check(); ticket.assertCurrent();
       if (prepared === 'PENDING') { ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; return pending(); }
       if (prepared === 'RESERVED') {
         const result = await deps.close(command, selection, budget);
@@ -152,9 +159,10 @@ export function createListingCancellationHandler(input?: ListingCancellationDepe
         }
         const body = result.body as Record<string, unknown> | null;
         if (result.status !== 200 || !body || body.id !== jobId || body.publisherId !== selection.accountId || body.state !== 'CLOSED' || body.revision !== revision + 1) return pending();
-        ticket.confirmed('WRITE_CONFIRMED'); settled = true; // Known listing write stays committed even if custody/disclosure fails.
+        ticket.listingClosed(); // Retain the known remote close WITHOUT settling unfinished BFF intent SQL.
         check();
-        if (!await deps.store.complete(command, budget)) return pending();
+        if (!await deps.store.complete(command, budget, ticket)) return pending();
+        ticket.confirmed('WRITE_CONFIRMED'); settled = true; // Both acknowledgements confirmed; disclosure is still separate.
       } else { ticket.confirmed('NO_WRITE_CONFIRMED'); settled = true; }
       check();
       const after = await deps.sessions.state(selection, budget);

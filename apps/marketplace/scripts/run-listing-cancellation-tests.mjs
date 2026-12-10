@@ -52,7 +52,7 @@ try {
     await market.query(await readFile(new URL('../../../services/marketplace/migrations/' + name, import.meta.url), 'utf8'));
   await market.query('GRANT SELECT,UPDATE(state,revision) ON marketplace_job TO listing_market_runtime; GRANT SELECT ON marketplace_job TO listing_observer');
   const records = [];
-  for (let index = 0; index < 14; index++) {
+  for (let index = 0; index < 24; index++) {
     const record = { jobId: randomUUID(), accountId: randomUUID(), sessionId: randomUUID(), contextId: randomUUID(),
       namespaceId: randomUUID(), epoch: randomUUID(), attemptComponent: randomUUID(), attemptId: randomUUID(), operationId: randomUUID(), recoveryJobId: randomUUID() };
     await market.query('INSERT INTO marketplace_job(id,publisher_id,request_id,title,description,budget_minor,original_title,original_description,original_budget_minor) VALUES($1,$2,$3,$4,$5,100,$4,$5,100)',

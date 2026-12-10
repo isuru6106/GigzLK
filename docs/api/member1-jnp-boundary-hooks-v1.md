@@ -24,6 +24,56 @@ Auth `CANCEL_LOGIN` / `EXACT_ADMISSION` grants cannot authorize this resource.
 constructs only a denying handler. Existing BFF/Auth/Marketplace runtimes are
 unchanged. No environment/request field selects an accepting composition.
 
+### Settlement-order and intent-authority correction
+
+`ListingTicket` now also requires `remainingMs()` and `listingClosed()`.
+`remainingMs()` is a synchronous read of the current minimum of phase, permit
+remaining **minus settlement margin**, and the original captured horizon. It must
+never return a raw renewed permit lifetime or the outer 11000ms allowance alone.
+`listingClosed()` durably records non-terminal acknowledgement of the exact
+publisher/listing/revision close; it MUST NOT settle the cancellation ticket,
+release its capacity or allow that known close to be reclassified as rollback.
+The listing and Auth admission namespaces remain separate.
+
+The handler keeps the ticket ACTIVE through `store.complete(command,budget,ticket)`.
+Only a positively acknowledged BFF completion followed by `confirmed(WRITE_CONFIRMED)`
+can finish that ticket. False, lost-ACK, timeout, crash or unavailable authority
+leaves the intent/ticket unresolved or UNCERTAIN, with the separately retained
+known listing close. Even if the completion actually committed, a missing ACK
+returns 503/recovery-pending; a duplicate cannot replace the original ticket or
+redispatch listing closure. An expired final disclosure check still withholds
+success without rewriting already confirmed settlement.
+
+Both intent store methods require the captured ticket. The SQL wrapper checks
+current ticket authority after each control/intent row-lock wait, immediately
+before each mutation (after timeout-configuration awaits), and directly before
+native COMMIT submission. Pool acquisition and all SQL share one initial horizon
+of min(1500ms, request remaining, ticket remaining). A per-acquisition timer caps
+the pool wait; a late connection is destroyed before BEGIN and never treated as
+proof that prior work settled. Positive per-query client timeouts and refreshed
+server statement/lock timeouts fit the current remainder, with 750/250ms ceilings.
+No later budget increase restarts the original horizon. Rollback is cleanup that
+may outlive expired work authority; it never permits another mutation or releases
+an unresolved cancellation guard by itself.
+
+The real listing fixture records non-terminal close evidence separately in its
+owned SQLite journal. A fault AFTER actual BFF completion COMMIT proves that the
+listing remains CLOSED, BFF completion may be durable, the response stays pending,
+the original cancellation guard remains UNCERTAIN, restore transition is blocked,
+and explicit duplicate calls do not dispatch another close or release capacity.
+This is still a synchronous fixture port, not a #297 PostgreSQL lifecycle adapter
+or an approved authoritative reconciliation API. Joint awaitable entry/settlement,
+per-ticket receipts and real listing authority remain separate review items.
+
+Local verification for this correction: **116** BFF unit/regression tests,
+**22** admission-UI unit tests, **24** real listing HTTP/PostgreSQL integration
+groups, **25** Auth/BFF/TLS integration groups and **14** desktop/mobile browser
+executions passed, together with typecheck, zero-warning lint and build. The
+11 new SQL-wrapper unit tests use driver doubles; the listing integration groups
+use direct restricted PostgreSQL LOGIN connections and actual Marketplace SQL,
+but retain synthetic listing authority and the SQLite fixture journal. They do
+not establish #297 attachment, approved restore authority or runtime readiness.
+
 ### Request, quarantine and uncertainty
 
 - Resolve the publisher/session/access token only from server-owned custody.
@@ -190,7 +240,13 @@ Only labels/maxima/total/idle/waiting are copied; no URL/options/password is rea
 or emitted. All outputs are defensive frozen snapshots.
 
 The composition must register **every** BFF/Auth/revoker/provisioner/admin/shared
-pool, including Auth's two five-connection pools. This is not automatic discovery
+pool. With #296, Auth discovery/replay, grant reads and explicitly attached drivers
+share `DatabaseService.pool` (configured maximum five); count that pool ONCE per
+service instance, not as two five-connection pools or one pool per Prisma wrapper.
+Independently authenticated revoker, journal/worker/operator, BFF and Marketplace
+pools remain separate and must be included across every replica. The old fixture's
+separate discovery/driver inventory is historical evidence, not the #296 topology.
+This is not automatic discovery
 or a simultaneous distributed snapshot; an omitted pool cannot be discovered by
 this helper. It does not enforce aggregate capacity. The existing real PostgreSQL
 test observes the two borrowed restricted BFF connections; it is partial inventory
