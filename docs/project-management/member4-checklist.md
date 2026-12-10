@@ -1,5 +1,30 @@
 # Member 4 delivery checklist
 
+## 9 December 2026 - domain-persistence foundation (local, not activated)
+
+Root main synchronized to `133b73c8ee19548ec35ef81beb0f0622d45c04db`, verified to
+include merged #293 (`35a5cf3`), #294 (`cd7928c`) and #295 (`133b73c`).
+New isolated branch: `feat/member4-jnp-cancel-01-domain-persistence`.
+
+- [x] Implemented independent async PostgreSQL journal, immutable ownership and
+  confirmed results, unresolved-business/capacity guards and idempotent operator recovery.
+- [x] Implemented real monotonic/wall clocks, native verified HTTPS wrapper and
+  bounded leased reconciliation batches. Receipt absence remains UNKNOWN.
+- [x] Observed local evidence: 37 experiment unit, 11 dependency, 12 existing PostgreSQL,
+  10 existing combined and 13 new persistence/transport tests passed. Auth build,
+  879 unit / 86 HTTP, BFF 85 tests, typecheck and lint passed.
+- [ ] Actual Auth/BFF async persistent attachment: existing synchronous lifecycle
+  ports require a reviewed durability protocol. No promises/fire-and-forget writes
+  are inserted under application locks. Exact per-ticket receipt writers remain a
+  proposal, not an applied service migration or accepted live source contract.
+- [ ] Independently protected restore authority, deployment/key ownership, measured
+  limits and distributed transport timing remain open. Domain readiness stays false.
+
+See [DOMAIN-PERSISTENCE.md](../../infrastructure/experiments/jnp-cancel-01/DOMAIN-PERSISTENCE.md)
+for implementation, test assumptions and exact remaining decisions. Test-only
+independent authority and receipt producers do not establish production readiness.
+Historical evidence below retains its original scope. No CI/security/runbook work restarted.
+
 See the [remaining-work tracker](member4-remaining-tasks.md) for current
 implementation status, acceptance gates and the current implementation order.
 

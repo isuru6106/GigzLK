@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { prepareDomain, migrateDomain } from './domain-setup.mjs';
+import { preparePersistence } from './persistence-setup.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'gigzlk-jnp-cancel-01-'));
@@ -24,6 +25,7 @@ const cluster = new EmbeddedPostgres({ databaseDir: join(directory, 'application
   persistent: true, createPostgresUser: false, autoRehydrateSymlinks: true,
   postgresFlags: ['-h', '127.0.0.1', '-c', 'max_connections=30'], onLog() {}, onError() {} });
 const roles = ['jnp_provisioning', 'jnp_migration_owner', 'bff_joint_runtime', 'auth_runtime', 'auth_revoker'];
+if (process.argv.includes('--persistence')) roles.push('jnp_fence_writer','jnp_fence_worker','jnp_fence_operator');
 const passwords = Object.fromEntries(roles.map(role => [role, randomBytes(32).toString('hex')]));
 const databases = { auth: 'jnp_auth_' + nonce, bff: 'jnp_bff_' + nonce };
 const options = (user, database) => ({ host: '127.0.0.1', port, user, database,
@@ -68,15 +70,18 @@ try {
     GRANT SELECT,INSERT,UPDATE ON jnp_fixture_operations TO bff_joint_runtime;`);
   stage = 'owned domain fixture';
   const domain = process.argv.includes('--combined') ? await prepareDomain({ auth }) : null;
+  stage = 'owned independent fence and TLS fixture';
+  const persistence = process.argv.includes('--persistence') ? await preparePersistence({ bootstrap, auth, options, nonce, directory }) : null;
   // Close provisioning/migration connections before runtime tests. They never
   // become members of runtime pools or reach the child as credentials.
   for (const pool of setupPools) await pool.end(); setupPools.length = 0;
   stage = 'restricted LOGIN verification';
   const childConfiguration = { nonce, directory, auth: options('auth_runtime', databases.auth),
     bff: options('bff_joint_runtime', databases.bff), revoker: options('auth_revoker', databases.auth),
-    provisioner: options('jnp_provisioning', databases.auth), combined: process.argv.includes('--dependencies'), domain };
+    provisioner: options('jnp_provisioning', databases.auth), combined: process.argv.includes('--dependencies'), domain, persistence };
   const env = { ...process.env, JNP_DISPOSABLE_CONFIG: JSON.stringify(childConfiguration) };
   for (const key of ['DATABASE_URL', 'AUTH_RECOVERY_REGISTRATIONS_FILE', 'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE']) delete env[key];
+  if (persistence) { env.NODE_EXTRA_CA_CERTS = join(directory, 'ca.crt'); env.NODE_USE_ENV_PROXY = '0'; env.NO_PROXY = 'localhost,127.0.0.1'; }
   const child = spawn(process.execPath, ['--conditions=react-server', '--test', '--test-concurrency=1', '--test-timeout=60000', 'test/postgres.integration.ts'],
     { cwd: root, env, windowsHide: true, stdio: 'inherit' });
   process.exitCode = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', code => resolve(code ?? 1)); });
@@ -85,6 +90,12 @@ try {
     const joint = spawn(process.execPath, ['--conditions=react-server', '--test', '--test-concurrency=1', '--test-timeout=60000', 'test/combined.integration.mjs'],
       { cwd: root, env, windowsHide: true, stdio: 'inherit' });
     process.exitCode = await new Promise((resolve, reject) => { joint.once('error', reject); joint.once('exit', code => resolve(code ?? 1)); });
+  }
+  if (persistence && process.exitCode === 0) {
+    stage = 'durable persistence and real transport verification';
+    const durable = spawn(process.execPath, ['--conditions=react-server','--test','--test-concurrency=1','--test-timeout=60000','test/persistence.integration.ts'],
+      { cwd: root, env, windowsHide: true, stdio: 'inherit' });
+    process.exitCode = await new Promise((resolve, reject) => { durable.once('error', reject); durable.once('exit', code => resolve(code ?? 1)); });
   }
 } catch (error) {
   console.error(`Disposable JNP verification failed at ${stage} (${error.code ?? 'error'}).`); process.exitCode = 1;
