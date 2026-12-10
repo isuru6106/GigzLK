@@ -1,5 +1,26 @@
 # Member 4 remaining work
 
+## Current joint wiring — 10 December 2026
+
+#300 `f4f4079` is supported as a default-denying contract foundation. The isolated
+Member 4 branch adds real PostgreSQL listing journal/codec, local snapshot authority,
+atomic Marketplace stage receipts and positive dual-receipt reconciliation.
+Exact evidence/limitations: [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+| Dependency | Current evidence | Still needed |
+|---|---|---|
+| Listing persistence | 5 new real SQL/BFF/Marketplace cases; 39 unit + 11 dependency | Reviewed no-write/duplicate recovery, real listing issuer/session/custody and transport |
+| Shared Auth pool | 10 real Auth/BFF factory cases, including cleanup/revocation | Member 2 awaitable durable Auth lifecycle; settlement remains SQLite fixture |
+| Receipt recovery | Exact BFF and distinct Marketplace receipt IDs; leased original-root recovery | Protected settlement oracle, live atomic writer handoff and local quarantined-capacity recovery |
+| Restore/deployment | Normal gates deny, candidate additive DDL only | Independent rollback-protected authority/operator, approved migration/grant rollout |
+| Timing/capacity | Real clocks/HTTPS; shared Auth pool counted once | Measured settlement margin, phase/ingress bounds, full replica-wide inventory |
+
+Observed additional regressions: 12 PostgreSQL + 13 persistence + 46 Marketplace;
+BFF 127, listing HTTP/PostgreSQL 25, Auth/BFF/TLS 25, Auth 879 unit + 86 HTTP.
+Build/typecheck/lint checks passed. This is not full live attachment or readiness
+for an unlock; finish these contracts and joint verification before final scoped
+security review and explicit environment authorization. No audit started here.
+
 ## Latest isolated domain-persistence increment - 9 December 2026
 
 Baseline is now main `133b73c8ee19548ec35ef81beb0f0622d45c04db` (merged #293/#294/#295).

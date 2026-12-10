@@ -1,5 +1,25 @@
 # Member 4 delivery checklist
 
+## 10 December 2026 — isolated joint listing wiring, not activation
+
+Based on Draft #300 `f4f4079`, in `feat/member4-jnp-cancel-01-joint-wiring`.
+Evidence: [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+- [x] Dedicated listing codec/local authority port and awaited PostgreSQL journal;
+  original ownership, unresolved root guard and distinct Marketplace stage receipt.
+- [x] Actual Marketplace close and receipt share one bounded SQL transaction;
+  exact dual-receipt lookup and leased recovery preserve lost-ACK settlement.
+- [x] Actual #296 shared Auth pool + #300 forwarding helper verified, including
+  independent revocation and final post-cleanup disclosure denial.
+- [x] Observed 39 unit, 11 dependency, 12 PostgreSQL, 10 shared-pool combined,
+  13 persistence, 5 new listing and 46 Marketplace regression cases passed;
+  BFF 127, listing HTTP 25, TLS joint 25, Auth 879 unit/86 HTTP passed.
+- [ ] Auth PostgreSQL lifecycle remains blocked by synchronous durable callbacks;
+  current shared-pool Auth tests still use the existing SQLite settlement fixture.
+- [ ] Positive no-write/duplicate recovery, live listing grant/custody/transport,
+  protected restore, measured distributed deadlines/capacity and joint acceptance.
+  domainAttachmentReady stays false; no security-audit or activation claim.
+
 ## 9 December 2026 - domain-persistence foundation (local, not activated)
 
 Root main synchronized to `133b73c8ee19548ec35ef81beb0f0622d45c04db`, verified to

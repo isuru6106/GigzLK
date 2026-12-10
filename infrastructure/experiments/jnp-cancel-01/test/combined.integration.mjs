@@ -25,16 +25,23 @@ const { RecoveryRuntimeService } = requireAuth('./dist/recovery-runtime/recovery
 const { RecoveryGrantStore, RecoveryRestoreAuthority } = requireAuth('./dist/recovery-runtime/recovery-store.js');
 const { AssertionReplayService } = requireAuth('./dist/service-auth/assertion-replay.service.js');
 const { parseRecoveryConfig } = requireAuth('./dist/recovery-runtime/recovery-config.js');
-const discovery = new hooks.RecoveryDriverPool({ ...c.auth, max: 5 });
-const driverPool = new hooks.RecoveryDriverPool({ ...c.auth, max: 2 });
+const { DatabaseService } = requireAuth('./dist/database.service.js');
+const { RecoveryDomainAttachmentFactory } = requireAuth('./dist/recovery-runtime/recovery-domain-attachment.js');
+const previousDatabase = process.env.DATABASE_URL;
+let db;
+try {
+  const url = new URL('postgresql://127.0.0.1:' + c.auth.port + '/' + c.auth.database);
+  url.username = c.auth.user; url.password = c.auth.password; process.env.DATABASE_URL = url.href;
+  db = new DatabaseService();
+} finally { if (previousDatabase === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = previousDatabase; }
+const discovery = db.pool, driverPool = discovery;
 const bffPool = new Pool({ ...c.bff, max: 1 });
 const revoker = new hooks.RecoveryDriverPool({ ...c.revoker, max: 1 });
 const provisioner = new Pool({ ...c.provisioner, max: 1 });
-const pools = [discovery, driverPool, bffPool, revoker, provisioner];
+const pools = [discovery, bffPool, revoker, provisioner];
 for (const pool of pools) pool.on('error', () => {});
-const db = { client: new PrismaClient({ adapter: new PrismaPg(discovery, { disposeExternalPool: false }) }) };
 const revokerDb = { client: new PrismaClient({ adapter: new PrismaPg(revoker, { disposeExternalPool: false }) }) };
-after(async () => { await Promise.all([db.client.$disconnect(), revokerDb.client.$disconnect()]); await Promise.all(pools.map(pool => pool.end())); });
+after(async () => { await Promise.all([db.onModuleDestroy(), revokerDb.client.$disconnect()]); await Promise.all(pools.filter(pool => pool !== discovery).map(pool => pool.end())); });
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 }); // Synthetic identity, real signing/verification.
 const registration = { ...SYNTHETIC_AUDIENCE_POLICY.recoveryWorker.registrations[0],
   keys: [{ kid: 'disposable-driver', pem: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString() }] };
@@ -126,7 +133,10 @@ async function scenario(index, mode = 'success', shared) {
     });
     const confirmation = await invocation.coordinator.exchange(async receiver => {
       receiver.requestBodyReceived(); const phase = receiver.applicationStarted();
-      attached = invocation.authAttachment(phase, { pool: wrappedPool, expectedRole: 'auth_runtime', expectedDatabase: c.auth.database, config }, authority);
+      // Fault wrapper borrows the exact service-owned pool; never a new driver pool.
+      const domainDatabase = new Proxy(db, { get(target, key) { return key === 'pool' ? wrappedPool : Reflect.get(target, key); } });
+      const factory = new RecoveryDomainAttachmentFactory(domainDatabase, { value: config });
+      attached = invocation.sharedAuthAttachment(phase, factory, { expectedRole: 'auth_runtime', expectedDatabase: c.auth.database }, authority);
       let result;
       try { result = await dispatch(attached.attachment); } catch (error) { backendError = error; throw error; }
       receiver.applicationFinished(); assert.deepEqual(result, { ...reference, status: 'AUTH_ADMISSION_CANCELLED' }); return result;
@@ -279,11 +289,11 @@ test('two combined invocations share the restricted driver pool and fence withou
     const one = a.bridge.invocations()[0].executor.lifecycle.context, two = b.bridge.invocations()[0].executor.lifecycle.context;
     assert.notEqual(one.invocationId, two.invocationId); assert.notEqual(one.operationId, two.operationId); assert.equal(fence.unresolved().length, 0);
     const inventory = inventoryWithMember1(hooks, [
-      { id: 'discovery', replica: 'joint', kind: 'AUTH', pool: discovery }, { id: 'driver', replica: 'joint', kind: 'AUTH', pool: driverPool },
+      { id: 'auth-shared', replica: 'joint', kind: 'AUTH', pool: discovery },
       { id: 'custody', replica: 'joint', kind: 'BFF', pool: bffPool }, { id: 'revoker', replica: 'joint', kind: 'REVOKER', pool: revoker },
       { id: 'provisioner', replica: 'joint', kind: 'PROVISIONER', pool: provisioner },
     ]);
-    assert.equal(inventory.configuredConnections, 10); assert.equal(inventory.unobservedPools.length, 0);
+    assert.equal(inventory.configuredConnections, 8); assert.equal(inventory.unobservedPools.length, 0);
     console.log('Combined aggregate pool inventory:', JSON.stringify(inventory));
   } finally { a.close(); b.close(); fence.close(); }
 });
