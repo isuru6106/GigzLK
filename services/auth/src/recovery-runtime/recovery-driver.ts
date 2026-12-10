@@ -12,8 +12,22 @@ import type {
   RecoverySettlement,
 } from './recovery-lifecycle';
 import { text } from './recovery-wire';
+import {
+  snapshotRecoveryReceipt,
+  writeRecoveryReceipt,
+} from './recovery-receipt';
+import type { RecoveryReceipt } from './recovery-receipt';
 
-type Lifecycle = ReturnType<typeof bindRecoveryLifecycle>;
+type SyncLifecycle = ReturnType<typeof bindRecoveryLifecycle>;
+export type RecoveryDriverLifecycle = Omit<
+  SyncLifecycle,
+  'enterTransaction' | 'settleTransaction' | 'uncertain'
+> & {
+  enterTransaction(): void | Promise<void>;
+  settleTransaction(value: RecoverySettlement): void | Promise<void>;
+  uncertain(): void | Promise<void>;
+};
+type Lifecycle = RecoveryDriverLifecycle;
 type Outcome = 'UNCONFIRMED' | RecoverySettlement['kind'];
 type Query = string | QueryConfig<unknown[]>;
 export type RecoveryDriverExecutor = Readonly<{
@@ -44,6 +58,7 @@ export function createRecoveryDriverExecutor(
     // Current min(phase, permit minus margin), owned by independent composition.
     executionBudget: Readonly<{ remainingMs(): number }>;
     afterCommit(): void;
+    receipt?: RecoveryReceipt;
   }>,
 ): RecoveryDriverExecutor {
   if (
@@ -63,6 +78,8 @@ export function createRecoveryDriverExecutor(
     options.executionBudget,
   );
   const afterCommit = options.afterCommit.bind(options);
+  const domainReceipt =
+    options.receipt && snapshotRecoveryReceipt(options.receipt);
   const receipt = 'pg:' + randomUUID();
   const pending = new Set<Promise<unknown>>();
   let used = false,
@@ -111,24 +128,31 @@ export function createRecoveryDriverExecutor(
     );
     return promise;
   };
-  const uncertain = () => {
+  const uncertain = async () => {
     if (entered && outcome === 'UNCONFIRMED') {
       try {
-        lifecycle.uncertain();
+        await lifecycle.uncertain();
       } catch {
         /* Retain the original durable ticket. */
       }
     }
   };
-  const settle = (kind: RecoverySettlement['kind']) => {
+  const settle = async (kind: RecoverySettlement['kind']) => {
     // A later ROLLBACK is never proof that a submitted COMMIT did not commit.
     if (kind === 'ROLLBACK_CONFIRMED' && submitted) {
-      uncertain();
+      await uncertain();
       return;
     }
     if (outcome !== 'UNCONFIRMED') return;
-    lifecycle.settleTransaction({ kind, evidenceId: receipt + ':' + kind });
+    // Native acknowledgement is truth even if the independent journal fails.
     outcome = kind;
+    await lifecycle.settleTransaction({
+      kind,
+      evidenceId:
+        kind === 'COMMIT_CONFIRMED' && domainReceipt
+          ? domainReceipt.evidenceId
+          : receipt + ':' + kind,
+    });
   };
   const release = () => {
     if (!physical || released) return;
@@ -145,7 +169,7 @@ export function createRecoveryDriverExecutor(
     const command = sql.trim().replace(/;\s*$/, '').toUpperCase();
     if (command === 'ROLLBACK') {
       const result = await client.query(query, values);
-      if (result.command === 'ROLLBACK') settle('ROLLBACK_CONFIRMED');
+      if (result.command === 'ROLLBACK') await settle('ROLLBACK_CONFIRMED');
       else throw admissionUnavailable();
       return result;
     }
@@ -167,7 +191,7 @@ export function createRecoveryDriverExecutor(
       const acknowledgement = client.query(query, values);
       const result = await acknowledgement;
       if (result.command !== 'COMMIT') throw admissionUnavailable();
-      settle('COMMIT_CONFIRMED');
+      await settle('COMMIT_CONFIRMED');
       return result;
     }
     if (/^(COMMIT|ROLLBACK|BEGIN)\b/.test(command) && command !== 'BEGIN')
@@ -300,8 +324,8 @@ export function createRecoveryDriverExecutor(
       let failed = false;
       try {
         receiver.assertCurrent();
-        lifecycle.enterTransaction();
-        entered = true; // Admission creates the permit/ticket BEFORE acquisition.
+        entered = true; // An uncertain entry must retain its preallocated identity.
+        await lifecycle.enterTransaction();
         effective = new RecoveryDeadline(
           Math.min(budgets.transactionMs, remaining()),
         );
@@ -309,10 +333,22 @@ export function createRecoveryDriverExecutor(
         prisma = new PrismaClient({
           adapter: new PrismaPg(proxiedPool, { disposeExternalPool: false }),
         });
-        value = await prisma.$transaction(run, {
-          maxWait: Math.min(limits.maxWait, nested.maxWait),
-          timeout: Math.min(limits.timeout, nested.timeout),
-        });
+        value = await prisma.$transaction(
+          async (tx) => {
+            const result = await run(tx);
+            if (domainReceipt)
+              await writeRecoveryReceipt(
+                tx,
+                domainReceipt,
+                lifecycle.context.binding,
+              );
+            return result;
+          },
+          {
+            maxWait: Math.min(limits.maxWait, nested.maxWait),
+            timeout: Math.min(limits.timeout, nested.timeout),
+          },
+        );
         if (outcome !== 'COMMIT_CONFIRMED') throw admissionUnavailable();
       } catch {
         failed = true;
@@ -324,11 +360,11 @@ export function createRecoveryDriverExecutor(
       if (entered && outcome === 'UNCONFIRMED' && !submitted) {
         try {
           if (!began)
-            settle('ROLLBACK_CONFIRMED'); // Proven no BEGIN submitted.
+            await settle('ROLLBACK_CONFIRMED'); // Proven no BEGIN submitted.
           else if (physical) {
             const acknowledgement = await physical.query('ROLLBACK');
             if (acknowledgement.command === 'ROLLBACK')
-              settle('ROLLBACK_CONFIRMED');
+              await settle('ROLLBACK_CONFIRMED');
           }
         } catch {
           /* No acknowledgement means no settlement claim. */
@@ -340,12 +376,12 @@ export function createRecoveryDriverExecutor(
         failed = true;
       }
       while (pending.size) await Promise.allSettled([...pending]);
-      uncertain();
       try {
         release();
       } catch {
         failed = true;
       }
+      await uncertain(); // Independent uncertainty I/O follows client cleanup.
       if (failed || connectionError) throw admissionUnavailable();
       // Cleanup can wait beyond the owner's authority/budget. Recheck only
       // after all asynchronous cleanup, without rewriting known settlement.

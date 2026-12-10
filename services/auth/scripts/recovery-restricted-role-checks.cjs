@@ -358,6 +358,8 @@ module.exports = async function restrictedRoleChecks(context) {
     });
     await require('./recovery-driver-checks.cjs')({check,runtimePool:runtimeDb.pool,runtimeRole,runtimeDb,
       database,config,grant,committedRecord,fenceCount,makeRuntime,serviceProof,path});
+    await require('./recovery-awaitable-checks.cjs')({check,pool,url,runtimeDb,runtimeRole,
+      database,config,grant,committedRecord,fenceCount,makeRuntime,serviceProof,path});
   } finally {
     protectedEpoch = config.restoreEpoch;
     await pool.query(`ALTER TABLE "AuthAdmissionReservation" ${triggerCommands[originalTrigger]} TRIGGER auth_admission_reservation_fenced`);
