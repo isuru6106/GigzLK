@@ -1,6 +1,8 @@
 # Member 3 milestone checklist
 
-Owner: Member 3. Evidence reconciliation: December 6, 2026 (Asia/Colombo).
+Owner: Member 3. AUTH-UI.2 checkpoint: December 10, 2026 (Asia/Colombo).
+Earlier domain evidence retains its recorded audit scope; the separate full
+DEL-06.R1 documentation reconciliation remains in the original worktree.
 This existing file is the **primary work queue**. The [progress record](member3-progress.md)
 holds supporting evidence, not another checklist. The [delivery plan](member3-december-delivery-plan.md)
 provides planning context, not proof of implementation or agreed scope changes.
@@ -11,7 +13,43 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — AUTH-UI.1: admission cancellation and quarantine controls
+## Current milestone — AUTH-UI.2: isolated #300 admission schema wiring
+
+Branch `feat/member3-jnp-auth-ui-wiring`, based on Draft #300 source
+`f4f4079f65ecda31590a5256ac3f3f8c052bb6f9` after #299 (`c50721d`), now rebased
+onto #300's main merge `a24c531`, then main `3683fc2` after #302. Root main,
+its separate pending documentation audit and both earlier worktrees are untouched.
+
+- [x] Review the exact Member 1 browser contract and schemas against #298:
+  PASS for all five proposal questions; not live/joint acceptance.
+- [x] Use exact GET bootstrap and separate POST cancel/reconcile/replacement
+  schemas, strict bounded decoding, opaque scope and memory-only CSRF.
+- [x] Require combined `ADMISSION_RECOVERY_COMPLETE`; reject Auth-only,
+  bare 200 and `JOB_CLOSED`. Reconcile is read-only, never a retry mutation.
+- [x] Retain readiness selector/expiry only in memory; expire the view and
+  recheck at handoff. Reserve next quarantine before notifying its parent.
+- [x] Recover lost handoff acknowledgement through original GET association;
+  deny duplicate POST/login, wrong scopes, missing evidence and 401/403/503 reset.
+- [x] Keep all admission routes unmounted, readiness false and normal runtime
+  default-denying. No Marketplace listing or other member's service changes.
+- [x] Update [exact props/client contract and review](../api/member3-auth-admission-lockout-ui-v1.md).
+- [x] Local verification: 29 admission UI/client/controller cases, 127 BFF
+  cases and 16 desktop/mobile Playwright checks passed. Typecheck, lint and
+  production build passed; no admission endpoint or live custody enabled.
+- [x] Verify final documentation targets, `git diff --check` and isolated eight-file
+  diff; shared schemas, server/routes and Marketplace job files remain unchanged.
+- [x] Publish isolated Draft PR #301, originally stacked on #300. After parent
+  merge, the user authorized rebase, lease-protected push, retarget to main,
+  ready-for-review and merge only after local verification and hosted CI pass.
+- [ ] Joint sign-off: Members 1/2 replacement authority/numeric freshness;
+  Members 1/2/4 custody/rotation, terminal retention and durable settlement.
+- [ ] Independent review, required CI, parent/feature merge and local-main update.
+
+Next: verify the rebased head, await hosted CI, then ready/merge under the user's
+authorization. Numeric policy/custody and live integration remain open. Root's
+separate DEL-06.R1 audit is not included here; root checkout must remain untouched.
+
+### Previous milestone — AUTH-UI.1: admission cancellation and quarantine controls
 
 December 10 baseline: `origin/main` at `133b73c`, including #293/#294/#295,
 in isolated branch `feat/member3-auth-admission-lockout-ui`. The original main
