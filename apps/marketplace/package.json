@@ -12,7 +12,8 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "npm run test:bff && playwright test",
+    "test": "npm run test:bff && npm run test:admission-ui && playwright test",
+    "test:admission-ui": "tsc -p tsconfig.admission-tests.json && node scripts/run-admission-tests.mjs",
     "test:bff": "node --conditions=react-server --test server/auth/*.test.ts",
     "test:joint": "node scripts/run-durable-tests.mjs"
   },
