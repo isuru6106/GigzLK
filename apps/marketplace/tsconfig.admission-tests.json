@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "allowImportingTsExtensions": false,
+    "rootDir": ".",
+    "outDir": "node_modules/.cache/auth-admission-tests",
+    "plugins": []
+  },
+  "include": ["lib/auth-admission/**/*.ts", "components/auth-admission.tsx", "tests/unit/auth-admission*.test.ts", "tests/unit/auth-admission*.test.tsx"],
+  "exclude": ["node_modules"]
+}

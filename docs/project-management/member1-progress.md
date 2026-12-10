@@ -32,6 +32,10 @@
 - Member 4 supports a separate listing namespace on its #297 PostgreSQL journal /
   leased-reconciliation pattern. This branch does not contain that adapter or claim
   its verification; current listing fence authority remains a labelled fixture.
+- Published Draft PR #299 on 10 December. Refreshed the feature branch with main
+  `4d75d6c` after #298; resolved only the package-script conflict by retaining both
+  Member 3's admission UI suite and the BFF/listing test commands. No other member's
+  checkout or branch is modified. Domain attachment and activation remain denied.
 - The first listing fixture attempt failed with 23502 because its seed omitted
   lifecycle migration's original_* columns. Corrected fixture only; final runs
   pass without weakening migrations. Owned listing/fence databases are stopped

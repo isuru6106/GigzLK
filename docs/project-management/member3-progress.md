@@ -1,6 +1,6 @@
 # Member 3 progress and evidence record
 
-Updated: December 6, 2026 (Asia/Colombo). Owner: Member 3.
+Updated: December 10, 2026 (Asia/Colombo). Owner: Member 3.
 
 The [existing milestone checklist](member3-remaining-tasks.md) is the **primary
 work queue**. It contains stable IDs, actionable scope, dependencies, ordered
@@ -8,6 +8,27 @@ priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
 ## Measurement and scope
+
+### December 10: AUTH-UI.1 isolated frontend foundation
+
+Baseline `133b73c` contains merged #293/#294/#295. After scope clarification,
+implemented Auth admission cancellation/quarantine components in a separate
+`feat/member3-auth-admission-lockout-ui` worktree. Marketplace job cancellation
+is excluded. Pending/denied/uncertain requests lock cancellation and replacement
+sign-in; confirmed cancellation does not alone grant a new login. Exact client
+and prop contracts are in the [UI notes](../api/member3-auth-admission-lockout-ui-v1.md).
+Normal Auth/BFF runtime stays denied and `domainAttachmentReady` remains false.
+Live browser mapping and current replacement authority still require Member 1/2
+review and Member 4 lifecycle/registration coordination. Prepared for feature-PR
+review; live activation remains excluded. Existing historical evidence below is
+not rerun evidence.
+
+Current local verification: 22 synthetic admission client/controller/component
+tests, 85 existing BFF unit tests and 14 desktop/mobile browser checks passed;
+typecheck, lint, production build and whitespace checks passed. Windows required
+terminating only the verified test-owned Next server after browser assertions
+completed, allowing the runner to exit successfully. No joint persistence,
+live service identity or accepting cancellation/recovery integration was tested.
 
 No current completion percentage is asserted. The former weighted baseline
 and conversational partial-credit estimates have not been reconciled into
