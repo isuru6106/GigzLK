@@ -11,7 +11,45 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — PAY-14.F1: existing hold foundation verification follow-up
+## Current milestone — AUTH-UI.1: admission cancellation and quarantine controls
+
+December 10 baseline: `origin/main` at `133b73c`, including #293/#294/#295,
+in isolated branch `feat/member3-auth-admission-lockout-ui`. The original main
+and earlier worktree are preserved. This Member 3 frontend contribution depends
+on Member 1's BFF and Member 2's Auth authority; Marketplace job cancellation is
+excluded from this milestone.
+
+- [x] Inspect current Auth preview, browser routes, BFF coordinator, cancellation
+  adapter and merged admission-fence/lifecycle contracts.
+- [x] Implement reusable confirmation UI, client/controller and quarantine
+  handling for 200, 401/403, 503 and network/body deadlines.
+- [x] Persist pending tracking before dispatch; deny duplicate cancellation and
+  replacement-login triggers; use read-only original-operation recovery.
+- [x] Keep cancellation confirmation separate from replacement readiness; fence
+  stale callbacks and persist a one-shot login handoff before invoking its owner.
+- [x] Add synthetic client/controller/component tests and desktop/mobile checks
+  of the disabled Auth preview. No credentials or accepting adapter introduced.
+- [x] Document exact props/client contracts and ownership gates in the
+  [Auth UI boundary notes](../api/member3-auth-admission-lockout-ui-v1.md).
+- [x] Local verification: 22 admission UI/client/controller tests, 85 existing
+  BFF tests and 14 desktop/mobile Playwright checks passed. Typecheck, lint,
+  production build and final diff whitespace checks passed. The temporary Windows
+  test server required explicit scoped shutdown after all browser assertions.
+- [ ] Complete review and required hosted CI; local evidence is not live acceptance.
+- [ ] Member 1: reviewed browser cancel/reconciliation wire mapping, original
+  operation/bootstrap scope, completed BFF recovery and next-login handoff.
+- [ ] Member 2 + Member 1: current replacement-login authority and disclosure
+  semantics; Member 4: registration/provisioning and shared lifecycle acceptance.
+- [ ] Attach live adapters only after joint acceptance; `domainAttachmentReady`
+  remains false. No live registration or business-route activation here.
+- [ ] PR merged and local main updated after explicit user authorization.
+
+Next priorities: review the isolated UI/port with Member 1; agree the browser
+recovery contract and readiness evidence; jointly test before enabling it.
+This foundation does not count as live Auth integration or a delivered job
+cancellation feature. No completion percentage is inferred.
+
+### Previous milestone — PAY-14.F1: existing hold foundation verification follow-up
 
 Baseline/local main `8ca06da` (#261 merge) already includes PAY-14.F1 from #249
 (implementation `e6cbb90`, merge `e56a8da`). Continue existing implementation;

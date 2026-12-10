@@ -1,2 +1,7 @@
 @import "tailwindcss";
 @import "../../../packages/ui/theme.css";
+
+.admission-dialog { width: min(90vw, 34rem); max-height: 85vh; overflow: auto; padding: 1.5rem; border: 1px solid #ccd3d0; border-radius: 1rem; background: white; color: #17251f; }
+.admission-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.admission-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.admission-recovery button:disabled { cursor: not-allowed; opacity: .65; }
