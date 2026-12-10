@@ -1,5 +1,99 @@
 # Proposed JNP-CANCEL-01 BFF timing hooks
 
+## Marketplace listing attachment follow-up — 9 December 2026
+
+Worktree `build/member1-jnp-cancel-01-domain-wiring`, branch
+`feat/member1-jnp-cancel-01-domain-wiring`, starts at merged main `133b73c` after
+#293 / #294 / #295. No applicable AGENTS.md was found. Existing branches, stashes
+and worktrees are preserved. The user clarified that the new cancellation target
+is a Marketplace job listing, **not** `Claim.jobId` / an Auth recovery job.
+
+On 10 December, Member 4 supported a separate listing domain/namespace using its
+#297 PostgreSQL journal and leased reconciliation-worker pattern for further joint
+review. This branch exports the listing port; it does not implement or verify a
+#297 adapter. Its listing integration tests still use the merged generic SQLite
+fence under explicitly synthetic listing authority. Draft publication is authorized;
+binding sign-off and activation remain separate.
+
+The new BFF `POST /api/v1/jobs/:jobId/cancel` maps `{expectedRevision}` to the
+existing private Marketplace `POST /internal/v1/marketplace/jobs/:jobId/close`.
+It closes an OPEN listing under its existing publisher/revision SQL conditions;
+it does not introduce a CANCELLED listing state or call Auth admission cancellation.
+Auth `CANCEL_LOGIN` / `EXACT_ADMISSION` grants cannot authorize this resource.
+`server/jobs/runtime.ts` explicitly keeps `domainAttachmentReady=false` and
+constructs only a denying handler. Existing BFF/Auth/Marketplace runtimes are
+unchanged. No environment/request field selects an accepting composition.
+
+### Request, quarantine and uncertainty
+
+- Resolve the publisher/session/access token only from server-owned custody.
+  Require the exact origin, independent CSRF/publisher permission, canonical job
+  ID and strict bounded JSON with only `expectedRevision`. Browser identity,
+  token, namespace, worker/grant, proof and admission fields are not accepted.
+- `session-quarantine.ts` bridges the merged BFF selection/Auth-current ports and
+  durable disabling proof. Missing/unavailable selection or Auth remains pending;
+  only confirmed original-scope disabling is labelled QUARANTINED. Selection is
+  rechecked after Auth IO and session state is checked before listing work and
+  again before disclosure. These checks never enable token/cookie delivery.
+- Pre-write 401/403 remain 401/403 (including definitive responses from the
+  reviewed private listing endpoint). A backend 409 remains a revision conflict.
+  Any 503, network/response ambiguity or uncertain custody returns
+  `503 {code:'AUTH_UNAVAILABLE',recovery:'PENDING',session:...}`. No fallback,
+  replacement login, new job, revision change or automatic dispatch retry occurs.
+- New bounded PostgreSQL `bff_listing_cancel_intent` retains the original
+  publisher/listing/revision plus server session/context/epoch/fence association.
+  The purpose-separated command hash excludes changing session/lease evidence;
+  attempts to rebind the original association fail. Tokens/credentials/grants are
+  excluded. Unresolved duplicates remain pending; confirmed duplicates disclose
+  completion only after independently current session/disclosure checks.
+- Native listing acknowledgement, BFF durable completion, current session and
+  permitted browser disclosure remain separate. If session quarantine or ticket
+  expiry occurs after the listing closes, its known write is not rolled back or
+  reclassified. Final ticket/budget checks follow asynchronous disclosure work.
+  A confirmed close is returned only as an allowlisted id/state/revision object.
+
+### Evidence scope and interfaces still requiring joint agreement
+
+`npm run test:listings` owns fresh password-authenticated PostgreSQL databases,
+restricted direct BFF/Marketplace LOGINs and a read-only observer. It exercises
+the actual BFF HTTP handler, actual Marketplace Nest controller/JWT verifier/
+AuthSessionWriteAuthority/conditional SQL, durable BFF intent, the merged
+ExperimentFence journal, and the real merged admission-custody disabling reader.
+DDL/unrelated-mutation negatives run under those same LOGINs. Lost acknowledgement
+is injected AFTER the real listing/reservation write; databases and fence evidence
+are stopped and retained together in OS temp, never automatically reset/deleted.
+
+The fixture's Auth session-check endpoint, server-side selection/role/CSRF authority,
+listing-ticket provisioning and clock are synthetic. It does not run Auth's domain
+session checker or claim a signed deployed service assertion, production identity,
+approved listing grant, TLS/ingress, full durable session selection, or measured
+replica-wide capacity. Its explicit loopback HTTP permission is fixture-only.
+The existing Auth/BFF PostgreSQL/TLS joint suite remains separate evidence.
+
+Before opening a PR, the joint review packet must explicitly identify:
+
+1. **Member 2:** publisher account/session/context binding from real server-side
+   custody and current Auth session responses; agreed pre-write 401/403 versus
+   uncertain 503 projection; existing `PUBLISH_JOB` permission used by listing close.
+   No reuse of a worker's admission-cancellation permission for listing authority.
+2. **Member 4:** a separately reviewed listing-specific resource/ticket adapter,
+   issuer/provisioner, stable original association, freshness/remaining budgets,
+   external restore/settlement authority and reconciliation proof. The test invokes
+   the merged generic fence under a labelled LISTING fixture namespace; it does
+   NOT claim #295's Auth-specific registered lifecycle adapter accepts listings.
+3. **Joint:** current selection/quarantine/disclosure and CSRF custody wiring,
+   listing-intent migration/roles/capacity, nested pool/statement/request bounds
+   and the cleanup/settlement margin. The listing request accepts the structural
+   PhaseBudget interface and a bounded explicit request budget; this does not
+   establish the six JNP Auth-coordinator phases for a different domain operation.
+4. **Recovery:** authoritative exact-operation reconciliation for pending listing
+   writes/intent commits, and independently reviewed local-capacity recovery.
+   No timer, missing row, reconnect, new session or restart is a release/reset proof.
+
+No accepting normal composition, live activation, session retirement, merge or
+production migration is included. The earlier Auth-admission proposal and review
+history below remain distinct from this Marketplace listing follow-up.
+
 Baseline `eaae90f6b8f57d72ecf5b65737b7065daf1e0476`, after merged #290/#291/#292.
 Member 1 supports Member 4's nomination as provisioning/key-custody and independent
 restore-fence owner for this disposable test scope only. Dedicated provisioning,

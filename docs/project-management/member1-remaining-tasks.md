@@ -1,5 +1,17 @@
 # Member 1 remaining work
 
+Marketplace listing follow-up (user-confirmed target, not Claim.jobId): local
+`feat/member1-jnp-cancel-01-domain-wiring` implements the default-denying BFF
+listing-cancel route, real listing-close adapter, durable original listing intent
+and session quarantine/disclosure bridge. Before opening a PR, report the new
+listing scope separately from merged Auth admission work and agree Member 2's
+real publisher/session custody/permission binding plus Member 4's listing-specific
+ticket/issuer/restore/budget/reconciliation adapter. Current tests deliberately
+use synthetic session/permission/ticket authority around real HTTP/JWT/SQL/fence.
+No admission-cancellation grant closes a listing; no activation switch or accepting
+normal provider exists. See the 9 December listing supplement in
+`docs/api/member1-jnp-boundary-hooks-v1.md` for exact request/status/evidence scope.
+
 Lifecycle follow-up on #294 exports optional actual BFF custody transaction hooks
 for #293/#295 alignment (see proposal details below). Direct restricted-LOGIN tests
 now total 25 joint groups, with synthetic callback authority; unit/regression total
