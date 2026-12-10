@@ -356,7 +356,7 @@ module.exports = async function restrictedRoleChecks(context) {
       assert.deepEqual(await dispatch(r, runtime), { ...r.binding, status: 'AUTH_ADMISSION_CANCELLED' });
       assert.equal(await fenceCount(r), 1);
     });
-    await require('./recovery-driver-checks.cjs')({check,runtimePool:rolePools[0],runtimeRole,runtimeDb,
+    await require('./recovery-driver-checks.cjs')({check,runtimePool:runtimeDb.pool,runtimeRole,runtimeDb,
       database,config,grant,committedRecord,fenceCount,makeRuntime,serviceProof,path});
   } finally {
     protectedEpoch = config.restoreEpoch;
