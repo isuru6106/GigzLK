@@ -1,5 +1,21 @@
 import { test, expect } from '@playwright/test';
 const id = '11111111-1111-4111-8111-111111111111';
+
+test('joined crew membership completes cleanly and version-zero payments render', async ({ page }) => {
+  await page.route('**/api/v1/client-context', route => route.fulfill({ json: { csrfToken: 'fixture' } }));
+  await page.route('**/api/v1/crew/groups/' + id + '/join', route => route.fulfill({ json: { id, state: 'JOINED', revision: '2' } }));
+  await page.route('**/api/v1/payments/' + id, route => route.fulfill({ json: { paymentId: id, assignmentId: id, grossMinor: '1000', currency: 'LKR', holdActive: false, version: 0, fundedAt: null, approvedAt: null, releasedAt: null } }));
+  await page.goto('/services');
+  await page.getByLabel('Participation action').selectOption('crew.join');
+  await page.getByLabel('Crew ID', { exact: true }).fill(id);
+  await page.getByRole('button', { name: 'Submit participation request' }).click();
+  await expect(page.getByText(/JOINED.*Version 2/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Submit participation request' })).toBeEnabled();
+  await page.getByLabel('Action', { exact: true }).selectOption('payments.read');
+  await page.getByLabel('Payment ID', { exact: true }).fill(id);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Payment status' })).toBeVisible();
+});
 test('actual unconfigured BFF routes deny live discovery without a demo fallback or cookie delivery', async ({ page, request }) => {
   await page.goto('/'); await page.getByRole('button', { name: 'Load current listings' }).click();
   await expect(page.getByText('Service unavailable. No sample data has been substituted.', { exact: true })).toBeVisible();

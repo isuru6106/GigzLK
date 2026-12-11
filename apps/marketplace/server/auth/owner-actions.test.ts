@@ -5,14 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { createInternalClients } from '../../../../packages/bff/internal-http.ts';
 import { createServiceBff } from '../../../../packages/bff/http.ts';
 import { createBrowserServices } from '../../../../packages/bff/browser.ts';
-import { actionSpec, type OwnerAction, type OwnerActionInputs } from '../../../../packages/bff/owner-actions.ts';
+import { actionSpec, actionProject, type OwnerAction, type OwnerActionInputs } from '../../../../packages/bff/owner-actions.ts';
 const resource = randomUUID(), op = randomUUID();
 const progress = { courseId: resource, revision: 1, acknowledgedLessons: [], status: 'IN_PROGRESS', evidence: 'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT', learnerId: 'private-never-disclose' };
 const cases: [OwnerAction, OwnerActionInputs[OwnerAction], unknown][] = [
   ['learning.enrol', { operationId: op, courseId: resource, publishedRevision: 1 }, progress],
   ['learning.acknowledge', { operationId: op, courseId: resource, lessonId: randomUUID(), expectedRevision: 1 }, progress],
   ['crew.create', { operationId: op, crewId: resource, name: 'My crew' }, { crewId: resource, state: 'ACTIVE', revision: 1, actor: 'private-never-disclose' }],
-  ['crew.join', { operationId: op, crewId: resource }, { crewId: resource, state: 'ACTIVE', revision: 2 }],
+  ['crew.join', { operationId: op, crewId: resource }, { crewId: resource, workerId: randomUUID(), revision: 2, membership: 'JOINED', acceptsWork: false }],
   ['disputes.open', { operationId: op, correlationId: randomUUID(), assignmentId: resource, reasonCode: 'WORK_SCOPE', description: 'Please review' }, { caseId: randomUUID(), version: '9007199254740993', status: 'OPEN', eventId: randomUUID() }],
 ];
 for (const [operation, input, output] of cases) test(`owner action ${operation}: exact private command and headers follow durable intent/CSRF before disclosure`, async () => {
@@ -31,8 +31,15 @@ for (const [operation, input, output] of cases) test(`owner action ${operation}:
         async beginMutation(_c, selected, original) { assert.equal(selected, operation); assert.deepEqual(original, input); events.push('intent'); return { assertCurrent() {}, async confirmed() { events.push('confirmed'); }, async uncertain() { events.push('uncertain'); } }; } } });
     const browser = createBrowserServices((async (url, init) => { const headers = new Headers(init?.headers); if (init?.method === 'POST') headers.set('origin', 'https://bff.test'); const req = new Request('https://bff.test' + url, { ...init, headers }); return bff(req, new URL(req.url).pathname.slice('/api/v1/'.length).split('/')); }) as typeof fetch);
     const result = await browser.call(operation, input); assert.equal(result.kind, 'success'); assert.ok(!JSON.stringify(result).includes('private-never-disclose'));
+    if (operation === 'crew.join') { assert.equal(result.kind, 'success'); if (result.kind === 'success') assert.deepEqual(result.value, { id: resource, state: 'JOINED', revision: '2' }); assert.ok(!JSON.stringify(result).includes('workerId')); }
     assert.deepEqual(events, ['intent', 'upstream', 'confirmed', 'disclosure']);
   } finally { server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); }
+});
+
+test('crew join rejects incomplete or non-joined membership without reclassifying it as active work', () => {
+  const input = { operationId: op, crewId: resource }, joined = { crewId: resource, workerId: randomUUID(), revision: 2, membership: 'JOINED', acceptsWork: false };
+  for (const response of [{ crewId: resource, state: 'ACTIVE', revision: 2 }, { ...joined, membership: 'INVITED' }, { ...joined, acceptsWork: true }, { ...joined, workerId: undefined }, { ...joined, crewId: randomUUID() }])
+    assert.throws(() => actionProject('crew.join', response, input));
 });
 test('participation cannot inject actor identities, change command fields or omit original idempotency selectors', () => {
   assert.throws(() => actionSpec('learning.enrol', { operationId: op, courseId: resource, publishedRevision: 1, learnerId: resource } as OwnerActionInputs['learning.enrol']));

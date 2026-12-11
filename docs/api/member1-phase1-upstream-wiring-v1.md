@@ -172,3 +172,17 @@ passed, including the shared package lint. The browser navigation checks now
 explicitly await the expected route and distinguish the HTTP conversation field
 from the separate realtime conversation field. No production timeout, permit or
 authority assertion was removed to obtain those results.
+
+## P2 contract alignment follow-up
+
+Crew JOIN responses use the merged `membership: "JOINED"` and
+`acceptsWork: false` contract, not the CREATE response's `state: "ACTIVE"`.
+The BFF projects membership to browser summary state while withholding worker
+identity. Payment versions accept integer zero with their own bounded validator;
+positive amount and other revision validators remain unchanged.
+
+Regression coverage includes the actual JOIN payload through HTTP/BFF/browser
+projection, malformed membership rejection, authorized version-zero Payment
+reads, invalid versions and unchanged positive monetary bounds. The combined
+Playwright regression uses explicit BFF fixtures; it is not live Crew/Payment
+authorization evidence. No runtime provider or activation gate changes.

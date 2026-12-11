@@ -52,6 +52,10 @@ export function actionProject(operation: OwnerAction, value: unknown, input: Own
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new WireError(); const v = value as Record<string, unknown>;
   if (operation.startsWith('crew.')) {
     if (v.crewId !== (input as OwnerActionInputs['crew.join']).crewId) throw new WireError();
+    if (operation === 'crew.join') {
+      if (!uuid(v.workerId) || v.membership !== 'JOINED' || v.acceptsWork !== false) throw new WireError();
+      return { id: id(v.crewId), state: v.membership, revision: String(number(v.revision)) };
+    }
     return { id: id(v.crewId), state: text(v.state, 100), revision: String(number(v.revision)) };
   }
   if (typeof v.version !== 'string' || !/^[1-9][0-9]{0,18}$/.test(v.version) || BigInt(v.version) > BigInt('9223372036854775807')) throw new WireError();

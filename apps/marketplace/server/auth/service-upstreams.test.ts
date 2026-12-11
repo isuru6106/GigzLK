@@ -4,7 +4,7 @@ import { createServer, type RequestListener } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createInternalClients } from '../../../../packages/bff/internal-http.ts';
 import { createServiceBff, type BffAuthority } from '../../../../packages/bff/http.ts';
-import { strictJson, requestSpec, WireError, type Inputs, type Operation } from '../../../../packages/bff/service-contracts.ts';
+import { strictJson, requestSpec, project, WireError, type Inputs, type Operation } from '../../../../packages/bff/service-contracts.ts';
 import { createBrowserServices } from '../../../../packages/bff/browser.ts';
 import { createAuthCurrentAdapter } from './session-check-client.ts';
 import { binding } from './test-model.ts';
@@ -67,6 +67,31 @@ function authority(): BffAuthority {
   return { async resolve(_r, audience) { return { audience, contextId: 'server-context' }; }, async requireCsrf(req) { if (req.headers.get('x-csrf-token') !== 'fixture') throw new WireError(403); },
     async csrfToken() { return 'fixture'; }, async credentials() { return credentials; }, async requireDisclosure() {}, async beginMutation() { return { assertCurrent() {}, async confirmed() {}, async uncertain() {} }; } };
 }
+
+test('authorized version-zero Payment read succeeds through HTTP, BFF and browser projection', async () => {
+  let calls = 0; const f = await upstream((req, res) => {
+    calls++; assert.equal(req.url, '/api/v1/payments/' + id); assert.equal(req.headers.authorization, credentials.authorization);
+    res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ...payment, version: 0 }));
+  });
+  try {
+    const bff = createServiceBff({ assertReady() {}, origin: 'https://bff.test', audience: 'MARKETPLACE', timeoutMs: 2000, authority: authority(), clients: createInternalClients({ payments: config(f.origin) }) });
+    let status: number | undefined;
+    const browser = createBrowserServices((async (url, init) => { const req = new Request('https://bff.test' + url, init); const response = await bff(req, new URL(req.url).pathname.slice('/api/v1/'.length).split('/')); status = response.status; return response; }) as typeof fetch);
+    const result = await browser.call('payments.read', { id }); assert.equal(status, 200); assert.equal(result.kind, 'success');
+    if (result.kind === 'success') { assert.equal(result.value.version, 0); assert.equal(result.value.grossMinor, '1000'); }
+    assert.equal(calls, 1);
+  } finally { await f.close(); }
+});
+
+test('Payment versions reject negatives/fractions/overflow while monetary and other positive bounds remain strict', () => {
+  for (const version of [-1, 0.5, 2147483648, Number.MAX_SAFE_INTEGER + 1, '0', null])
+    assert.throws(() => project('payments.read', { ...payment, version }, { id }));
+  for (const budgetMinor of [0, -1, 0.5]) {
+    assert.throws(() => project('jobs.read', { ...job, budgetMinor }, { id }));
+    assert.throws(() => requestSpec('jobs.publish', { requestId: id, title: 'Job', description: 'Description', budgetMinor }));
+  }
+  assert.throws(() => project('jobs.read', { ...job, revision: 0 }, { id }));
+});
 test('BFF preserves origin/CSRF, separate audience and post-cleanup disclosure checks over real HTTP upstream', async () => {
   let calls = 0; const f = await upstream((_req, res) => { calls++; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(job)); });
   const a = authority(), deps = { assertReady() {}, origin: 'https://bff.test', audience: 'MARKETPLACE' as const, timeoutMs: 500, authority: a, clients: createInternalClients({ marketplace: config(f.origin) }) };

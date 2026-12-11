@@ -38,6 +38,7 @@ const record = (v: unknown): Record<string, unknown> => { if (!v || typeof v !==
 const str = (v: unknown, max = 4000): string => { if (typeof v !== 'string' || v.length > max || /[\u0000]/.test(v)) throw new WireError(); return v; };
 const id = (v: unknown): string => { if (!uuid(v)) throw new WireError(); return v; };
 const num = (v: unknown): number => { if (!Number.isSafeInteger(v) || (v as number) < 1 || (v as number) > 2147483647) throw new WireError(); return v as number; };
+const paymentVersion = (v: unknown): number => { if (!Number.isSafeInteger(v) || (v as number) < 0 || (v as number) > 2147483647) throw new WireError(); return v as number; };
 const date = (v: unknown): string => { const s = str(v, 30); if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s) || !Number.isFinite(Date.parse(s))) throw new WireError(); return s; };
 const chatText = (v: unknown): string => { const s = str(v, 8000); if (!s.trim() || [...s].length > 4000) throw new WireError(); return s; };
 function job(value: unknown): JobView {
@@ -46,7 +47,7 @@ function job(value: unknown): JobView {
 }
 function payment(value: unknown): PaymentView {
   const v = record(value); if (typeof v.holdActive !== 'boolean' || typeof v.grossMinor !== 'string' || !/^[0-9]{1,30}$/.test(v.grossMinor) || typeof v.currency !== 'string' || !/^[A-Z]{3}$/.test(v.currency)) throw new WireError();
-  return { paymentId: id(v.paymentId), assignmentId: id(v.assignmentId), grossMinor: v.grossMinor, currency: v.currency, holdActive: v.holdActive, version: num(v.version),
+  return { paymentId: id(v.paymentId), assignmentId: id(v.assignmentId), grossMinor: v.grossMinor, currency: v.currency, holdActive: v.holdActive, version: paymentVersion(v.version),
     fundedAt: v.fundedAt === null ? null : date(v.fundedAt), approvedAt: v.approvedAt === null ? null : date(v.approvedAt), releasedAt: v.releasedAt === null ? null : date(v.releasedAt) };
 }
 function message(value: unknown): MessageView {
