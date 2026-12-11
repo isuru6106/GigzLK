@@ -117,7 +117,9 @@ try {
     }
   }
 } catch (error) {
-  console.error(`Disposable JNP verification failed at ${stage} (${error.code ?? 'error'}).`); process.exitCode = 1;
+  let detail = String(error.message ?? 'unspecified error').replace(/postgres(?:ql)?:\/\/\S+/gi, '[connection omitted]');
+  for (const secret of [bootstrapPassword, ...Object.values(passwords)]) detail = detail.replaceAll(secret, '[redacted]');
+  console.error(`Disposable JNP verification failed at ${stage} (${error.code ?? 'error'}): ${detail.replace(/[\r\n]/g,' ').slice(0,240)}`); process.exitCode = 1;
 } finally {
   for (const pool of setupPools) await pool.end();
   if (started) await cluster.stop();

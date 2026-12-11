@@ -6,10 +6,12 @@ import { prepared } from './test-model.ts';
 import { PostgresAdmissionCustody as CompositionCustody } from './jnp-deadline.ts';
 
 // Driver doubles establish callback order only; real PostgreSQL coverage is separate.
-function fixture(fault?: string, gates?: { entry?: () => Promise<void>; settlement?: () => Promise<void> }) {
+function fixture(fault?: string, gates?: { entry?: () => Promise<void>; settlement?: () => Promise<void>; remainingMs?: () => number; acquisition?: () => Promise<void>; acquired?: () => void }) {
   const events: string[] = [];
+  const queryLimits: number[] = [];
   let context: CustodyTransactionContext | undefined;
   const hooks: CustodyTransactionHooks = {
+    remainingMs: gates?.remainingMs,
     afterRowLock() { events.push('locked'); if (fault === 'lock') throw Error('Expired'); },
     beforeFinalMutation() { events.push('mutation'); if (fault === 'mutation') throw Error('Expired'); },
     beforeCommit() { events.push('precommit'); if (fault === 'precommit') throw Error('Expired'); if (fault === 'async-precommit') return Promise.reject(Error('Not local')); },
@@ -18,7 +20,9 @@ function fixture(fault?: string, gates?: { entry?: () => Promise<void>; settleme
     uncertain() { events.push('uncertain'); },
   };
   const client = {
-    async query(sql: string) {
+    async query(input: string | { text: string; query_timeout?: number }) {
+      const sql = typeof input === 'string' ? input : input.text;
+      if (typeof input !== 'string') queryLimits.push(input.query_timeout!);
       events.push(sql);
       if (sql === 'COMMIT' && fault === 'ack') throw Error('Lost commit acknowledgement');
       if (sql === 'ROLLBACK' && fault === 'rollback') throw Error('Lost rollback acknowledgement');
@@ -30,11 +34,11 @@ function fixture(fault?: string, gates?: { entry?: () => Promise<void>; settleme
     release(destroy: boolean) { events.push('release:' + destroy); },
   };
   const pool = { options: { max: 1, connectionTimeoutMillis: 100, query_timeout: 900 },
-    async connect() { events.push('acquire'); return client; } } as unknown as Pool;
+    async connect() { events.push('acquire'); await gates?.acquisition?.(); gates?.acquired?.(); return client; } } as unknown as Pool;
   const custody = new PostgresAdmissionCustody(pool,
     { acquireMs: 100, transactionMs: 1000, statementMs: 500, lockMs: 100, leaseMs: 1000, maxInFlight: 1 },
     { assertCurrent() {} }, { enterTransaction(input) { events.push('enter'); context = input; return gates?.entry ? gates.entry().then(() => hooks) : hooks; } });
-  return { custody, events, hooks, context: () => context };
+  return { custody, events, hooks, queryLimits, context: () => context };
 }
 
 test('custody lifecycle enters before acquisition and validates locks, final mutation and immediate pre-COMMIT', async () => {
@@ -82,6 +86,22 @@ test('rejected awaited settlement retains custody quarantine without misleading 
 test('async pre-COMMIT authority rejects before SQL submission and confirms rollback', async () => {
   const f = fixture('async-precommit'); await assert.rejects(f.custody.reserve(prepared));
   assert.ok(!f.events.includes('COMMIT')); assert.ok(f.events.includes('ROLLBACK_CONFIRMED'));
+});
+test('bounded custody queries use current permit-minus-margin rather than static statement limits', async () => {
+  const f = fixture(undefined, { remainingMs: () => 120 }); assert.equal(await f.custody.reserve(prepared), 'RESERVED');
+  assert.ok(f.queryLimits.length > 0); assert.ok(f.queryLimits.every(n => n > 0 && n <= 120));
+});
+test('phase expiry during native acquisition never submits BEGIN and retains capacity until acquisition settles', async () => {
+  let release!: () => void, remaining = 100; const held = new Promise<void>(resolve => { release = resolve; });
+  const f = fixture(undefined, { remainingMs: () => remaining, acquisition: () => held });
+  const pending = assert.rejects(f.custody.reserve(prepared)); await new Promise(resolve => setImmediate(resolve));
+  remaining = 0; assert.equal(f.custody.capacity().inFlight, 1); assert.ok(!f.events.includes('BEGIN'));
+  release(); await pending; assert.ok(!f.events.includes('BEGIN')); assert.ok(f.events.includes('NOT_STARTED'));
+  assert.equal(f.custody.capacity().inFlight, 0);
+});
+test('bounded custody never admits an async budget getter as local authority', async () => {
+  const f = fixture(undefined, { remainingMs: (() => Promise.reject(Error('Not a local snapshot'))) as unknown as () => number });
+  await assert.rejects(f.custody.reserve(prepared)); assert.ok(!f.events.includes('acquire')); assert.ok(!f.events.includes('BEGIN'));
 });
 for (const fault of ['lock', 'mutation', 'precommit']) test(`custody lifecycle ${fault} denial confirms rollback without submitting COMMIT`, async () => {
   const f = fixture(fault); await assert.rejects(f.custody.reserve(prepared));

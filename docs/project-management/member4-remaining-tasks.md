@@ -1,3 +1,15 @@
+## Current attachment audit — 11 December 2026
+
+Merged #303 verified at `88401ebe0af615fc849206ff32a3e44d26505cd8`; 11 exact-head hosted checks passed, no formal review evidence inferred. Current implementation/evidence: [ATTACHMENT-AUDIT.md](../../infrastructure/experiments/jnp-cancel-01/ATTACHMENT-AUDIT.md).
+
+- Fixed BFF remaining-budget checks after pool waits and per-query/native COMMIT bounds; retained native capacity until settlement.
+- Fixed restore-transition stale-counter bypass and terminal evidence NULL/empty acceptance using additive fixture SQL 005.
+- Added initialized owned-disposable attachment readiness, separate from activation. Normal/production/unconfigured gates stay denied; no environment activated.
+- Observed: unit47, dependency11, restricted PostgreSQL12, combined19, persistence15, listing-journal6, Marketplace46, BFF135, admission UI29, listing25, Auth/BFF/TLS25, Auth884, HTTP86, browser16 passed; builds/typechecks/lint passed. Counts overlap coverage and must not be summed.
+- Prepared serial five-flow total228–522ms is fixture evidence only. Two cold-start positive-case failures and one provisioning failure are recorded; cold timing is not accepted.
+- Remaining: joint interface review, protected independent restore/settlement authority, provisioning/runtime grants, TLS/ingress and nested timing/aggregate capacity, trusted remote receipt context and private quarantine/no-write/duplicate recovery. Keep final PR Draft; no production or long-lived environment unlock.
+- Member 4 offline/ML completion and real-data validation limitations remain unchanged. Synthetic tests establish no real-world accuracy or payment estimate; payment/other live contracts remain separately gated.
+
 # Member 4 remaining work
 
 ## Current #303 update after merged #300/#302

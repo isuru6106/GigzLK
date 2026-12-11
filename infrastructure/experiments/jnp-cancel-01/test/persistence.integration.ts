@@ -190,6 +190,23 @@ test('real monotonic clock and native verified HTTPS transport use existing exac
     const outcome=await port.cancelAdmission(binding,authorization);assert.equal(outcome.status,'AUTH_ADMISSION_CANCELLED');assert.equal(requests,1);assert.equal(port.domainAttachmentReady,false);
   }finally{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
 });
+test('restore refuses retained unresolved work even if the aggregate counter is stale', async () => {
+  const t = await writer.enter(input());
+  try {
+    await writerPool.query('UPDATE jnp_fence.control SET active=0 WHERE id=true'); // Explicit corruption fixture, never a recovery command.
+    await assert.rejects(operator.transition({ ...config.scope, epoch: randomUUID(), revision: '2' }));
+    assert.equal((await writer.read(t.ticketId))?.state, 'ACTIVE');
+  } finally { await writerPool.query('UPDATE jnp_fence.control SET active=1 WHERE id=true'); await noStart(t); }
+});
+test('terminal fence proof rejects NULL and empty evidence rather than SQL UNKNOWN', async () => {
+  const t = await writer.enter(input());
+  try {
+    for (const values of [['fixture-proof', null], ['', 'a'.repeat(64)]])
+      await assert.rejects(writerPool.query("UPDATE jnp_fence.tickets SET state='ROLLBACK_CONFIRMED',evidence_id=$2,evidence_hash=$3 WHERE ticket_id=$1", [t.ticketId, ...values]),
+        (e: unknown) => (e as { code: string }).code === '23514');
+    assert.equal((await writer.read(t.ticketId))?.state, 'ACTIVE');
+  } finally { await noStart(t); }
+});
 test('restore transition winning admission fences the old epoch and requires newly authorized scope', async () => {
   const old = { ...config.scope }, next = { ...old, incarnation: randomUUID(), epoch: randomUUID(), revision: '2' };
   const race=await Promise.allSettled([writer.enter(input()),operator.transition(next)]);

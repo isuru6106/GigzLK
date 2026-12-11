@@ -202,7 +202,11 @@ export class PostgresFenceStore<S = AdmissionScope> {
     if (next.environment !== this.scope.environment || !uuid(next.incarnation) || !uuid(next.epoch) || !/^\d{1,18}$/.test(next.revision) || BigInt(next.revision) <= BigInt(this.scope.revision)) throw deny();
     await this.tx(async c => {
       synchronous(() => this.authority.assertRestore(this.scope, next));
-      if ((await c.query('SELECT active FROM jnp_fence.control WHERE id=true')).rows[0].active !== 0) throw deny();
+      // The aggregate counter is not sufficient restore evidence. A stale or
+      // independently restored counter must never conceal retained tickets.
+      const retained = (await c.query(`SELECT active,EXISTS(SELECT 1 FROM jnp_fence.tickets
+        WHERE state IN ('ACTIVE','UNCERTAIN')) AS unresolved FROM jnp_fence.control WHERE id=true`)).rows[0];
+      if (!retained || retained.active !== 0 || retained.unresolved) throw deny();
       await c.query('INSERT INTO jnp_fence.epochs VALUES($1,$2)', [next.epoch, next.revision]);
       await c.query('UPDATE jnp_fence.control SET incarnation=$1,epoch=$2,revision=$3 WHERE id=true', [next.incarnation, next.epoch, next.revision]);
     });

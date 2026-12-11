@@ -14,6 +14,7 @@ import { PostgresMarketplaceListingReceiptWriter } from '../src/domain/listing-r
 import { ListingReceiptVerifier } from '../src/domain/listing-receipt-lookup.ts';
 import { ReconciliationWorker } from '../src/domain/reconciliation.ts';
 import { SystemClock } from '../src/domain/clock.ts';
+import { prepareOwnedJointAttachment, OWNED_JOINT_PROFILE } from '../src/domain/attachment-readiness.ts';
 const c = JSON.parse(process.env.JNP_DISPOSABLE_CONFIG ?? 'null');
 if (!c?.persistence || !/^[a-f0-9]{16}$/.test(c.nonce) || c.persistence.marketplace.database !== 'jnp_marketplace_' + c.nonce) throw Error('Owned runner required');
 const config = { ...c.persistence, scope: c.persistence.listingScope, writer: c.persistence.listingWriter, worker: c.persistence.listingWorker };
@@ -23,6 +24,10 @@ const fp = new Pool(config.writer), wp = new Pool(config.worker), bff = new Pool
 const pools = [fp, wp, bff, market]; pools.forEach(p => p.on('error', () => {}));
 after(async () => { await Promise.all(pools.map(p => p.end())); });
 async function fixture(mode = 'normal') {
+  const readiness = await prepareOwnedJointAttachment({ ...c, experiment: 'JNP-CANCEL-01', profile: OWNED_JOINT_PROFILE,
+    environmentKind: mode === 'unapproved-profile' ? 'PRODUCTION' : 'OWNED_DISPOSABLE_TEST' }, async () => {
+      await Promise.all([fp.query('SELECT 1'), market.query('SELECT 1'), bff.query('SELECT 1')]);
+    });
   const selection = { accountId: randomUUID(), sessionId: randomUUID(), accessToken: 'fixture-server-custody', contextId: randomUUID(), epoch: 'fixture-epoch', fence: 1 };
   const jobId = randomUUID(), command = listingCancellation(selection, jobId, 1);
   await market.query(`INSERT INTO marketplace_job(id,publisher_id,request_id,title,description,budget_minor,original_title,original_description,original_budget_minor)
@@ -62,7 +67,7 @@ async function fixture(mode = 'normal') {
     };
     const value = Reflect.get(target, property, target); return typeof value === 'function' ? value.bind(target) : value;
   } });
-  const handler = createListingCancellationHandler({ origin: 'https://fixture.invalid', timeoutMs: 3000, assertDomainAttachmentReady() {},
+  const handler = createListingCancellationHandler({ origin: 'https://fixture.invalid', timeoutMs: 3000, assertDomainAttachmentReady() { readiness.assertAttachment('MARKETPLACE_LISTING'); },
     sessions: { async resolve() { return selection; }, async state() { return 'ACTIVE'; }, async requireCsrf() {}, async requirePublisher() {}, async requireDisclosure() {} },
     enterListing: enter, store: createListingCancellationStore(faultPool),
     async close(_cmd, _selection, budget) {
@@ -107,6 +112,10 @@ test('receipt failure rolls actual Marketplace closure back atomically and keeps
 });
 test('normal listing runtime stays denying without accepting journal, grants or attachment', async () => {
   const handler = createListingCancellationHandler(); assert.equal((await handler(new Request('https://fixture.invalid', { method: 'POST' }), randomUUID())).status, 503);
+});
+test('production-labelled or unapproved attachment configuration denies actual listing flow before dispatch', async () => {
+  const f = await fixture('unapproved-profile'); assert.equal((await f.run()).status, 503); assert.equal(f.calls(), 0);
+  assert.deepEqual(await f.row(), { state: 'OPEN', revision: 1 });
 });
 test('real intent row-lock wait rechecks revoked listing ticket before any mutation or remote dispatch', async () => {
   const f = await fixture(), holderPool = new Pool(c.bff), holder = await holderPool.connect(); let pending: Promise<Response> | undefined;

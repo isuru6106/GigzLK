@@ -1,3 +1,7 @@
+## Current attachment audit — 11 December 2026
+
+#303 is merged at `88401ebe0af615fc849206ff32a3e44d26505cd8`. See [ATTACHMENT-AUDIT.md](ATTACHMENT-AUDIT.md) for current revisions, fixes and exact suite results. Only the explicitly preinitialized owned disposable verification profile can report attachment readiness; environment activation and all normal/production providers remain denied. Cold-start timing, protected authority and deployment contracts remain unresolved; final review stays Draft. Older evidence below is historical.
+
 # JNP-CANCEL-01 disposable wiring — not activation
 
 The next isolated increment is documented in [DOMAIN-PERSISTENCE.md](DOMAIN-PERSISTENCE.md):
