@@ -7,6 +7,21 @@ work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
+## December 11: PAY-08.S1 isolated OnePay sandbox collection
+
+OnePay provisionally selected. Implemented gated hosted checkout/status transport,
+immutable caller-scoped attempts, uncertain-result recovery, and atomic sandbox
+receipt/local-event persistence. Runtime routes and callback proof remain denied.
+No live fundedAt, ledger, outbox, hold clearing or worker payout is enabled.
+See [provider evidence and gates](../api/onepay-sandbox-collection-v1.md) and the
+[primary checklist](member3-remaining-tasks.md). No actual OnePay sandbox app or
+transaction was used; full PAY-08 delivery and acceptance remain pending.
+
+Local verification: 98 unit, 34 HTTP and 78 PostgreSQL integration tests passed
+(including 15 new OnePay cases); legacy migration smoke, ESLint, Prisma checks
+and Nest build passed. Full test typecheck exposes an unchanged baseline mock
+return-type error at payment.repository.integration-spec.ts:165. Hosted CI,
+review, merge and local-main update remain pending. Publication as a Draft PR is authorized.
 ## Measurement and scope
 
 ### December 10: AUTH-UI.2 proposed browser-schema alignment

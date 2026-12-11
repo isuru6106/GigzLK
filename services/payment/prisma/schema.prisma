@@ -13,20 +13,69 @@ enum Currency {
 }
 
 model Payment {
-  id              String           @id @default(uuid()) @db.Uuid
-  assignmentId    String           @unique @db.Uuid
-  grossMinor      BigInt
-  currency        Currency         @default(LKR)
-  fundedAt        DateTime?        @db.Timestamptz(3)
-  approvedAt      DateTime?        @db.Timestamptz(3)
-  holdActive      Boolean          @default(false)
-  releasedAt      DateTime?        @db.Timestamptz(3)
-  version         Int              @default(0)
-  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
-  releaseJournal  ReleaseJournal?
-  simulatedPayout SimulatedPayout?
-  ownedHolds      PaymentHold[]
+  id                String                @id @default(uuid()) @db.Uuid
+  assignmentId      String                @unique @db.Uuid
+  grossMinor        BigInt
+  currency          Currency              @default(LKR)
+  fundedAt          DateTime?             @db.Timestamptz(3)
+  approvedAt        DateTime?             @db.Timestamptz(3)
+  holdActive        Boolean               @default(false)
+  releasedAt        DateTime?             @db.Timestamptz(3)
+  version           Int                   @default(0)
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+  releaseJournal    ReleaseJournal?
+  simulatedPayout   SimulatedPayout?
+  ownedHolds        PaymentHold[]
+  sandboxCollection OnePaySandboxAttempt?
+}
+
+enum OnePaySandboxState {
+  RESERVED
+  CHECKOUT_READY
+  RECOVERY_PENDING
+  COLLECTED
+}
+
+// Sandbox observations never establish live Payment.fundedAt or cash settlement.
+model OnePaySandboxAttempt {
+  id                    String                @id @db.Uuid
+  ownerScope            String                @db.VarChar(200)
+  operationId           String                @db.Uuid
+  paymentId             String                @unique @db.Uuid
+  assignmentId          String                @db.Uuid
+  appId                 String                @db.VarChar(200)
+  grossMinor            BigInt
+  currency              Currency              @default(LKR)
+  state                 OnePaySandboxState    @default(RESERVED)
+  providerTransactionId String?               @db.VarChar(128)
+  reviewRequired        Boolean               @default(false)
+  createdAt             DateTime              @default(now()) @db.Timestamptz(3)
+  collectedAt           DateTime?             @db.Timestamptz(3)
+  payment               Payment               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  receipt               OnePaySandboxReceipt?
+  event                 OnePaySandboxEvent?
+
+  @@unique([ownerScope, operationId])
+  @@unique([appId, providerTransactionId])
+}
+
+model OnePaySandboxReceipt {
+  attemptId             String               @id @db.Uuid
+  providerTransactionId String               @db.VarChar(128)
+  grossMinor            BigInt
+  currency              Currency             @default(LKR)
+  observedAt            DateTime             @default(now()) @db.Timestamptz(3)
+  attempt               OnePaySandboxAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+}
+
+// Dedicated local sandbox event, intentionally NOT the live Kafka outbox.
+model OnePaySandboxEvent {
+  eventId   String               @id @default(uuid()) @db.Uuid
+  attemptId String               @unique @db.Uuid
+  kind      String               @default("ONEPAY_SANDBOX_COLLECTION_VERIFIED") @db.VarChar(64)
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+  attempt   OnePaySandboxAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
 }
 
 model PaymentHold {
@@ -43,11 +92,11 @@ model PaymentHold {
 }
 
 model PaymentHoldOperation {
-  ownerScope    String   @db.VarChar(200)
-  operationId   String   @db.Uuid
-  binding       Json
-  result        Json
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  ownerScope  String   @db.VarChar(200)
+  operationId String   @db.Uuid
+  binding     Json
+  result      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@id([ownerScope, operationId])
 }
