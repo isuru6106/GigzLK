@@ -1,0 +1,14 @@
+{
+ "$schema":"http://json-schema.org/draft-07/schema#",
+ "title":"Dispute mounted HTTP input DTOs v1 — live authority still unavailable",
+ "definitions":{
+  "version":{"type":"string","pattern":"^[1-9][0-9]{0,18}$","description":"Must also parse as Java long below Long.MAX_VALUE; semantic server validation is authoritative."},
+  "uuid":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "open":{"type":"object","additionalProperties":false,"required":["assignmentId","reasonCode","description"],"properties":{"assignmentId":{"type":"string","minLength":1,"maxLength":200},"reasonCode":{"type":"string","minLength":1,"maxLength":100},"description":{"type":"string","minLength":1,"maxLength":4000}}},
+  "review":{"type":"object","additionalProperties":false,"required":["expectedVersion"],"properties":{"expectedVersion":{"$ref":"#/definitions/version"}}},
+  "requestResponse":{"type":"object","additionalProperties":false,"required":["expectedVersion","requestedAccountId"],"properties":{"expectedVersion":{"$ref":"#/definitions/version"},"requestedAccountId":{"type":"string","minLength":1,"maxLength":200}}},
+  "respond":{"type":"object","additionalProperties":false,"required":["expectedVersion","responseRequestId","text"],"properties":{"expectedVersion":{"$ref":"#/definitions/version"},"responseRequestId":{"anyOf":[{"$ref":"#/definitions/uuid"},{"type":"null"}]},"text":{"type":"string","minLength":1,"maxLength":4000}}},
+  "resolve":{"type":"object","additionalProperties":false,"required":["expectedVersion","outcomeCode","rationale"],"properties":{"expectedVersion":{"$ref":"#/definitions/version"},"outcomeCode":{"type":"string","minLength":1,"maxLength":100},"rationale":{"type":"string","minLength":1,"maxLength":4000}}},
+  "withdrawOrClose":{"type":"object","additionalProperties":false,"required":["expectedVersion","rationale"],"properties":{"expectedVersion":{"$ref":"#/definitions/version"},"rationale":{"type":"string","minLength":1,"maxLength":2000}}}
+ }
+}

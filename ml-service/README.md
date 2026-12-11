@@ -1,3 +1,7 @@
+## Current Member 4 integration evidence
+
+See [Phase 1 handoff](../docs/api/member4-phase1-http-v1.md) for the existing offline matching/vector model and shared-stack boundaries. Regression: 607 tests passed on 11 December 2026; live embedding events, eligibility/source contracts and representative-data validation remain pending. Historical scaffold descriptions below do not supersede later implementation evidence.
+
 # GigZLK ML Service
 
 ## Current scope
