@@ -7,6 +7,25 @@ work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
+## December 11: DEL-05.T1 Ops and Socket.IO transport foundation
+
+Base `e274f19` includes merged PAY-08.S1 #305. Added a mounted schedule-list
+controller, request-local guarded Chat HTTP, real Redis-backed Socket.IO,
+strict wire schemas and cross-node recipient revalidation. Runtime authority
+still denies. This is partial wiring, not accepted live Phase 1 integration.
+Exact mounted paths/events and missing mutation/Review/emergency/Kafka contracts
+are recorded in [the transport contract](../api/member3-ops-socket-transports-v1.md).
+Operations passed 346 tests and Maven verification after one unchanged 200 ms
+Auth-client timing test failed in the initial run, then passed isolated and
+in the full rerun. No Payment/Reviews/Notification implementation was changed.
+No new Kafka topic is subscribed or published. Hosted CI/review remain pending.
+
+Chat verification passed 9 Socket.IO/runtime cases, 1 PostgreSQL integration
+case and 1 browser-host case; typecheck, lint, build and zero-finding audit passed.
+Unchanged Notification passed 112 unit, 23 HTTP and 38 PostgreSQL tests plus its
+migrations, typecheck, lint and build. Socket tests use real Redis/two nodes and
+synthetic accepted authority; production authority remains default-denying.
+
 ## December 11: PAY-08.S1 isolated OnePay sandbox collection
 
 OnePay provisionally selected. Implemented gated hosted checkout/status transport,
