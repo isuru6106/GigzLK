@@ -1,3 +1,11 @@
+## Phase 1 mounted HTTP foundation — 11 December 2026
+
+Current branch `feat/member4-live-infra-and-domain-wiring` from merged #304/#305 main `e274f19`. [Route/event handoff](../api/member4-phase1-http-v1.md) and [verification](../api/member4-phase1-verification.md).
+
+Learning/Crew executable Nest controllers reuse existing PostgreSQL persistence and strict Zod commands; Dispute persistence controller reuses existing lifecycle/read services with bounded exact DTO fields and precision-safe versions. Normal HTTP/domain authorities and Dispute security remain default-denying. Tests with explicit synthetic authorities do not enable production access. Kafka schema candidates remain unaccepted/unpublished; no new topics or financial dispatch. Shared pgvector/ML evidence is documented without claiming new deployment or real-world accuracy. Binary media/evidence routes, reviewed Member 2 identity/delegation/assignment/MFA and Member 1 BFF disclosure, Member 3 delivery contracts, production provisioning/TLS remain dependencies. JNP #304 gates unchanged.
+
+Observed final local verification: Learning49, Crew44, Dispute111 unit/security/controller +94 PostgreSQL integration, ML607; builds/typechecks/new HTTP lint and dependency checks passed. Docker/pgvector/shared live acceptance not executed. Details and failed-attempt corrections are recorded in the linked verification evidence.
+
 ## Current attachment audit — 11 December 2026
 
 Merged #303 verified at `88401ebe0af615fc849206ff32a3e44d26505cd8`; 11 exact-head hosted checks passed, no formal review evidence inferred. Current implementation/evidence: [ATTACHMENT-AUDIT.md](../../infrastructure/experiments/jnp-cancel-01/ATTACHMENT-AUDIT.md).

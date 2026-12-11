@@ -1,3 +1,7 @@
+## Current HTTP transport foundation
+
+Mounted controllers and standalone start commands now exist; normal authority remains default-denying. See [Phase 1 handoff](../../docs/api/member4-phase1-http-v1.md) and [verification](../../docs/api/member4-phase1-verification.md). Earlier no-controller notes below describe prior milestones.
+
 # Crew Dispatch staffing foundation
 
 New Member 4 product scope. Team interface boundaries remain proposed.

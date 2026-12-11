@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Member 4 Phase 1 event candidates — NOT enabled Kafka contracts",
+  "description": "Review-only schemas. Existing uppercase Dispute outbox types are unchanged. No topic, ACL, consumer authority, retention or publisher is enabled by this file.",
+  "type": "object", "additionalProperties": false,
+  "required": ["eventId", "eventType", "schemaVersion", "producer", "aggregateId", "aggregateVersion", "occurredAt", "correlationId", "data"],
+  "properties": {
+    "eventId": {"type":"string","format":"uuid"},
+    "eventType": {"enum":["dispute.opened","dispute.resolved","crew.assigned","badge.awarded","ml.embedding.requested"]},
+    "schemaVersion":{"const":1}, "producer":{"enum":["dispute","crew-dispatch","learning","ml-service"]},
+    "aggregateId":{"type":"string","format":"uuid"}, "aggregateVersion":{"type":"string","pattern":"^[1-9][0-9]{0,18}$"},
+    "occurredAt":{"type":"string","format":"date-time"}, "correlationId":{"type":"string","format":"uuid"},
+    "data":{"type":"object"}
+  },
+  "oneOf":[
+    {"properties":{"eventType":{"const":"dispute.opened"},"producer":{"const":"dispute"},"data":{"type":"object","additionalProperties":false,"required":["disputeId"],"properties":{"disputeId":{"type":"string","format":"uuid"}}}}},
+    {"properties":{"eventType":{"const":"dispute.resolved"},"producer":{"const":"dispute"},"data":{"type":"object","additionalProperties":false,"required":["disputeId"],"properties":{"disputeId":{"type":"string","format":"uuid"}}}}},
+    {"properties":{"eventType":{"const":"crew.assigned"},"producer":{"const":"crew-dispatch"},"data":{"type":"object","additionalProperties":false,"required":["requestId","invitationId","assignmentId"],"properties":{"requestId":{"type":"string","format":"uuid"},"invitationId":{"type":"string","format":"uuid"},"assignmentId":{"type":"string","format":"uuid"}}}}},
+    {"properties":{"eventType":{"const":"badge.awarded"},"producer":{"const":"learning"},"data":{"type":"object","additionalProperties":false,"required":["badgeId"],"properties":{"badgeId":{"type":"string","format":"uuid"}}}}},
+    {"properties":{"eventType":{"const":"ml.embedding.requested"},"producer":{"const":"ml-service"},"data":{"type":"object","additionalProperties":false,"required":["sourceId","sourceRevision"],"properties":{"sourceId":{"type":"string","format":"uuid"},"sourceRevision":{"type":"string","minLength":1,"maxLength":100}}}}}
+  ]
+}

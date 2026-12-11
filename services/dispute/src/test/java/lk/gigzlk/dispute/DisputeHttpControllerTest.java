@@ -1,0 +1,14 @@
+package lk.gigzlk.dispute;
+import java.util.Map;
+import java.util.UUID;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+class DisputeHttpControllerTest {
+ @Test void defaultResolverNeverAcceptsCallerHeaders(){var request=mock(HttpServletRequest.class);when(request.getHeader("Authorization")).thenReturn("Bearer untrusted");assertThatThrownBy(()->new DisputeHttpAuthority().resolve(request)).isInstanceOf(DisputeAuthorization.UnavailableException.class);}
+ @Test void exactDtoFieldsRejectIdentityAndUnknownClaims(){assertThatThrownBy(()->DisputeHttpController.fields(Map.of("assignmentId","assignment","actorId","admin"),"assignmentId")).isInstanceOf(IllegalArgumentException.class);}
+ @Test void decimalVersionsAndCanonicalIdsAvoidLossyOrAmbiguousBindings(){assertThat(DisputeHttpController.version(Map.of("expectedVersion","9007199254740993"))).isEqualTo(9007199254740993L);for(Object value:new Object[]{1,"01","0","9223372036854775807"})assertThatThrownBy(()->DisputeHttpController.version(Map.of("expectedVersion",value))).isInstanceOf(IllegalArgumentException.class);assertThatThrownBy(()->DisputeHttpController.id("1-1-1-1-1")).isInstanceOf(IllegalArgumentException.class);}
+ @Test void unavailableProofCannotReachPersistence(){var cases=mock(DisputeCaseApplicationService.class);var controller=new DisputeHttpController(new DisputeHttpAuthority(),cases,mock(DisputeCaseReadService.class),mock(DisputeLifecycleReads.class));assertThatThrownBy(()->controller.open(mock(HttpServletRequest.class),UUID.randomUUID().toString(),UUID.randomUUID().toString(),Map.of("assignmentId","a","reasonCode","r","description","private"))).isInstanceOf(DisputeAuthorization.UnavailableException.class);verifyNoInteractions(cases);}
+ @Test void trustedProofAndOriginalIdentityReachApplicationWithoutActorInput(){var authority=mock(DisputeHttpAuthority.class);var cases=mock(DisputeCaseApplicationService.class);var request=mock(HttpServletRequest.class);var proof=new DisputeAuthorization.ProofReference(UUID.randomUUID());when(authority.resolve(request)).thenReturn(proof);var controller=new DisputeHttpController(authority,cases,mock(DisputeCaseReadService.class),mock(DisputeLifecycleReads.class));var key=UUID.randomUUID();var correlation=UUID.randomUUID();var result=controller.open(request,key.toString(),correlation.toString(),Map.of("assignmentId","a","reasonCode","r","description","private"));verify(cases).openCase(proof,key,"a","r","private",correlation);assertThat(result.getHeaders().getCacheControl()).isEqualTo("no-store");}
+ @Test void wireVersionsAreDecimalStringsAndNeverLossyJsonNumbers(){var id=UUID.randomUUID();var result=new DisputeCaseRepository.MutationResult(id,9007199254740993L,"OPEN",UUID.randomUUID());assertThat(((Map<?,?>)DisputeHttpController.wire(result)).get("version")).isEqualTo("9007199254740993");}}
