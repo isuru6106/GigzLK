@@ -125,3 +125,10 @@ discard only test-owned resources afterward. The migration smoke uses and remove
 its own unique schema and verifies existing true/false legacy holds unchanged.
 Do not run this against shared business data or roll back to boolean-only writers
 after owned holds exist. Coordinated cutover and live authority acceptance remain pending.
+
+## OnePay sandbox collection
+
+The isolated PAY-08.S1 adapter, recovery rules, configuration and outstanding
+provider gates are documented in [the collection contract](../../docs/api/onepay-sandbox-collection-v1.md).
+Business routes and callback authority remain disabled; sandbox evidence never
+funds a live Payment or authorizes release.

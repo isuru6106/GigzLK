@@ -144,3 +144,10 @@ jobs:
 
       - name: Verify owned-hold migration preserves legacy restrictions
         run: timeout 120s node test/payment-hold-migration-smoke.cjs
+
+      - name: Verify isolated OnePay sandbox persistence with synthetic provider
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'onepay-sandbox\.integration-spec\.ts$'

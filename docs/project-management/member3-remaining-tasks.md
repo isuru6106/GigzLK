@@ -13,6 +13,37 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
+## Current milestone — PAY-08.S1: gated OnePay sandbox collection
+
+December 11, 2026. Isolated branch `feat/member3-onepay-sandbox-collection`
+from `88401eb`. OnePay provisionally confirmed; actual provider sandbox/live
+acceptance remains pending. Root checkout and its separate documentation audit
+are preserved. Earlier AUTH-UI.2 evidence remains below as historical context.
+
+- [x] Implement hosted-checkout/status adapter with exact integer money, bounded
+  transport and private configuration; no card data or invented callback proof.
+- [x] Persist immutable caller-scoped attempts before dispatch; suppress duplicate
+  charges and preserve original identity after uncertain outcomes.
+- [x] Implement atomic sandbox receipts/local events and default-denying authority.
+  Preserve legacy/owned holds, commission, ledger and live funding separation.
+- [x] Add unit, PostgreSQL concurrency/recovery and runtime-denial coverage.
+- [x] Local verification: 98 unit, 34 HTTP and 78 PostgreSQL integration tests;
+  migration smoke, ESLint, Prisma and build passed. Full test typecheck needs
+  verification/fix of the unchanged baseline approval mock's Promise return type.
+- [x] Document provider evidence, unresolved recovery/authentication and safe config
+  in [PAY-08.S1 notes](../api/onepay-sandbox-collection-v1.md).
+- [ ] Verify actual OnePay sandbox app and full v3 request/response envelopes.
+- [ ] Obtain approved v3 callback-token verification and unknown-ID recovery.
+- [ ] Review live terms/authority/accounting and integration with Members 1/2/4.
+- [ ] Complete required hosted CI/review, merge PR and update local main.
+
+Next priorities: (1) review this isolated diff; (2) obtain approved OnePay sandbox
+access privately and resolve provider gaps; (3) run real sandbox acceptance before
+any funding activation. Worker payouts, refunds and settlement remain separate.
+Update this checklist with evidence in every relevant feature PR, then select
+only the next unblocked milestone after delivery.
+
+## Previous milestone evidence
 ## Current milestone — AUTH-UI.2: isolated #300 admission schema wiring
 
 Branch `feat/member3-jnp-auth-ui-wiring`, based on Draft #300 source
@@ -426,7 +457,7 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-08 — Provider sandbox funding, payout and reconciliation
 
-**State:** Pending implementation and policy review. **Evidence:** [simulator][pay-payout], [local demo guide][pay-demo-doc].
+**State:** PAY-08.S1 isolated implementation added; provider sandbox verification and live policy/integration pending. **Evidence:** [collection notes](../api/onepay-sandbox-collection-v1.md), [simulator][pay-payout], [local demo guide][pay-demo-doc].
 
 - [ ] Agree provider, sandbox access, settlement authority and ownership of reconciliation.
 - [ ] Implement sandbox funding/payout with verified callbacks, stable provider references and uncertain-result lookup before resend.

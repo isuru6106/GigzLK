@@ -74,6 +74,15 @@ describe('Payment HTTP endpoints', () => {
       .expect({ status: 'UP', service: 'payment' });
   });
 
+  it('does not expose unreviewed OnePay checkout, callbacks, reconciliation or browser return mutations', async () => {
+    for (const action of ['checkout', 'callback', 'reconcile', 'return']) {
+      await request(server())
+        .post('/api/v1/payments/providers/onepay/' + action)
+        .send({ status: 1, amount: '100.00' })
+        .expect(404);
+    }
+  });
+
   it('reports unavailable without exposing database errors', async () => {
     database.checkReadiness.mockRejectedValueOnce(
       new Error('Sensitive database connection details'),
