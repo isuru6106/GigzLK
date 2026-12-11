@@ -1,3 +1,7 @@
+## Current attachment audit — 11 December 2026
+
+#303 is merged at `88401ebe0af615fc849206ff32a3e44d26505cd8`. See [ATTACHMENT-AUDIT.md](ATTACHMENT-AUDIT.md) for current revisions, fixes and exact suite results. Only the explicitly preinitialized owned disposable verification profile can report attachment readiness; environment activation and all normal/production providers remain denied. Cold-start timing, protected authority and deployment contracts remain unresolved; final review stays Draft. Older evidence below is historical.
+
 # Observed verification - 9 December 2026
 
 ## Current domain-persistence foundation (Draft PR review increment)

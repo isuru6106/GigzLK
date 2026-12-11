@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { generateKeyPairSync, sign, randomUUID } from 'node:crypto';
@@ -12,6 +12,7 @@ import { createPersistentRecoveryAttachment } from '../src/domain/awaitable-reco
 import { AuthCommitReceiptLookup } from '../src/domain/auth-receipt-lookup.ts';
 import { ExecutionWindow, SystemClock } from '../src/domain/clock.ts';
 import { SYNTHETIC_AUDIENCE_POLICY } from './support/registrations.ts';
+import { prepareOwnedJointAttachment, OWNED_JOINT_PROFILE } from '../src/domain/attachment-readiness.ts';
 
 const c = JSON.parse(process.env.JNP_DISPOSABLE_CONFIG ?? 'null');
 if (!c?.domain || !c.persistence || !/^[a-f0-9]{16}$/.test(c.nonce))
@@ -79,6 +80,13 @@ const revokerDb = {
     adapter: new PrismaPg(revoker, { disposeExternalPool: false }),
   }),
 };
+// Prepared service profile only. Cold-start timing was observed separately and
+// is NOT approved by this readiness flag. No grant/cancellation is performed here.
+const attachmentReadiness = await prepareOwnedJointAttachment({ ...c, experiment: 'JNP-CANCEL-01', environmentKind: 'OWNED_DISPOSABLE_TEST', profile: OWNED_JOINT_PROFILE },
+  async () => { await db.client.$queryRaw`SELECT 1`; });
+assert.equal(attachmentReadiness.domainAttachmentReady, true);
+assert.equal(attachmentReadiness.environmentActivated, false);
+assert.throws(() => attachmentReadiness.assertEnvironmentActivation());
 after(async () => {
   await db.onModuleDestroy();
   await revokerDb.client.$disconnect();
@@ -362,11 +370,13 @@ async function scenario(index, mode = 'success') {
     maxInFlight: 1,
   };
   const custody = (phase) => {
+    attachmentReadiness.assertAttachment('BFF_CUSTODY');
     const permit = window(phase),
       lifecycle = createAwaitableCustodyLifecycle(
         store,
         claim,
         {
+          remainingMs: () => permit.remainingMs(),
           validate(context) {
             assert.equal(
               context.claim.binding.contextBinding,
@@ -408,7 +418,7 @@ async function scenario(index, mode = 'success') {
                       if (k === 'query')
                         return async (query, values) => {
                           const r = await connection.query(query, values);
-                          if (query === 'COMMIT' && state.committed) {
+                          if ((typeof query === 'string' ? query : query.text) === 'COMMIT' && state.committed) {
                             state.bffCommitLost = true;
                             throw Error('Lost BFF completion ACK');
                           }
@@ -451,6 +461,7 @@ async function scenario(index, mode = 'success') {
       },
     );
   const run = async () => {
+    attachmentReadiness.assertAttachment('AUTH_ADMISSION_CANCEL');
     await coordinator.preflight(async (phase) => {
       const b = custody(phase);
       assert.equal(await b.isCurrentClaim(claim), true);
@@ -567,6 +578,7 @@ async function scenario(index, mode = 'success') {
     entered,
     release,
     pendingBff,
+    timings: () => coordinator.timings(),
     authTicket,
     unresolved,
     reconcile,
@@ -1067,4 +1079,25 @@ test('real Auth control-row wait rechecks separately committed grant revocation 
     if (pending) await pending;
     f.close();
   }
+});
+
+test('owned attachment profile measures five sequential PostgreSQL-only success repetitions without approving capacity', async () => {
+  const samples = [];
+  for (let index = 18; index < 23; index++) {
+    const f = await scenario(index);
+    try {
+      assert.equal(await f.run(), true);
+      const timings = f.timings(), at = boundary => timings.find(t => t.boundary === boundary).elapsedMs;
+      samples.push({ preflightMs: at('preflight-end') - at('preflight-start'),
+        applicationMs: at('application-end') - at('body-received'), completionMs: at('completion-end') - at('completion-start'), totalMs: at('completion-end') });
+    } finally { f.close(); }
+  }
+  const ranges = Object.fromEntries(Object.keys(samples[0]).map(key => { const values = samples.map(s => s[key]);
+    return [key, { min: Math.min(...values), max: Math.max(...values), mean: values.reduce((a,b) => a+b,0)/values.length }]; }));
+  const report = { profile: OWNED_JOINT_PROFILE, platform: process.platform, node: process.version,
+    postgres: (await db.pool.query('SHOW server_version')).rows[0].server_version,
+    repetitions: samples.length, concurrency: 1, workload: 'Auth cancellation and exact BFF completion; setup excluded; in-process receiver markers; synthetic authority',
+    configured: { responseMs: 11000, observationMs: 4000, permitMs: 1000, marginMs: 100, transactionCeilingMs: 1500, jointPoolMax: 12, ownedClusterMax: 30 }, ranges, samples };
+  writeFileSync(join(c.directory, 'attachment-measurements.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
+  console.log('OWNED_ATTACHMENT_MEASUREMENT', JSON.stringify({ ...report, samples: undefined }));
 });

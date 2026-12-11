@@ -12,6 +12,7 @@ import {
   type Evidence,
 } from './postgres-fence.ts';
 export interface CustodyLocalAuthority {
+  remainingMs(context: CustodyTransactionContext, ticket: Ticket): number;
   validate(
     context: CustodyTransactionContext,
     ticket: Ticket,
@@ -28,6 +29,7 @@ export function createAwaitableCustodyLifecycle(
 ): CustodyTransactionLifecycle {
   const scope = copyScope(original),
     validate = authority.validate.bind(authority),
+    remaining = authority.remainingMs.bind(authority),
     disclose = authority.assertDisclosure.bind(authority);
   return Object.freeze({
     async enterTransaction(context: CustodyTransactionContext) {
@@ -57,6 +59,7 @@ export function createAwaitableCustodyLifecycle(
         evidenceId: `bff:${id}`,
       };
       const hooks: CustodyTransactionHooks = Object.freeze({
+      remainingMs: () => remaining(context, ticket),
         afterRowLock: () => validate(context, ticket, 'AFTER_ROW_LOCK'),
         beforeFinalMutation: () =>
           validate(context, ticket, 'BEFORE_FINAL_MUTATION'),

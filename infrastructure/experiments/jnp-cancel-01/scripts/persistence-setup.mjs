@@ -17,6 +17,7 @@ export async function preparePersistence({ bootstrap, auth, bff, options, nonce,
     await owner.query('REVOKE ALL ON SCHEMA public FROM PUBLIC');
     await owner.query(await readFile(new URL('../sql/001_postgres_fence.sql', import.meta.url), 'utf8'));
     await owner.query(await readFile(new URL('../sql/002_listing_progress.sql', import.meta.url), 'utf8'));
+    await owner.query(await readFile(new URL('../sql/005_fence_evidence_integrity.sql', import.meta.url), 'utf8'));
     await owner.query('INSERT INTO jnp_fence.control(id,environment,incarnation,epoch,revision,max_active) VALUES(true,$1,$2,$3,$4,2)', Object.values(scope));
     await owner.query('INSERT INTO jnp_fence.epochs VALUES($1,$2)', [scope.epoch, scope.revision]);
     for (const role of ['jnp_fence_writer', 'jnp_fence_worker', 'jnp_fence_operator']) {
@@ -36,7 +37,7 @@ export async function preparePersistence({ bootstrap, auth, bff, options, nonce,
   const listingOwner = new Pool(options('jnp_migration_owner', listingDatabase));
   try {
     await listingOwner.query('REVOKE ALL ON SCHEMA public FROM PUBLIC');
-    for (const file of ['001_postgres_fence.sql','002_listing_progress.sql']) await listingOwner.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
+    for (const file of ['001_postgres_fence.sql','002_listing_progress.sql','005_fence_evidence_integrity.sql']) await listingOwner.query(await readFile(new URL('../sql/' + file, import.meta.url), 'utf8'));
     await listingOwner.query('INSERT INTO jnp_fence.control(id,environment,incarnation,epoch,revision,max_active) VALUES(true,$1,$2,$3,$4,100)', Object.values(listingScope));
     await listingOwner.query('INSERT INTO jnp_fence.epochs VALUES($1,$2)', [listingScope.epoch, listingScope.revision]);
     for (const role of ['jnp_fence_writer','jnp_fence_worker']) await listingOwner.query(`GRANT USAGE ON SCHEMA jnp_fence TO ${role}; GRANT SELECT ON ALL TABLES IN SCHEMA jnp_fence TO ${role};

@@ -23,6 +23,7 @@ export type CustodyTransactionContext = Readonly<{
   claim: Claim | null;
 }>;
 export type CustodyTransactionHooks = Readonly<{
+  remainingMs?(): number; // Local min(phase, permit-minus-margin, original horizon).
   afterRowLock(): void;
   beforeFinalMutation(): void;
   beforeCommit(): void;
@@ -112,33 +113,60 @@ export class PostgresAdmissionCustody implements CustodyStore {
       // Capture methods before asynchronous work; mutation of a provider object
       // must not replace this invocation's entry capability.
       if (entered) hooks = Object.freeze({ afterRowLock: entered.afterRowLock.bind(entered),
+        remainingMs: entered.remainingMs?.bind(entered),
         beforeFinalMutation: entered.beforeFinalMutation.bind(entered), beforeCommit: entered.beforeCommit.bind(entered),
         writeReceipt: entered.writeReceipt?.bind(entered),
         settleTransaction: entered.settleTransaction.bind(entered), afterCommit: entered.afterCommit.bind(entered), uncertain: entered.uncertain.bind(entered) });
-      client = await this.pool.connect(); // Pool enforces configured acquisition timeout.
-      const end = performance.now() + this.budgets.transactionMs;
+      let end = performance.now() + this.budgets.transactionMs;
+      const remaining = () => {
+        const local: unknown = hooks?.remainingMs?.();
+        if (hooks?.remainingMs && (typeof local !== 'number' || !Number.isFinite(local) || local < 1)) {
+          if (typeof (local as { then?: unknown })?.then === 'function') void Promise.resolve(local).catch(() => {});
+          throw Error('Custody permit unavailable');
+        }
+        const left = Math.floor(Math.min(end - performance.now(), typeof local === 'number' ? local : this.budgets.transactionMs));
+        if (left < 1) throw Error('Custody deadline'); return left;
+      };
+      if (hooks?.remainingMs) end = performance.now() + remaining();
+      remaining();
+      // Native pool acquisition remains counted until its promise settles. A
+      // phase timeout is not evidence that underlying work/capacity disappeared.
+      client = await this.pool.connect();
+      if (!hooks?.remainingMs) end = performance.now() + this.budgets.transactionMs; // Legacy contract unchanged.
+      remaining(); // Never submit BEGIN after a bounded provider expired in the pool wait.
+      const raw = <R extends QueryResultRow = Row>(sql: string, values: unknown[], left = remaining()) => {
+        if (!hooks?.remainingMs) return client!.query<R>(sql, values);
+        const config: import('pg').QueryConfig<unknown[]> & { query_timeout: number } = { text: sql, values, query_timeout: left };
+        return client!.query<R>(config);
+      };
       const query = async <R extends QueryResultRow = Row>(sql: string, values: unknown[] = []): Promise<R[]> => {
         this.restore.assertCurrent(binding.bffEpoch);
-        if (performance.now() >= end) throw Error('Custody deadline');
+        const left = remaining();
+        if (hooks?.remainingMs && sql !== 'BEGIN') {
+          await raw("SELECT set_config('statement_timeout',$1,true),set_config('lock_timeout',$2,true)",
+            [String(Math.min(this.budgets.statementMs, left)), String(Math.min(this.budgets.lockMs, left))], left);
+          remaining(); // Configuration itself can wait; recheck before actual mutation.
+        }
         if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql) && hooks) localCheck(hooks.beforeFinalMutation);
-        const result = await client!.query<R>(sql, values);
+        const result = await raw<R>(sql, values);
         if (/\bFOR UPDATE\b/i.test(sql) && hooks) localCheck(hooks.afterRowLock);
         this.restore.assertCurrent(binding.bffEpoch);
-        if (performance.now() >= end) throw Error('Custody deadline');
+        remaining();
         return result.rows;
       };
       began = true; await query('BEGIN');
       await query("SELECT set_config('statement_timeout',$1,true),set_config('lock_timeout',$2,true),set_config('idle_in_transaction_session_timeout',$3,true)",
-        [String(this.budgets.statementMs), String(this.budgets.lockMs), String(this.budgets.transactionMs)]);
+        [String(Math.min(this.budgets.statementMs, remaining())), String(Math.min(this.budgets.lockMs, remaining())), String(this.budgets.transactionMs)]);
       const control = await query<{ epoch: string; max_records: number }>('SELECT epoch,max_records FROM bff_admission_control WHERE id=1 AND enabled FOR UPDATE');
       if (control.length !== 1 || control[0].epoch !== binding.bffEpoch) throw Error('Custody unavailable');
       const value = await run(query, control[0].max_records);
       await hooks?.writeReceipt?.(query); // SQL through this SAME leased transaction.
       this.restore.assertCurrent(binding.bffEpoch);
-      if (performance.now() >= end) throw Error('Custody deadline');
+      remaining();
       if (hooks) localCheck(hooks.beforeCommit); // No await before native COMMIT.
+      const commitRemaining = remaining();
       submitted = true;
-      const committed = await client.query('COMMIT');
+      const committed = await raw('COMMIT', [], commitRemaining);
       if (committed.command !== 'COMMIT') throw Error('Custody commit unconfirmed');
       await hooks?.settleTransaction('COMMIT_CONFIRMED'); settled = true;
       if (hooks) localCheck(hooks.afterCommit);
