@@ -1,10 +1,10 @@
 name: Member 1 frontend CI
 on:
   pull_request:
-    paths: ['apps/**', 'packages/ui/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
+    paths: ['apps/**', 'packages/ui/**', 'packages/bff/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
   push:
     branches: [main]
-    paths: ['apps/**', 'packages/ui/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
+    paths: ['apps/**', 'packages/ui/**', 'packages/bff/**', 'ml-service/evaluation/frontend-mocks/**', '.github/workflows/member1-frontends.yml']
   workflow_dispatch:
 permissions:
   contents: read

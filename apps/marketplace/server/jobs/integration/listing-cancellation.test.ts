@@ -18,6 +18,8 @@ import { PostgresAdmissionCustody } from '../../auth/postgres-admission-custody.
 import { deniedDependencies } from '../../auth/denied.ts';
 import type { Binding, Claim, Dependencies } from '../../auth/ports.ts';
 import { POST } from '../../../app/api/v1/jobs/[jobId]/cancel/route.ts';
+import { createServiceBff } from '../../../../../packages/bff/http.ts';
+import { createInternalClients } from '../../../../../packages/bff/internal-http.ts';
 
 const c = JSON.parse(process.env.LISTING_DISPOSABLE_CONFIG ?? 'null');
 assert.match(c?.nonce ?? '', /^[a-f0-9]{16}$/);
@@ -295,5 +297,18 @@ test('receipt INSERT and BFF completion roll back together, without undoing the 
     assert.equal((await f.intents())[0].complete, false); assert.deepEqual(await f.receipts(), []);
     assert.equal(f.knownClose().length, 1); assert.equal(f.fence.unresolved().length, 1);
     assert.equal((await f.post()).status, 503); assert.equal(f.dispatches(), 1);
+  } finally { f.close(); }
+});
+
+test('new BFF job lookup client uses actual Marketplace HTTP/JWT/PostgreSQL and withholds private publisher identity', async () => {
+  const f = await fixture(24);
+  try {
+    const clients = createInternalClients({ marketplace: { origin: marketOrigin, timeoutMs: 1000, maxInFlight: 1, failureThreshold: 2, cooldownMs: 1000, allowDisposableLoopback: true } });
+    const bff = createServiceBff({ origin: bffOrigin, audience: 'MARKETPLACE', timeoutMs: 2000, assertReady() {}, clients,
+      authority: { async resolve() { return { audience: 'MARKETPLACE', contextId: f.selection.contextId }; }, async requireCsrf() {}, async csrfToken() { return 'fixture'; },
+        async credentials() { return { authorization: 'Bearer ' + f.selection.accessToken }; }, async requireDisclosure() {}, async beginMutation() { throw Error('Read only'); } } });
+    const response = await bff(new Request(bffOrigin + '/api/v1/jobs/' + f.record.jobId), ['jobs', f.record.jobId]);
+    assert.equal(response.status, 200); const body = await response.json(); assert.equal(body.id, f.record.jobId); assert.equal(body.title, 'Disposable listing');
+    assert.equal(body.publisherId, undefined); assert.equal(body.accessToken, undefined); assert.equal(response.headers.get('set-cookie'), null);
   } finally { f.close(); }
 });

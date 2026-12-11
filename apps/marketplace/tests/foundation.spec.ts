@@ -5,15 +5,15 @@ test('browse, filter, empty state, details and disconnected workspace', async ({
   await page.screenshot({ path: testInfo.outputPath('discover.png'), fullPage: true });
   await page.getByLabel('Location', { exact: true }).selectOption('Kandy');
   await expect(page.getByRole('article')).toHaveCount(1);
-  await page.getByRole('link', { name: 'View sample details' }).click();
+  await Promise.all([page.waitForURL('**/jobs/sample-events'), page.getByRole('link', { name: 'View sample details' }).click()]);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Event setup assistant');
   await expect(page.getByRole('button', { name: 'Applications disconnected' })).toBeDisabled();
   await page.goto('/');
   await page.getByRole('searchbox').fill('no-such-sample');
   await expect(page.getByRole('status')).toContainText('No matching samples');
-  await page.getByRole('link', { name: 'For workers' }).click();
+  await Promise.all([page.waitForURL('**/worker'), page.getByRole('link', { name: 'For workers' }).click()]);
   await expect(page.getByRole('status')).toContainText('Account services are disconnected');
-  await page.getByRole('link', { name: 'For publishers' }).click();
+  await Promise.all([page.waitForURL('**/publisher'), page.getByRole('link', { name: 'For publishers' }).click()]);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your publisher workspace');
 });
 test('keyboard navigation and responsive page have no horizontal overflow', async ({ page }) => {

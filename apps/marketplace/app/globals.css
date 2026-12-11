@@ -5,3 +5,5 @@
 .admission-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .admission-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .admission-recovery button:disabled { cursor: not-allowed; opacity: .65; }
+
+.field textarea { width: 100%; max-width: 100%; min-height: 7rem; resize: vertical; font: inherit; padding: .75rem; }

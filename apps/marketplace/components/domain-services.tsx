@@ -1,0 +1,20 @@
+'use client';
+import { useRef, useState } from 'react';
+import { createBrowserServices, type BrowserResult } from '../../../packages/bff/browser';
+import type { DomainInputs, DomainOperation, DomainOutputs } from '../../../packages/bff/owner-contracts';
+const choices: [DomainOperation, string][] = [['ops.schedules', 'Assignment schedules'], ['learning.course', 'Course summary'], ['learning.progress', 'My course progress'], ['learning.badge', 'Platform badge status'], ['crew.members', 'Crew member count'], ['crew.staffing', 'Staffing status'], ['crew.assignment', 'Assignment operation status'], ['disputes.read', 'Dispute summary'], ['disputes.history', 'Dispute history']];
+export function DomainServices() {
+  const client = useRef(createBrowserServices()), [operation, setOperation] = useState<DomainOperation>('learning.course'), [result, setResult] = useState<BrowserResult<DomainOutputs[DomainOperation]>>(), [busy, setBusy] = useState(false);
+  return <section className="stack"><h2>Learning, crew and assignment services</h2><p>Read-only views require current resource permission. A badge is a platform assessment result, not an external qualification or permission to work.</p>
+    <form className="stack card" onSubmit={async event => {
+      event.preventDefault(); if (busy) return; const fields = new FormData(event.currentTarget), id = String(fields.get('reference')).trim(); setBusy(true);
+      try { const input: DomainInputs[DomainOperation] = operation === 'ops.schedules' ? { id, from: new Date(String(fields.get('from'))).toISOString(), until: new Date(String(fields.get('until'))).toISOString() } : { id };
+        setResult(await client.current.call(operation, input)); } catch { setResult({ kind: 'invalid' }); } finally { setBusy(false); }
+    }}><div className="field"><label htmlFor="domain-operation">Service view</label><select id="domain-operation" value={operation} disabled={busy} onChange={e => { setOperation(e.target.value as DomainOperation); setResult(undefined); }}>{choices.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></div>
+      <div className="field"><label htmlFor="domain-reference">Resource ID</label><input id="domain-reference" name="reference" pattern="[0-9a-f-]{36}" required /></div>
+      {operation === 'ops.schedules' && <><div className="field"><label htmlFor="schedule-from">Window start (device time zone)</label><input id="schedule-from" name="from" type="datetime-local" required /></div><div className="field"><label htmlFor="schedule-until">Window end (device time zone)</label><input id="schedule-until" name="until" type="datetime-local" required /></div></>}
+      <button className="button" disabled={busy}>{busy ? 'Checking service…' : 'Read service record'}</button></form>
+    {result && result.kind !== 'success' && <p role="status">{result.kind === 'forbidden' ? 'Service permission denied.' : result.kind === 'unauthorized' ? 'Current sign-in is required.' : result.kind === 'invalid' ? 'Check the resource and time window.' : 'Service unavailable. This is not an empty result.'}</p>}
+    {result?.kind === 'success' && (Array.isArray(result.value) ? <p role="status">{result.value.length} history entries returned. No private notes are included.</p> : 'schedules' in result.value ? <section className="stack"><h3>Assignment schedules</h3>{result.value.schedules.length ? result.value.schedules.map(s => <article className="card" key={s.id}><p>{s.status} · Version {s.version}</p><p>{s.startsAt} to {s.endsAt} · {s.timeZone}</p></article>) : <p role="status">No schedules in this authorised window.</p>}</section> : <section className="card" role="status"><h3>{result.value.title ?? 'Service record'}</h3><p>{result.value.state} · Version {result.value.revision}</p>{result.value.count !== undefined && <p>Items: {result.value.count}</p>}{result.value.evidence?.includes('SELF_REPORTED') && <p>Self-reported progress is not assessment certification.</p>}{operation === 'learning.badge' && <p>Platform badge only; external qualifications remain separate.</p>}</section>)}
+  </section>;
+}
