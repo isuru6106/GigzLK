@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { protectedTransaction } from './transaction.ts';
 import { createLifecycleAdapters } from './lifecycle-adapters.mjs';
+import { bindSharedAuthAttachment } from '../../../../apps/marketplace/server/auth/shared-domain-attachment.ts';
 import { BUSINESS_KEY_FORMAT, stableBusinessIdentity, audiencePolicy, canonical } from './identity.mjs';
 
 export async function loadMemberHooks() {
@@ -14,9 +15,12 @@ export async function loadMemberHooks() {
   const auth = requireAuth('./dist/recovery-runtime/recovery-deadline.js');
   const lifecycle = requireAuth('./dist/recovery-runtime/recovery-lifecycle.js');
   const driver = requireAuth('./dist/recovery-runtime/recovery-driver.js');
+  const awaitable = requireAuth('./dist/recovery-runtime/recovery-awaitable-lifecycle.js');
+  const journal = requireAuth('./dist/recovery-runtime/recovery-postgres-journal.js');
+  const receipts = requireAuth('./dist/recovery-runtime/recovery-receipt.js');
   if (typeof bff.PostgresAdmissionCustody !== 'function' || typeof lifecycle.bindRecoveryLifecycle !== 'function' ||
       typeof driver.createRecoveryDriverExecutor !== 'function') throw Error('Updated lifecycle/SQL-driver dependencies required');
-  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle, ...driver,
+  return Object.freeze({ ...bff, ...inventory, RecoveryDeadline: auth.RecoveryDeadline, ...lifecycle, ...driver, ...awaitable, ...journal, ...receipts,
     RecoveryDriverPool: requireAuth('pg').Pool,
     domainAttachmentReady: false });
 }
@@ -69,6 +73,16 @@ export function createExperimentInvocation(configuration, hooks) {
           lifecycle: binding.lifecycle, receiverDeadline, executionBudget: binding.executionBudget, afterCommit: binding.afterCommit });
         invocations.push(Object.freeze({ executor, binding }));
         return executor;
+      } }), invocations: () => Object.freeze([...invocations]), domainAttachmentReady: false });
+    },
+    sharedAuthAttachment(phase, factory, options, authority) {
+      const invocations = [];
+      return Object.freeze({ attachment: Object.freeze({ bind(authorization, receiverDeadline) {
+        const binding = bindAuth(authorization.grant, phase, authority);
+        if (canonical(authorization.binding) !== canonical(binding.lifecycle.context.binding)) throw Error('Original Auth scope mismatch');
+        const attachment = bindSharedAuthAttachment(factory, { expectedRole: options.expectedRole, expectedDatabase: options.expectedDatabase, bind: () => binding });
+        const executor = attachment.bind(authorization, receiverDeadline);
+        invocations.push(Object.freeze({ executor, binding })); return executor;
       } }), invocations: () => Object.freeze([...invocations]), domainAttachmentReady: false });
     },
     settlementStatus() {

@@ -1,5 +1,43 @@
 # Member 4 delivery checklist
 
+## Current #303 update - awaited PostgreSQL after #300/#302
+
+Rebased only the feature worktree onto `3683fc216d9478619358b2176dbbe8a030ab6f95`.
+See [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+- [x] Actual #302 awaitable journal/binder/receipt exports attached to #297 store;
+  receipt and cancellation share the Auth transaction and real shared pool.
+- [x] Combined Auth/BFF settlement now PostgreSQL-only, with awaited BFF custody
+  persistence and same-transaction receipts. No SQLite settlement fallback.
+- [x] Verified 18 combined, 13 persistence, 5 listing-journal, 12 older restricted
+  PostgreSQL and 46 Marketplace cases; 42 unit / 11 dependency checks.
+- [x] BFF 132, listing HTTP 25, TLS joint 25, Auth 884 unit / 86 HTTP; builds,
+  typechecks, lint and diff checks passed. Older evidence below is historical.
+- [ ] Joint review of awaited BFF hooks/receipt artifact; real custody/listing
+  permissions, protected restore, private quarantine recovery, measured distributed
+  budgets/capacity, final scoped audit and explicit environment approval.
+  domainAttachmentReady remains false; no production grants or routing enabled.
+
+## 10 December 2026 — isolated joint listing wiring, not activation
+
+Based on Draft #300 `f4f4079`, in `feat/member4-jnp-cancel-01-joint-wiring`.
+Evidence: [JOINT-WIRING.md](../../infrastructure/experiments/jnp-cancel-01/JOINT-WIRING.md).
+
+- [x] Dedicated listing codec/local authority port and awaited PostgreSQL journal;
+  original ownership, unresolved root guard and distinct Marketplace stage receipt.
+- [x] Actual Marketplace close and receipt share one bounded SQL transaction;
+  exact dual-receipt lookup and leased recovery preserve lost-ACK settlement.
+- [x] Actual #296 shared Auth pool + #300 forwarding helper verified, including
+  independent revocation and final post-cleanup disclosure denial.
+- [x] Observed 39 unit, 11 dependency, 12 PostgreSQL, 10 shared-pool combined,
+  13 persistence, 5 new listing and 46 Marketplace regression cases passed;
+  BFF 127, listing HTTP 25, TLS joint 25, Auth 879 unit/86 HTTP passed.
+- [x] Historical synchronous Auth/SQLite blocker resolved by the #302-based update
+  above; the earlier evidence here describes the prior revision only.
+- [ ] Positive no-write/duplicate recovery, live listing grant/custody/transport,
+  protected restore, measured distributed deadlines/capacity and joint acceptance.
+  domainAttachmentReady stays false; no security-audit or activation claim.
+
 ## 9 December 2026 - domain-persistence foundation (local, not activated)
 
 Root main synchronized to `133b73c8ee19548ec35ef81beb0f0622d45c04db`, verified to

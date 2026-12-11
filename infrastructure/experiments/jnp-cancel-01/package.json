@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": "24.x" },
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "node --conditions=react-server --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test:postgres": "node scripts/postgres.mjs",

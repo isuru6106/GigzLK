@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { ListingCloseAttachment } from './listing-close-attachment';
 import {
   BadRequestException,
   ConflictException,
@@ -174,12 +175,13 @@ export class JobPublication {
     return result.rows[0];
   }
 
-  async close(principal: MarketplacePrincipal, jobId: string, expectedRevision: number) {
+  async close(principal: MarketplacePrincipal, jobId: string, expectedRevision: number, attachment?: ListingCloseAttachment) {
     const publisherId = accountId(principal);
     if (!uuidPattern.test(jobId) || !Number.isInteger(expectedRevision) ||
         expectedRevision < 1 || expectedRevision >= 2_147_483_647) {
       throw new BadRequestException('Invalid closure request');
     }
+    if (attachment) return this.closeAttached(principal, jobId, expectedRevision, attachment);
     const result = await this.pool.query<PublishedJob>(
       `UPDATE marketplace_job SET state = 'CLOSED', revision = revision + 1
        WHERE id = $1 AND publisher_id = $2 AND revision = $3 AND state = 'OPEN'
@@ -188,6 +190,50 @@ export class JobPublication {
     );
     if (!result.rows[0]) throw new ConflictException('Job unavailable or revision changed');
     return result.rows[0];
+  }
+
+  private async closeAttached(principal: MarketplacePrincipal, jobId: string, revision: number, attachment: ListingCloseAttachment): Promise<PublishedJob> {
+    const assertCurrent = attachment.assertCurrent.bind(attachment), remaining = attachment.remainingMs.bind(attachment), write = attachment.writeReceipt.bind(attachment);
+    const initial = performance.now(), initialBudget = remaining();
+    if (!Number.isFinite(initialBudget) || initialBudget < 1) throw new ServiceUnavailableException();
+    const check = () => {
+      const result: unknown = assertCurrent();
+      if (result !== undefined) { if (typeof (result as { then?: unknown })?.then === 'function') void Promise.resolve(result).catch(() => {}); throw new ServiceUnavailableException(); }
+      const n = remaining();
+      const left = Math.floor(Math.min(n, Math.min(1500, initialBudget) - (performance.now() - initial)));
+      if (!Number.isFinite(n) || left < 1) throw new ServiceUnavailableException();
+      return left;
+    };
+    const acquireMs = check(); let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const acquiring = this.pool.connect();
+    void acquiring.then(c => { if (expired) c.release(true); }, () => {});
+    const client = await Promise.race([acquiring, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { expired = true; reject(new ServiceUnavailableException()); }, acquireMs); })]).finally(() => clearTimeout(timer));
+    let submitted = false, settled = false;
+    try {
+      const raw = <R extends import('pg').QueryResultRow = import('pg').QueryResultRow>(text: string, values: unknown[] = [], left = check()) => {
+        const config: import('pg').QueryConfig<unknown[]> & { query_timeout: number } = { text, values, query_timeout: left };
+        return client.query<R>(config);
+      };
+      check(); await raw('BEGIN');
+      const query = async <R extends import('pg').QueryResultRow = import('pg').QueryResultRow>(text: string, values: unknown[] = []) => {
+        const left = check();
+        await raw("SELECT set_config('statement_timeout',$1,true),set_config('lock_timeout',$2,true)", [String(Math.min(750, left)), String(Math.min(250, left))], left);
+        const result = await raw<R>(text, values, check()); check(); return result;
+      };
+      // Same existing publisher/revision/state conditions, now with atomic receipt.
+      const result = await query<PublishedJob>(`UPDATE marketplace_job SET state='CLOSED',revision=revision+1
+        WHERE id=$1 AND publisher_id=$2 AND revision=$3 AND state='OPEN' RETURNING ${jobColumns}`, [jobId, accountId(principal), revision]);
+      if (!result.rows[0]) throw new ConflictException('Job unavailable or revision changed');
+      await write(query);
+      const left = check(); submitted = true;
+      const ack = await raw('COMMIT', [], left);
+      if (ack.command !== 'COMMIT') throw new ServiceUnavailableException();
+      settled = true; check(); return result.rows[0];
+    } catch (error) {
+      if (!submitted) { try { settled = (await client.query('ROLLBACK')).command === 'ROLLBACK'; } catch { /* Unknown rollback retains the external guard. */ } }
+      throw error;
+    } finally { client.release(!settled); }
   }
 
 

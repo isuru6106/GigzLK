@@ -202,3 +202,11 @@ embedded PostgreSQL composition applies the unchanged Auth migrations to its own
 fresh schema and exercises the actual attached cancellation path. No unavailable
 check is described as passing. Prior increment counts are not substituted for the
 current results above.
+# Joint-wiring increment — 10 December 2026
+
+Current #300/#302-based evidence and exact limitations are in
+[JOINT-WIRING.md](JOINT-WIRING.md). New persistence runs include 12 restricted
+PostgreSQL, 18 PostgreSQL-only Auth/BFF, 13 existing persistence, 5 listing-journal
+and 46 Marketplace regression cases. Historical results below remain historical.
+Auth/BFF combined settlement is now fully PostgreSQL; older SQLite fixtures are
+separate historical/unit regression coverage. domainAttachmentReady remains false.

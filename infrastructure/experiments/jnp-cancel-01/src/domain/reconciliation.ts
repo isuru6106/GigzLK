@@ -1,17 +1,17 @@
-import type { PostgresFenceStore, Ticket, Evidence } from './postgres-fence.ts';
+import type { PostgresFenceStore, Ticket, Evidence, AdmissionScope } from './postgres-fence.ts';
 
 export type LookupResult = Readonly<{ status: 'UNKNOWN' }> | Readonly<{ status: 'SETTLED'; evidence: Evidence }>;
-export interface OutcomeLookup { lookup(ticket: Ticket, signal: AbortSignal): Promise<LookupResult> }
-export const denyLookup: OutcomeLookup = Object.freeze({ lookup: () => Promise.reject(Error('Authoritative outcome lookup not configured')) });
+export interface OutcomeLookup<S = AdmissionScope> { lookup(ticket: Ticket<S>, signal: AbortSignal): Promise<LookupResult> }
+export const denyLookup = Object.freeze({ lookup: () => Promise.reject(Error('Authoritative outcome lookup not configured')) });
 export const domainAttachmentReady = false as const;
 export function assertDomainReady(): never { throw Error('Joint review/authority not accepted; domain runtime default-denying'); }
 
-export class ReconciliationWorker {
+export class ReconciliationWorker<S = AdmissionScope> {
   private running = false;
-  private readonly store: PostgresFenceStore;
-  private readonly lookup: OutcomeLookup;
+  private readonly store: PostgresFenceStore<S>;
+  private readonly lookup: OutcomeLookup<S>;
   private readonly options: Readonly<{ workerId: string; leaseMs: number; retryMs: number; maxAttempts: number; batchSize: number }>;
-  constructor(store: PostgresFenceStore, options: { workerId: string; leaseMs: number; retryMs: number; maxAttempts: number; batchSize: number }, lookup: OutcomeLookup = denyLookup) {
+  constructor(store: PostgresFenceStore<S>, options: { workerId: string; leaseMs: number; retryMs: number; maxAttempts: number; batchSize: number }, lookup: OutcomeLookup<S> = denyLookup) {
     if (typeof options.workerId !== 'string' || !options.workerId || options.workerId.trim() !== options.workerId || options.workerId.length > 255 ||
         !(['leaseMs','retryMs','maxAttempts','batchSize'] as const).every(key => Number.isSafeInteger(options[key]) && options[key] > 0 && options[key] <= 2147483647) ||
         options.batchSize > 32 || options.leaseMs > 60000 || options.retryMs > 3600000) throw Error('Explicit recovery limits required');

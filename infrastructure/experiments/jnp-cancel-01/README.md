@@ -301,3 +301,10 @@ dependency implementations are not copied into this feature diff. Merge dependen
 first, review this additive increment and its combined evidence second, before any
 separate explicit activation decision. The new verification worktree is
 `build/member4-jnp-cleanup-verification`; all earlier worktrees remain untouched.
+# Joint listing attachment review
+
+See [JOINT-WIRING.md](JOINT-WIRING.md) for the #300/#302-based PostgreSQL listing
+and awaited Auth/BFF settlement adapters, atomic receipts and shared Auth pool.
+The former synchronous Auth/SQLite blocker is resolved for the combined flow.
+Protected restore, joint review and measured distributed timing remain required;
+domain attachment and normal runtime stay disabled.

@@ -15,7 +15,8 @@ export interface CustodyRestoreFence {
 }
 // Proposed server-only domain attachment for joint review with #293/#295.
 // The provider owns the durable entry/permit and authoritative reconciliation.
-// Callbacks are synchronous local checks: never network IO under row locks.
+// Validation is synchronous/local. Entry and settlement may await durable I/O
+// before acquisition or after native SQL settlement, never under business locks.
 export type CustodyTransactionContext = Readonly<{
   operation: 'reserve' | 'prepare' | 'disable' | 'claim' | 'disable-and-claim' | 'current' | 'disabled' | 'complete';
   binding: PreAdmissionBinding | AdmissionBinding;
@@ -25,14 +26,25 @@ export type CustodyTransactionHooks = Readonly<{
   afterRowLock(): void;
   beforeFinalMutation(): void;
   beforeCommit(): void;
-  settleTransaction(outcome: 'COMMIT_CONFIRMED' | 'ROLLBACK_CONFIRMED' | 'NOT_STARTED'): void;
+  writeReceipt?(query: <R extends QueryResultRow = QueryResultRow>(sql: string, values?: unknown[]) => Promise<R[]>): Promise<void>;
+  settleTransaction(outcome: 'COMMIT_CONFIRMED' | 'ROLLBACK_CONFIRMED' | 'NOT_STARTED'): void | Promise<void>;
   afterCommit(): void; // Withhold late disclosure, after recording the known commit.
-  uncertain(): void;
+  uncertain(): void | Promise<void>;
 }>;
 export interface CustodyTransactionLifecycle {
   // Must durably enter before pool acquisition. A throw must not orphan an
   // unreported entry; entry capabilities remain owned by this provider.
-  enterTransaction(context: CustodyTransactionContext): CustodyTransactionHooks;
+  enterTransaction(context: CustodyTransactionContext): CustodyTransactionHooks | Promise<CustodyTransactionHooks>;
+}
+function pendingEntry(input: CustodyTransactionHooks | Promise<CustodyTransactionHooks> | undefined): input is Promise<CustodyTransactionHooks> {
+  return !!input && typeof (input as { then?: unknown }).then === 'function';
+}
+function localCheck(run: () => void): void {
+  const value: unknown = run();
+  if (value !== undefined) {
+    if (typeof (value as { then?: unknown })?.then === 'function') void Promise.resolve(value).catch(() => {});
+    throw Error('Synchronous custody authority required');
+  }
 }
 const denyRestore: CustodyRestoreFence = Object.freeze({ assertCurrent() { throw Error('Custody unavailable'); } });
 const denied = async (): Promise<never> => { throw Error('Custody operation unavailable'); };
@@ -93,21 +105,24 @@ export class PostgresAdmissionCustody implements CustodyStore {
     let client: PoolClient | undefined, settled = false, submitted = false, began = false;
     let hooks: CustodyTransactionHooks | undefined;
     try {
-      const entered = this.lifecycle?.enterTransaction(Object.freeze({ operation, binding, claim }));
+      const candidate = this.lifecycle?.enterTransaction(Object.freeze({ operation, binding, claim }));
+      // Synchronous providers retain immediate method capture before any yield.
+      const entered = pendingEntry(candidate) ? await candidate : candidate;
       if (this.lifecycle && !entered) throw Error('Custody lifecycle unavailable');
       // Capture methods before asynchronous work; mutation of a provider object
       // must not replace this invocation's entry capability.
       if (entered) hooks = Object.freeze({ afterRowLock: entered.afterRowLock.bind(entered),
         beforeFinalMutation: entered.beforeFinalMutation.bind(entered), beforeCommit: entered.beforeCommit.bind(entered),
+        writeReceipt: entered.writeReceipt?.bind(entered),
         settleTransaction: entered.settleTransaction.bind(entered), afterCommit: entered.afterCommit.bind(entered), uncertain: entered.uncertain.bind(entered) });
       client = await this.pool.connect(); // Pool enforces configured acquisition timeout.
       const end = performance.now() + this.budgets.transactionMs;
       const query = async <R extends QueryResultRow = Row>(sql: string, values: unknown[] = []): Promise<R[]> => {
         this.restore.assertCurrent(binding.bffEpoch);
         if (performance.now() >= end) throw Error('Custody deadline');
-        if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)) hooks?.beforeFinalMutation();
+        if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql) && hooks) localCheck(hooks.beforeFinalMutation);
         const result = await client!.query<R>(sql, values);
-        if (/\bFOR UPDATE\b/i.test(sql)) hooks?.afterRowLock();
+        if (/\bFOR UPDATE\b/i.test(sql) && hooks) localCheck(hooks.afterRowLock);
         this.restore.assertCurrent(binding.bffEpoch);
         if (performance.now() >= end) throw Error('Custody deadline');
         return result.rows;
@@ -118,14 +133,15 @@ export class PostgresAdmissionCustody implements CustodyStore {
       const control = await query<{ epoch: string; max_records: number }>('SELECT epoch,max_records FROM bff_admission_control WHERE id=1 AND enabled FOR UPDATE');
       if (control.length !== 1 || control[0].epoch !== binding.bffEpoch) throw Error('Custody unavailable');
       const value = await run(query, control[0].max_records);
+      await hooks?.writeReceipt?.(query); // SQL through this SAME leased transaction.
       this.restore.assertCurrent(binding.bffEpoch);
       if (performance.now() >= end) throw Error('Custody deadline');
-      hooks?.beforeCommit(); // Last local permit/margin check, directly before submission.
+      if (hooks) localCheck(hooks.beforeCommit); // No await before native COMMIT.
       submitted = true;
       const committed = await client.query('COMMIT');
       if (committed.command !== 'COMMIT') throw Error('Custody commit unconfirmed');
-      hooks?.settleTransaction('COMMIT_CONFIRMED'); settled = true;
-      hooks?.afterCommit();
+      await hooks?.settleTransaction('COMMIT_CONFIRMED'); settled = true;
+      if (hooks) localCheck(hooks.afterCommit);
       // Settlement is recorded even if the acknowledged commit arrived late.
       this.restore.assertCurrent(binding.bffEpoch);
       if (performance.now() >= end) throw Error('Custody deadline');
@@ -138,12 +154,12 @@ export class PostgresAdmissionCustody implements CustodyStore {
           if (client && began) {
             const rollback = await client.query('ROLLBACK');
             if (rollback.command !== 'ROLLBACK') throw Error('Custody rollback unconfirmed');
-            hooks?.settleTransaction('ROLLBACK_CONFIRMED');
-          } else hooks?.settleTransaction('NOT_STARTED');
+            await hooks?.settleTransaction('ROLLBACK_CONFIRMED');
+          } else await hooks?.settleTransaction('NOT_STARTED');
           settled = true;
         } catch { /* Unknown settlement or journal failure retains capacity. */ }
       }
-      if (!settled) { try { hooks?.uncertain(); } catch { /* The external entry must remain unresolved. */ } }
+      if (!settled) { try { await hooks?.uncertain(); } catch { /* The external entry must remain unresolved. */ } }
       throw Error('Custody unavailable');
     } finally {
       client?.release(!settled);

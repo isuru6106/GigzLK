@@ -31,7 +31,7 @@ export async function prepareDomain({ auth }) {
   await auth.query(`INSERT INTO "AuthAdmissionNamespace"(id,epoch,hour,"openedAt")
     VALUES($1,$2,floor(extract(epoch FROM clock_timestamp())/3600),clock_timestamp())`, [namespaceId, epoch]);
   const records = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     const write = await auth.connect();
     try {
       await write.query('BEGIN'); await write.query("SELECT id FROM \"AuthAdmissionControl\" WHERE id='admission' FOR UPDATE");
