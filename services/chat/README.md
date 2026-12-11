@@ -9,7 +9,9 @@ DATABASE_URL and optionally PORT before starting it.
 Run npm ci and npm run build from services/chat. Apply
 migrations/001_chat.sql once to an empty Chat schema before startup.
 Run npm start and check GET /health/live and GET /health/ready.
-All other HTTP paths return 403. Readiness returns 503 when the database
+Internal HTTP transports and Socket.IO are mounted with default-denying
+authority. See [exact routes/events and live gates](../../docs/api/member3-ops-socket-transports-v1.md).
+Other HTTP paths return 403. Readiness returns 503 when the database
 or required schema is unavailable; liveness remains available during a
 database outage and readiness recovers when PostgreSQL returns.
 
@@ -38,7 +40,7 @@ with the original request key.
 
 The PostgreSQL test verifies two-party messaging, outsider denial,
 permission revocation, concurrent retries, conflicts and pagination.
-The runtime exposes health only. Live authorized HTTP polling, live Auth and
+Live authorized HTTP polling, live Auth and
 assignment adapters, frontend integration, WebSocket delivery, attachments,
 moderation and message retention remain pending.
 ## Internal HTTP adapter
@@ -58,7 +60,7 @@ and resolves current participant access on every check.
 Responses carry Cache-Control: no-store. Invalid bodies and cursors return
 400, denied access returns 403, conflicting request reuse returns 409,
 and unexpected operation failures return a safe 503.
-The default executable continues to expose health only. Live credential
+The default executable now mounts this module with a request-local default-denying guard. Live credential
 verification, assignment authority and frontend wiring are still pending.
 The PostgreSQL test mounts a real Nest HTTP server with synthetic request
 credentials to verify sends, polling, retries and denial.

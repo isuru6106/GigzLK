@@ -22,6 +22,10 @@ public class SecurityConfiguration {
                     "/actuator/health/liveness",
                     "/actuator/health/readiness"
                 ).permitAll()
+                // Controller independently enforces request-bound admission. No
+                // mutation or generic business prefix is made public here.
+                .requestMatchers(HttpMethod.GET,
+                    "/internal/v1/operations/assignments/*/schedules").permitAll()
                 .anyRequest().denyAll()
             )
             .sessionManagement(session -> session

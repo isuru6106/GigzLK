@@ -1,7 +1,28 @@
 import "reflect-metadata";
-import { Controller, Get, Module, Inject, ServiceUnavailableException } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Module,
+  Inject,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Pool } from "pg";
+import { ChatHttpModule } from "./chat-http.module";
+import { ChatService, UnavailableChatAuthority } from "./chat";
+import {
+  ChatSocketGateway,
+  connectSocketRedis,
+  DeniedSocketAuthority,
+} from "./socket-gateway";
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 2000,
+});
+pool.on("error", () => console.error("Chat database connection unavailable"));
+let realtimeReady = () => false;
+let stopRealtime = () => Promise.resolve();
 
 @Controller("health")
 class Health {
@@ -12,6 +33,8 @@ class Health {
   @Get("ready") async ready() {
     try {
       await this.pool.query("SELECT id FROM chat_conversation LIMIT 0");
+      if (process.env.CHAT_REDIS_URL && !realtimeReady())
+        throw Error("Redis unavailable");
     } catch {
       throw new ServiceUnavailableException("Chat database unavailable");
     }
@@ -19,18 +42,25 @@ class Health {
   }
 }
 @Module({
+  imports: [
+    ChatHttpModule.withOptions(pool, {
+      forRequest: () => new UnavailableChatAuthority(),
+    }),
+  ],
   controllers: [Health],
   providers: [
     {
-      provide: Pool,
-      useFactory: () => {
-        const pool = new Pool({
-          connectionString: process.env.DATABASE_URL,
-          connectionTimeoutMillis: 2000,
-        });
-        pool.on("error", () => console.error("Chat database connection unavailable"));
-        return pool;
+      provide: "TransportLifecycle",
+      useValue: {
+        async onApplicationShutdown() {
+          await stopRealtime();
+          await pool.end();
+        },
       },
+    },
+    {
+      provide: Pool,
+      useValue: pool,
     },
   ],
 })
@@ -48,20 +78,50 @@ async function main() {
       next: () => void,
     ) => {
       if (
-        req.method === "GET" &&
-        ["/health/live", "/health/ready"].includes(req.url)
+        (req.method === "GET" &&
+          ["/health/live", "/health/ready"].includes(req.url)) ||
+        (/^(?:GET|POST)$/.test(req.method) &&
+          /^\/internal\/v1\/chat\/conversations(?:\/|\?|$)/.test(req.url))
       )
         next();
       else res.status(403).end();
     },
   );
+  const origins = (process.env.CHAT_SOCKET_ORIGINS ?? "")
+    .split(",")
+    .filter(Boolean);
+  for (const origin of origins) {
+    const parsed = new URL(origin);
+    if (
+      !["https:", "http:"].includes(parsed.protocol) ||
+      parsed.origin !== origin
+    )
+      throw Error("Invalid Socket origin");
+  }
+  const redis = process.env.CHAT_REDIS_URL
+    ? await connectSocketRedis(process.env.CHAT_REDIS_URL)
+    : undefined;
+  realtimeReady = () => redis?.ready() ?? false;
+  const gateway = new ChatSocketGateway(
+    app.getHttpServer(),
+    new DeniedSocketAuthority(),
+    (authority) => new ChatService(pool, authority),
+    origins,
+    realtimeReady,
+  );
+  if (redis) gateway.io.adapter(redis.adapter);
+  stopRealtime = async () => {
+    await gateway.close();
+    await redis?.close();
+  };
   app.enableShutdownHooks();
   const host = process.env.HOST ?? "127.0.0.1";
-  if (!["127.0.0.1", "0.0.0.0"].includes(host))
-    throw new Error("Invalid host");
+  if (!["127.0.0.1", "0.0.0.0"].includes(host)) throw new Error("Invalid host");
   await app.listen(port, host);
 }
-void main().catch(() => {
+void main().catch(async () => {
+  await stopRealtime().catch(() => {});
+  await pool.end().catch(() => {});
   console.error("Chat startup failed");
   process.exitCode = 1;
 });

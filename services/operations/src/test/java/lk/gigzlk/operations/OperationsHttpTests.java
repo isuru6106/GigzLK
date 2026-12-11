@@ -33,6 +33,26 @@ class OperationsHttpTests {
         .build();
 
     @Test
+    void mountedScheduleListingRequiresIndependentInboundAdmission() throws Exception {
+        var response = get("/internal/v1/operations/assignments/00000000-0000-0000-0000-000000000001/schedules"
+                + "?from=2026-12-11T00:00:00Z&until=2026-12-12T00:00:00Z", "Bearer untrusted");
+        assertEquals(401, response.statusCode());
+        assertTrue(response.body().contains("SERVICE_AUTH_INVALID"));
+        assertTrue(response.headers().firstValue("cache-control").orElse("").contains("no-store"));
+        assertTrue(response.headers().allValues("set-cookie").isEmpty());
+    }
+
+    @Test
+    void mountingReadTransportDoesNotEnableAttendanceOrOtherMutations() throws Exception {
+        for (var path : new String[] {"/internal/v1/operations/schedules", "/internal/v1/operations/attendance",
+                "/internal/v1/operations/emergencies", "/internal/v1/operations/reviews"}) {
+            var request = HttpRequest.newBuilder(uri(path)).POST(HttpRequest.BodyPublishers.ofString("{}"))
+                    .header("Content-Type", "application/json").build();
+            assertEquals(403, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+    }
+
+    @Test
     void livenessIsPublicAndMinimal() throws Exception {
         var response = get("/actuator/health/liveness", null);
 

@@ -1,0 +1,374 @@
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const { once } = require("node:events");
+const { randomUUID } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const { Pool } = require("pg");
+const { io } = require("socket.io-client");
+const { ChatService } = require("../dist/chat");
+const {
+  ChatSocketGateway,
+  DeniedSocketAuthority,
+  connectSocketRedis,
+} = require("../dist/socket-gateway");
+const {
+  JoinSchema,
+  SendSchema,
+  NotificationPushSchema,
+} = require("../dist/transport-schemas");
+
+const sockets = [],
+  nodes = [];
+let admin, pool, schema, conversation;
+const permitted = new Map([
+  ["worker", true],
+  ["publisher", true],
+  ["outsider", false],
+]);
+const principal = new Map();
+let healthy = true;
+const origin = "https://fixture.example.invalid";
+const authority = {
+  async admit(socket) {
+    const account = socket.handshake.auth.proof;
+    if (!["worker", "publisher", "outsider"].includes(account))
+      throw Error("Denied");
+    return {
+      async verify() {
+        if (!permitted.get(account)) throw Error("Revoked");
+        return {
+          accountId: principal.get(account) || account,
+          serviceId: "synthetic-test-service",
+        };
+      },
+      async requireConversation(identity, assignmentId) {
+        if (!permitted.get(account)) throw Error("Revoked");
+        return { assignmentId, workerId: "worker", publisherId: "publisher" };
+      },
+    };
+  },
+  async notification(identity) {
+    if (identity.accountId !== "publisher") throw Error("Denied");
+  },
+};
+async function node(
+  auth = authority,
+  service = (a) => new ChatService(pool, a),
+) {
+  const redis = await connectSocketRedis(process.env.CHAT_TEST_REDIS_URL);
+  const server = createServer((req, res) => {
+    res.writeHead(404).end();
+  });
+  const gateway = new ChatSocketGateway(
+    server,
+    auth,
+    service,
+    [origin],
+    () => healthy && redis.ready(),
+  );
+  gateway.io.adapter(redis.adapter);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const result = {
+    gateway,
+    redis,
+    url: "http://127.0.0.1:" + server.address().port,
+  };
+  nodes.push(result);
+  return result;
+}
+function client(node, proof, suppliedOrigin = origin) {
+  const socket = io(node.url, {
+    transports: ["websocket"],
+    forceNew: true,
+    reconnection: false,
+    timeout: 2000,
+    extraHeaders: { Origin: suppliedOrigin },
+    auth: { proof },
+  });
+  sockets.push(socket);
+  return socket;
+}
+async function connected(node, proof) {
+  const socket = client(node, proof);
+  await once(socket, "connect");
+  return socket;
+}
+const ack = (socket, event, payload) =>
+  socket.timeout(3000).emitWithAck(event, payload);
+before(async () => {
+  const url = new URL(process.env.CHAT_TEST_DATABASE_URL);
+  assert.ok(["127.0.0.1", "localhost"].includes(url.hostname));
+  assert.equal(url.pathname, "/gigzlk_chat");
+  admin = new Pool({ connectionString: url.href });
+  schema = "socket_" + randomUUID().replaceAll("-", "");
+  await admin.query('CREATE SCHEMA "' + schema + '"');
+  pool = new Pool({
+    connectionString: url.href,
+    options: "-c search_path=" + schema,
+  });
+  await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
+  const chat = new ChatService(
+    pool,
+    await authority.admit({ handshake: { auth: { proof: "worker" } } }),
+  );
+  conversation = await chat.open("synthetic-assignment");
+  await node();
+  await node();
+});
+after(async () => {
+  for (const socket of sockets) socket.disconnect();
+  for (const node of nodes) {
+    await node.gateway.close();
+    await node.redis.close();
+  }
+  if (pool) await pool.end();
+  if (admin) {
+    if (schema) await admin.query('DROP SCHEMA "' + schema + '" CASCADE');
+    await admin.end();
+  }
+});
+test("wire schemas reject supplied identity, malformed IDs and client notification content", () => {
+  assert.equal(
+    JoinSchema.safeParse({ conversationId: conversation, accountId: "worker" })
+      .success,
+    false,
+  );
+  assert.equal(
+    SendSchema.safeParse({
+      conversationId: conversation,
+      requestId: randomUUID(),
+      text: "",
+    }).success,
+    false,
+  );
+  assert.equal(
+    NotificationPushSchema.safeParse({
+      notificationId: randomUUID(),
+      kind: "INBOX_CHANGED",
+      text: "secret",
+    }).success,
+    false,
+  );
+});
+test("runtime authority rejects a handshake despite healthy Redis", async () => {
+  const denied = await node(new DeniedSocketAuthority());
+  const socket = client(denied, "worker");
+  const [error] = await once(socket, "connect_error");
+  assert.equal(error.message, "SOCKET_ACCESS_DENIED");
+});
+test("unapproved origin and outsider cannot establish a session", async () => {
+  await once(
+    client(nodes[0], "worker", "https://outsider.example.invalid"),
+    "connect_error",
+  );
+  await once(client(nodes[0], "outsider"), "connect_error");
+});
+test("cross-node delivery re-fetches committed messages and retries remain idempotent", async () => {
+  const worker = await connected(nodes[0], "worker"),
+    publisher = await connected(nodes[1], "publisher");
+  for (const s of [worker, publisher])
+    assert.equal(
+      (await ack(s, "chat:join", { conversationId: conversation })).ok,
+      true,
+    );
+  const delivery = once(publisher, "chat:message");
+  const request = {
+    conversationId: conversation,
+    requestId: randomUUID(),
+    text: "Durable message",
+  };
+  const first = await ack(worker, "chat:message", request);
+  assert.equal(first.ok, true);
+  const [delivered] = await delivery;
+  assert.equal(delivered.message.sequence, first.data.sequence);
+  assert.equal(delivered.message.body, request.text);
+  assert.equal(
+    (await ack(worker, "chat:message", request)).data.sequence,
+    first.data.sequence,
+  );
+  assert.equal(
+    (await pool.query("SELECT count(*) FROM chat_message")).rows[0].count,
+    "1",
+  );
+  worker.disconnect();
+  publisher.disconnect();
+});
+test("recipient revocation after joining prevents cross-node disclosure", async () => {
+  const publisher = await connected(nodes[1], "publisher"),
+    worker = await connected(nodes[0], "worker");
+  for (const s of [worker, publisher])
+    await ack(s, "chat:join", { conversationId: conversation });
+  let received = false;
+  publisher.on("chat:message", () => {
+    received = true;
+  });
+  permitted.set("publisher", false);
+  const gone = once(publisher, "disconnect");
+  await ack(worker, "chat:message", {
+    conversationId: conversation,
+    requestId: randomUUID(),
+    text: "Do not disclose",
+  });
+  await gone;
+  assert.equal(received, false);
+  permitted.set("publisher", true);
+  worker.disconnect();
+});
+test("notification invalidation crosses nodes only to a currently authorized recipient", async () => {
+  const publisher = await connected(nodes[1], "publisher");
+  const event = once(publisher, "notification:push");
+  const notification = { notificationId: randomUUID(), kind: "INBOX_CHANGED" };
+  await nodes[0].gateway.push(notification);
+  assert.deepEqual((await event)[0], notification);
+  publisher.disconnect();
+});
+test("identity substitution and missing room permission deny message mutation", async () => {
+  const worker = await connected(nodes[0], "worker");
+  principal.set("worker", "publisher");
+  const result = await ack(worker, "chat:join", {
+    conversationId: conversation,
+  });
+  assert.equal(result.ok, false);
+  principal.delete("worker");
+  const next = await connected(nodes[0], "worker");
+  assert.equal(
+    (
+      await ack(next, "chat:message", {
+        conversationId: conversation,
+        requestId: randomUUID(),
+        text: "No join",
+      })
+    ).ok,
+    false,
+  );
+});
+for (const changedField of ["accountId", "serviceId"]) {
+  for (const switchAt of [2, 3]) {
+    test(`${changedField} substitution at verification ${switchAt} cannot adopt a new service context or attempt SQL`, async () => {
+      let armed = false,
+        calls = 0,
+        executions = 0,
+        connections = 0,
+        sql = 0,
+        writes = 0;
+      const admitted = {
+        accountId: "worker",
+        serviceId: "synthetic-test-service",
+      };
+      const mutable = {
+        async admit() {
+          return {
+            async verify() {
+              if (armed && ++calls >= switchAt)
+                return {
+                  ...admitted,
+                  [changedField]:
+                    changedField === "accountId"
+                      ? "publisher"
+                      : "substituted-service",
+                };
+              return { ...admitted };
+            },
+            async requireConversation(identity, assignmentId) {
+              return {
+                assignmentId,
+                workerId: "worker",
+                publisherId: "publisher",
+              };
+            },
+          };
+        },
+        async notification() {
+          throw Error("Denied");
+        },
+      };
+      const observe = (target) =>
+        new Proxy(target, {
+          get(target, key) {
+            const value = Reflect.get(target, key, target);
+            if (key === "query")
+              return (...args) => {
+                if (armed) {
+                  sql++;
+                  const text =
+                    typeof args[0] === "string" ? args[0] : args[0]?.text || "";
+                  if (/\b(?:INSERT|UPDATE|DELETE)\b/i.test(text)) writes++;
+                }
+                return value.apply(target, args);
+              };
+            if (key === "connect")
+              return async () => {
+                if (armed) connections++;
+                return observe(await target.connect());
+              };
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      const fixture = await node(mutable, (pinned) => {
+        const domain = new ChatService(observe(pool), pinned);
+        return {
+          history: (...args) => domain.history(...args),
+          send: (...args) => {
+            executions++;
+            return domain.send(...args);
+          },
+        };
+      });
+      const worker = await connected(fixture, "worker");
+      assert.equal(
+        (await ack(worker, "chat:join", { conversationId: conversation })).ok,
+        true,
+      );
+      const requestId = randomUUID();
+      armed = true;
+      const result = await ack(worker, "chat:message", {
+        conversationId: conversation,
+        requestId,
+        text: "Never insert as substituted identity",
+      });
+      assert.deepEqual(result, {
+        ok: false,
+        code: "SOCKET_OPERATION_UNAVAILABLE",
+      });
+      assert.equal(calls, switchAt);
+      assert.equal(executions, switchAt === 2 ? 0 : 1);
+      assert.equal(connections, 0, "No transaction/client may be acquired");
+      assert.equal(
+        sql,
+        0,
+        "Reject before any domain SQL, including transaction acquisition",
+      );
+      assert.equal(writes, 0, "No INSERT/UPDATE/DELETE may be attempted");
+      assert.equal(
+        (
+          await pool.query(
+            "SELECT count(*) FROM chat_message WHERE request_id=$1",
+            [requestId],
+          )
+        ).rows[0].count,
+        "0",
+      );
+      worker.disconnect();
+    });
+  }
+}
+
+test("Redis client loss locks operations without writing another message", async () => {
+  const worker = await connected(nodes[0], "worker");
+  await ack(worker, "chat:join", { conversationId: conversation });
+  const before = (await pool.query("SELECT count(*) FROM chat_message")).rows[0]
+    .count;
+  await nodes[0].redis.close();
+  const result = await ack(worker, "chat:message", {
+    conversationId: conversation,
+    requestId: randomUUID(),
+    text: "No fallback",
+  });
+  assert.equal(result.ok, false);
+  assert.equal(
+    (await pool.query("SELECT count(*) FROM chat_message")).rows[0].count,
+    before,
+  );
+});

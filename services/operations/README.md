@@ -335,3 +335,11 @@ enable access. Real authentication requires a reviewed integration.
 - Build authorized scheduling APIs and frontend integration.
 - Add reminders, attendance, work completion and emergency replacement.
 - Add authorized Payment and Notification integration.
+
+## Mounted schedule read transport
+
+`GET /internal/v1/operations/assignments/{assignmentId}/schedules` now reaches
+the request-bound controller, whose runtime inbound authority defaults to denial.
+See [exact shape, errors and remaining gates](../../docs/api/member3-ops-socket-transports-v1.md).
+Other business routes remain denied. This supersedes earlier health-only runtime
+descriptions for this one read route; it does not activate live grants or mutations.
