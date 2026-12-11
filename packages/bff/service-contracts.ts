@@ -1,4 +1,5 @@
 // Canonical implemented HTTP contracts only. No authority or runtime enablement.
+import { isDomain, domainSpec, domainProject, type DomainInputs, type DomainOutputs } from './owner-contracts.ts';
 export type JobView = Readonly<{ id: string; title: string; description: string; budgetMinor: number; state: 'OPEN' | 'CLOSED'; revision: number; publishedAt: string }>;
 export type PaymentView = Readonly<{ paymentId: string; assignmentId: string; grossMinor: string; currency: string; fundedAt: string | null; approvedAt: string | null; releasedAt: string | null; holdActive: boolean; version: number }>;
 export type MessageView = Readonly<{ sequence: string; senderId: string; text: string; createdAt: string }>;
@@ -15,7 +16,7 @@ export type Inputs = {
   'chat.open': { assignmentId: string };
   'chat.history': { id: string; after?: string };
   'chat.send': { id: string; requestId: string; text: string };
-};
+} & DomainInputs;
 export type Outputs = {
   'auth.check': { status: 'ACTIVE'; audience: 'marketplace'; sessionId: string };
   'jobs.list': { items: JobView[]; nextCursor: string | null };
@@ -24,9 +25,9 @@ export type Outputs = {
   'contracts.assignment': AssignmentView;
   'payments.read': PaymentView; 'payments.approve': PaymentView;
   'chat.open': { conversationId: string }; 'chat.history': MessageView[]; 'chat.send': MessageView;
-};
+} & DomainOutputs;
 export type Operation = keyof Inputs;
-export type Service = 'auth' | 'marketplace' | 'contracts' | 'payments' | 'chat';
+export type Service = 'auth' | 'marketplace' | 'contracts' | 'payments' | 'chat' | 'operations' | 'learning' | 'crew' | 'disputes';
 export class WireError extends Error {
   readonly status: number;
   constructor(status = 503) { super('Service operation unavailable'); this.status = status; }
@@ -51,6 +52,7 @@ function message(value: unknown): MessageView {
   return { sequence: v.sequence, senderId: id(v.sender_id), text: str(v.body), createdAt: date(v.created_at) };
 }
 export function project<O extends Operation>(operation: O, value: unknown, input: Inputs[O]): Outputs[O] {
+  if (isDomain(operation)) return domainProject(operation, value, input as DomainInputs[keyof DomainInputs]) as Outputs[O];
   let output: unknown;
   if (operation === 'auth.check') { const v = record(value); if (v.status !== 'ACTIVE' || v.audience !== 'marketplace') throw new WireError(); output = { status: 'ACTIVE', audience: 'marketplace', sessionId: id(v.sessionId) }; }
   else if (operation === 'jobs.list') { const v = record(value); if (!Array.isArray(v.items) || v.items.length > 100) throw new WireError(); output = { items: v.items.map(job), nextCursor: v.nextCursor === null ? null : id(v.nextCursor) }; }
@@ -64,13 +66,14 @@ export function project<O extends Operation>(operation: O, value: unknown, input
   return output as Outputs[O];
 }
 export function requestSpec<O extends Operation>(operation: O, input: Inputs[O]) {
+  if (isDomain(operation)) return domainSpec(operation, input as DomainInputs[keyof DomainInputs]);
   const v = record(input); let service: Service, path: string, body: unknown; const headers: Record<string, string> = {};
-  const keys: Record<Operation, string[]> = {
+  const keys: Partial<Record<Operation, string[]>> = {
     'auth.check': ['accessToken'],
     'jobs.list': ['q', 'after', 'limit'], 'jobs.read': ['id'], 'jobs.publish': ['requestId', 'title', 'description', 'budgetMinor'], 'jobs.apply': ['id', 'message'],
     'contracts.assignment': ['id'], 'payments.read': ['id'], 'payments.approve': ['id', 'idempotencyKey'], 'chat.open': ['assignmentId'], 'chat.history': ['id', 'after'], 'chat.send': ['id', 'requestId', 'text'],
   };
-  if (!keys[operation] || Object.keys(v).some(k => !keys[operation].includes(k))) throw new WireError(400);
+  if (!keys[operation] || Object.keys(v).some(k => !keys[operation]!.includes(k))) throw new WireError(400);
   try {
     if (operation === 'auth.check') { service = 'auth'; path = '/internal/v1/auth/session/check'; const accessToken = str(v.accessToken, 4096); if (!/^[\x21-\x7e]+$/.test(accessToken)) throw Error(); body = { accessToken }; }
     else if (operation.startsWith('jobs.')) {

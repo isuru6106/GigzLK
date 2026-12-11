@@ -1,8 +1,9 @@
 import { requestSpec, project, strictJson, type Inputs, type Outputs, type Operation } from './service-contracts.ts';
+import { isDomain, domainBrowserProject, type DomainInputs } from './owner-contracts.ts';
 export type BrowserResult<T> = Readonly<{ kind: 'success'; value: T }> | Readonly<{ kind: 'unavailable' | 'unauthorized' | 'forbidden' | 'pending' | 'invalid' }>;
 function browserRoute(operation: Operation, input: Inputs[Operation]) {
   const spec = requestSpec(operation, input);
-  return spec.path.replace('/internal/v1/marketplace', '/api/v1').replace('/internal/v1/contracts', '/api/v1/contracts').replace('/internal/v1/chat', '/api/v1/chat');
+  return spec.path.replace('/internal/v1/marketplace', '/api/v1').replace('/internal/v1/contracts', '/api/v1/contracts').replace('/internal/v1/chat', '/api/v1/chat').replace('/internal/v1/operations', '/api/v1/operations');
 }
 // No retry, redirects, stale/demo fallback, credential storage or implicit login.
 export function createBrowserServices(fetcher: typeof fetch = fetch, timeoutMs = 10000) {
@@ -52,7 +53,7 @@ export function createBrowserServices(fetcher: typeof fetch = fetch, timeoutMs =
         const messageWire = (v: unknown) => { const m = v as Record<string, unknown>; return { sequence: m.sequence, sender_id: m.senderId, body: m.text, created_at: m.createdAt }; };
         if (operation === 'chat.history') { if (!Array.isArray(wire)) throw Error(); wire = wire.map(messageWire); }
         else if (operation === 'chat.send') wire = messageWire(wire);
-        const value = project(operation, wire, snapshot);
+        const value = isDomain(operation) ? domainBrowserProject(operation, wire, snapshot as DomainInputs[keyof DomainInputs]) as Outputs[O] : project(operation, wire, snapshot);
         if (mutation) { pending.delete(key); if (typeof window !== 'undefined') window.sessionStorage.removeItem(storageKey); }
         return { kind: 'success', value };
       } catch { return { kind: mutation && pending.has(key) ? 'pending' : 'unavailable' }; }

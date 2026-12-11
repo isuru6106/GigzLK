@@ -1,5 +1,6 @@
 import { requestSpec, strictJson, WireError, type Inputs, type Operation } from './service-contracts.ts';
 import type { Budget, InternalClients, ServiceCredentials } from './internal-http.ts';
+import { domainRoute } from './owner-contracts.ts';
 export type ClientContext = Readonly<{ contextId: string; audience: 'MARKETPLACE' | 'ADMIN' }>;
 export interface MutationIntent {
   assertCurrent(): void;
@@ -34,6 +35,7 @@ async function body(request: Request, budget: Budget): Promise<Record<string, un
   finally { budget.signal.removeEventListener('abort', abort); await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 function route(method: string, path: string[], query: URLSearchParams, payload: Record<string, unknown>): { operation: Operation; input: Inputs[Operation] } | undefined {
+  const owned = domainRoute(method, path, query); if (owned) return owned;
   const joined = path.join('/'), [root, id, action] = path;
   if (query.size && !(method === 'GET' && (joined === 'jobs' || root === 'chat' && path[3] === 'messages'))) throw new WireError(400);
   const withId = () => { if (Object.hasOwn(payload, 'id')) throw new WireError(400); return { ...payload, id }; };
