@@ -13,7 +13,77 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — AUTH-UI.2: isolated #300 admission schema wiring
+## Current milestone — DEL-05.T1: gated Ops/Socket.IO transports
+
+December 11, 2026. Branch `feat/member3-live-ops-and-socketio-wiring` from
+`e274f19`, including merged #305. Partial transport implementation, not full
+Phase 1 live delivery. [Exact route/event schemas and gates](../api/member3-ops-socket-transports-v1.md).
+
+- [x] Mount the schedule-list HTTP controller using existing request-bound
+  authorization/error mapping and PostgreSQL repository; default inbound denial.
+- [x] Mount Chat's HTTP adapter with request-local admission before validation.
+- [x] Implement real Socket.IO and Redis adapter, strict Zod wire schemas,
+  guarded join/send, cross-node reference fanout and recipient revalidation.
+- [x] Implement server-only authorized notification invalidation transport;
+  it neither exposes a user inbox nor proves recipient delivery.
+- [x] Verify 346 Operations tests/build and real PostgreSQL migrations; verify
+  cross-node sockets/runtime denial, Chat persistence, lint/typecheck/build.
+- [x] Update documentation and CI with isolated Redis/PostgreSQL socket tests.
+- [x] Address Member 4's PR #306 P2 finding: pin every service verification and
+  execution to immutable admitted account/service identity. Four deterministic
+  substitution regressions fail on `bf6e4c3` and pass with zero SQL/write attempts
+  on the fix; the Socket.IO/runtime suite now has 13 cases.
+- [x] Local verification: 9 socket/runtime cases, 1 Chat PostgreSQL case and
+  1 browser-host case passed; unchanged Notification passed 112 unit, 23 HTTP
+  and 38 PostgreSQL tests. Typecheck/lint/build and migration checks passed.
+- [ ] Members 2/3/4: implement/register live inbound/session/participant/recipient
+  authority and run joint tests before enabling successful production traffic.
+- [ ] Members 2/3: agree mutation/lifecycle/race policies before mounting writes
+  or provisioning schedules from activation. No geo/QR trust is inferred.
+- [ ] Members 1/2/3: agree Review eligibility/rating/duplicate/visibility rules;
+  keep authored Reviews in its separate service, not an Ops duplicate table.
+- [ ] Members 2/3/4: review activation/emergency/review event contracts, durable
+  delivery/replay and topic ACLs before installing Kafka subscriptions/producers.
+- [ ] Complete PR review/required hosted CI, merge, then update local main.
+
+Next unblocked work: joint review of the published route/event schemas with
+Member 1 and implementation of a reviewed live admission/permission source.
+Notification recipient inbox and emergency persistence remain separate deliverables.
+Payment funding/routes remain default-denying. Maintain evidence in every
+relevant feature PR; select the next unblocked milestone after delivery.
+
+## Previous checkpoint — PAY-08.S1: gated OnePay sandbox collection
+
+December 11, 2026. Isolated branch `feat/member3-onepay-sandbox-collection`
+from `88401eb`. OnePay provisionally confirmed; actual provider sandbox/live
+acceptance remains pending. Root checkout and its separate documentation audit
+are preserved. Earlier AUTH-UI.2 evidence remains below as historical context.
+
+- [x] Implement hosted-checkout/status adapter with exact integer money, bounded
+  transport and private configuration; no card data or invented callback proof.
+- [x] Persist immutable caller-scoped attempts before dispatch; suppress duplicate
+  charges and preserve original identity after uncertain outcomes.
+- [x] Implement atomic sandbox receipts/local events and default-denying authority.
+  Preserve legacy/owned holds, commission, ledger and live funding separation.
+- [x] Add unit, PostgreSQL concurrency/recovery and runtime-denial coverage.
+- [x] Local verification: 98 unit, 34 HTTP and 78 PostgreSQL integration tests;
+  migration smoke, ESLint, Prisma and build passed. Full test typecheck needs
+  verification/fix of the unchanged baseline approval mock's Promise return type.
+- [x] Document provider evidence, unresolved recovery/authentication and safe config
+  in [PAY-08.S1 notes](../api/onepay-sandbox-collection-v1.md).
+- [ ] Verify actual OnePay sandbox app and full v3 request/response envelopes.
+- [ ] Obtain approved v3 callback-token verification and unknown-ID recovery.
+- [ ] Review live terms/authority/accounting and integration with Members 1/2/4.
+- [ ] Complete required hosted CI/review, merge PR and update local main.
+
+Next priorities: (1) review this isolated diff; (2) obtain approved OnePay sandbox
+access privately and resolve provider gaps; (3) run real sandbox acceptance before
+any funding activation. Worker payouts, refunds and settlement remain separate.
+Update this checklist with evidence in every relevant feature PR, then select
+only the next unblocked milestone after delivery.
+
+## Previous milestone evidence
+## Previous checkpoint — AUTH-UI.2: isolated #300 admission schema wiring
 
 Branch `feat/member3-jnp-auth-ui-wiring`, based on Draft #300 source
 `f4f4079f65ecda31590a5256ac3f3f8c052bb6f9` after #299 (`c50721d`), now rebased
@@ -426,7 +496,7 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-08 — Provider sandbox funding, payout and reconciliation
 
-**State:** Pending implementation and policy review. **Evidence:** [simulator][pay-payout], [local demo guide][pay-demo-doc].
+**State:** PAY-08.S1 isolated implementation added; provider sandbox verification and live policy/integration pending. **Evidence:** [collection notes](../api/onepay-sandbox-collection-v1.md), [simulator][pay-payout], [local demo guide][pay-demo-doc].
 
 - [ ] Agree provider, sandbox access, settlement authority and ownership of reconciliation.
 - [ ] Implement sandbox funding/payout with verified callbacks, stable provider references and uncertain-result lookup before resend.

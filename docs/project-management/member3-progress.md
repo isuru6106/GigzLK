@@ -7,6 +7,50 @@ work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
+## December 11: DEL-05.T1 Ops and Socket.IO transport foundation
+
+PR #306 security correction: Member 4 found a P2 identity-substitution window
+in `bf6e4c3`. Every ChatService verification now uses an immutable admission-bound
+authority wrapper, with an execution preflight and fresh resource checks. Four
+deterministic account/service substitution cases fail on the reviewed baseline
+and pass with zero SQL or write attempts; 13 socket/runtime cases now pass.
+Production/default-deny and live integration gates remain unchanged.
+Fix rerun: Operations 346, socket/runtime 13, Chat persistence/browser-host
+1 each, Notification unit/HTTP/persistence 112/23/38 passed. Required typecheck,
+lint and builds passed; no other service implementation changed.
+
+Base `e274f19` includes merged PAY-08.S1 #305. Added a mounted schedule-list
+controller, request-local guarded Chat HTTP, real Redis-backed Socket.IO,
+strict wire schemas and cross-node recipient revalidation. Runtime authority
+still denies. This is partial wiring, not accepted live Phase 1 integration.
+Exact mounted paths/events and missing mutation/Review/emergency/Kafka contracts
+are recorded in [the transport contract](../api/member3-ops-socket-transports-v1.md).
+Operations passed 346 tests and Maven verification after one unchanged 200 ms
+Auth-client timing test failed in the initial run, then passed isolated and
+in the full rerun. No Payment/Reviews/Notification implementation was changed.
+No new Kafka topic is subscribed or published. Hosted CI/review remain pending.
+
+Chat verification passed 9 Socket.IO/runtime cases, 1 PostgreSQL integration
+case and 1 browser-host case; typecheck, lint, build and zero-finding audit passed.
+Unchanged Notification passed 112 unit, 23 HTTP and 38 PostgreSQL tests plus its
+migrations, typecheck, lint and build. Socket tests use real Redis/two nodes and
+synthetic accepted authority; production authority remains default-denying.
+
+## December 11: PAY-08.S1 isolated OnePay sandbox collection
+
+OnePay provisionally selected. Implemented gated hosted checkout/status transport,
+immutable caller-scoped attempts, uncertain-result recovery, and atomic sandbox
+receipt/local-event persistence. Runtime routes and callback proof remain denied.
+No live fundedAt, ledger, outbox, hold clearing or worker payout is enabled.
+See [provider evidence and gates](../api/onepay-sandbox-collection-v1.md) and the
+[primary checklist](member3-remaining-tasks.md). No actual OnePay sandbox app or
+transaction was used; full PAY-08 delivery and acceptance remain pending.
+
+Local verification: 98 unit, 34 HTTP and 78 PostgreSQL integration tests passed
+(including 15 new OnePay cases); legacy migration smoke, ESLint, Prisma checks
+and Nest build passed. Full test typecheck exposes an unchanged baseline mock
+return-type error at payment.repository.integration-spec.ts:165. Hosted CI,
+review, merge and local-main update remain pending. Publication as a Draft PR is authorized.
 ## Measurement and scope
 
 ### December 10: AUTH-UI.2 proposed browser-schema alignment

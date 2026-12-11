@@ -19,15 +19,19 @@ async function main() {
     const directory = resolve(__dirname, '../prisma/migrations');
     const migrations = readdirSync(directory).filter(name => /^\d/.test(name)).sort();
     const owned = '20261206090000_add_owned_payment_holds';
-    assert.equal(migrations.at(-1), owned, 'Update migration smoke when the baseline advances');
-    for (const name of migrations.filter(name => name !== owned)) {
+    assert.ok(migrations.includes(owned), 'Owned-hold migration must exist');
+    for (const name of migrations.filter(name => name < owned)) {
       await client.query(readFileSync(resolve(directory, name, 'migration.sql'), 'utf8'));
     }
     const first = randomUUID(), second = randomUUID();
     await client.query('INSERT INTO "Payment" (id,"assignmentId","grossMinor","holdActive",version,"updatedAt") VALUES ($1,$2,1000,true,7,now()),($3,$4,1000,false,2,now())',
       [first, randomUUID(), second, randomUUID()]);
     const before = (await client.query('SELECT * FROM "Payment" ORDER BY id')).rows;
-    await client.query(readFileSync(resolve(directory, owned, 'migration.sql'), 'utf8'));
+    for (const name of migrations.filter(name => name >= owned)) {
+      await client.query(readFileSync(resolve(directory, name, 'migration.sql'), 'utf8'));
+      assert.deepEqual((await client.query('SELECT * FROM "Payment" ORDER BY id')).rows, before,
+        'Migration must preserve legacy payment fields: ' + name);
+    }
     assert.deepEqual((await client.query('SELECT * FROM "Payment" ORDER BY id')).rows, before);
     assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHold"')).rows[0].n, '0');
     assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHoldOperation"')).rows[0].n, '0');

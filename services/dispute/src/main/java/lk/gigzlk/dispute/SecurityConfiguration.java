@@ -35,10 +35,10 @@ public class SecurityConfiguration {
             .logout(AbstractHttpConfigurer::disable)
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((request, response, exception) ->
-                    response.setStatus(403)
+                    { response.setHeader("Cache-Control", "no-store"); response.setStatus(403); }
                 )
                 .accessDeniedHandler((request, response, exception) ->
-                    response.setStatus(403)
+                    { response.setHeader("Cache-Control", "no-store"); response.setStatus(403); }
                 )
             );
 

@@ -14,6 +14,10 @@ import {
   Req,
   ServiceUnavailableException,
   HttpException,
+  Injectable,
+  UseGuards,
+  type CanActivate,
+  type ExecutionContext,
 } from "@nestjs/common";
 import type { IncomingMessage } from "node:http";
 import { Pool } from "pg";
@@ -25,6 +29,28 @@ export interface ChatRequestAuthority {
 }
 const REQUEST_AUTHORITY = Symbol("ChatRequestAuthority");
 const DATABASE = Symbol("ChatDatabase");
+const BOUND_AUTHORITY = Symbol("RequestBoundChatAuthority");
+type BoundRequest = IncomingMessage & { [BOUND_AUTHORITY]?: ChatAuthority };
+@Injectable()
+class ChatAdmissionGuard implements CanActivate {
+  constructor(
+    @Inject(REQUEST_AUTHORITY) private readonly factory: ChatRequestAuthority,
+  ) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<BoundRequest>();
+    try {
+      const authority = this.factory.forRequest(request);
+      if (!authority)
+        throw new ForbiddenException("Chat authority unavailable");
+      await authority.verify();
+      request[BOUND_AUTHORITY] = authority;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException("Chat operation unavailable");
+    }
+    return true;
+  }
+}
 function bodyFields(body: unknown, fields: string[]): Record<string, unknown> {
   if (
     !body ||
@@ -42,17 +68,15 @@ function uuid(value: string) {
     throw new BadRequestException("Invalid UUID");
 }
 @Controller("internal/v1/chat/conversations")
+@UseGuards(ChatAdmissionGuard)
 class ChatController {
-  constructor(
-    @Inject(DATABASE) private readonly pool: Pool,
-    @Inject(REQUEST_AUTHORITY) private readonly authority: ChatRequestAuthority,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly pool: Pool) {}
   private async invoke<T>(
     request: IncomingMessage,
     run: (service: ChatService) => Promise<T>,
   ): Promise<T> {
     try {
-      const authority = this.authority.forRequest(request);
+      const authority = (request as BoundRequest)[BOUND_AUTHORITY];
       if (!authority)
         throw new ForbiddenException("Chat authority unavailable");
       return await run(new ChatService(this.pool, authority));
@@ -130,6 +154,7 @@ export class ChatHttpModule {
       module: ChatHttpModule,
       controllers: [ChatController],
       providers: [
+        ChatAdmissionGuard,
         { provide: DATABASE, useValue: pool },
         { provide: REQUEST_AUTHORITY, useValue: authority },
       ],

@@ -18,6 +18,10 @@ import { PaymentApprovalRepository } from './payments/payment-approval.repositor
 import { PaymentApprovalService } from './payments/payment-approval.service';
 import { PaymentHoldAuthority } from './payments/payment-hold.authority';
 import { PaymentHoldService } from './payments/payment-hold.service';
+import {
+  OnePayCollectionAuthority,
+  OnePayCallbackVerifier,
+} from './onepay/collection.ports';
 
 @Module({
   imports: [],
@@ -35,6 +39,8 @@ import { PaymentHoldService } from './payments/payment-hold.service';
     PaymentReadService,
     PaymentHoldAuthority,
     PaymentHoldService,
+    OnePayCollectionAuthority,
+    OnePayCallbackVerifier,
   ],
 })
 export class AppModule implements NestModule {
