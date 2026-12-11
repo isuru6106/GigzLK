@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Server } from 'socket.io';
 import { createChatRealtime, type RealtimeProfile } from '../../lib/realtime/chat.ts';
-const id = randomUUID(), sender = randomUUID();
+const id = randomUUID(), sender = 'owner-opaque-account';
 async function fixture(mode = 'success') {
   const http = createServer(), io = new Server(http, { transports: ['websocket'] });
   let sends = 0, connections = 0, valid = true; const flags = new Map<string, string>(), messages: string[] = []; let invalidations = 0, gaps = 0;
@@ -33,7 +33,8 @@ test('real Socket.IO client uses acknowledged canonical events, deduplicates del
 });
 test('lost Socket.IO ACK persists pending lock across a new controller and changed request ID without retry', async () => {
   const f = await fixture('lost'); let next: ReturnType<typeof createChatRealtime> | undefined;
-  try { assert.equal((await f.client.join(id)).kind, 'joined'); assert.equal((await f.client.send(id, randomUUID(), 'Hello')).kind, 'pending'); assert.equal(f.flags.size, 1);
+  try { const requestId = randomUUID(); assert.equal((await f.client.join(id)).kind, 'joined'); assert.equal((await f.client.send(id, requestId, 'Hello')).kind, 'pending'); assert.equal(f.flags.size, 1);
+    assert.deepEqual(JSON.parse([...f.flags.values()][0]), { conversationId: id, requestId }); assert.ok(![...f.flags.values()][0].includes('Hello'));
     next = createChatRealtime(f.profile); assert.equal((await next.join(id)).kind, 'joined'); assert.equal((await next.send(id, randomUUID(), 'Hello')).kind, 'pending'); assert.equal(f.sends(), 1);
     await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(f.connections(), 2);
   } finally { next?.close(); await f.close(); }

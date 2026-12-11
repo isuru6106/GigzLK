@@ -13,7 +13,7 @@ export type RealtimeProfile = Readonly<{
 }>;
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
 const local = (run: () => void) => { const result: unknown = run(); if (result !== undefined) { if (typeof (result as { then?: unknown })?.then === 'function') void Promise.resolve(result).catch(() => {}); throw Error('Local check required'); } };
-// #306 bf6e4c3: default namespace, /socket.io, WebSocket only, no automatic
+// #306 ba5ef7c: default namespace, /socket.io, WebSocket only, no automatic
 // reconnect/retry, cookie/proxy handshake only. NO service keys/auth tokens/query.
 export function createChatRealtime(input?: RealtimeProfile) {
   const profile = input && Object.freeze({ ...input, readiness: Object.freeze({ ...input.readiness }), assertCurrent: input.assertCurrent.bind(input),
@@ -60,7 +60,10 @@ export function createChatRealtime(input?: RealtimeProfile) {
         current(); if (!socket?.connected || joined !== conversationId || !uuid(requestId) || !text.trim() || [...text].length > 4000 || text.includes(String.fromCharCode(0))) throw Error('Unavailable');
         const key = 'gigzlk.chat.pending.v1:' + conversationId;
         if (profile!.flags.getItem(key)) return { kind: 'pending' };
-        profile!.flags.setItem(key, 'pending'); dispatched = true;
+        // Non-secret original selectors only, never text/credentials. Retain them
+        // across reload for independently authorized recovery; absence of an ACK
+        // never permits a new request ID or automatic resend.
+        profile!.flags.setItem(key, JSON.stringify({ conversationId, requestId })); dispatched = true;
         const ack: unknown = await socket.timeout(profile!.ackMs).emitWithAck('chat:message', { conversationId, requestId, text });
         current(); if (!exact(ack, ['ok', 'data']) || ack.ok !== true) throw Error('Uncertain send'); message(conversationId, ack.data);
         profile!.flags.removeItem(key); return { kind: 'sent' };

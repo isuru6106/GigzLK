@@ -30,8 +30,36 @@ test('lost publication result keeps mutation locked across reload and changed in
 test('chat history and send forms use the BFF HTTP contract without claiming Socket.IO delivery', async ({ page }) => {
   await page.route('**/api/v1/client-context', route => route.fulfill({ json: { csrfToken: 'fixture' } }));
   await page.route('**/api/v1/chat/conversations/' + id + '/messages*', route => route.fulfill({ json: route.request().method() === 'GET' ? [] : { sequence: '1', senderId: id, text: 'Hello team', createdAt: '2026-12-11T00:00:00.000Z' } }));
-  await page.goto('/services'); await page.getByLabel('Action', { exact: true }).selectOption('chat.history'); await page.getByLabel('Conversation ID').fill(id); await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.goto('/services'); await page.getByLabel('Action', { exact: true }).selectOption('chat.history'); await page.getByLabel('Conversation ID', { exact: true }).fill(id); await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('No messages in this page.', { exact: true })).toBeVisible();
-  await page.getByLabel('Action', { exact: true }).selectOption('chat.send'); await page.getByLabel('Conversation ID').fill(id); await page.getByLabel('Message', { exact: true }).fill('Hello team'); await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Action', { exact: true }).selectOption('chat.send'); await page.getByLabel('Conversation ID', { exact: true }).fill(id); await page.getByLabel('Message', { exact: true }).fill('Hello team'); await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('Hello team', { exact: true })).toBeVisible();
+});
+
+test('owner Learning projection renders a course summary without exposing answer keys or learner identity', async ({ page }) => {
+  await page.route('**/api/v1/learning/courses/' + id, route => route.fulfill({ json: { id, title: 'Introductory service skills', state: 'PUBLISHED', revision: '1', count: 3, evidence: 'COURSE_CATALOG_ONLY' } }));
+  await page.goto('/services'); await page.getByLabel('Resource ID', { exact: true }).fill(id); await page.getByRole('button', { name: 'Read service record' }).click();
+  await expect(page.getByRole('heading', { name: 'Introductory service skills' })).toBeVisible(); await expect(page.getByText('Items: 3', { exact: true })).toBeVisible();
+});
+test('unconfigured realtime form makes no Socket.IO connection or token request', async ({ page }) => {
+  let sockets = 0; page.on('websocket', () => { sockets++; });
+  await page.goto('/services'); await page.getByLabel('Realtime conversation ID').fill(id); await page.getByRole('button', { name: 'Join conversation' }).click();
+  await expect(page.getByText('Realtime authority unavailable. Use authorised HTTP history.', { exact: true })).toBeVisible(); expect(sockets).toBe(0);
+});
+
+test('course enrolment form sends original selectors and reports self-reported local progress', async ({ page }) => {
+  await page.route('**/api/v1/client-context', route => route.fulfill({ json: { csrfToken: 'fixture' } }));
+  await page.route('**/api/v1/learning/enrolments', route => { const body = route.request().postDataJSON(); expect(body.courseId).toBe(id); expect(body.operationId).toBeTruthy(); expect(body).not.toHaveProperty('learnerId'); return route.fulfill({ json: { id, state: 'IN_PROGRESS', revision: '1' } }); });
+  await page.goto('/services'); await page.getByLabel('Course ID', { exact: true }).fill(id); await page.getByLabel('Published course revision').fill('1'); await page.getByRole('button', { name: 'Submit participation request' }).click();
+  await expect(page.getByText('IN_PROGRESS · Version 1. This confirms the local service record only.', { exact: true })).toBeVisible();
+});
+
+test('crew creation and dispute opening use typed BFF forms without actor or execution claims', async ({ page }) => {
+  await page.route('**/api/v1/client-context', route => route.fulfill({ json: { csrfToken: 'fixture' } }));
+  await page.route('**/api/v1/crew/groups', route => { const body = route.request().postDataJSON(); expect(body.name).toBe('A consent-based crew'); expect(body.crewId).toMatch(/^[0-9a-f-]{36}$/); expect(body).not.toHaveProperty('actorId'); return route.fulfill({ json: { id: body.crewId, state: 'ACTIVE', revision: '1' } }); });
+  await page.route('**/api/v1/disputes', route => { const body = route.request().postDataJSON(); expect(body.assignmentId).toBe(id); expect(body.correlationId).toBeTruthy(); expect(body).not.toHaveProperty('role'); return route.fulfill({ json: { id, state: 'OPEN', revision: '1' } }); });
+  await page.goto('/services'); await page.getByLabel('Participation action').selectOption('crew.create'); await page.getByLabel('Crew name').fill('A consent-based crew'); await page.getByRole('button', { name: 'Submit participation request' }).click();
+  await expect(page.getByText('ACTIVE · Version 1. This confirms the local service record only.', { exact: true })).toBeVisible();
+  await page.getByLabel('Participation action').selectOption('disputes.open'); await page.getByLabel('Dispute assignment ID').fill(id); await page.getByLabel('Reason code').fill('WORK_SCOPE'); await page.getByLabel('Dispute description').fill('Please review this assignment.'); await page.getByRole('button', { name: 'Submit participation request' }).click();
+  await expect(page.getByText('OPEN · Version 1. This confirms the local service record only.', { exact: true })).toBeVisible();
 });

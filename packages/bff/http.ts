@@ -1,6 +1,7 @@
 import { requestSpec, strictJson, WireError, type Inputs, type Operation } from './service-contracts.ts';
 import type { Budget, InternalClients, ServiceCredentials } from './internal-http.ts';
 import { domainRoute } from './owner-contracts.ts';
+import { actionRoute } from './owner-actions.ts';
 export type ClientContext = Readonly<{ contextId: string; audience: 'MARKETPLACE' | 'ADMIN' }>;
 export interface MutationIntent {
   assertCurrent(): void;
@@ -28,13 +29,14 @@ async function body(request: Request, budget: Budget): Promise<Record<string, un
   if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('content-type') ?? '') || !request.body) throw new WireError(400);
   const reader = request.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
   const abort = () => { void reader.cancel().catch(() => {}); }; budget.signal.addEventListener('abort', abort, { once: true });
-  try { for (;;) { budget.assertCurrent(); const next = await reader.read(); if (next.done) break; size += next.value.byteLength; if (size > 8192) throw new WireError(400); chunks.push(next.value); }
+  try { for (;;) { budget.assertCurrent(); const next = await reader.read(); if (next.done) break; size += next.value.byteLength; if (size > 32768) throw new WireError(400); chunks.push(next.value); }
     budget.assertCurrent(); const result = strictJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new WireError(400); return result as Record<string, unknown>;
   } catch (error) { if (error instanceof WireError) throw error; throw new WireError(400); }
   finally { budget.signal.removeEventListener('abort', abort); await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 function route(method: string, path: string[], query: URLSearchParams, payload: Record<string, unknown>): { operation: Operation; input: Inputs[Operation] } | undefined {
+  const ownedAction = actionRoute(method, path, query, payload); if (ownedAction) return ownedAction;
   const owned = domainRoute(method, path, query); if (owned) return owned;
   const joined = path.join('/'), [root, id, action] = path;
   if (query.size && !(method === 'GET' && (joined === 'jobs' || root === 'chat' && path[3] === 'messages'))) throw new WireError(400);

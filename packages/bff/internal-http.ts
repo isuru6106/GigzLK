@@ -38,7 +38,21 @@ export function createInternalClients(configurations: Partial<Record<Service, Up
           req.on('error', (error: NodeJS.ErrnoException) => end(Object.assign(new WireError(), { causeCode: /^[A-Z0-9_]{1,64}$/.test(error.code ?? '') ? error.code : 'NETWORK' })));
           req.on('response', res => {
             const status = res.statusCode ?? 503;
-            if (status < 200 || status >= 300) { res.destroy(); end(new WireError([400, 401, 403, 404, 409, 422].includes(status) ? status : 503)); return; }
+            if (status === 401 || status === 403) {
+              // Service admission failure must never invalidate the user's session.
+              // Parse only a bounded stable code; never forward backend text/data.
+              const chunks: Buffer[] = []; let size = 0;
+              res.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 4096) { res.destroy(); end(new WireError()); } else chunks.push(chunk); });
+              res.on('error', () => end(new WireError())); res.on('aborted', () => end(new WireError()));
+              res.on('end', () => { try {
+                if (!size) { end(new WireError(status === 403 ? 403 : 503)); return; }
+                const value = strictJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) as { code?: unknown };
+                const code = value?.code;
+                end(new WireError(code === 'SERVICE_AUTH_INVALID' || code === 'SERVICE_ACCESS_DENIED' || status === 401 && code !== 'SESSION_INVALID' ? 503 : status));
+              } catch { end(new WireError()); } });
+              return;
+            }
+            if (status < 200 || status >= 300) { res.destroy(); end(new WireError([400, 404, 409, 422].includes(status) ? status : 503)); return; }
             if (!/^application\/json(?:\s*;|$)/i.test(String(res.headers['content-type'] ?? ''))) { res.destroy(); end(new WireError()); return; }
             const chunks: Buffer[] = []; let length = 0;
             res.on('data', (chunk: Buffer) => { length += chunk.length; if (length > 131072) { res.destroy(); end(new WireError()); } else chunks.push(chunk); });

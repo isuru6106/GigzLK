@@ -1,4 +1,4 @@
-// Read projections against owner draft revisions #306 bf6e4c3 / #308 7967caf.
+// Read projections against owner draft revisions #306 ba5ef7c / #308 7967caf.
 // No backend merge, accepting authority or mutation policy is implied.
 import { uuid, WireError } from './service-contracts.ts';
 export type DomainInputs = {

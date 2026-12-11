@@ -46,7 +46,7 @@ export function ServiceWorkspace({ initialOperation = 'contracts.assignment', re
       {(operation === 'jobs.apply' || operation === 'chat.send') && <div className="field"><label htmlFor="service-message">{operation === 'jobs.apply' ? 'Application message' : 'Message'}</label><textarea id="service-message" name="text" required maxLength={operation === 'jobs.apply' ? 2000 : 4000} disabled={locked} /></div>}
       {operation === 'payments.approve' && <label className="check"><input type="checkbox" required disabled={locked} />I confirm the work is complete. Approval is separate from payout.</label>}
       <button className="button" disabled={loading || locked}>{loading ? 'Checking…' : locked ? 'Recovery pending' : 'Continue'}</button>
-    </form><Result result={result} operation={operation} /><p className="muted">Socket.IO, general notifications, Ops, Learning, Crew and Disputes require owner-supplied transports and authority contracts. Chat history is explicitly refreshed.</p>
+    </form><Result result={result} operation={operation} /><p className="muted">If a request is pending, do not submit it again. Check its original service record through an authorised read.</p>
   </section>;
 }
 export function LiveJobDetail({ id }: { id: string }) {

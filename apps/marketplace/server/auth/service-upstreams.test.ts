@@ -32,7 +32,7 @@ async function upstream(run: RequestListener) {
   return { origin, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
 }
 const budget = () => ({ signal: new AbortController().signal, remainingMs: () => 1000, assertCurrent() {} });
-const config = (origin: string) => ({ origin, timeoutMs: 500, maxInFlight: 2, failureThreshold: 2, cooldownMs: 1000, allowDisposableLoopback: true });
+const config = (origin: string) => ({ origin, timeoutMs: 1000, maxInFlight: 2, failureThreshold: 2, cooldownMs: 1000, allowDisposableLoopback: true });
 const credentials = { authorization: 'Bearer server-owned' };
 for (const [operation, input, result, path] of fixtures) test(`typed upstream ${operation} uses the canonical route and projects browser-safe fields`, async () => {
   let calls = 0;
@@ -45,16 +45,17 @@ for (const [operation, input, result, path] of fixtures) test(`typed upstream ${
     const value = await clients.call(operation, input, budget(), credentials); assert.ok(!JSON.stringify(value).includes('never-disclose')); assert.ok(!JSON.stringify(value).includes('publisherId')); assert.equal(calls, 1);
   } finally { await fixture.close(); }
 });
-for (const fault of ['redirect', '500', '401', '403', 'duplicate', 'malformed', 'oversized', 'disconnect', 'timeout']) test(`upstream ${fault} fails safely without retry or stale fallback`, async () => {
+for (const fault of ['redirect', '500', '401', '403', 'empty403', 'service401', 'duplicate', 'malformed', 'oversized', 'disconnect', 'timeout']) test(`upstream ${fault} fails safely without retry or stale fallback`, async () => {
   let calls = 0; const fixture = await upstream((req, res) => {
     calls++; res.setHeader('content-type', 'application/json');
     if (fault === 'redirect') { res.statusCode = 302; res.setHeader('location', 'https://untrusted.invalid'); res.end(); }
-    else if (['500', '401', '403'].includes(fault)) { res.statusCode = Number(fault); res.end('{"private":"secret"}'); }
+    else if (fault === 'empty403') { res.statusCode = 403; res.end(); }
+    else if (['500', '401', '403', 'service401'].includes(fault)) { res.statusCode = fault === 'service401' ? 401 : Number(fault); res.end(JSON.stringify({ code: fault === '401' ? 'SESSION_INVALID' : fault === 'service401' ? 'SERVICE_AUTH_INVALID' : 'FORBIDDEN', private: 'secret' })); }
     else if (fault === 'disconnect') req.socket.destroy(); else if (fault === 'timeout') return;
     else res.end(fault === 'duplicate' ? '{"items":[],"items":[],"nextCursor":null}' : fault === 'malformed' ? '{' : ' '.repeat(131073));
   });
-  try { const clients = createInternalClients({ marketplace: { ...config(fixture.origin), timeoutMs: fault === 'timeout' ? 25 : 500 } });
-    await assert.rejects(clients.call('jobs.list', {}, budget(), credentials), (e: unknown) => e instanceof WireError && e.status === (fault === '401' ? 401 : fault === '403' ? 403 : 503)); assert.equal(calls, 1);
+  try { const clients = createInternalClients({ marketplace: { ...config(fixture.origin), timeoutMs: fault === 'timeout' ? 25 : 1000 } });
+    await assert.rejects(clients.call('jobs.list', {}, budget(), credentials), (e: unknown) => e instanceof WireError && e.status === (fault === '401' ? 401 : fault === '403' || fault === 'empty403' ? 403 : 503)); assert.equal(calls, 1);
   } finally { await fixture.close(); }
 });
 test('per-service circuit rejects new calls after failures without replaying writes', async () => {
@@ -114,7 +115,7 @@ test('browser deadline and malformed success remain unavailable without a synthe
 
 test('Auth current adapter validates the original selected session and never treats unavailability as invalid or replacement authority', async () => {
   let status = 200, sid = id;
-  const f = await upstream((_req, res) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ status: 'ACTIVE', audience: 'marketplace', sessionId: sid })); });
+  const f = await upstream((_req, res) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(status === 401 ? { code: 'SESSION_INVALID' } : { status: 'ACTIVE', audience: 'marketplace', sessionId: sid })); });
   try { const current = createAuthCurrentAdapter({ clients: createInternalClients({ auth: config(f.origin) }), async authorize(original) { assert.ok(Object.isFrozen(original.admission)); return { sessionId: id, budget: budget(), credentials }; } });
     assert.equal((await current(binding, 'server-token')).status, 'ACTIVE'); sid = randomUUID(); await assert.rejects(current(binding, 'server-token'));
     status = 401; assert.equal((await current(binding, 'server-token')).status, 'INVALID'); status = 503; await assert.rejects(current(binding, 'server-token'));

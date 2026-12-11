@@ -1,5 +1,6 @@
 // Canonical implemented HTTP contracts only. No authority or runtime enablement.
 import { isDomain, domainSpec, domainProject, type DomainInputs, type DomainOutputs } from './owner-contracts.ts';
+import { isOwnerAction, actionSpec, actionProject, type OwnerActionInputs, type OwnerActionOutputs } from './owner-actions.ts';
 export type JobView = Readonly<{ id: string; title: string; description: string; budgetMinor: number; state: 'OPEN' | 'CLOSED'; revision: number; publishedAt: string }>;
 export type PaymentView = Readonly<{ paymentId: string; assignmentId: string; grossMinor: string; currency: string; fundedAt: string | null; approvedAt: string | null; releasedAt: string | null; holdActive: boolean; version: number }>;
 export type MessageView = Readonly<{ sequence: string; senderId: string; text: string; createdAt: string }>;
@@ -16,7 +17,7 @@ export type Inputs = {
   'chat.open': { assignmentId: string };
   'chat.history': { id: string; after?: string };
   'chat.send': { id: string; requestId: string; text: string };
-} & DomainInputs;
+} & DomainInputs & OwnerActionInputs;
 export type Outputs = {
   'auth.check': { status: 'ACTIVE'; audience: 'marketplace'; sessionId: string };
   'jobs.list': { items: JobView[]; nextCursor: string | null };
@@ -25,7 +26,7 @@ export type Outputs = {
   'contracts.assignment': AssignmentView;
   'payments.read': PaymentView; 'payments.approve': PaymentView;
   'chat.open': { conversationId: string }; 'chat.history': MessageView[]; 'chat.send': MessageView;
-} & DomainOutputs;
+} & DomainOutputs & OwnerActionOutputs;
 export type Operation = keyof Inputs;
 export type Service = 'auth' | 'marketplace' | 'contracts' | 'payments' | 'chat' | 'operations' | 'learning' | 'crew' | 'disputes';
 export class WireError extends Error {
@@ -38,6 +39,7 @@ const str = (v: unknown, max = 4000): string => { if (typeof v !== 'string' || v
 const id = (v: unknown): string => { if (!uuid(v)) throw new WireError(); return v; };
 const num = (v: unknown): number => { if (!Number.isSafeInteger(v) || (v as number) < 1 || (v as number) > 2147483647) throw new WireError(); return v as number; };
 const date = (v: unknown): string => { const s = str(v, 30); if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s) || !Number.isFinite(Date.parse(s))) throw new WireError(); return s; };
+const chatText = (v: unknown): string => { const s = str(v, 8000); if (!s.trim() || [...s].length > 4000) throw new WireError(); return s; };
 function job(value: unknown): JobView {
   const v = record(value); if (!['OPEN', 'CLOSED'].includes(String(v.state))) throw new WireError();
   return { id: id(v.id), title: str(v.title, 120), description: str(v.description), budgetMinor: num(v.budgetMinor), state: v.state as JobView['state'], revision: num(v.revision), publishedAt: date(v.publishedAt) };
@@ -48,10 +50,12 @@ function payment(value: unknown): PaymentView {
     fundedAt: v.fundedAt === null ? null : date(v.fundedAt), approvedAt: v.approvedAt === null ? null : date(v.approvedAt), releasedAt: v.releasedAt === null ? null : date(v.releasedAt) };
 }
 function message(value: unknown): MessageView {
-  const v = record(value); if (typeof v.sequence !== 'string' || !/^[1-9][0-9]{0,18}$/.test(v.sequence)) throw new WireError();
-  return { sequence: v.sequence, senderId: id(v.sender_id), text: str(v.body), createdAt: date(v.created_at) };
+  const v = record(value); if (typeof v.sequence !== 'string' || !/^[1-9][0-9]{0,18}$/.test(v.sequence) || BigInt(v.sequence) > BigInt('9223372036854775807')) throw new WireError();
+  const senderId = str(v.sender_id, 200); if (!senderId) throw new WireError();
+  return { sequence: v.sequence, senderId, text: chatText(v.body), createdAt: date(v.created_at) };
 }
 export function project<O extends Operation>(operation: O, value: unknown, input: Inputs[O]): Outputs[O] {
+  if (isOwnerAction(operation)) return actionProject(operation, value, input as OwnerActionInputs[keyof OwnerActionInputs]) as Outputs[O];
   if (isDomain(operation)) return domainProject(operation, value, input as DomainInputs[keyof DomainInputs]) as Outputs[O];
   let output: unknown;
   if (operation === 'auth.check') { const v = record(value); if (v.status !== 'ACTIVE' || v.audience !== 'marketplace') throw new WireError(); output = { status: 'ACTIVE', audience: 'marketplace', sessionId: id(v.sessionId) }; }
@@ -66,6 +70,7 @@ export function project<O extends Operation>(operation: O, value: unknown, input
   return output as Outputs[O];
 }
 export function requestSpec<O extends Operation>(operation: O, input: Inputs[O]) {
+  if (isOwnerAction(operation)) return actionSpec(operation, input as OwnerActionInputs[keyof OwnerActionInputs]);
   if (isDomain(operation)) return domainSpec(operation, input as DomainInputs[keyof DomainInputs]);
   const v = record(input); let service: Service, path: string, body: unknown; const headers: Record<string, string> = {};
   const keys: Partial<Record<Operation, string[]>> = {
@@ -85,7 +90,7 @@ export function requestSpec<O extends Operation>(operation: O, input: Inputs[O])
     else if (operation.startsWith('payments.')) { service = 'payments'; path = '/api/v1/payments/' + id(v.id); if (operation === 'payments.approve') { const key = str(v.idempotencyKey, 128); if (!/^[\x21-\x7e]{1,128}$/.test(key)) throw Error(); headers['idempotency-key'] = key; path += '/approve'; body = {}; } }
     else { service = 'chat'; path = '/internal/v1/chat/conversations'; if (operation === 'chat.open') body = { assignmentId: id(v.assignmentId) };
       else { path += '/' + id(v.id) + '/messages'; if (operation === 'chat.history') { const after = v.after ?? '0'; if (typeof after !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(after) || BigInt(after) > BigInt('9223372036854775807')) throw Error(); path += '?after=' + after; }
-        else body = { requestId: id(v.requestId), text: str(v.text) }; } }
+        else body = { requestId: id(v.requestId), text: chatText(v.text) }; } }
   } catch { throw new WireError(400); }
   return Object.freeze({ service, path, method: body === undefined ? 'GET' : 'POST', body, headers });
 }
