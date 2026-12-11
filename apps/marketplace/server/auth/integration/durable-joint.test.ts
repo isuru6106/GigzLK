@@ -17,6 +17,7 @@ import { admissionReference, cancellationRegistration } from '../admission-recov
 import { deniedDependencies } from '../denied.ts';
 import { collectPoolInventory, readPgPool } from '../jnp-pool-inventory.ts';
 import type { AdmissionBinding, AdmissionRecoveryAuthorization, Claim, Dependencies } from '../ports.ts';
+import { createInternalClients } from '../../../../../packages/bff/internal-http.ts';
 
 // Executed ONLY by run-durable-tests.mjs, which owns both fresh databases.
 const nonce = process.env.BFF_ISOLATED_TEST_RUN;
@@ -718,4 +719,27 @@ test('unknown BFF attempt association still cancels an existing Auth attempt and
   ]);
   assert.equal(attempt.state, 'CANCELLED'); assert.ok(session.revokedAt); assert.equal(other.revokedAt, null);
   assert.equal(Object.hasOwn((await record(value.b)).admission, 'attemptId'), false);
+});
+
+test('new internal Auth HTTP client uses native verified TLS and rejects an untrusted CA', async () => {
+  const sessionId = randomUUID(); let calls = 0;
+  // Transport-only response fixture, separate from the actual Auth cancellation
+  // SQL tests above. Never interpreted as deployed session-check authority.
+  const fixture = createServer({ key: readFileSync(join(process.env.BFF_TEST_TLS_DIR!, 'server.key')),
+    cert: readFileSync(join(process.env.BFF_TEST_TLS_DIR!, 'server.crt')) + '\n' + readFileSync(join(process.env.BFF_TEST_TLS_DIR!, 'ca.crt')) }, async (request, response) => {
+    calls++; assert.equal(request.url, '/internal/v1/auth/session/check'); assert.equal(request.headers.authorization, 'Bearer server-assertion');
+    response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ status: 'ACTIVE', audience: 'marketplace', sessionId }));
+  });
+  const socketPath = process.env.BFF_TEST_TLS_SOCKET ? process.env.BFF_TEST_TLS_SOCKET + '-upstream' : undefined;
+  if (socketPath) await new Promise<void>(done => fixture.listen(socketPath, done));
+  else await new Promise<void>(done => fixture.listen(0, '127.0.0.1', done));
+  const origin = socketPath ? 'https://localhost' : `https://127.0.0.1:${(fixture.address() as AddressInfo).port}`;
+  const settings = { origin, timeoutMs: 1000, maxInFlight: 1, failureThreshold: 2, cooldownMs: 1000, ...(socketPath ? { disposableSocketPath: socketPath, allowDisposableLoopback: true } : {}) };
+  const budget = { signal: new AbortController().signal, assertCurrent() {}, remainingMs: () => 1000 };
+  try {
+    const clients = createInternalClients({ auth: { ...settings, ca: readFileSync(join(process.env.BFF_TEST_TLS_DIR!, 'ca.crt'), 'utf8') } });
+    assert.equal((await clients.call('auth.check', { accessToken: 'fixture-only-access' }, budget, { authorization: 'Bearer server-assertion' })).sessionId, sessionId);
+    await assert.rejects(createInternalClients({ auth: { ...settings, ca: 'not-a-trusted-ca' } }).call('auth.check', { accessToken: 'fixture-only-access' }, budget, { authorization: 'Bearer server-assertion' }));
+    assert.equal(calls, 1);
+  } finally { fixture.closeAllConnections(); await new Promise<void>(done => fixture.close(() => done())); }
 });
