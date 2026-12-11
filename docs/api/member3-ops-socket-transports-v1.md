@@ -149,3 +149,27 @@ typecheck, ESLint and build. An initial Operations run failed one unchanged
 all 346 passed in the full rerun. Socket teardown initially exposed unawaited Redis
 adapter commands; guarded commands now latch readiness off and handle rejected
 promises, with real client-loss and shutdown tests passing. Hosted CI is pending.
+
+## PR #306 principal-binding security correction
+
+Member 4's review of `bf6e4c3` found that a mutable verifier could substitute the
+admitted account/service before ChatService captured its own initial principal.
+The gateway now gives ChatService a frozen authority wrapper: every verification
+checks the underlying current identity against the immutable admission snapshot
+and returns that snapshot. Conversation authorization receives only that admitted
+identity and rechecks it before/after current resource resolution. No identity or
+permission decision is cached as authority. A preflight on each service execution
+also rejects substitution before entering the domain method.
+
+Four deterministic regressions switch account or service identity immediately
+after the gateway check or at the first domain verification. They assert rejection,
+zero domain SQL/transaction calls, zero attempted inserts/updates/deletes and no
+message row. All four fail against the reviewed vulnerable gateway and pass with
+the fix. The socket/runtime suite now contains 13 passing cases. These are synthetic
+authority tests against real PostgreSQL/Redis; live authority remains denied.
+
+Fix verification rerun: 346 Operations tests/build; 13 socket/runtime cases,
+1 Chat persistence case and 1 browser-host case; Notification 112 unit, 23 HTTP
+and 38 persistence tests all passed. Chat/Notification typecheck, lint and build
+passed. Restarted disposable Docker fixtures received new loopback ports; initial
+stale-port attempts were corrected before the successful verification runs.

@@ -29,6 +29,10 @@ Phase 1 live delivery. [Exact route/event schemas and gates](../api/member3-ops-
 - [x] Verify 346 Operations tests/build and real PostgreSQL migrations; verify
   cross-node sockets/runtime denial, Chat persistence, lint/typecheck/build.
 - [x] Update documentation and CI with isolated Redis/PostgreSQL socket tests.
+- [x] Address Member 4's PR #306 P2 finding: pin every service verification and
+  execution to immutable admitted account/service identity. Four deterministic
+  substitution regressions fail on `bf6e4c3` and pass with zero SQL/write attempts
+  on the fix; the Socket.IO/runtime suite now has 13 cases.
 - [x] Local verification: 9 socket/runtime cases, 1 Chat PostgreSQL case and
   1 browser-host case passed; unchanged Notification passed 112 unit, 23 HTTP
   and 38 PostgreSQL tests. Typecheck/lint/build and migration checks passed.

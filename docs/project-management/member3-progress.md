@@ -9,6 +9,16 @@ limitations; it is not a second checklist.
 
 ## December 11: DEL-05.T1 Ops and Socket.IO transport foundation
 
+PR #306 security correction: Member 4 found a P2 identity-substitution window
+in `bf6e4c3`. Every ChatService verification now uses an immutable admission-bound
+authority wrapper, with an execution preflight and fresh resource checks. Four
+deterministic account/service substitution cases fail on the reviewed baseline
+and pass with zero SQL or write attempts; 13 socket/runtime cases now pass.
+Production/default-deny and live integration gates remain unchanged.
+Fix rerun: Operations 346, socket/runtime 13, Chat persistence/browser-host
+1 each, Notification unit/HTTP/persistence 112/23/38 passed. Required typecheck,
+lint and builds passed; no other service implementation changed.
+
 Base `e274f19` includes merged PAY-08.S1 #305. Added a mounted schedule-list
 controller, request-local guarded Chat HTTP, real Redis-backed Socket.IO,
 strict wire schemas and cross-node recipient revalidation. Runtime authority

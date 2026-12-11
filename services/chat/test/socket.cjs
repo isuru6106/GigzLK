@@ -52,7 +52,10 @@ const authority = {
     if (identity.accountId !== "publisher") throw Error("Denied");
   },
 };
-async function node(auth = authority) {
+async function node(
+  auth = authority,
+  service = (a) => new ChatService(pool, a),
+) {
   const redis = await connectSocketRedis(process.env.CHAT_TEST_REDIS_URL);
   const server = createServer((req, res) => {
     res.writeHead(404).end();
@@ -60,7 +63,7 @@ async function node(auth = authority) {
   const gateway = new ChatSocketGateway(
     server,
     auth,
-    (a) => new ChatService(pool, a),
+    service,
     [origin],
     () => healthy && redis.ready(),
   );
@@ -241,6 +244,117 @@ test("identity substitution and missing room permission deny message mutation", 
     false,
   );
 });
+for (const changedField of ["accountId", "serviceId"]) {
+  for (const switchAt of [2, 3]) {
+    test(`${changedField} substitution at verification ${switchAt} cannot adopt a new service context or attempt SQL`, async () => {
+      let armed = false,
+        calls = 0,
+        executions = 0,
+        connections = 0,
+        sql = 0,
+        writes = 0;
+      const admitted = {
+        accountId: "worker",
+        serviceId: "synthetic-test-service",
+      };
+      const mutable = {
+        async admit() {
+          return {
+            async verify() {
+              if (armed && ++calls >= switchAt)
+                return {
+                  ...admitted,
+                  [changedField]:
+                    changedField === "accountId"
+                      ? "publisher"
+                      : "substituted-service",
+                };
+              return { ...admitted };
+            },
+            async requireConversation(identity, assignmentId) {
+              return {
+                assignmentId,
+                workerId: "worker",
+                publisherId: "publisher",
+              };
+            },
+          };
+        },
+        async notification() {
+          throw Error("Denied");
+        },
+      };
+      const observe = (target) =>
+        new Proxy(target, {
+          get(target, key) {
+            const value = Reflect.get(target, key, target);
+            if (key === "query")
+              return (...args) => {
+                if (armed) {
+                  sql++;
+                  const text =
+                    typeof args[0] === "string" ? args[0] : args[0]?.text || "";
+                  if (/\b(?:INSERT|UPDATE|DELETE)\b/i.test(text)) writes++;
+                }
+                return value.apply(target, args);
+              };
+            if (key === "connect")
+              return async () => {
+                if (armed) connections++;
+                return observe(await target.connect());
+              };
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      const fixture = await node(mutable, (pinned) => {
+        const domain = new ChatService(observe(pool), pinned);
+        return {
+          history: (...args) => domain.history(...args),
+          send: (...args) => {
+            executions++;
+            return domain.send(...args);
+          },
+        };
+      });
+      const worker = await connected(fixture, "worker");
+      assert.equal(
+        (await ack(worker, "chat:join", { conversationId: conversation })).ok,
+        true,
+      );
+      const requestId = randomUUID();
+      armed = true;
+      const result = await ack(worker, "chat:message", {
+        conversationId: conversation,
+        requestId,
+        text: "Never insert as substituted identity",
+      });
+      assert.deepEqual(result, {
+        ok: false,
+        code: "SOCKET_OPERATION_UNAVAILABLE",
+      });
+      assert.equal(calls, switchAt);
+      assert.equal(executions, switchAt === 2 ? 0 : 1);
+      assert.equal(connections, 0, "No transaction/client may be acquired");
+      assert.equal(
+        sql,
+        0,
+        "Reject before any domain SQL, including transaction acquisition",
+      );
+      assert.equal(writes, 0, "No INSERT/UPDATE/DELETE may be attempted");
+      assert.equal(
+        (
+          await pool.query(
+            "SELECT count(*) FROM chat_message WHERE request_id=$1",
+            [requestId],
+          )
+        ).rows[0].count,
+        "0",
+      );
+      worker.disconnect();
+    });
+  }
+}
+
 test("Redis client loss locks operations without writing another message", async () => {
   const worker = await connected(nodes[0], "worker");
   await ack(worker, "chat:join", { conversationId: conversation });

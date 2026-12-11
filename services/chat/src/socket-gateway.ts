@@ -77,10 +77,53 @@ export class ChatSocketGateway {
           accountId: identity.accountId,
           serviceId: identity.serviceId,
         });
+        // Pin both service-level verification and resource checks to admission.
+        // Never let ChatService take its own initial identity from a mutable
+        // verifier: a gateway-only post-check can be too late after a commit.
+        const verify = bound.verify.bind(bound);
+        const requireConversation = bound.requireConversation.bind(bound);
+        const same = (value: ChatPrincipal) => {
+          if (
+            !value ||
+            value.accountId !== principal.accountId ||
+            value.serviceId !== principal.serviceId
+          )
+            throw Error("Principal changed");
+        };
+        const pinned: ChatAuthority = Object.freeze({
+          async verify() {
+            same(await verify());
+            return principal;
+          },
+          async requireConversation(
+            supplied: ChatPrincipal,
+            assignmentId: string,
+          ) {
+            same(supplied);
+            same(await verify());
+            const context = await requireConversation(principal, assignmentId);
+            same(await verify());
+            return Object.freeze({
+              assignmentId: context.assignmentId,
+              workerId: context.workerId,
+              publisherId: context.publisherId,
+            });
+          },
+        });
+        const execution = service(pinned);
         this.bindings.set(socket.id, {
-          authority: bound,
+          authority: pinned,
           principal,
-          service: service(bound),
+          service: Object.freeze({
+            async history(...args: Parameters<Service["history"]>) {
+              await pinned.verify();
+              return execution.history(...args);
+            },
+            async send(...args: Parameters<Service["send"]>) {
+              await pinned.verify();
+              return execution.send(...args);
+            },
+          }),
         });
         next();
       })().catch(() => next(Error("SOCKET_ACCESS_DENIED")));
