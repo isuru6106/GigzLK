@@ -1,5 +1,45 @@
 # Member 1 delivery checklist
 
+## Current merged status — 12 December 2026 (Asia/Colombo)
+
+Synced against `origin/main` at `1ccd788`. PR #307 merged at `cd2a06c`,
+including the Crew JOIN / Payment version-zero corrections at `4dc4453`.
+The current checklist below supersedes the historical milestone snapshots.
+Checked means merged implementation/contract evidence, not live activation.
+
+### Phase 1 / Phase 2 — merged Member 1 scope
+
+- [x] Marketplace and separate Admin frontend foundations, navigation and service forms.
+- [x] Typed, bounded HTTP BFF adapters and reviewed API projections for Jobs, assignment Contracts, Payments, Chat, Schedule reads, Learning, Crew and Disputes (#307).
+- [x] Marketplace service forms and separate Admin read projections connected to BFF contracts; explicit unavailable states replace unsupported live operations.
+- [x] Chat Socket.IO client/hooks and notification invalidation contract; normal pages do not install an accepting gateway profile (#307).
+- [x] Crew JOIN membership projection and authorized version-zero Payment read regressions (#307).
+- [x] Durable admission-cancellation custody, direct restricted BFF LOGIN evidence, post-lock lease checks and conditional completion (#291).
+- [x] Monotonic deadline/lifecycle interfaces and awaited PostgreSQL journal / atomic listing receipt bindings (#294, #299, #300, #303).
+- [x] Browser admission cancellation/reconciliation, completion and replacement-readiness contracts; lockout UI contract alignment (#300 / #301).
+- [x] Scoped JNP prepared-PostgreSQL verification readiness and BFF budget / terminal-evidence validation (#304); not normal runtime permission.
+- [x] BFF/contract, admission UI, real listing and Auth/BFF/TLS integration, frontend build/typecheck/lint and browser regression evidence recorded in the merged handoff.
+
+### Phase 3 — pending Member 1 work
+
+- [ ] **Pending Phase 3:** Marketplace UI redesign.
+- [ ] **Pending Phase 3:** Admin UI redesign.
+- [ ] **Pending Phase 3:** Public `/` landing-page redesign (the current browse/preview page is not this deliverable).
+- [ ] **Pending Phase 3:** Production SEO metadata, sitemap and robots deliverables.
+- [ ] **Pending Phase 3:** Production frontend deployment and deployment verification.
+
+### Activation and incomplete contracts — remain open
+
+- [ ] Accepting current-session/CSRF/signing/durable-mutation/disclosure composition and environment-specific joint approval. Both normal BFF runtimes still set `domainAttachmentReady=false`.
+- [ ] General Auth login/admission browser delivery, credential custody, replacement-sign-in authority and session retirement acceptance; proposed admission routes remain unmounted.
+- [ ] Broader profile/offer/registration flows and deferred attendance mutations, emergency reporting, reviews, notification inbox and ML feed BFF/UI integration. Later owner backend merges alone do not complete Member 1 wiring.
+- [ ] Measured deployed budgets/pools, TLS/ingress, role/key provisioning and independent protected restore acceptance.
+
+Details: [current progress](member1-progress.md), [remaining work](member1-remaining-tasks.md),
+and [merged route/evidence handoff](../api/member1-phase1-upstream-wiring-v1.md).
+
+## Historical milestone snapshots (status at the recorded revision)
+
 JNP proposal branch: `feat/member1-jnp-deadline`, baseline `eaae90f`.
 Implementation `9b8036f`: [draft PR #294](https://github.com/isuru6106/GigzLK/pull/294).
 
