@@ -20,7 +20,7 @@ class ReviewFoundationPersistenceTests {
     @Autowired private EntityManagerFactory factory;
 
     @Test void flywayOwnsTheVersionedSchema() {
-        assertEquals("1", jdbc.queryForObject("SELECT version FROM flyway_schema_history WHERE success = true", String.class));
+        assertEquals("2", jdbc.queryForObject("SELECT max(version::int)::text FROM flyway_schema_history WHERE success = true", String.class));
         assertNotNull(jdbc.queryForObject("SELECT to_regclass('review_foundation_record')::text", String.class));
     }
     @Test void metadataRoundTripsWithoutInventedReviewFields() {

@@ -157,6 +157,16 @@ export class OnePayCollectionRepository {
       await tx.onePaySandboxEvent.create({
         data: { eventId: randomUUID(), attemptId: attempt.id },
       });
+      await tx.onePaySandboxJournal.create({
+        data: {
+          attemptId: attempt.id,
+          debitMinor: proof.grossMinor,
+          creditMinor: proof.grossMinor,
+          commissionQuoteMinor: (proof.grossMinor + 5n) / 10n,
+          netQuoteMinor: proof.grossMinor - (proof.grossMinor + 5n) / 10n,
+          currency: proof.currency,
+        },
+      });
       return tx.onePaySandboxAttempt.update({
         where: { id: attempt.id },
         data: { state: 'COLLECTED', collectedAt: new Date() },

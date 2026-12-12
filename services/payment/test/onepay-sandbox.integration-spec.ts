@@ -130,11 +130,11 @@ describe('OnePay sandbox persistence with disposable PostgreSQL and synthetic pr
   afterAll(async () => {
     await db.$disconnect();
   });
-  async function fixture(legacy = false) {
+  async function fixture(legacy = false, grossMinor = 10001n) {
     const payment = await db.payment.create({
       data: {
         assignmentId: randomUUID(),
-        grossMinor: 10001n,
+        grossMinor,
         holdActive: legacy,
       },
     });
@@ -181,6 +181,17 @@ describe('OnePay sandbox persistence with disposable PostgreSQL and synthetic pr
     expect(result.environment).toBe('SANDBOX');
     expect(result.checkoutUrl).toMatch(/^https:/);
     expect((await f.service.reconcile(f.operationId))?.state).toBe('COLLECTED');
+    const journal = await db.onePaySandboxJournal.findUniqueOrThrow({
+      where: { attemptId: result.attemptId },
+    });
+    expect(journal.debitMinor).toBe(f.payment.grossMinor);
+    expect(journal.creditMinor).toBe(journal.debitMinor);
+    expect(journal.commissionQuoteMinor).toBe(
+      (f.payment.grossMinor + 5n) / 10n,
+    );
+    expect(journal.netQuoteMinor + journal.commissionQuoteMinor).toBe(
+      journal.debitMinor,
+    );
     const stored = await db.payment.findUniqueOrThrow({
       where: { id: f.payment.id },
     });
@@ -455,6 +466,65 @@ describe('OnePay sandbox persistence with disposable PostgreSQL and synthetic pr
     await expect(
       db.onePaySandboxAttempt.delete({ where: { id: original.attemptId } }),
     ).rejects.toThrow();
+  });
+  it('sandbox quote follows the existing half-up commission rule without booking live revenue', async () => {
+    const f = await fixture(false, 5n);
+    const original = await f.service.checkout(f.payment.id, f.operationId);
+    await f.service.reconcile(f.operationId);
+    const journal = await db.onePaySandboxJournal.findUniqueOrThrow({
+      where: { attemptId: original.attemptId },
+    });
+    expect(journal.commissionQuoteMinor).toBe(1n);
+    expect(journal.netQuoteMinor).toBe(4n);
+    await expect(
+      db.onePaySandboxJournal.update({
+        where: { attemptId: original.attemptId },
+        data: { creditMinor: 4n },
+      }),
+    ).rejects.toThrow();
+    expect(
+      (await db.payment.findUniqueOrThrow({ where: { id: f.payment.id } }))
+        .fundedAt,
+    ).toBeNull();
+  });
+  it('journal failure rolls back receipt, event and collected transition atomically', async () => {
+    const f = await fixture();
+    const original = await f.service.checkout(f.payment.id, f.operationId);
+    await db.$executeRawUnsafe(
+      `CREATE FUNCTION onepay_fixture_journal_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Fixture journal failure'; END; $$`,
+    );
+    await db.$executeRawUnsafe(
+      `CREATE TRIGGER onepay_fixture_journal_failure BEFORE INSERT ON "OnePaySandboxJournal" FOR EACH ROW EXECUTE FUNCTION onepay_fixture_journal_failure()`,
+    );
+    try {
+      await expect(f.service.reconcile(f.operationId)).rejects.toThrow();
+      expect(
+        await db.onePaySandboxReceipt.count({
+          where: { attemptId: original.attemptId },
+        }),
+      ).toBe(0);
+      expect(
+        await db.onePaySandboxEvent.count({
+          where: { attemptId: original.attemptId },
+        }),
+      ).toBe(0);
+      expect((await f.service.lookup(f.operationId))?.state).toBe(
+        'CHECKOUT_READY',
+      );
+    } finally {
+      await db.$executeRawUnsafe(
+        `DROP TRIGGER onepay_fixture_journal_failure ON "OnePaySandboxJournal"`,
+      );
+      await db.$executeRawUnsafe(
+        `DROP FUNCTION onepay_fixture_journal_failure()`,
+      );
+    }
+    await f.service.reconcile(f.operationId);
+    expect(
+      await db.onePaySandboxJournal.count({
+        where: { attemptId: original.attemptId },
+      }),
+    ).toBe(1);
   });
   it.each(['operation', 'payment'] as const)(
     'revocation during an actual %s lock wait prevents checkout dispatch',

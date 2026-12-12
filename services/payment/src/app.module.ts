@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import {
+  OnePayCollectionController,
+  OnePayHttpFactory,
+} from './onepay/collection-http';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -25,7 +29,12 @@ import {
 
 @Module({
   imports: [],
-  controllers: [AppController, HealthController, PaymentController],
+  controllers: [
+    AppController,
+    HealthController,
+    PaymentController,
+    OnePayCollectionController,
+  ],
   providers: [
     AppService,
     DatabaseService,
@@ -41,10 +50,13 @@ import {
     PaymentHoldService,
     OnePayCollectionAuthority,
     OnePayCallbackVerifier,
+    OnePayHttpFactory,
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(PaymentNoStoreMiddleware).forRoutes(PaymentController);
+    consumer
+      .apply(PaymentNoStoreMiddleware)
+      .forRoutes(PaymentController, OnePayCollectionController);
   }
 }

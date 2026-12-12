@@ -123,3 +123,11 @@ Tests retain append-only inbox history in their disposable database. The process
 smoke deliberately exits a child after commit and checks duplicate recovery on
 restart. The acknowledgement port is not a live Kafka offset implementation, and
 durable acceptance is not exactly-once external delivery. All work stays held.
+
+## Recipient inbox transport
+
+The [deferred transport contract](../../docs/api/member3-deferred-transports-v1.md)
+defines recipient read/mark-read and independently authorized event intake. This
+PostgreSQL inbox is distinct from verification delivery status and NOT-07 event
+acceptance. Runtime admission/recipient profiles deny by default. No public event
+submission, contacts, email content or accepted Kafka mapping is introduced.

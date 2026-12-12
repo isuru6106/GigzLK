@@ -343,3 +343,11 @@ the request-bound controller, whose runtime inbound authority defaults to denial
 See [exact shape, errors and remaining gates](../../docs/api/member3-ops-socket-transports-v1.md).
 Other business routes remain denied. This supersedes earlier health-only runtime
 descriptions for this one read route; it does not activate live grants or mutations.
+
+## Deferred mutation transports
+
+Attendance check-in/out and private emergency-report controllers are mounted behind
+admission-bound, default-denying authority and evidence gates. See the [deferred
+route/persistence contract](../../docs/api/member3-deferred-transports-v1.md).
+These exact stateless service routes supersede the earlier read-only runtime note;
+they do not grant browser-cookie authority or activate replacement automation.

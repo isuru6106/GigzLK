@@ -14,7 +14,7 @@ async function bootstrap() {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.enableShutdownHooks();
 

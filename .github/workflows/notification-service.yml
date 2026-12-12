@@ -104,3 +104,10 @@ jobs:
 
       - name: Verify durable inbox recovery after process exit
         run: timeout 120s node test/notification-inbox-process-smoke.cjs
+
+      - name: Verify principal-bound recipient inbox and immutable mark-read recovery
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'recipient-inbox\.integration-spec\.ts$'

@@ -13,7 +13,47 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — DEL-05.T1: gated Ops/Socket.IO transports
+## Current milestone — DEL-05.T2 / PAY-08.S2.F1: gated deferred transports
+
+December 12, 2026. Branch `feat/member3-deferred-ops-and-payments`, base
+`1261d4e` including merged #305/#306/#307/#309. User confirmed no new policy or
+provider approvals: retain explicit gates. [Exact route/event/state contract](../api/member3-deferred-transports-v1.md).
+
+- [x] Mount evidence-bound attendance check-in/out using existing PostgreSQL
+  transaction/outbox and immutable request admission; raw geo/QR is not proof.
+- [x] Implement private emergency self-report persistence, stable retries,
+  authorization after locks, immutable local outbox and original-result recovery.
+- [x] Implement separate Reviews private submission persistence, policy-supplied
+  bounds/eligibility/duplicate scope and transactional local event. No accepted
+  rating, visibility, moderation or reputation policy is invented.
+- [x] Implement recipient inbox read/mark-read/internal event intake with strict
+  schemas, explicit service/account pinning, immutable outcomes and server time.
+- [x] Mount OnePay checkout/lookup/reconcile/raw callback ports with default-denying
+  admission/proof. Atomically record balanced sandbox journals and 10% half-up
+  quotes; preserve live Payment/ledger/holds and fail old unjournaled writers closed.
+- [x] Add candidate machine-readable request shapes, docs and affected CI coverage.
+- [x] Final local verification: Ops 353; Reviews 25 plus packaged outage/recovery;
+  Payment 98 unit, 37 HTTP, 80 PostgreSQL and 1 real Kafka case; Notification
+  112 unit, 25 HTTP, 43 PostgreSQL plus both process-smoke checks; unchanged Chat
+  persistence/browser checks and 13 socket/runtime cases. Types/lint/builds passed.
+- [ ] Complete PR review and required hosted CI.
+- [ ] Merge the reviewed PR and update local main when authorized.
+- [ ] Members 2/3/4: live admission, service grants, lifecycle/evidence/recipient
+  resolution, resource policy, registration and joint tests.
+- [ ] Members 1/2/3: accept Review scale/eligibility/visibility and transport/error
+  mappings before enabling submissions or changing public/reputation state.
+- [ ] PAY-08.S2: obtain OnePay v3 callback authentication and lost-create recovery
+  evidence, approved sandbox access/wire verification and live accounting authority.
+- [ ] Members 2/3/4: approve business event topics/profiles/ACLs/replay/ordering;
+  local private facts and smoke-test broker success do not approve dispatch.
+
+Next priorities: review this gated diff and canonical candidate shapes with Member 1;
+resolve authority/policy/provider gates with the named owners; then run joint live
+acceptance. No automatic replacement, public review, event dispatch or live funding
+is enabled. Update this primary checklist with evidence in every relevant PR and
+select only the next unblocked milestone after delivery.
+
+## Previous checkpoint — DEL-05.T1: gated Ops/Socket.IO transports
 
 December 11, 2026. Branch `feat/member3-live-ops-and-socketio-wiring` from
 `e274f19`, including merged #305. Partial transport implementation, not full
@@ -398,7 +438,7 @@ credentials or shared database configuration are changed; unrelated files stay e
 | PAY-05.CI / NOT-03.CI | Ready now: `services/payment/test/outbox.kafka.integration-spec.ts` and `services/notification/test/worker-process-smoke.cjs` already exercise real broker publication and a standalone simulated worker. | Member 3 owns workflow integration. No new Member 2 permission is needed for these synthetic fixtures. Keep resources job-local, migrate before execution, propagate failures and bound execution. This does not establish external delivery. |
 | PAY-14 | Partial foundation: F1 now adds owned holds/operation recovery alongside untouched legacy `holdActive`. The coordination/authority documents remain PROPOSED; Member 4's case persistence is not a Payment receiver. | The user supplied isolated owner/reference and retry/removal semantics. PostgreSQL fixtures verify atomicity/concurrency and legacy preservation; no live Auth permission is needed for them. Members 2/4 still own the joint action/binding/freshness contract and Dispute handoff. Runtime authority denies, and reference issuance, retention and coordinated writer cutover are not accepted live policy. |
 | NOT-07 | Partial isolated foundation: F1 now implements the generic durable inbox/held-work boundary and internal fingerprint v1, separate from verification persistence. Dispute vocabulary still differs from the PROPOSED wire contract. | No new Member 2 grant is needed for synthetic inbox tests. Members 2/3/4 still own reviewed producer mappings, exact bounds, sequential/bootstrap/suppression policy and recipient authority; Member 4 owns broker ACL/retention. Kafka offset/rebalance integration, operational alerts and dispatch stay pending. No unreviewed mapping is enabled. |
-| REV-01 | REV-01.F1 adds the independent service/metadata/denial foundation; review business fields remain blocked by unconfirmed policy. | Member 2 owns authoritative eligibility/binding; Members 1/3 decide rating/text, duplicate/edit and visibility/moderation rules; Member 4's offline heuristics are not policy. Current technical UUID uniqueness is not a business duplicate limit. No real review payload/publication or reputation rule is invented. |
+| REV-01 | REV-01.F1 adds metadata/denial; T2 adds gated private submission persistence. Accepted business policy and live integration remain pending. | Member 2 owns authoritative eligibility/binding; Members 1/3 decide rating/text, duplicate/edit and visibility/moderation rules; Member 4's offline heuristics are not policy. Current technical UUID uniqueness is not a business duplicate limit. No real review payload/publication or reputation rule is invented. |
 | EMR-01 | Blocked for detection/escalation implementation: `AttendanceTiming.java` is an isolated evaluator, not authoritative no-show evidence or a durable prompt workflow. | Members 2/3 must agree timing evidence, grace, correction and escalation; Member 1 owns prompts and Member 4 matching. A Member 2 adapter does not block a policy draft, but unsupported no-show semantics would encode consequential decisions prematurely. Keep replacement acceptance and assignment confirmation separate. |
 
 PAY-05.CI / NOT-03.CI merged in #247; PAY-14.D1 merged in #248. Current
@@ -723,9 +763,10 @@ Dependencies/ownership: Member 3 owns acceptance/workers/consumers. Member 2 own
 
 ### NOT-08 — In-app notifications, read state and agreed push delivery
 
-**State:** Pending implementation and policy review. **Evidence:** [current Notification boundary][not-auth]; Member 1 UI and Member 2 current recipient authority required.
+**State:** Gated recipient-inbox persistence/read/mark-read implemented; live policy/integration pending. **Evidence:** [deferred transport contract](../api/member3-deferred-transports-v1.md); Member 1 UI and Member 2 current recipient authority required.
 
-- [ ] Implement authorized bounded listing and read/unread changes with duplicate-safe requests.
+- [x] Isolated: recipient listing, immutable mark-read operation recovery and authenticated-profile event-intake port; runtime defaults to denial.
+- [ ] Accept live recipient/disclosure policy and implement any reviewed unread transition; mark-read does not imply an unread/reset operation.
 - [ ] Define and implement agreed push transport, device subscription ownership, preferences and revocation.
 - [ ] Test account isolation, ordering, reconnect/read-state consistency and current disclosure before user delivery.
 
@@ -1006,6 +1047,7 @@ Dependencies/ownership: Member 3 owns detection/prompts/requests/orchestration; 
 
 **State:** Pending implementation and policy review. **Evidence:** [attendance evidence proposal][attendance-api]; Member 2 policy and Member 1 explanations required.
 
+- [x] Isolated: persist private self-reports with stable retry identity and atomic local outbox; no automatic genuine-emergency determination.
 - [ ] Agree genuine-emergency review, exceptions, consequences and fair correction/appeal behavior.
 - [ ] Persist restricted audit history and test no-show/replacement/Payment/Notification interactions.
 - [ ] Verify authorized user/admin UI and end-to-end recovery before live replacement.
@@ -1020,14 +1062,15 @@ Dependencies/ownership: Member 3 owns reviews/reputation. Member 2 supplies post
 
 - [x] REV-01.F1: implement independent startup/probes, Flyway/JPA technical
   persistence, version protection and unavailable authorization/eligibility ports.
-- [x] Preserve closed business HTTP access; accepting authority appears only in
-  synthetic tests. Store no ratings, reviewer bindings, visibility or reputation data.
+- [x] F1 historical scope: health-only HTTP and metadata-only storage; accepting
+  authority existed only in synthetic tests. The later T2 private submission is separate.
 - [x] F1 local evidence: full Maven verify (17 tests) and packaged startup/
   degraded-readiness/recovery passed against disposable PostgreSQL; README updated.
 - [ ] F1 review, hosted CI, commit/merge and local-main delivery gates.
 
 - [ ] Agree who may review whom, exact completed-assignment eligibility, allowed rating values and cancellation/replacement rules.
-- [ ] Implement review storage, current authorization, durable duplicate prevention and moderation transitions.
+- [x] T2 isolated: private submission storage, immutable principal/Contract/completion/policy bindings, duplicate scope, atomic local event and 25-test packaged verification.
+- [ ] Accept live Review policy/current adapters and implement reviewed moderation/publication transitions.
 - [ ] Test self/cross-assignment review, duplicate/concurrent submission, edits/removal, disclosure and moderator access.
 
 ### REV-02 — Transparent reliability/completion metrics and events
@@ -1135,7 +1178,7 @@ evidence only, milestone not complete; **P** = pending; **NV** = Needs verificat
 For historical implemented foundations, R/C remain NV because this audit did
 not establish required independent review and protected-check policy. Observed
 successful jobs are linked in section 13; their success is not being discarded.
-Local main is `8ca06da`, including #249, #252, #257, #259 and #261. PAY-14.F1 follow-up
+Historical matrix baseline was `8ca06da`, including #249/#252/#257/#259/#261; newer checkpoints above supersede it and do not claim the preserved root checkout was updated. PAY-14.F1 follow-up
 starts from this verified merge baseline; its own delivery gates remain pending.
 
 | Milestone | I | T | D | R | C | M | L |
@@ -1147,7 +1190,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | PAY-05 | F | F | F | P | P | F | F |
 | PAY-06 | F | F | F | P | P | F | F |
 | PAY-07 | F | F | F | P | P | F | F |
-| PAY-08 | P | P | P | P | P | P | P |
+| PAY-08 | F | F | F | P | P | P | P |
 | PAY-09 | P | P | P | P | P | P | P |
 | PAY-10 | P | P | P | P | P | P | P |
 | PAY-11 | P | P | P | P | P | P | P |
@@ -1168,7 +1211,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | NOT-05 | F | F | F | P | P | F | F |
 | NOT-06 | P | P | P | P | P | P | P |
 | NOT-07 | F | F | F | P | P | P | P |
-| NOT-08 | P | P | P | P | P | P | P |
+| NOT-08 | F | F | F | P | P | P | P |
 | CHT-01 | F | F | F | P | P | F | F |
 | CHT-02 | P | P | P | P | P | P | P |
 | CHT-03 | F | F | F | P | P | F | F |

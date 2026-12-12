@@ -12,17 +12,24 @@ creates a separate service; no other member's service is changed.
   and optimistic version. It is **not an authored, eligible or published review**.
 - Structural domain validation, database constraints and stale-version protection.
 - Internal metadata query with authorization before lookup and disclosure checks
-  afterward, including absent results. No application submission/write API exists.
+  afterward, including absent results. A separate private submission transport now
+  exists behind unavailable policy/admission gates; see the deferred contract below.
 - Default-denying `ReviewAuthorization` and `ReviewEligibility` beans; no Auth or
   Contract client, credentials, registration or accepting runtime adapter.
-- Only GET liveness/readiness probes are public. All business routes/verbs, other
-  actuator paths and untrusted bearer requests stay denied. No login, redirect,
+- Only GET liveness/readiness probes are public. The exact private submission route
+  reaches a default-denying policy controller (503); other business/actuator paths
+  and untrusted bearer requests stay denied. No login, redirect,
   session, public review feed, reputation update or moderation action is provided.
 
-This milestone deliberately does not encode a rating scale, comment limits,
+The original REV-01.F1 metadata milestone deliberately did not encode a rating scale, comment limits,
 participant direction, one-review-per-assignment rule, visibility state or
 moderation transition. None was confirmed by the inspected repository/team
 decisions. The earlier suggested 1–5 scale remains a proposal.
+
+The new [deferred private submission contract](../../docs/api/member3-deferred-transports-v1.md)
+adds PostgreSQL persistence, immutable retry/accepted-terms bindings and a local
+outbox. Rating/text bounds and eligibility must come from a reviewed policy adapter;
+none is installed in runtime. No private submission becomes public or affects reputation.
 
 ## Policy decisions required before submission schema
 
