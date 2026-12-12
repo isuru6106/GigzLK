@@ -151,3 +151,10 @@ jobs:
           ./node_modules/jest/bin/jest.js
           --config ./test/jest-e2e.json --runInBand
           --testRegex 'onepay-sandbox\.integration-spec\.ts$'
+
+      - name: Verify exact completion binding, refunds and withdrawal concurrency
+        run: >-
+          timeout 180s node --experimental-vm-modules
+          ./node_modules/jest/bin/jest.js
+          --config ./test/jest-e2e.json --runInBand
+          --testRegex 'payment-movements\.integration-spec\.ts$'

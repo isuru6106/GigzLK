@@ -1,3 +1,10 @@
+import { MoneyMovementsController } from './payments/money-movements.controller';
+import {
+  MoneyMovementAuthority,
+  MoneyMovementRecovery,
+  MoneyMovementService,
+} from './payments/money-movements';
+import { PaymentMutationAuthority } from './payments/completion-evidence';
 import { Module } from '@nestjs/common';
 import {
   OnePayCollectionController,
@@ -34,12 +41,14 @@ import {
     HealthController,
     PaymentController,
     OnePayCollectionController,
+    MoneyMovementsController,
   ],
   providers: [
     AppService,
     DatabaseService,
     PaymentRepository,
     PaymentReleaseService,
+    PaymentMutationAuthority,
     PaymentSessionClient,
     PaymentAssignmentClient,
     PaymentCompletionClient,
@@ -51,12 +60,19 @@ import {
     OnePayCollectionAuthority,
     OnePayCallbackVerifier,
     OnePayHttpFactory,
+    MoneyMovementAuthority,
+    MoneyMovementRecovery,
+    MoneyMovementService,
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(PaymentNoStoreMiddleware)
-      .forRoutes(PaymentController, OnePayCollectionController);
+      .forRoutes(
+        PaymentController,
+        OnePayCollectionController,
+        MoneyMovementsController,
+      );
   }
 }
