@@ -131,6 +131,9 @@ export class LearningAssessments {
       await this.learner.require(proof, 'START_ASSESSMENT', definition.courseId, learnerId, tx);
       if (course.rows[0]?.state !== 'PUBLISHED') throw new ConflictException('Course unavailable');
       const enrolled = await tx.query('SELECT published_revision,acknowledged_lessons FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR UPDATE', [definition.courseId, learnerId]);
+      // Recheck the exact mutation permission after any enrolment-row lock wait.
+      // DISCLOSE alone cannot authorize allocating an assessment attempt.
+      await this.learner.require(proof, 'START_ASSESSMENT', definition.courseId, learnerId, tx);
       if (enrolled.rows[0]?.published_revision !== definition.courseRevision) throw new ConflictException('Exact-version enrolment required');
       if (definition.requireCourseAcknowledgements) {
         const lessons = await tx.query('SELECT lessons FROM learning_course_version WHERE course_id=$1 AND revision=$2', [definition.courseId, definition.courseRevision]);

@@ -74,6 +74,76 @@ test('immutable assessment versions and persistent learner attempts', async t =>
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_assessment_attempt')).rows[0].n, 0);
       await progress.mutate(null, randomUUID(), { action: 'ACKNOWLEDGE', courseId, expectedRevision: 1, lessonId });
     });
+    await t.test('start permission revoked during enrolment lock wait rolls back without consuming quota', async () => {
+      const lockedDefinition = definition(courseId);
+      await assessments.publish(null, randomUUID(), lockedDefinition);
+      const operationId = randomUUID();
+      let startAllowed = true, startChecks = 0, writerPid;
+      const checkedBindings = [];
+      const currentLearner = {
+        resolve: learner.resolve,
+        async require(_proof, action, currentCourse, currentLearnerId) {
+          assert.equal(currentCourse, courseId);
+          assert.equal(currentLearnerId, learnerId);
+          if (action === 'START_ASSESSMENT') {
+            startChecks++;
+            checkedBindings.push([currentCourse, currentLearnerId]);
+            if (!startAllowed) {
+              const { ForbiddenException } = require('@nestjs/common');
+              throw new ForbiddenException('Synthetic start permission revoked');
+            }
+          }
+          // DISCLOSE deliberately remains permitted after start revocation.
+        },
+      };
+      const observedPool = { async connect() {
+        const client = await pool.connect();
+        writerPid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        return client;
+      } };
+      const blocker = await pool.connect();
+      let pending;
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query('SET LOCAL statement_timeout = 10000');
+        await blocker.query('SELECT course_id FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR UPDATE', [courseId, learnerId]);
+        pending = new LearningAssessments(observedPool, author, currentLearner)
+          .start(null, operationId, lockedDefinition.id, 1);
+        // Attach the rejection handler before releasing the held lock.
+        const deniedStart = assert.rejects(pending, error => error.getStatus() === 403);
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          if (writerPid) {
+            const state = (await pool.query("SELECT wait_event_type,query,pg_blocking_pids(pid) AS blockers FROM pg_stat_activity WHERE pid=$1", [writerPid])).rows[0];
+            if (state?.wait_event_type === 'Lock' && state.query.includes('learning_enrolment') && state.blockers.length > 0) break;
+          }
+          assert.ok(Date.now() < deadline, 'start must actually wait on the enrolment row lock');
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(startChecks, 1, 'start was initially authorized before the wait');
+        startAllowed = false;
+        await currentLearner.require(null, 'DISCLOSE', courseId, learnerId);
+        await blocker.query('COMMIT');
+        await deniedStart;
+        assert.equal(startChecks, 2, 'exact start action must be checked again after the wait');
+        assert.deepEqual(checkedBindings, [[courseId, learnerId], [courseId, learnerId]]);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_assessment_attempt WHERE assessment_id=$1', [lockedDefinition.id])).rows[0].n, 0);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_assessment_operation WHERE operation_id=$1', [operationId])).rows[0].n, 0);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_assessment_audit WHERE operation_id=$1', [operationId])).rows[0].n, 0);
+        // The original operation can use the still-unconsumed single attempt once
+        // independently authorized again; no replacement identity is needed.
+        startAllowed = true;
+        const retry = await new LearningAssessments(pool, author, currentLearner)
+          .start(null, operationId, lockedDefinition.id, 1);
+        assert.ok(retry.attemptId);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_assessment_attempt WHERE assessment_id=$1', [lockedDefinition.id])).rows[0].n, 1);
+      } finally {
+        startAllowed = false;
+        await blocker.query('ROLLBACK').catch(() => {});
+        if (pending) await pending.catch(() => {});
+        blocker.release();
+      }
+    });
     let started, startOp;
     await t.test('concurrent starts respect version attempt limit and hide answer keys', async () => {
       const op1 = randomUUID(), op2 = randomUUID();
