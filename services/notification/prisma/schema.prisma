@@ -19,13 +19,13 @@ enum InboxWorkState {
 }
 
 model NotificationInbox {
-  producer           String   @db.VarChar(200)
-  eventId            String   @db.Uuid
-  fingerprintVersion Int      @default(1)
-  fingerprint        String   @db.VarChar(64)
+  producer           String                      @db.VarChar(200)
+  eventId            String                      @db.Uuid
+  fingerprintVersion Int                         @default(1)
+  fingerprint        String                      @db.VarChar(64)
   descriptor         Json
-  state              InboxState @default(ACCEPTED)
-  acceptedAt         DateTime @default(now()) @db.Timestamptz(3)
+  state              InboxState                  @default(ACCEPTED)
+  acceptedAt         DateTime                    @default(now()) @db.Timestamptz(3)
   work               NotificationInboxWork?
   conflicts          NotificationInboxConflict[]
 
@@ -33,21 +33,21 @@ model NotificationInbox {
 }
 
 model NotificationInboxWork {
-  producer  String @db.VarChar(200)
-  eventId   String @db.Uuid
-  state     InboxWorkState @default(HELD)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  inbox NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
+  producer  String            @db.VarChar(200)
+  eventId   String            @db.Uuid
+  state     InboxWorkState    @default(HELD)
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  inbox     NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
 
   @@id([producer, eventId])
 }
 
 model NotificationInboxConflict {
-  producer    String @db.VarChar(200)
-  eventId     String @db.Uuid
-  fingerprint String @db.VarChar(64)
-  observedAt  DateTime @default(now()) @db.Timestamptz(3)
-  inbox NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
+  producer    String            @db.VarChar(200)
+  eventId     String            @db.Uuid
+  fingerprint String            @db.VarChar(64)
+  observedAt  DateTime          @default(now()) @db.Timestamptz(3)
+  inbox       NotificationInbox @relation(fields: [producer, eventId], references: [producer, eventId], onDelete: Restrict)
 
   @@id([producer, eventId, fingerprint])
 }
@@ -105,4 +105,28 @@ model VerificationPayload {
   encryptionKeyId   String @db.VarChar(100)
 
   notification VerificationNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+}
+
+// Recipient inbox is distinct from delivery-status and business-event acceptance.
+model RecipientInboxItem {
+  id                 String    @id @db.Uuid
+  eventId            String    @unique @db.Uuid
+  producerScope      String    @db.VarChar(200)
+  recipientAccountId String    @db.Uuid
+  kind               String    @db.VarChar(100)
+  resourceId         String    @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  readAt             DateTime? @db.Timestamptz(3)
+
+  @@index([recipientAccountId, createdAt, id])
+}
+
+model RecipientInboxOperation {
+  ownerScope     String   @db.VarChar(200)
+  operationId    String   @db.Uuid
+  notificationId String   @db.Uuid
+  result         Json
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([ownerScope, operationId])
 }

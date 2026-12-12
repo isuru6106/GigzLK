@@ -14,6 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReviewsRuntimeTests {
+    @Test void privateSubmissionTransportIsMountedWithPolicyGate() throws Exception {
+        var response=request("POST","/internal/v1/reviews/assignments/00000000-0000-0000-0000-000000000001/submissions",true);
+        assertEquals(503,response.statusCode());assertTrue(response.body().contains("REVIEW_POLICY_UNAVAILABLE"));
+        assertTrue(response.headers().allValues("set-cookie").isEmpty());
+    }
     @Value("${local.server.port}") private int port;
     @Autowired private ReviewAuthorization authorization;
     @Autowired private ReviewEligibility eligibility;

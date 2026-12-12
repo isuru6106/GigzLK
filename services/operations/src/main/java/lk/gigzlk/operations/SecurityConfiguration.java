@@ -26,12 +26,21 @@ public class SecurityConfiguration {
                 // mutation or generic business prefix is made public here.
                 .requestMatchers(HttpMethod.GET,
                     "/internal/v1/operations/assignments/*/schedules").permitAll()
+                .requestMatchers(HttpMethod.POST,
+                    "/internal/v1/operations/schedules/*/attendance/check-in",
+                    "/internal/v1/operations/schedules/*/attendance/check-out",
+                    "/internal/v1/operations/assignments/*/emergencies").permitAll()
                 .anyRequest().denyAll()
             )
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
             .requestCache(AbstractHttpConfigurer::disable)
+            // Exact stateless service-proof routes; no browser cookie authority.
+            .csrf(csrf -> csrf.ignoringRequestMatchers(
+                "/internal/v1/operations/schedules/*/attendance/check-in",
+                "/internal/v1/operations/schedules/*/attendance/check-out",
+                "/internal/v1/operations/assignments/*/emergencies"))
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .logout(AbstractHttpConfigurer::disable);

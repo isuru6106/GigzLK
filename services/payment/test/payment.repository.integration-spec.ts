@@ -163,9 +163,9 @@ describe('Payment repository with PostgreSQL', () => {
             return Promise.resolve(false);
           },
           canApprovePayment(accountId, assignmentId) {
-            return (
+            return Promise.resolve(
               accountId === fixture.publisherId &&
-              assignmentId === fixture.assignmentId
+                assignmentId === fixture.assignmentId,
             );
           },
         },

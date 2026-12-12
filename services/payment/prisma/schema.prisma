@@ -78,6 +78,17 @@ model OnePaySandboxEvent {
   attempt   OnePaySandboxAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
 }
 
+// Isolated balanced sandbox journal; NEVER a live ledger or release grant.
+model OnePaySandboxJournal {
+  attemptId            String   @id @db.Uuid
+  debitMinor           BigInt
+  creditMinor          BigInt
+  commissionQuoteMinor BigInt
+  netQuoteMinor        BigInt
+  currency             Currency @default(LKR)
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+}
+
 model PaymentHold {
   ownerScope    String    @db.VarChar(200)
   holdReference String    @db.Uuid

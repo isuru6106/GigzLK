@@ -32,6 +32,18 @@ class OperationsHttpTests {
         .followRedirects(HttpClient.Redirect.NEVER)
         .build();
 
+    @Test void deferredMutationTransportsAreMountedButRuntimeAuthorityDenies() throws Exception {
+        for(var path:new String[]{"/internal/v1/operations/schedules/00000000-0000-0000-0000-000000000001/attendance/check-in",
+                "/internal/v1/operations/schedules/00000000-0000-0000-0000-000000000001/attendance/check-out",
+                "/internal/v1/operations/assignments/00000000-0000-0000-0000-000000000001/emergencies"}) {
+            var request=HttpRequest.newBuilder(uri(path)).header("Content-Type","application/json")
+                    .header("Authorization","Bearer untrusted").POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+            assertEquals(503,response.statusCode());assertTrue(response.body().contains("OPS_MUTATION_UNAVAILABLE"));
+            assertTrue(response.headers().allValues("set-cookie").isEmpty());
+        }
+    }
+
     @Test
     void mountedScheduleListingRequiresIndependentInboundAdmission() throws Exception {
         var response = get("/internal/v1/operations/assignments/00000000-0000-0000-0000-000000000001/schedules"

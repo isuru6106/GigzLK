@@ -22,6 +22,7 @@ public class SecurityConfiguration {
                     "/actuator/health/liveness",
                     "/actuator/health/readiness"
                 ).permitAll()
+                .requestMatchers(HttpMethod.POST,"/internal/v1/reviews/assignments/*/submissions").permitAll()
                 .anyRequest().denyAll()
             )
             .sessionManagement(session -> session

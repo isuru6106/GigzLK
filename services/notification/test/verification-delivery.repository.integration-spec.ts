@@ -82,6 +82,9 @@ describe('Verification delivery repository with PostgreSQL', () => {
     const id = accepted.notification.notificationId;
 
     try {
+      // Make this fixture due using the database clock. Host/container clock
+      // skew must not turn an immediate claim-ownership test into a timing race.
+      await database.$executeRaw`UPDATE "VerificationNotification" SET "nextAttemptAt"=statement_timestamp()-INTERVAL '1 second' WHERE "id"=${id}::uuid AND "status"='QUEUED'::"VerificationStatus"`;
       await run(id);
     } finally {
       await database.verificationNotification.deleteMany({

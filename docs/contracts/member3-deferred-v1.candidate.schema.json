@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gigzlk:candidate:member3-deferred:v1",
+  "title": "Member 3 deferred transport candidates; no live policy or provider approval",
+  "oneOf": [
+    { "$ref": "#/$defs/attendance" },
+    { "$ref": "#/$defs/emergency" },
+    { "$ref": "#/$defs/review" },
+    { "$ref": "#/$defs/markRead" },
+    { "$ref": "#/$defs/recipientEvent" },
+    { "$ref": "#/$defs/checkout" },
+    { "$ref": "#/$defs/reconcile" }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "attendance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheduleVersion", "issuer", "proofId", "payloadDigest"],
+      "properties": {
+        "scheduleVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$",
+          "description": "Also bounded to signed int64 by the receiver."
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+        },
+        "proofId": { "$ref": "#/$defs/uuid" },
+        "payloadDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "emergency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "description"],
+      "properties": {
+        "requestId": { "$ref": "#/$defs/uuid" },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Private self-report. No control characters or blank-only text; does not establish genuine emergency or replacement authority."
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "rating", "text"],
+      "properties": {
+        "requestId": { "$ref": "#/$defs/uuid" },
+        "rating": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "Technical representation only. Reviewed policy must provide accepted min/max; runtime denies without it."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "No control characters; reviewed policy additionally bounds length. Always private; no publication or reputation effect."
+        }
+      }
+    },
+    "markRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operationId"],
+      "properties": { "operationId": { "$ref": "#/$defs/uuid" } }
+    },
+    "recipientEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eventId", "recipientAccountId", "kind", "resourceId"],
+      "properties": {
+        "eventId": { "$ref": "#/$defs/uuid" },
+        "recipientAccountId": { "$ref": "#/$defs/uuid" },
+        "kind": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,99}$" },
+        "resourceId": { "$ref": "#/$defs/uuid" }
+      },
+      "description": "All fields require independent authenticated producer/profile and recipient resolution. Payload identity is not proof."
+    },
+    "checkout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paymentId", "operationId"],
+      "properties": {
+        "paymentId": { "$ref": "#/$defs/uuid" },
+        "operationId": { "$ref": "#/$defs/uuid" }
+      }
+    },
+    "reconcile": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    }
+  }
+}

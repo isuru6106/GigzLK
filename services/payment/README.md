@@ -132,3 +132,11 @@ The isolated PAY-08.S1 adapter, recovery rules, configuration and outstanding
 provider gates are documented in [the collection contract](../../docs/api/onepay-sandbox-collection-v1.md).
 Business routes and callback authority remain disabled; sandbox evidence never
 funds a live Payment or authorizes release.
+
+## Deferred OnePay HTTP and sandbox journal
+
+The [deferred transport contract](../../docs/api/member3-deferred-transports-v1.md)
+adds checkout/lookup/reconcile/callback mounts behind unavailable authority and v3
+proof gates, plus an atomic balanced sandbox journal and half-up commission quote.
+This supersedes S1's unmounted-transport status. Sandbox evidence never funds a
+live Payment or recognizes commission revenue; PAY-08.S2 live acceptance is pending.

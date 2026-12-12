@@ -28,6 +28,15 @@ async function main() {
       [first, randomUUID(), second, randomUUID()]);
     const before = (await client.query('SELECT * FROM "Payment" ORDER BY id')).rows;
     for (const name of migrations.filter(name => name >= owned)) {
+      if (name === '20261212090000_onepay_sandbox_journal') {
+        const attempt = randomUUID();
+        const assignment = before.find(row => row.id === first).assignmentId;
+        await client.query('BEGIN');
+        await client.query('INSERT INTO "OnePaySandboxAttempt" (id,"ownerScope","operationId","paymentId","assignmentId","appId","grossMinor",state,"providerTransactionId","collectedAt") VALUES ($1,$2,$3,$4,$5,$6,1000,\'COLLECTED\',$7,now())', [attempt,'migration-fixture',randomUUID(),first,assignment,'synthetic-migration-app','fixture-txn']);
+        await client.query('INSERT INTO "OnePaySandboxReceipt" ("attemptId","providerTransactionId","grossMinor") VALUES ($1,$2,1000)', [attempt,'fixture-txn']);
+        await client.query('INSERT INTO "OnePaySandboxEvent" ("eventId","attemptId") VALUES ($1,$2)', [randomUUID(),attempt]);
+        await client.query('COMMIT');
+      }
       await client.query(readFileSync(resolve(directory, name, 'migration.sql'), 'utf8'));
       assert.deepEqual((await client.query('SELECT * FROM "Payment" ORDER BY id')).rows, before,
         'Migration must preserve legacy payment fields: ' + name);
@@ -35,6 +44,8 @@ async function main() {
     assert.deepEqual((await client.query('SELECT * FROM "Payment" ORDER BY id')).rows, before);
     assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHold"')).rows[0].n, '0');
     assert.equal((await client.query('SELECT count(*) AS n FROM "PaymentHoldOperation"')).rows[0].n, '0');
+    assert.deepEqual((await client.query('SELECT "debitMinor","creditMinor","commissionQuoteMinor","netQuoteMinor" FROM "OnePaySandboxJournal"')).rows,
+      [{debitMinor:'1000',creditMinor:'1000',commissionQuoteMinor:'100',netQuoteMinor:'900'}]);
     console.log('Legacy migration smoke passed: true/false flags, versions and all existing fields preserved; no invented hold owners');
   } finally {
     try {

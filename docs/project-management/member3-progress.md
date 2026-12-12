@@ -1,11 +1,33 @@
 # Member 3 progress and evidence record
 
-Updated: December 10, 2026 (Asia/Colombo). Owner: Member 3.
+Updated: December 12, 2026 (Asia/Colombo). Owner: Member 3.
 
 The [existing milestone checklist](member3-remaining-tasks.md) is the **primary
 work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
+
+## December 12: deferred Ops, inbox, Reviews and OnePay transport persistence
+
+Base main `1261d4e` includes #305/#306/#307/#309. User confirmed no new approvals
+and authorized independent implementation with explicit runtime gates. New
+attendance transports reuse existing proof transactions; emergency self-reports,
+private policy-backed Reviews and recipient inbox/read receipts have PostgreSQL
+persistence and stable recovery. OnePay HTTP ports compose S1 while its raw v3
+callback verifier remains unavailable. A separate balanced sandbox journal and
+half-up commission quote are atomic with receipt/event collection; no live funding,
+commission revenue, hold clearing, reputation or Kafka business dispatch is enabled.
+See [the route/state/dependency contract](../api/member3-deferred-transports-v1.md).
+This is isolated progress, not accepted live PAY-08.S2 or Phase 2 completion.
+Local evidence: Operations 353 tests/build; Reviews 25 tests, Maven packaging
+and packaged database-outage/recovery smoke; Payment 98 unit, 37 HTTP,
+80 PostgreSQL and one actual Kafka regression; Notification 112 unit, 25 HTTP,
+43 PostgreSQL tests plus worker/inbox restart smokes; unchanged Chat persistence
+and browser-host cases plus 13 socket/runtime cases passed. Typecheck/lint/build
+checks passed, including correction of the old Payment approval mock's Promise
+return type. Queue tests use database-clock fixture due-times; new attendance
+tests clean only their own rows to prevent publication-worker fixture leakage.
+No actual OnePay request was sent. Required hosted CI/review/merge remain pending.
 
 ## December 11: DEL-05.T1 Ops and Socket.IO transport foundation
 
