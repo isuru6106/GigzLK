@@ -1,3 +1,42 @@
+## PR #311 review fix - withdrawal precedence
+
+Authorized HIDDEN/DELETED snapshots now purge cached artifacts and advance the
+non-decreasing source/deletion fence before stale-work classification. Seven new
+PostgreSQL cases cover embedding/sentiment withdrawal, higher fences, replay and
+ordinary stale-visible preservation. Full ML638 and consumer PostgreSQL/pgvector/
+Kafka24 passed; scoped typecheck/lint/format and diff checks passed. Normal runtime
+and Phase 2 gates remain disabled; live contracts/data limitations below unchanged.
+
+## Phase 2 consumer foundation - 12 December 2026
+
+Feature `feat/member4-kafka-consumers-and-wiring`, isolated from root; base
+`9be12fc5f9b3715ed99623a612ede58d42ec2f91` includes merged #305-#310.
+[Consumer implementation/contracts](../../ml-service/CONSUMERS.md) and
+[observed verification](../../ml-service/CONSUMER-VERIFICATION.md).
+
+- Implemented: reference-only strict event validation, immutable producer/event
+  replay identity, commit-before-Kafka-ACK inbox, leased background processing,
+  owner/revision/tombstone-fenced atomic PostgreSQL/pgvector upserts, bounded SQL
+  waits and locally rechecked immutable service/grant authority. No peer DB writes.
+- Reused: pinned multilingual E5-small, job quality, private-review sentiment/risk,
+  completed-window activity heuristics and approved-source-bound received-pay
+  baseline. Missing approved pay data abstains; missing risk inputs stay unknown.
+- Observed: ML638 (607 existing +31 new); consumer24 restricted PostgreSQL/Kafka/
+  pinned-model integration; Learning49; Crew44; Dispute111 unit/security/controller
+  +94 PostgreSQL. Node builds/types/lint, Dispute package, Python scoped types/lint/
+  syntax and dependency consistency passed. Fixtures are synthetic, not accuracy.
+- Still blocked: reviewed Job/Worker update/source contracts; Member 3 review ML-use,
+  visibility and publication policy; authoritative activity windows; approved real
+  received-pay evidence; broker topic/ACL/schema approval; measured runtime capacity,
+  authority/restore/retention and Phase 2 activation sign-off. No new HTTP exposure.
+- `DOMAIN_ATTACHMENT_READY=False`; default-denying providers and normal startup
+  unchanged. JNP #304 and other production gates unchanged. New candidate schema
+  is a review proposal only, not accepted producer/topic registration.
+- Real-data performance is unvalidated. Prior private payment exploration produced
+  no estimate or accuracy metric; historical received pay is not guaranteed future
+  pay, advertised salary, publisher budget or net earnings. No financial execution,
+  worker availability/eligibility or access permission is granted.
+
 ## Phase 1 mounted HTTP foundation — 11 December 2026
 
 Current branch `feat/member4-live-infra-and-domain-wiring` from merged #304/#305 main `e274f19`. [Route/event handoff](../api/member4-phase1-http-v1.md) and [verification](../api/member4-phase1-verification.md).
