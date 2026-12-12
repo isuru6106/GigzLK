@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Owner: Member 3. AUTH-UI.2 checkpoint: December 10, 2026 (Asia/Colombo).
+Owner: Member 3. Merged-state sync: December 12, 2026 (Asia/Colombo).
 Earlier domain evidence retains its recorded audit scope; the separate full
 DEL-06.R1 documentation reconciliation remains in the original worktree.
 This existing file is the **primary work queue**. The [progress record](member3-progress.md)
@@ -15,9 +15,10 @@ Notification consumers and Operations integration dependencies.
 
 ## Current milestone — DEL-05.T2 / PAY-08.S2.F1: gated deferred transports
 
-December 12, 2026. Branch `feat/member3-deferred-ops-and-payments`, base
-`1261d4e` including merged #305/#306/#307/#309. User confirmed no new policy or
-provider approvals: retain explicit gates. [Exact route/event/state contract](../api/member3-deferred-transports-v1.md).
+Verified main `1ccd788` includes [#305](https://github.com/isuru6106/GigzLK/pull/305) (`e274f19`),
+[#306](https://github.com/isuru6106/GigzLK/pull/306) (`52c8742`) and
+[#310](https://github.com/isuru6106/GigzLK/pull/310) (`9be12fc`). This sync records
+merged implementation, not Phase 2 activation or a local root-main update. [Exact route/event/state contract](../api/member3-deferred-transports-v1.md).
 
 - [x] Mount evidence-bound attendance check-in/out using existing PostgreSQL
   transaction/outbox and immutable request admission; raw geo/QR is not proof.
@@ -36,8 +37,10 @@ provider approvals: retain explicit gates. [Exact route/event/state contract](..
   Payment 98 unit, 37 HTTP, 80 PostgreSQL and 1 real Kafka case; Notification
   112 unit, 25 HTTP, 43 PostgreSQL plus both process-smoke checks; unchanged Chat
   persistence/browser checks and 13 socket/runtime cases. Types/lint/builds passed.
-- [ ] Complete PR review and required hosted CI.
-- [ ] Merge the reviewed PR and update local main when authorized.
+- [x] Implementation PR #310 is merged into origin/main (`9be12fc`).
+- [x] OnePay foundation #305 and Chat/Socket.IO #306 are merged into origin/main.
+- [ ] Needs verification: required-review/hosted-check policy acceptance; merge history alone is not that evidence.
+- [ ] Update the preserved root checkout only when authorized; this docs worktree does not update it.
 - [ ] Members 2/3/4: live admission, service grants, lifecycle/evidence/recipient
   resolution, resource policy, registration and joint tests.
 - [ ] Members 1/2/3: accept Review scale/eligibility/visibility and transport/error
@@ -47,7 +50,13 @@ provider approvals: retain explicit gates. [Exact route/event/state contract](..
 - [ ] Members 2/3/4: approve business event topics/profiles/ACLs/replay/ordering;
   local private facts and smoke-test broker success do not approve dispatch.
 
-Next priorities: review this gated diff and canonical candidate shapes with Member 1;
+**Implemented — gated (`default-deny`), awaiting Phase 2 activation sign-off:**
+OnePay v3 callback/live-credential paths and Review rating/eligibility/visibility
+paths have installed denying boundaries. This labels the implemented gate and
+transport/persistence, not completed provider cryptography, available credentials
+or accepted business policy. The unresolved evidence/decisions above remain open.
+
+Next priorities: review merged candidate shapes with Member 1;
 resolve authority/policy/provider gates with the named owners; then run joint live
 acceptance. No automatic replacement, public review, event dispatch or live funding
 is enabled. Update this primary checklist with evidence in every relevant PR and
@@ -84,11 +93,12 @@ Phase 1 live delivery. [Exact route/event schemas and gates](../api/member3-ops-
   keep authored Reviews in its separate service, not an Ops duplicate table.
 - [ ] Members 2/3/4: review activation/emergency/review event contracts, durable
   delivery/replay and topic ACLs before installing Kafka subscriptions/producers.
-- [ ] Complete PR review/required hosted CI, merge, then update local main.
+- [x] PR #306 merged at `52c8742`, including the immutable-principal fix.
+- [ ] Verify formal review/required-check acceptance separately; preserved root-main update is not part of this sync.
 
 Next unblocked work: joint review of the published route/event schemas with
 Member 1 and implementation of a reviewed live admission/permission source.
-Notification recipient inbox and emergency persistence remain separate deliverables.
+Notification recipient inbox and private emergency persistence were subsequently merged in #310; their live authority/integration remains gated.
 Payment funding/routes remain default-denying. Maintain evidence in every
 relevant feature PR; select the next unblocked milestone after delivery.
 
@@ -108,15 +118,16 @@ are preserved. Earlier AUTH-UI.2 evidence remains below as historical context.
 - [x] Add unit, PostgreSQL concurrency/recovery and runtime-denial coverage.
 - [x] Local verification: 98 unit, 34 HTTP and 78 PostgreSQL integration tests;
   migration smoke, ESLint, Prisma and build passed. Full test typecheck needs
-  verification/fix of the unchanged baseline approval mock's Promise return type.
+  verification/fix of the then-existing approval mock's Promise return type; #310 subsequently corrected it and passed full typecheck.
 - [x] Document provider evidence, unresolved recovery/authentication and safe config
   in [PAY-08.S1 notes](../api/onepay-sandbox-collection-v1.md).
 - [ ] Verify actual OnePay sandbox app and full v3 request/response envelopes.
 - [ ] Obtain approved v3 callback-token verification and unknown-ID recovery.
 - [ ] Review live terms/authority/accounting and integration with Members 1/2/4.
-- [ ] Complete required hosted CI/review, merge PR and update local main.
+- [x] PR #305 merged at `e274f19`; later checkout/sandbox-journal transport merged in #310.
+- [ ] Verify formal required-check/review acceptance separately and update root main only when authorized.
 
-Next priorities: (1) review this isolated diff; (2) obtain approved OnePay sandbox
+Next priorities after the verified merges: (1) review activation contracts; (2) obtain approved OnePay sandbox
 access privately and resolve provider gaps; (3) run real sandbox acceptance before
 any funding activation. Worker payouts, refunds and settlement remain separate.
 Update this checklist with evidence in every relevant feature PR, then select
@@ -536,10 +547,13 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-08 — Provider sandbox funding, payout and reconciliation
 
-**State:** PAY-08.S1 isolated implementation added; provider sandbox verification and live policy/integration pending. **Evidence:** [collection notes](../api/onepay-sandbox-collection-v1.md), [simulator][pay-payout], [local demo guide][pay-demo-doc].
+**State:** Implemented — gated (`default-deny`), awaiting Phase 2 activation sign-off. S1 foundation (#305) and S2 checkout/sandbox-journal plumbing (#310) are merged; actual callback verification, approved sandbox/live credentials, funding and settlement acceptance remain pending. **Evidence:** [collection notes](../api/onepay-sandbox-collection-v1.md), [simulator][pay-payout], [local demo guide][pay-demo-doc].
 
-- [ ] Agree provider, sandbox access, settlement authority and ownership of reconciliation.
-- [ ] Implement sandbox funding/payout with verified callbacks, stable provider references and uncertain-result lookup before resend.
+- [x] Select OnePay provisionally and merge durable sandbox attempts/status recovery (#305).
+- [x] Merge S2 checkout/lookup/reconcile/raw-callback transport and atomic balanced sandbox journals/10% half-up quotes (#310).
+- [ ] Obtain approved sandbox/live access, v3 callback-token evidence, settlement authority and reconciliation ownership.
+- [x] Persist stable provider references, suppress duplicate creation and retain unknown outcomes without replacement charges.
+- [ ] Accept real callback cryptography/wire evidence and implement approved live funding/payout; sandbox quotes are not revenue or release authority.
 - [ ] Verify cancellation/retry/crash paths and distinguish internal release, worker payable, provider acceptance and actual settlement.
 - [ ] Any simulator-only scope decision needs explicit team acceptance; the current simulator does not complete provider integration.
 
@@ -782,7 +796,8 @@ Dependencies/ownership: Member 2: current assignment participants, lifecycle and
 - [x] Implement and verify cursor pagination, conflicts, outsider/revocation denial and internal send/history HTTP through E-CHAT.
 - [ ] Agree conversation boundaries, identity namespaces and cancellation/reassignment/history policy.
 - [ ] Implement live inbound identity/current membership adapters and authorized conversation discovery; frozen synthetic membership is not live permission.
-- [ ] Mount reviewed HTTP/BFF routes and Member 1 screens only after joint access tests; normal executable remains health-only.
+- [x] Mount Chat HTTP conversation/send/history routes in the normal executable with default-denying request-local admission (#306).
+- [ ] Complete live HTTP/BFF authority and joint frontend access acceptance; mounted transport alone grants no permission.
 
 ### CHT-02 — Secure files/images and evidence storage
 
@@ -798,7 +813,8 @@ Dependencies/ownership: Member 2: current assignment participants, lifecycle and
 
 - [x] Isolated: implement the two-panel browser demo, two-second polling, history catch-up and original-send recovery across reload.
 - [ ] Needs verification: rerun the optional Chrome/Edge interaction test with CHAT_DEMO_BROWSER; the inspected workflow runs the demo-host test, not this optional UI test.
-- [ ] Implement authenticated real-time delivery, reconnect/history recovery and agreed read-receipt/typing semantics; polling does not complete WebSocket delivery.
+- [x] Merge Redis-backed Socket.IO join/send, cross-node authorized recipient delivery, HTTP history recovery and immutable admitted-principal checks (#306).
+- [ ] Activate reviewed live handshake/membership adapters and agree read-receipt/typing semantics; these are not implied by the transport.
 - [ ] Integrate the product frontend; clearly separate demo identities from real users.
 
 ### CHT-04 — Contact/payment warnings and moderation
@@ -967,7 +983,8 @@ Dependencies/ownership: Member 2: worker/assignment/current-session authority. M
 - [x] Verify the implemented transitions/history and isolation boundaries in E-OPS.
 - [ ] Agree eligible assignment/schedule states and worker/publisher/admin history access.
 - [ ] Implement live current-session/assignment/evidence adapters and permission rechecks after waits.
-- [ ] Deliver HTTP/BFF controls/history with pending, accepted, denied and review-required behavior.
+- [x] Merge proof-bound check-in/out HTTP controllers and reuse PostgreSQL attendance/evidence/outbox persistence (#310).
+- [ ] Complete BFF controls/history, live evidence/authority and end-to-end pending/denied/review-required acceptance.
 
 ### ATT-02 — QR/GPS evidence, proof replay and privacy
 
@@ -1045,7 +1062,7 @@ Dependencies/ownership: Member 3 owns detection/prompts/requests/orchestration; 
 
 ### EMR-05 — Genuine emergencies, consequences and audit
 
-**State:** Pending implementation and policy review. **Evidence:** [attendance evidence proposal][attendance-api]; Member 2 policy and Member 1 explanations required.
+**State:** Private report transport/PostgreSQL persistence implemented and merged in #310; genuine-emergency policy and live replacement acceptance pending. **Evidence:** [deferred contract](../api/member3-deferred-transports-v1.md), [attendance evidence proposal][attendance-api]; Member 2 policy and Member 1 explanations required.
 
 - [x] Isolated: persist private self-reports with stable retry identity and atomic local outbox; no automatic genuine-emergency determination.
 - [ ] Agree genuine-emergency review, exceptions, consequences and fair correction/appeal behavior.
@@ -1058,7 +1075,7 @@ Dependencies/ownership: Member 3 owns reviews/reputation. Member 2 supplies post
 
 ### REV-01 — Eligible ratings/reviews and moderation
 
-**State:** Partial independent foundation; business policy/integration pending. **Evidence:** [Reviews service](../../services/reviews/README.md), [completion binding boundary][approved-query]; SCH-11 and Member 2 lifecycle agreement required.
+**State:** Implemented — gated (`default-deny`), awaiting Phase 2 activation sign-off for rating/eligibility/visibility. Private transport/PostgreSQL persistence is merged in #310; public/moderation/reputation delivery is not accepted. **Evidence:** [Reviews service](../../services/reviews/README.md), [completion binding boundary][approved-query]; SCH-11 and Member 2 lifecycle agreement required.
 
 - [x] REV-01.F1: implement independent startup/probes, Flyway/JPA technical
   persistence, version protection and unavailable authorization/eligibility ports.
@@ -1190,7 +1207,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | PAY-05 | F | F | F | P | P | F | F |
 | PAY-06 | F | F | F | P | P | F | F |
 | PAY-07 | F | F | F | P | P | F | F |
-| PAY-08 | F | F | F | P | P | P | P |
+| PAY-08 | F | F | F | P | P | F | P |
 | PAY-09 | P | P | P | P | P | P | P |
 | PAY-10 | P | P | P | P | P | P | P |
 | PAY-11 | P | P | P | P | P | P | P |
@@ -1211,7 +1228,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | NOT-05 | F | F | F | P | P | F | F |
 | NOT-06 | P | P | P | P | P | P | P |
 | NOT-07 | F | F | F | P | P | P | P |
-| NOT-08 | F | F | F | P | P | P | P |
+| NOT-08 | F | F | F | P | P | F | P |
 | CHT-01 | F | F | F | P | P | F | F |
 | CHT-02 | P | P | P | P | P | P | P |
 | CHT-03 | F | F | F | P | P | F | F |
