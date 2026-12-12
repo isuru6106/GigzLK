@@ -100,12 +100,15 @@ export async function writeContractEvent(
   authority: ContractEventAuthority = denied,
 ): Promise<void> {
   const e = validateDomainEvent(input);
-  const result: unknown = authority.assertConfirmedTransition(e);
-  if (result !== undefined) {
-    if (typeof (result as { then?: unknown })?.then === "function")
-      void Promise.resolve(result).catch(() => {});
-    throw Error("Local transition proof required");
-  }
+  const assertCurrent = () => {
+    const result: unknown = authority.assertConfirmedTransition(e);
+    if (result !== undefined) {
+      if (typeof (result as { then?: unknown })?.then === "function")
+        void Promise.resolve(result).catch(() => {});
+      throw Error("Local transition proof required");
+    }
+  };
+  assertCurrent();
   const control = (
     await tx.query(
       "SELECT enabled,retained_record_limit FROM contract_event_control WHERE id=true FOR UPDATE",
@@ -127,6 +130,8 @@ export async function writeContractEvent(
     e.data.acceptedContractRevision !== 1
   )
     throw Error("Original accepted Contract mismatch");
+  // Revalidate authority after both database lock acquisitions.
+  assertCurrent();
   const prior = (
     await tx.query("SELECT * FROM contract_event_outbox WHERE event_id=$1", [
       e.eventId,
@@ -151,6 +156,8 @@ export async function writeContractEvent(
       .rows[0].n >= control.retained_record_limit
   )
     throw Error("Contract event capacity denied");
+  // Revalidate after asynchronous reads, immediately before mutation.
+  assertCurrent();
   await tx.query(
     "INSERT INTO contract_event_outbox(event_id,event_type,aggregate_id,aggregate_version,correlation_id,occurred_at,data) VALUES($1,$2,$3,$4,$5,$6,$7)",
     [

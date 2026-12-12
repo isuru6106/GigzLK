@@ -132,6 +132,51 @@ test("Contract events remain candidates and acceptance never becomes operational
         );
       },
     );
+    await t.test("authority revoked during a real control-row lock wait rolls back without an event", async () => {
+      await pool.query("UPDATE contract_event_control SET enabled=true,retained_record_limit=100 WHERE id=true");
+      const blocker = await pool.connect(), writer = await pool.connect();
+      let current = true, checks = 0, pending;
+      try {
+        await blocker.query("BEGIN");
+        await blocker.query("SELECT id FROM contract_event_control WHERE id=true FOR UPDATE");
+        await writer.query("BEGIN");
+        await writer.query("SET LOCAL statement_timeout='10s'");
+        const pid = (await writer.query("SELECT pg_backend_pid() pid")).rows[0].pid;
+        pending = (async () => {
+          try {
+            await writeContractEvent(writer, activation, { assertConfirmedTransition(event) {
+              assert.equal(event.eventId, activation.eventId);
+              checks++;
+              if (!current) throw Error("Transition authority revoked");
+            } });
+            await writer.query("COMMIT");
+          } catch (error) {
+            await writer.query("ROLLBACK");
+            throw error;
+          }
+        })();
+        const rejected = assert.rejects(pending, /Transition authority revoked/);
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          const waiting = (await pool.query("SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1", [pid])).rows[0];
+          if (waiting?.wait_event_type === "Lock") break;
+          assert.ok(Date.now() < deadline, "writer must actually wait on the database lock");
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(checks, 1);
+        current = false;
+        await blocker.query("ROLLBACK");
+        await rejected;
+        assert.equal(checks, 2);
+        assert.equal((await pool.query("SELECT count(*)::int n FROM contract_event_outbox")).rows[0].n, 0);
+        assert.equal((await writer.query("SELECT 1 AS usable")).rows[0].usable, 1);
+      } finally {
+        await blocker.query("ROLLBACK");
+        if (pending) await pending.catch(() => {});
+        await writer.query("ROLLBACK");
+        blocker.release(); writer.release();
+      }
+    });
     await t.test(
       "owned synthetic transition proof appends atomically and unchanged retries retain one event",
       async () => {
