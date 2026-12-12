@@ -1,13 +1,12 @@
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { parseStrictJsonObject, type MarketplaceWriteAuthority } from './marketplace-access';
 
-export class AuthSessionWriteAuthority implements MarketplaceWriteAuthority {
+export class AuthSessionCurrentAuthority {
   private readonly endpoint: URL;
 
   constructor(
     endpoint: string,
     private readonly serviceAssertion: (signal: AbortSignal) => Promise<string>,
-    private readonly permissions: MarketplaceWriteAuthority,
   ) {
     const url = new URL(endpoint);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -19,9 +18,8 @@ export class AuthSessionWriteAuthority implements MarketplaceWriteAuthority {
     this.endpoint = url;
   }
 
-  async requireWrite(
+  async requireCurrent(
     principal: Parameters<MarketplaceWriteAuthority['requireWrite']>[0],
-    operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1],
     accessToken?: string,
   ): Promise<void> {
     const unavailable = () => new ServiceUnavailableException({
@@ -77,6 +75,26 @@ export class AuthSessionWriteAuthority implements MarketplaceWriteAuthority {
           (error.getResponse() as { code?: string }).code === 'SESSION_INVALID') throw error;
       throw unavailable();
     }
-    await this.permissions.requireWrite(principal, operation);
+  }
+}
+
+// Current-session checks are also usable by activated discovery reads without
+// borrowing an unrelated domain permission. Mutation permissions stay separate.
+export class AuthSessionWriteAuthority implements MarketplaceWriteAuthority {
+  private readonly current: AuthSessionCurrentAuthority;
+  constructor(endpoint: string, serviceAssertion: (signal: AbortSignal) => Promise<string>,
+    private readonly permissions: MarketplaceWriteAuthority) {
+    this.current = new AuthSessionCurrentAuthority(endpoint, serviceAssertion);
+  }
+  async requireWrite(principal: Parameters<MarketplaceWriteAuthority['requireWrite']>[0],
+    operation: Parameters<MarketplaceWriteAuthority['requireWrite']>[1], accessToken?: string): Promise<void> {
+    const pinned = Object.freeze({ ...principal });
+    await this.current.requireCurrent(pinned, accessToken);
+    await this.permissions.requireWrite(pinned, operation);
+    if (principal.accountId !== pinned.accountId || principal.sessionId !== pinned.sessionId ||
+        principal.audience !== pinned.audience || principal.expiresAt !== pinned.expiresAt ||
+        principal.authenticatedAt !== pinned.authenticatedAt) {
+      throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE', message: 'Authentication unavailable' });
+    }
   }
 }

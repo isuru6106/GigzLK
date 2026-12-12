@@ -18,5 +18,8 @@ export function runtimeConfig(env: NodeJS.ProcessEnv = process.env) {
   if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) throw new Error('Invalid User PORT');
   const host = env.HOST ?? '127.0.0.1';
   if (!['127.0.0.1', '0.0.0.0', '::1'].includes(host)) throw new Error('Invalid User HOST');
-  return { database, port: Number(port), host };
+  const businessProfile = env.CORE_SPINE_RUNTIME_PROFILE ?? 'DISABLED';
+  if (!['DISABLED', 'REVIEWED_NON_PRODUCTION'].includes(businessProfile) ||
+      (env.NODE_ENV === 'production' && businessProfile !== 'DISABLED')) throw new Error('Unapproved Core Spine profile');
+  return { database, port: Number(port), host, businessProfile };
 }

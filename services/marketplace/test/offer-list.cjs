@@ -18,6 +18,7 @@ test('participant offer inbox through PostgreSQL and authorized HTTP',async t=>{
   const publisher=principal(),worker=principal(),otherPublisher=principal(),otherWorker=principal(),stranger=principal();
   try{
     await applyMigrations({connectionString:url.href});
+    await pool.query('UPDATE marketplace_event_control SET enabled=true,retained_record_limit=1000 WHERE id=true'); // Owned synthetic fixture budget.
     const jobs=new JobPublication(pool),applications=new ApplicationSubmission(pool),offers=new Offers(pool);
     async function create(p,w){
       const job=await jobs.publish(p,{requestId:randomUUID(),title:'Inbox fixture',description:'Synthetic offer fixture',budgetMinor:100});

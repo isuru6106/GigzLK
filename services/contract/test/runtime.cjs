@@ -48,7 +48,7 @@ test('Contract runtime, migrations and safe startup', async t => {
     await t.test('serializes concurrent migrations and permits identical reruns', async () => {
       await Promise.all([applyMigrations(config.database), applyMigrations(config.database)]);
       await applyMigrations(config.database);
-      assert.equal((await scoped.query('SELECT count(*)::int AS n FROM contract_schema_migration')).rows[0].n, 2);
+      assert.equal((await scoped.query('SELECT count(*)::int AS n FROM contract_schema_migration')).rows[0].n, 3);
       await checkSchema(scoped);
       assert.deepEqual(await get('/health/ready'), { status: 200, body: {
         status: 'UP', service: 'contract', businessRoutes: 'DISABLED' }, cache: 'no-store' });

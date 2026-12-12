@@ -20,6 +20,7 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
   let app;
   try {
     await applyMigrations({ connectionString: url.toString() });
+    await pool.query('UPDATE marketplace_event_control SET enabled=true,retained_record_limit=1000 WHERE id=true'); // Owned synthetic fixture budget.
     const fixtures = [
       { title: 'Poster design', description: 'Market banner', budgetMinor: 10000 },
       { title: 'Weekend helper', description: 'Poster design for the fair', budgetMinor: 20000 },

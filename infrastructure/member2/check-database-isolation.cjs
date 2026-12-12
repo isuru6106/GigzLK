@@ -9,8 +9,8 @@ const run = randomBytes(8).toString('hex');
 const prefix = 'm2iso_' + run + '_';
 const services = [
   { name: 'user', tables: ['user_profile', 'user_service_assertion_replay'], app: 'createUserApp' },
-  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff', 'marketplace_job_draft'], app: 'createMarketplaceApp' },
-  { name: 'contract', tables: ['accepted_contract', 'contract_service_assertion_replay'], app: 'createContractApp' },
+  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff', 'marketplace_job_draft', 'marketplace_event_control', 'marketplace_event_outbox'], app: 'createMarketplaceApp' },
+  { name: 'contract', tables: ['accepted_contract', 'contract_service_assertion_replay', 'contract_event_control', 'contract_event_outbox'], app: 'createContractApp' },
 ].map(service => ({ ...service, database: prefix + service.name,
   migrator: prefix + service.name + '_m', runtime: prefix + service.name + '_r',
   migrationPassword: randomBytes(24).toString('base64url'), runtimePassword: randomBytes(24).toString('base64url') }));

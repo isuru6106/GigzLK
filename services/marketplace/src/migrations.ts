@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Pool, type PoolConfig, type PoolClient } from 'pg';
 
 export function migrationPlan() {
-  return ['001_job_publication_application_submission.sql', '002_job_lifecycle.sql', '003_application_management.sql', '004_offers.sql', '005_job_drafts.sql'].map(name => {
+  return ['001_job_publication_application_submission.sql', '002_job_lifecycle.sql', '003_application_management.sql', '004_offers.sql', '005_job_drafts.sql', '006_domain_outbox.sql'].map(name => {
     // Canonicalize checkout line endings so Windows and Linux checksums agree.
     const sql = readFileSync(join(__dirname, '../migrations', name), 'utf8').replace(/\r\n/g, '\n');
     return { name, sql, checksum: createHash('sha256').update(sql).digest('hex') };
@@ -28,6 +28,7 @@ export async function checkSchema(client: Pool | PoolClient, plan = migrationPla
   await client.query('SELECT id, request_id, job_id, application_id, publisher_id, worker_id, terms, gross_minor, currency, expires_at, created_at, state, revision, accepted_at, job_revision, application_revision FROM marketplace_offer LIMIT 0');
   await client.query('SELECT offer_id, payload, created_at FROM marketplace_contract_handoff LIMIT 0');
   await client.query('SELECT id, publisher_id, request_id, publication_request_id, creation_snapshot, title, description, budget_minor, state, revision, job_id, published_from_revision, published_at, created_at, updated_at FROM marketplace_job_draft LIMIT 0');
+  await client.query('SELECT event_id,event_type,aggregate_id,aggregate_version,occurred_at,data,claim_id,lease_until,sent_at FROM marketplace_event_outbox LIMIT 0');
 }
 
 export async function applyMigrations(config: PoolConfig): Promise<void> {

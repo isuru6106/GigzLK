@@ -39,9 +39,10 @@ test('private Publisher drafts, atomic publication and retry recovery', async t 
       }
       const old = await jobs.publish(publisher, request({ title: 'Existing published job' }));
       await applyMigrations(config);
+      await pool.query('UPDATE marketplace_event_control SET enabled=true,retained_record_limit=1000 WHERE id=true'); // Owned synthetic fixture budget.
       assert.deepEqual((await pool.query('SELECT state, revision, title FROM marketplace_job WHERE id=$1', [old.id])).rows[0],
         { state: 'OPEN', revision: 1, title: old.title });
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM marketplace_schema_migration')).rows[0].n, 5);
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM marketplace_schema_migration')).rows[0].n, 6);
       await applyMigrations(config);
     });
     await t.test('creates one draft for concurrent exact requests and protects original request binding', async () => {

@@ -17,6 +17,7 @@ test('exact application detail through participant-scoped persistence and HTTP',
   const actor=()=>({accountId:randomUUID(),audience:'MARKETPLACE'}),publisher=actor(),worker=actor(),other=actor();
   try{
     await applyMigrations({connectionString:url.href});
+    await pool.query('UPDATE marketplace_event_control SET enabled=true,retained_record_limit=1000 WHERE id=true'); // Owned synthetic fixture budget.
     const jobs=new JobPublication(pool),submit=new ApplicationSubmission(pool),manage=new ApplicationManagement(pool),offers=new Offers(pool);
     async function create(p=publisher,w=worker){
       const job=await jobs.publish(p,{requestId:randomUUID(),title:'Application fixture',description:'Synthetic job',budgetMinor:100});
