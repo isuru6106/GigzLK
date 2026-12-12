@@ -140,3 +140,7 @@ adds checkout/lookup/reconcile/callback mounts behind unavailable authority and 
 proof gates, plus an atomic balanced sandbox journal and half-up commission quote.
 This supersedes S1's unmounted-transport status. Sandbox evidence never funds a
 live Payment or recognizes commission revenue; PAY-08.S2 live acceptance is pending.
+
+## Completion-bound approvals, refunds and withdrawals
+
+See [the exact completion and money-movement contract](COMPLETION-AND-MOVEMENTS.md) for persistence, internal schemas, accounting, recovery and explicit live-activation gates. All new authority/provider ports remain default-denying.

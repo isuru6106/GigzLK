@@ -1,3 +1,5 @@
+import { HttpException } from '@nestjs/common';
+import { exactEvidence, sameEvidence } from './completion-evidence';
 import {
   ConflictException,
   Injectable,
@@ -30,7 +32,8 @@ export class PaymentApprovalService {
     accessToken: string,
     idempotencyKey: string,
   ) {
-    const principal = await this.sessions.checkSession(accessToken);
+    const { accountId: admittedAccountId } =
+      await this.sessions.checkSession(accessToken);
 
     const payment = await this.repository.findById(paymentId).catch(() => {
       throw this.unavailable();
@@ -41,7 +44,7 @@ export class PaymentApprovalService {
     }
 
     const allowed = await this.assignments.canApprovePayment(
-      principal.accountId,
+      admittedAccountId,
       payment.assignmentId,
     );
 
@@ -49,23 +52,85 @@ export class PaymentApprovalService {
       throw this.notFound();
     }
 
-    const completed = await this.completion.isCompleted(payment.assignmentId);
+    const completed = await this.completion.lookupEvidence(
+      payment.assignmentId,
+    );
 
-    if (completed !== true) {
+    if (!completed) {
       throw new ConflictException({
         code: 'PAYMENT_STATE_CONFLICT',
         message: 'Payment state does not permit this operation',
       });
     }
 
+    const evidence = exactEvidence(completed, payment.assignmentId);
+    if (
+      evidence.approvedBy !== admittedAccountId ||
+      (await this.assignments.authorizeCompletion(
+        admittedAccountId,
+        evidence,
+      )) !== true
+    )
+      throw this.notFound();
     try {
-      return await this.approvals.approve(
+      const result = await this.approvals.approve(
         paymentId,
-        principal.accountId,
+        admittedAccountId,
         idempotencyKey,
         payment.version,
+        async (locked) => {
+          const current = await this.sessions.checkSession(accessToken);
+          if (
+            current.accountId !== admittedAccountId ||
+            locked.assignmentId !== payment.assignmentId ||
+            (await this.assignments.canApprovePayment(
+              admittedAccountId,
+              locked.assignmentId,
+            )) !== true
+          )
+            throw this.notFound();
+          const latest = exactEvidence(
+            await this.completion.lookupEvidence(locked.assignmentId),
+            locked.assignmentId,
+          );
+          if (
+            !sameEvidence(evidence, latest) ||
+            latest.approvedBy !== admittedAccountId ||
+            (await this.assignments.authorizeCompletion(
+              admittedAccountId,
+              latest,
+            )) !== true
+          )
+            throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
+          return latest;
+        },
       );
+      const current = await this.sessions.checkSession(accessToken);
+      if (
+        current.accountId !== admittedAccountId ||
+        (await this.assignments.canApprovePayment(
+          admittedAccountId,
+          payment.assignmentId,
+        )) !== true ||
+        !sameEvidence(
+          evidence,
+          exactEvidence(
+            await this.completion.lookupEvidence(payment.assignmentId),
+            payment.assignmentId,
+          ),
+        )
+      )
+        throw this.notFound();
+      if (
+        (await this.assignments.authorizeCompletion(
+          admittedAccountId,
+          evidence,
+        )) !== true
+      )
+        throw this.notFound();
+      return result;
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       if (error instanceof ApprovalConflictError) {
         if (error.code === 'PAYMENT_NOT_FOUND') {
           throw this.notFound();

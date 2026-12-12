@@ -1,3 +1,9 @@
+import {
+  PaymentMutationAuthority,
+  exactEvidence,
+  sameEvidence,
+  type LockedApprovalCheck,
+} from './completion-evidence';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
@@ -16,13 +22,17 @@ export class ApprovalConflictError extends Error {
 
 @Injectable()
 export class PaymentApprovalRepository {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly authority: PaymentMutationAuthority = new PaymentMutationAuthority(),
+  ) {}
 
   async approve(
     paymentId: string,
     callerId: string,
     idempotencyKey: string,
     expectedVersion: number,
+    lockedCheck?: LockedApprovalCheck,
   ): Promise<Prisma.JsonValue> {
     const uuidPattern =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,33 +56,40 @@ export class PaymentApprovalRepository {
       try {
         return await this.database.$transaction(
           async (tx) => {
-            const previous = await tx.paymentApprovalRequest.findUnique({
-              where: {
-                callerId_idempotencyKey: {
-                  callerId,
-                  idempotencyKey,
-                },
-              },
-            });
-
-            if (previous) {
-              if (previous.paymentId !== paymentId) {
-                throw new ApprovalConflictError('IDEMPOTENCY_CONFLICT');
-              }
-
-              return previous.response;
-            }
-
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['approval', callerId, idempotencyKey])},0))::text`;
             await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE`;
             const payment = await tx.payment.findUnique({
               where: { id: paymentId },
               include: { ownedHolds: { where: { removedAt: null } } },
             });
-
-            if (!payment) {
-              throw new ApprovalConflictError('PAYMENT_NOT_FOUND');
+            if (!payment) throw new ApprovalConflictError('PAYMENT_NOT_FOUND');
+            const evidence = exactEvidence(
+              await (lockedCheck
+                ? lockedCheck(payment)
+                : this.authority.check(payment, callerId, 'APPROVE')),
+              payment.assignmentId,
+            );
+            if (evidence.approvedBy !== callerId)
+              throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
+            const previous = await tx.paymentApprovalRequest.findUnique({
+              where: { callerId_idempotencyKey: { callerId, idempotencyKey } },
+            });
+            if (previous) {
+              if (previous.paymentId !== paymentId)
+                throw new ApprovalConflictError('IDEMPOTENCY_CONFLICT');
+              const saved = await tx.paymentCompletionBinding.findUnique({
+                where: { paymentId },
+              });
+              if (
+                !saved ||
+                !sameEvidence(
+                  exactEvidence(saved.evidence, payment.assignmentId),
+                  evidence,
+                )
+              )
+                throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
+              return previous.response;
             }
-
             if (
               payment.version !== expectedVersion ||
               !payment.fundedAt ||
@@ -84,6 +101,19 @@ export class PaymentApprovalRepository {
               throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
             }
 
+            if (
+              (await tx.moneyMovement.count({
+                where: { paymentId, kind: 'REFUND', state: { not: 'FAILED' } },
+              })) > 0
+            )
+              throw new ApprovalConflictError('PAYMENT_STATE_CONFLICT');
+            await tx.paymentCompletionBinding.create({
+              data: {
+                paymentId,
+                evidence: { ...evidence },
+                workerAccountId: evidence.workerAccountId,
+              },
+            });
             const changed = await tx.payment.updateMany({
               where: {
                 id: paymentId,
@@ -124,6 +154,7 @@ export class PaymentApprovalRepository {
           },
           {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            timeout: 15000,
           },
         );
       } catch (error) {

@@ -1,3 +1,4 @@
+import { evidenceFor } from './completion.fixture';
 import 'dotenv/config';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -7,9 +8,9 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DatabaseService } from '../src/database.service';
 import { PaymentRepository } from '../src/payments/payment.repository';
-import { PaymentReleaseService } from '../src/payments/payment-release.service';
+import { FixtureReleaseService as PaymentReleaseService } from './completion.fixture';
 import * as releaseJournalFactory from '../src/payments/release-journal';
-import { PaymentApprovalRepository } from '../src/payments/payment-approval.repository';
+import { FixtureApprovalRepository as PaymentApprovalRepository } from './completion.fixture';
 import { PaymentApprovalService } from '../src/payments/payment-approval.service';
 import { SimulatedPayoutService } from '../src/payments/simulated-payout.service';
 describe('Payment repository with PostgreSQL', () => {
@@ -159,6 +160,9 @@ describe('Payment repository with PostgreSQL', () => {
           },
         },
         {
+          authorizeCompletion() {
+            return Promise.resolve(true);
+          },
           canReadPayment() {
             return Promise.resolve(false);
           },
@@ -170,9 +174,11 @@ describe('Payment repository with PostgreSQL', () => {
           },
         },
         {
-          isCompleted(assignmentId) {
+          lookupEvidence(assignmentId) {
             return Promise.resolve(
-              assignmentId === fixture.assignmentId && completionResult,
+              assignmentId === fixture.assignmentId && completionResult
+                ? evidenceFor(assignmentId, publisherId)
+                : null,
             );
           },
         },
@@ -753,6 +759,19 @@ describe('Payment repository with PostgreSQL', () => {
   });
   it('rejects a journal without accounting entries', async () => {
     await withPayment(async (paymentId) => {
+      await repository.markFunded(paymentId);
+      await repository.markApproved(paymentId);
+      const fixturePayment = await database.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+      });
+      const evidence = evidenceFor(fixturePayment.assignmentId);
+      await database.paymentCompletionBinding.create({
+        data: {
+          paymentId,
+          evidence: { ...evidence },
+          workerAccountId: evidence.workerAccountId,
+        },
+      });
       const journalId = randomUUID();
 
       await expect(
