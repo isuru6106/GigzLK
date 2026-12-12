@@ -44,7 +44,11 @@ consent/disclosure and never trust an event's owner as proof of ownership.
 Result upsert and terminal work state commit atomically. Expired/reclaimed
 workers cannot publish; lease expiry during a result write rolls everything
 back. Source lag retries rather than losing newer work. Superseded events become
-STALE. Conditional retry cannot resurrect DONE/STALE or replace a newer claim
+STALE. An authorized HIDDEN/DELETED snapshot purges cached results before that
+classification, including when an old queued event resolves a newer withdrawal;
+the source fence advances with GREATEST and deletion remains sticky. Ordinary
+non-withdrawal stale snapshots cannot replace newer artifacts. Conditional retry
+cannot resurrect DONE/STALE or replace a newer claim
 when a COMMIT acknowledgement is lost. A disconnected connection is abandoned;
 a fresh worker uses durable state/lease expiry, never an assumed rollback.
 

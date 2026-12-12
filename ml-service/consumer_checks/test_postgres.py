@@ -566,3 +566,144 @@ def test_admission_and_claim_cannot_be_rebound(db):
         owner.execute("SELECT count(*) AS n FROM ml_consumer.results").fetchone()["n"]
         == 0
     )
+
+
+@pytest.mark.parametrize("visibility", ["HIDDEN", "DELETED"])
+@pytest.mark.parametrize(
+    "kind,purpose", [("worker", "embedding"), ("review", "sentiment")]
+)
+def test_newer_withdrawal_purges_cache_from_older_queued_event(
+    db, visibility, kind, purpose
+):
+    conn, owner, _ = db
+    cached = event(kind=kind, purposes=[purpose])
+    store, _, _ = ingest(conn, cached)
+    payload = (
+        {"text": "Synthetic positive review", "language": "en"}
+        if kind == "review"
+        else {"text": "Synthetic worker"}
+    )
+    visible = Sources(payload, "PRIVATE_ML_APPROVED" if kind == "review" else "VISIBLE")
+    worker = Worker(
+        store,
+        gate=Gate(),
+        authority=Authority(),
+        sources=visible,
+        processor=Processor(Encoder()),
+    )
+    assert worker.once(lease_ms=10000, retry_ms=10)
+    artifact = owner.execute(
+        "SELECT revision,purpose FROM ml_consumer.results"
+    ).fetchone()
+    assert artifact == {"revision": 1, "purpose": purpose}
+
+    queued = event(
+        kind=kind, purposes=[purpose]
+    )  # distinct event identity, same revision 1
+    store.accept(queued, "synthetic.ml.v1", 0, 1, BoundAuthority(Admission(), queued))
+    ticket = store.claim(10000)
+    snapshot = Sources({}, visibility, version=2).resolve(queued, purpose)
+    assert (
+        store.finish(
+            ticket, queued, snapshot, None, BoundAuthority(Admission(), queued)
+        )
+        == "STALE"
+    )
+    assert (
+        owner.execute("SELECT count(*) AS n FROM ml_consumer.results").fetchone()["n"]
+        == 0
+    )
+    assert owner.execute(
+        "SELECT revision,deleted FROM ml_consumer.sources"
+    ).fetchone() == {"revision": 2, "deleted": visibility == "DELETED"}
+
+    # Lost settlement acknowledgement/replay must not resurrect artifacts or work.
+    store.retry(ticket, 10)
+    assert (
+        store.accept(
+            queued, "synthetic.ml.v1", 0, 2, BoundAuthority(Admission(), queued)
+        )
+        == "DUPLICATE"
+    )
+    assert (
+        owner.execute(
+            "SELECT state FROM ml_consumer.work WHERE id=%s", (ticket["id"],)
+        ).fetchone()["state"]
+        == "STALE"
+    )
+    assert owner.execute(
+        "SELECT revision,deleted FROM ml_consumer.sources"
+    ).fetchone() == {"revision": 2, "deleted": visibility == "DELETED"}
+
+
+@pytest.mark.parametrize("visibility", ["HIDDEN", "DELETED"])
+def test_withdrawal_never_decreases_a_higher_revision_fence(db, visibility):
+    conn, owner, _ = db
+    store, queued, _ = ingest(conn)
+    ticket = store.claim(10000)
+    latest = event(version=3)
+    store.accept(latest, "synthetic.ml.v1", 0, 1, BoundAuthority(Admission(), latest))
+    Worker(
+        store,
+        gate=Gate(),
+        authority=Authority(),
+        sources=Sources(),
+        processor=Processor(Encoder()),
+    ).once(lease_ms=10000, retry_ms=10)
+    assert (
+        owner.execute("SELECT revision FROM ml_consumer.results").fetchone()["revision"]
+        == 3
+    )
+    snapshot = Sources({}, visibility, version=2).resolve(queued, "embedding")
+    assert (
+        store.finish(
+            ticket, queued, snapshot, None, BoundAuthority(Admission(), queued)
+        )
+        == "STALE"
+    )
+    assert (
+        owner.execute("SELECT count(*) AS n FROM ml_consumer.results").fetchone()["n"]
+        == 0
+    )
+    assert owner.execute(
+        "SELECT revision,deleted FROM ml_consumer.sources"
+    ).fetchone() == {"revision": 3, "deleted": visibility == "DELETED"}
+
+
+def test_nonwithdrawal_old_snapshot_preserves_latest_artifact(db):
+    conn, owner, _ = db
+    store, queued, _ = ingest(conn)
+    ticket = store.claim(10000)
+    latest = event(version=2)
+    store.accept(latest, "synthetic.ml.v1", 0, 1, BoundAuthority(Admission(), latest))
+    Worker(
+        store,
+        gate=Gate(),
+        authority=Authority(),
+        sources=Sources(),
+        processor=Processor(Encoder()),
+    ).once(lease_ms=10000, retry_ms=10)
+    before = owner.execute(
+        "SELECT revision,source_fingerprint,embedding::text FROM ml_consumer.results"
+    ).fetchone()
+    snapshot = Sources().resolve(queued, "embedding")
+    assert (
+        store.finish(
+            ticket,
+            queued,
+            snapshot,
+            Processor(Encoder()).process(snapshot, "embedding"),
+            BoundAuthority(Admission(), queued),
+        )
+        == "STALE"
+    )
+    assert (
+        owner.execute(
+            "SELECT revision,source_fingerprint,embedding::text FROM ml_consumer.results"
+        ).fetchone()
+        == before
+    )
+    assert before["revision"] == 2
+    assert owner.execute(
+        "SELECT revision,deleted FROM ml_consumer.sources"
+    ).fetchone() == {"revision": 2, "deleted": False}

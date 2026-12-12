@@ -1,3 +1,12 @@
+## PR #311 review fix - withdrawal precedence
+
+Authorized HIDDEN/DELETED snapshots now purge cached artifacts and advance the
+non-decreasing source/deletion fence before stale-work classification. Seven new
+PostgreSQL cases cover embedding/sentiment withdrawal, higher fences, replay and
+ordinary stale-visible preservation. Full ML638 and consumer PostgreSQL/pgvector/
+Kafka24 passed; scoped typecheck/lint/format and diff checks passed. Normal runtime
+and Phase 2 gates remain disabled; live contracts/data limitations below unchanged.
+
 ## Phase 2 consumer foundation - 12 December 2026
 
 Feature `feat/member4-kafka-consumers-and-wiring`, isolated from root; base
@@ -12,7 +21,7 @@ Feature `feat/member4-kafka-consumers-and-wiring`, isolated from root; base
 - Reused: pinned multilingual E5-small, job quality, private-review sentiment/risk,
   completed-window activity heuristics and approved-source-bound received-pay
   baseline. Missing approved pay data abstains; missing risk inputs stay unknown.
-- Observed: ML638 (607 existing +31 new); consumer17 restricted PostgreSQL/Kafka/
+- Observed: ML638 (607 existing +31 new); consumer24 restricted PostgreSQL/Kafka/
   pinned-model integration; Learning49; Crew44; Dispute111 unit/security/controller
   +94 PostgreSQL. Node builds/types/lint, Dispute package, Python scoped types/lint/
   syntax and dependency consistency passed. Fixtures are synthetic, not accuracy.

@@ -8,7 +8,7 @@ estimate, sandbox payment acceptance or production readiness is asserted.
 | Check executed | Result |
 |---|---|
 | `python -m pytest tests -q -p no:cacheprovider` from ml-service | 638 passed (607 existing +31 consumer unit/contract) |
-| `python -m pytest consumer_checks -q -p no:cacheprovider` with owned manifest | 17 real PostgreSQL/pgvector/Kafka/pinned-model cases passed; 31 unit/contract cases are included in the 638 above |
+| `python -m pytest consumer_checks -q -p no:cacheprovider` with owned manifest | 24 real PostgreSQL/pgvector/Kafka/pinned-model cases passed; 31 unit/contract cases are included in the 638 above |
 | Learning `npm test` with fresh loopback gigzlk_learning_test | 49 passed, 0 skipped; includes real PostgreSQL |
 | Crew `npm test` with fresh loopback gigzlk_crew_test | 44 passed, 0 skipped; includes real PostgreSQL |
 | Learning and Crew `npm run typecheck`, `npm run lint` | Both passed; test command builds each service |
@@ -96,3 +96,19 @@ data, topic/ACL/retention/schema decisions, current permission/restore authority
 measured capacity/deadlines and joint activation sign-off. `runtime.start()` and
 normal application wiring still deny; `DOMAIN_ATTACHMENT_READY=False`. No live
 consumer, topic, financial dispatch or new HTTP route is enabled.
+
+## PR #311 P2 withdrawal-precedence correction
+
+The seven targeted PostgreSQL regressions first reproduced six withdrawal failures
+and one passing non-withdrawal stale-snapshot control. After the fix all seven
+pass: revision-1 embedding/sentiment caches are purged when an older queued event
+resolves an authoritative revision-2 HIDDEN/DELETED snapshot; revision fences
+advance without decreasing, deletion remains sticky, and duplicate/lost-ACK retry
+cannot resurrect terminal work. A higher revision-3 fence is preserved during
+withdrawal, while an ordinary stale visible snapshot preserves newer artifacts.
+Purge, fence update and work settlement remain in the same authorized transaction.
+
+Rerun evidence: full ML638 passed; PostgreSQL/pgvector/Kafka24 passed (including
+pinned E5), mypy5 source files, Ruff lint/format10 Python files and diff checks
+passed. No runtime gate, schema/migration or peer-service change. Other domain
+build/test counts above remain the earlier implementation evidence, not reruns.

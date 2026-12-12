@@ -202,23 +202,36 @@ class PostgresStore:
                 or row["purpose"] not in event.purposes
             ):
                 raise Conflict("Claim cannot be rebound to another event or purpose")
+            withdrawn = source["deleted"] or snapshot.visibility in {
+                "HIDDEN",
+                "DELETED",
+            }
+            if withdrawn:
+                # A current authorized withdrawal applies even when this event is
+                # older than the snapshot. Purge all purposes before classifying
+                # stale work, retaining the highest revision and sticky deletion.
+                if snapshot.visibility in {"HIDDEN", "DELETED"}:
+                    self.db.execute(
+                        "UPDATE ml_consumer.sources SET revision=GREATEST(revision,%s),deleted=deleted OR %s WHERE domain=%s AND kind=%s AND source_id=%s",
+                        (
+                            snapshot.revision,
+                            snapshot.visibility == "DELETED",
+                            key.domain,
+                            key.kind,
+                            key.id,
+                        ),
+                    )
+                self.db.execute(
+                    "DELETE FROM ml_consumer.results WHERE domain=%s AND kind=%s AND source_id=%s",
+                    (key.domain, key.kind, key.id),
+                )
             state = "DONE"
             if (
                 source["revision"] > snapshot.revision
                 or snapshot.revision != event.revision
             ):
                 state = "STALE"
-            elif source["deleted"] or snapshot.visibility in {"HIDDEN", "DELETED"}:
-                if snapshot.visibility == "DELETED":
-                    self.db.execute(
-                        "UPDATE ml_consumer.sources SET deleted=true WHERE domain=%s AND kind=%s AND source_id=%s",
-                        (key.domain, key.kind, key.id),
-                    )
-                self.db.execute(
-                    "DELETE FROM ml_consumer.results WHERE domain=%s AND kind=%s AND source_id=%s",
-                    (key.domain, key.kind, key.id),
-                )
-            else:
+            elif not withdrawn:
                 if processed is None:
                     raise Unavailable("Missing result")
                 fingerprint = digest(
