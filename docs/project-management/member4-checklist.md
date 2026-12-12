@@ -1,3 +1,32 @@
+## Current merged Phase 1 / Phase 2 status
+
+Verified read-only against `origin/main` **`1ccd788033371564b5d19388e0a20c9a0ffb8913`**
+on 12 December 2026. This summary governs current #308/#311 status; dated
+implementation sections below preserve historical scope/results and are not a
+claim that their old feature branches or unchecked items describe current code.
+Merged foundation code is complete for its recorded scope; live activation is not.
+
+| Merged milestone | Implemented and verified scope | Recorded implementation evidence (not rerun for this doc-only sync) |
+| --- | --- | --- |
+| [Phase 1 #308](https://github.com/isuru6106/GigzLK/pull/308), merge `ab46cd09d81225318d44182cdf422135e069096c` | Learning catalog/enrolment/progress/assessment/badge, Crew group/invitation/staffing/assignment/progress, and Dispute lifecycle/read HTTP controllers reuse typed validation and existing isolated PostgreSQL persistence. Mounted routes do not imply authorized live access. | Learning49, Crew44, Dispute111 unit/security/controller +94 PostgreSQL; builds, Node types/HTTP lint and ML607. [Routes and trust](../api/member4-phase1-http-v1.md), [Phase 1 evidence](../api/member4-phase1-verification.md). |
+| [Phase 2 #311](https://github.com/isuru6106/GigzLK/pull/311), merge `1ccd788033371564b5d19388e0a20c9a0ffb8913`, final head `f1ff9eba0d1588f967bbfd1b7d42ece782252475` | Disabled durable Kafka inbox/leased workers, strict reference/schema/principal binding, commit-before-ACK idempotency, ownership/revision/lease-fenced pgvector results, pinned E5 and reused advisory quality/risk/sentiment/approved-pay baselines. Authorized HIDDEN/DELETED purge precedes stale classification; deletion/fences cannot regress. | ML638 (607 existing +31 core consumer), consumer PostgreSQL/pgvector/Kafka24 (including seven withdrawal/stale regressions and pinned E5); scoped typecheck/lint/format and dependency checks. Both exact-head hosted ML/vector checks passed. [Consumer contracts](../../ml-service/CONSUMERS.md), [verification and limits](../../ml-service/CONSUMER-VERIFICATION.md). |
+
+### Remaining default-deny Kafka / runtime activation gates
+
+| Gate and actual enforcement on main | Required before activation; still pending |
+| --- | --- |
+| Consumer composition: `runtime.start()` always calls `DeniedGate`; `DOMAIN_ATTACHMENT_READY=False`; Ingress/Worker default to `DeniedGate`, `DeniedAuthority`, `DeniedSources`, no encoder and abstaining pay evidence. Normal FastAPI startup starts no consumer. | Reviewed current gate, immutable service/grant admission and independently authenticated source/policy adapters, followed by joint Phase 2 sign-off. No environment boolean or database toggle installs accepting providers. [Runtime](../../ml-service/app/event_consumers/runtime.py), [authority](../../ml-service/app/event_consumers/contracts.py). |
+| Broker/transport: explicit `TopicBinding` producer/type/source-key checks and manual ACK; connection factory requires verified TLS and an explicit group. Invalid/conflicting messages halt without ACK. | Reviewed topic names, schemas/versions, producer registrations, consumer groups, authentication/ACLs, retention/replay and poison-record recovery. Phase 1 candidates and `ml.processing.requested` remain review-only. No live subscription/publication is approved; Member 3's `review.private.recorded` is not an approved Kafka/ML contract. |
+| Sources/privacy: no accepting Job/Worker/Review source resolver; Review processing requires current `PRIVATE_ML_APPROVED` policy. Service checks are local statement boundaries, not commit-time fencing of external authority changes. | Member 2 Job/Worker update/source ownership/version contracts; Member 3 review eligibility/visibility/ML-use/publication policy and authoritative completed-window counts; agreed freshness/revocation/permission-race handling. Event owner IDs and rankings never establish availability, eligibility or disclosure rights. |
+| Database admission: owner-applied ML-only migration defaults `control.enabled=false`, `retained_limit=NULL`; retained-capacity exhaustion denies admission. Runtime has no gate/role-provisioning authority. | Owner-controlled pgvector/schema rollout, restricted runtime grants (control UPDATE only on inert `lock_token`), explicit approved retained capacity, private connections and pool budgets. Applying DDL or enabling the database control row alone does not activate consumers. [SQL](../../ml-service/migrations/001_event_consumers.sql). |
+| Worker/model deployment: ordinary runtime image omits optional consumer/model dependencies and model manifest/scripts; no automatic model download or worker launch. Explicit SQL budgets require `1 <= lock_timeout_ms <= statement_timeout_ms <= 60000`. | Reviewed worker packaging/pinned local model assets; measured model warmup, CPU/memory, connection/overall deadlines, lease/retry budgets and aggregate process/cluster capacity. Code bounds and synthetic fixture settings are not approved production values. |
+| Retention/recovery: immutable replay identities, conditional retry and sticky deletion prevent replacement/resurrection; unknown commit acknowledgement is not rollback. No automatic inbox deletion or restore activation. | Reviewed archive/privacy deletion and replay horizon, source transfer/restore rules, independently protected restore authority and recovery acceptance. Future result readers still need current visibility/eligibility checks; no new retrieval route was enabled. |
+| Data/model quality: fair-pay defaults to ABSTAIN without approved source-bound survey evidence; missing risk inputs remain unknown. | Approved representative data, permissible use and evaluation before performance claims. Earlier private pay exploration produced **no estimate or accuracy metric**. Historical received pay is not advertised salary, publisher budget, net earnings or guaranteed future pay. No financial execution or access/assignment authority is granted. |
+| Phase 1 business activation remains separate: Learning/Crew HTTP and domain authorities deny; Dispute deny-all security and `DisputeHttpAuthority` remain intact. | Reviewed identity/delegation/session/assignment/MFA and disclosure contracts, Member 3 Payment/Notification coordination, media/evidence delivery, provisioning/TLS and joint live acceptance. #308/#311 do not unlock JNP-CANCEL-01 or any normal/production gate. |
+
+Documentation-only reconciliation: no tests/services/migrations were executed,
+no infrastructure/runtime configuration changed and no activation is authorized.
+
 ## PR #311 review fix - withdrawal precedence
 
 Authorized HIDDEN/DELETED snapshots now purge cached artifacts and advance the
@@ -9,8 +38,9 @@ and Phase 2 gates remain disabled; live contracts/data limitations below unchang
 
 ## Phase 2 consumer foundation - 12 December 2026
 
-Feature `feat/member4-kafka-consumers-and-wiring`, isolated from root; base
-`9be12fc5f9b3715ed99623a612ede58d42ec2f91` includes merged #305-#310.
+Merged in #311 at `1ccd788033371564b5d19388e0a20c9a0ffb8913` (final head
+`f1ff9eba0d1588f967bbfd1b7d42ece782252475`), based on `9be12fc` with #305-#310.
+The implementation used isolated branch `feat/member4-kafka-consumers-and-wiring`.
 [Consumer implementation/contracts](../../ml-service/CONSUMERS.md) and
 [observed verification](../../ml-service/CONSUMER-VERIFICATION.md).
 
@@ -39,7 +69,7 @@ Feature `feat/member4-kafka-consumers-and-wiring`, isolated from root; base
 
 ## Phase 1 mounted HTTP foundation — 11 December 2026
 
-Current branch `feat/member4-live-infra-and-domain-wiring` from merged #304/#305 main `e274f19`. [Route/event handoff](../api/member4-phase1-http-v1.md) and [verification](../api/member4-phase1-verification.md).
+Merged in #308 at `ab46cd09d81225318d44182cdf422135e069096c`; implementation branch `feat/member4-live-infra-and-domain-wiring` was based on #304/#305 main `e274f19`. [Route/event handoff](../api/member4-phase1-http-v1.md) and [verification](../api/member4-phase1-verification.md).
 
 Learning/Crew executable Nest controllers reuse existing PostgreSQL persistence and strict Zod commands; Dispute persistence controller reuses existing lifecycle/read services with bounded exact DTO fields and precision-safe versions. Normal HTTP/domain authorities and Dispute security remain default-denying. Tests with explicit synthetic authorities do not enable production access. Kafka schema candidates remain unaccepted/unpublished; no new topics or financial dispatch. Shared pgvector/ML evidence is documented without claiming new deployment or real-world accuracy. Binary media/evidence routes, reviewed Member 2 identity/delegation/assignment/MFA and Member 1 BFF disclosure, Member 3 delivery contracts, production provisioning/TLS remain dependencies. JNP #304 gates unchanged.
 
@@ -706,8 +736,12 @@ remain separately dependent on reviewed contracts and data.
 - [x] Record candidate policy version and input/code/policy hashes.
 - [x] Keep private datasets, review files and fitted outputs outside Git.
 - [x] Verify hosted ML test-and-build execution at 012838e.
-- [ ] Consume agreed Kafka events.
-- [ ] Verify duplicate, delayed and out-of-order delivery through ingestion.
+- [x] Implement and verify disabled Kafka intake/leased processing with real
+  PostgreSQL/pgvector/Kafka fixtures (#311); not live source delivery.
+- [x] Verify duplicate/out-of-order intake, lost-ACK retry, authority/lease fencing
+  and authoritative withdrawal against retained identities (#311).
+- [ ] Activate consumers for reviewed live events/source contracts only after
+  the current default-deny gates above are satisfied.
 - [ ] Support initial snapshots, reconciliation and rebuilding.
 - [ ] Version training datasets, trained models and inference contracts
   across the production lifecycle.
@@ -724,7 +758,9 @@ The offline workflow currently uses explicit commands.
 
 It is not an automatic retraining scheduler or production orchestration system.
 
-Helper-level verification does not establish a Kafka ingestion pipeline.
+The earlier helper-only evidence is superseded by #311's real fixture Kafka/
+PostgreSQL processing tests. Live ingestion and production orchestration remain
+unapproved; fixture delivery does not establish end-to-end business acceptance.
 
 Going live does not automatically train or replace the serving model.
 
