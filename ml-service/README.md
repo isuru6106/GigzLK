@@ -1,3 +1,10 @@
+## Disabled Phase 2 consumer attachment
+
+See [CONSUMERS.md](CONSUMERS.md) for durable Kafka intake, background processing,
+version-fenced pgvector publication and explicit missing source/policy contracts.
+Normal startup remains default-denying/disconnected; see
+[CONSUMER-VERIFICATION.md](CONSUMER-VERIFICATION.md) for current test evidence.
+
 ## Current Member 4 integration evidence
 
 See [Phase 1 handoff](../docs/api/member4-phase1-http-v1.md) for the existing offline matching/vector model and shared-stack boundaries. Regression: 607 tests passed on 11 December 2026; live embedding events, eligibility/source contracts and representative-data validation remain pending. Historical scaffold descriptions below do not supersede later implementation evidence.

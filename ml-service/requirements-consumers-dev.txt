@@ -1,0 +1,4 @@
+# Optional consumer verification tools. Runtime application remains disconnected.
+-r requirements-consumers.txt
+ruff==0.17.7
+mypy==2.4.1
