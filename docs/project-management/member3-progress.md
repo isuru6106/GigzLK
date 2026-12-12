@@ -7,6 +7,26 @@ work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
+## December 12: merged-state tracker synchronization
+
+Verified against origin/main `1ccd788`: #305 merged at `e274f19`, #306 at
+`52c8742` and #310 at `9be12fc`. OnePay S1 foundation/S2 checkout and sandbox
+journal flows, Chat/Socket.IO, recipient inbox, attendance mutations, private
+emergency reports and private Reviews transport/PostgreSQL persistence are merged.
+See the [primary checked implementation items](member3-remaining-tasks.md) and
+[exact deferred route/state contract](../api/member3-deferred-transports-v1.md).
+
+**Implemented — gated (`default-deny`), awaiting Phase 2 activation sign-off:**
+OnePay v3 callback/live-credential and Review rating/eligibility/visibility paths.
+The denying gates and independent plumbing are implemented; actual v3 callback
+cryptography/provider evidence, approved credentials and accepted Review policy
+remain unavailable. No live funding, public Reviews, reputation or new business
+Kafka dispatch is accepted. Other pending lifecycle/identity/recipient decisions
+remain open. This doc-only sync does not rerun historical tests or infer formal
+review/required-CI policy from a merge. Root checkout, stashes and prior worktrees
+are preserved. The dated delivery plan and team-message draft remain historical;
+this checklist/progress pair carries current merged implementation status.
+
 ## December 12: deferred Ops, inbox, Reviews and OnePay transport persistence
 
 Base main `1261d4e` includes #305/#306/#307/#309. User confirmed no new approvals
@@ -27,7 +47,7 @@ and browser-host cases plus 13 socket/runtime cases passed. Typecheck/lint/build
 checks passed, including correction of the old Payment approval mock's Promise
 return type. Queue tests use database-clock fixture due-times; new attendance
 tests clean only their own rows to prevent publication-worker fixture leakage.
-No actual OnePay request was sent. Required hosted CI/review/merge remain pending.
+No actual OnePay request was sent. #310 is now merged at `9be12fc`; formal required-review/CI policy and live acceptance remain separate gates.
 
 ## December 11: DEL-05.T1 Ops and Socket.IO transport foundation
 
