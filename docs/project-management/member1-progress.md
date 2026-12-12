@@ -1,5 +1,33 @@
 # Member 1 progress
 
+## Merged tracker synchronization — 12 December 2026 (Asia/Colombo)
+
+- [x] Inspected `origin/main` at `1ccd788`, including PR #307 merge `cd2a06c`
+  and its contract corrections `4dc4453`. No runtime activation is inferred.
+- [x] Phase 1 / Phase 2 Member 1 implementation is merged: typed service clients,
+  BFF request/response projections, Marketplace forms, separate Admin reads,
+  Chat realtime hooks, durable cancellation custody, listing lifecycle/receipts,
+  admission browser contracts and scoped prepared-verification attachment.
+  Exact route scope and synthetic versus real integration boundaries remain in
+  [the API handoff](../api/member1-phase1-upstream-wiring-v1.md).
+- [x] The #307 correction revision recorded 190 BFF/contract tests, 29 admission
+  UI tests, 26 listing integration groups, 26 Auth/BFF/TLS groups and 34 Marketplace
+  Playwright executions passing. Marketplace typecheck/lint/build and Admin
+  typecheck/lint passed. These are recorded implementation results, not tests
+  rerun by this documentation-only synchronization. One initial listing connection
+  timeout passed on the isolated rerun.
+- [ ] **Pending Phase 3:** Marketplace and Admin UI redesign, public `/` landing
+  page, production SEO metadata/sitemap/robots and production frontend deployment.
+- Normal Marketplace/Admin BFF wrappers remain `domainAttachmentReady=false`;
+  the #304 owned preinitialized PostgreSQL verification profile is separately
+  scoped. Auth admission delivery, accepting runtime authority, broader/deferred
+  frontend integrations and production deployment are not completed by #307 or
+  the later upstream-owner backend merges #309/#310/#311.
+- This synchronization edits only Member 1 markdown trackers in a new isolated
+  branch/worktree; root checkout, stashes and existing worktrees are preserved.
+
+## Historical progress (claims apply to the recorded revision)
+
 ## Marketplace listing cancellation attachment — 9 December 2026
 
 - Fetched main `133b73c` (merged #293/#294/#295), read applicable instructions
