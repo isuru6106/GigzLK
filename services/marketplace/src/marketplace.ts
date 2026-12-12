@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import type { ListingCloseAttachment } from './listing-close-attachment';
+import { rethrowEventStorageError } from './domain-outbox';
 import {
   BadRequestException,
   ConflictException,
@@ -257,7 +258,7 @@ export class JobPublication {
        VALUES ($1, $2, $3, $4, $5, $6, $4, $5, $6)
        ON CONFLICT (publisher_id, request_id) DO NOTHING RETURNING ${jobColumns}`,
       [randomUUID(), publisherId, requestId, title, description, budgetMinor],
-    );
+    ).catch(rethrowEventStorageError);
     if (inserted.rows[0]) return inserted.rows[0];
 
     const { rows: [stored] } = await this.pool.query<PublishedJob & { originalTitle: string; originalDescription: string; originalBudget: number }>(
@@ -336,7 +337,7 @@ export class ApplicationSubmission {
       } catch {
         discardClient = true;
       }
-      throw error;
+      rethrowEventStorageError(error);
     } finally {
       client.release(discardClient);
     }

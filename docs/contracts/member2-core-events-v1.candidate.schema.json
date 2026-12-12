@@ -1,0 +1,151 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:gigzlk:candidate:member2-core-events:v1",
+  "title": "Member 2 Core Spine event candidates — no topic or lifecycle approval",
+  "description": "Review-only envelopes. Runtime validators additionally bind payload IDs/revisions to the aggregate and reject equal Contract parties. No credential, contact detail, terms, message or proof payload is permitted. Contract acceptance is not activation/completion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateId",
+    "aggregateVersion",
+    "correlationId",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "eventId": { "$ref": "#/definitions/uuid" },
+    "eventType": {
+      "enum": [
+        "job.published",
+        "application.submitted",
+        "contract.activated",
+        "contract.completed"
+      ]
+    },
+    "schemaVersion": { "const": 1 },
+    "producer": { "enum": ["marketplace", "contract"] },
+    "aggregateId": { "$ref": "#/definitions/uuid" },
+    "aggregateVersion": { "$ref": "#/definitions/revision" },
+    "correlationId": { "$ref": "#/definitions/uuid" },
+    "occurredAt": { "$ref": "#/definitions/time" },
+    "data": { "type": "object" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "eventType": { "const": "job.published" },
+        "producer": { "const": "marketplace" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["jobId", "publisherAccountId", "revision"],
+          "properties": {
+            "jobId": { "$ref": "#/definitions/uuid" },
+            "publisherAccountId": { "$ref": "#/definitions/uuid" },
+            "revision": { "$ref": "#/definitions/revision" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "eventType": { "const": "application.submitted" },
+        "producer": { "const": "marketplace" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "applicationId",
+            "jobId",
+            "workerAccountId",
+            "jobRevision",
+            "revision"
+          ],
+          "properties": {
+            "applicationId": { "$ref": "#/definitions/uuid" },
+            "jobId": { "$ref": "#/definitions/uuid" },
+            "workerAccountId": { "$ref": "#/definitions/uuid" },
+            "jobRevision": { "$ref": "#/definitions/revision" },
+            "revision": { "$ref": "#/definitions/revision" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "eventType": { "const": "contract.activated" },
+        "producer": { "const": "contract" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "assignmentId",
+            "contractId",
+            "publisherAccountId",
+            "workerAccountId",
+            "acceptedContractRevision",
+            "revision"
+          ],
+          "properties": {
+            "assignmentId": { "$ref": "#/definitions/uuid" },
+            "contractId": { "$ref": "#/definitions/uuid" },
+            "publisherAccountId": { "$ref": "#/definitions/uuid" },
+            "workerAccountId": { "$ref": "#/definitions/uuid" },
+            "acceptedContractRevision": { "$ref": "#/definitions/revision" },
+            "revision": { "$ref": "#/definitions/revision" }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "eventType": { "const": "contract.completed" },
+        "producer": { "const": "contract" },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "assignmentId",
+            "contractId",
+            "publisherAccountId",
+            "workerAccountId",
+            "acceptedContractRevision",
+            "revision",
+            "submissionId",
+            "submissionRevision",
+            "approvalReference",
+            "approvedAt"
+          ],
+          "properties": {
+            "assignmentId": { "$ref": "#/definitions/uuid" },
+            "contractId": { "$ref": "#/definitions/uuid" },
+            "publisherAccountId": { "$ref": "#/definitions/uuid" },
+            "workerAccountId": { "$ref": "#/definitions/uuid" },
+            "acceptedContractRevision": { "$ref": "#/definitions/revision" },
+            "revision": { "$ref": "#/definitions/revision" },
+            "submissionId": { "$ref": "#/definitions/uuid" },
+            "submissionRevision": { "$ref": "#/definitions/revision" },
+            "approvalReference": { "$ref": "#/definitions/uuid" },
+            "approvedAt": { "$ref": "#/definitions/time" }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
+    },
+    "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException, Unauthorized
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import type { MarketplacePrincipal } from './marketplace';
+import { rethrowEventStorageError } from './domain-outbox';
 
 type Fields = { title: string; description: string; budgetMinor: number };
 type Draft = Fields & { id: string; publisherId: string; state: 'DRAFT' | 'PUBLISHED';
@@ -124,7 +125,7 @@ export class JobDrafts {
       return job;
     } catch (error) {
       try { await client.query('ROLLBACK'); } catch { discard = true; }
-      throw error;
+      rethrowEventStorageError(error);
     } finally { client.release(discard); }
   }
 }

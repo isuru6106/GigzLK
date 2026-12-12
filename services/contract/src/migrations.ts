@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Pool, type PoolConfig, type PoolClient } from 'pg';
 
 export function migrationPlan() {
-  return ['001_accepted_contract.sql', '002_service_assertion_replay.sql'].map(name => {
+  return ['001_accepted_contract.sql', '002_service_assertion_replay.sql', '003_domain_outbox.sql'].map(name => {
     // Canonicalize checkout line endings so Windows and Linux checksums agree.
     const sql = readFileSync(join(__dirname, '../migrations', name), 'utf8').replace(/\r\n/g, '\n');
     return { name, sql, checksum: createHash('sha256').update(sql).digest('hex') };
@@ -25,6 +25,7 @@ export async function checkSchema(client: Pool | PoolClient, plan = migrationPla
   if (ledger.rows.length !== plan.length) throw new Error('Contract migrations are incomplete');
   await client.query('SELECT id, assignment_id, source_offer_id, publisher_id, worker_id, payload, recorded_at FROM accepted_contract LIMIT 0');
   await client.query('SELECT issuer, jti, expires_at, consumed_at FROM contract_service_assertion_replay LIMIT 0');
+  await client.query('SELECT event_id,event_type,aggregate_id,aggregate_version,data,sent_at FROM contract_event_outbox LIMIT 0');
 }
 
 export async function applyMigrations(config: PoolConfig): Promise<void> {

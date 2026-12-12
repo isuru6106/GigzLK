@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/profiles.cjs test/service-authority.cjs",
+    "test": "npm run build && node --test test/profiles.cjs test/service-authority.cjs test/core-runtime.cjs",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
     "test:runtime": "npm run build && node --test test/runtime.cjs"

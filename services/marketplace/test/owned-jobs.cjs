@@ -22,6 +22,7 @@ test('publisher-owned jobs with PostgreSQL and authenticated HTTP', async t => {
   let app;
   try {
     await applyMigrations({ connectionString: url.href });
+    await pool.query('UPDATE marketplace_event_control SET enabled=true,retained_record_limit=1000 WHERE id=true'); // Owned synthetic fixture budget.
     const publish = principal => jobs.publish(principal, { requestId: randomUUID(), title:'Owned job', description:'Synthetic fixture', budgetMinor:100 });
     const first = await publish(owner), second = await publish(owner), foreign = await publish(other);
     await jobs.close(owner, second.id, 1);
