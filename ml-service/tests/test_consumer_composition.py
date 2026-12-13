@@ -177,3 +177,17 @@ def test_stale_owner_and_late_withdrawal_binding_denied():
         ReviewedSources(source, AttachmentGate(configuration(), Gate())).resolve(
             event(), "embedding"
         )
+
+
+def test_authenticated_membership_is_not_an_authoritative_ml_source():
+    # No Auth assertion-verification/source endpoint or ML membership use case
+    # is approved by #323. Even a caller's eligible membership projection is not
+    # the existing source/consent/revision Snapshot contract.
+    source = SimpleNamespace(
+        resolve=lambda *_: SimpleNamespace(
+            authenticated=True, eligible=True, participantAccountIds=[]
+        )
+    )
+    adapter = ReviewedSources(source, AttachmentGate(configuration(), Gate()))
+    with pytest.raises(Unavailable):
+        adapter.resolve(event(kind="review", purposes=["sentiment"]), "sentiment")
