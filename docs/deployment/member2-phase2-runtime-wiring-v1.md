@@ -238,3 +238,15 @@ now supports explicit `--skip-runtime-tests` for focused PostgreSQL/HTTP/Kafka
 verification; it prints SKIP for each runtime suite and a distinct focused footer.
 This does not replace the full runtime suites, which remain enabled by default
 and in CI. Final-head full runtime revalidation remains incomplete; keep Draft.
+
+The focused repetition subsequently hit the unchanged migration advisory-lock
+timeout in concurrent unrelated Marketplace test-file setup; the new Offer race
+regressions passed in that run. Marketplace/Contract test files now execute with
+`--test-concurrency=1` to avoid that fixture contention. Deliberate within-test
+concurrent transactions/observed lock races and all production deadlines are retained.
+
+Hosted checkpoint: all 13 checks returned for exact implementation commit
+`071967d17e9f882ccda87a9eb4483696727ace3d` completed successfully, including
+reviewed-runtime-integration, both runtime jobs, role isolation, handoffs and
+refresh-persistence-review. This is exact-head CI evidence, not activation approval
+or evidence for later commits. Remaining Slice 1b contract/authority gaps keep Draft.

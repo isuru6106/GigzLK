@@ -692,3 +692,5 @@ See the [Slice 1b boundary and owner decisions](../deployment/member2-phase2-run
 - Slice 1b local evidence: Auth 885 unit / 86 HTTP / 90 PostgreSQL groups;
   Marketplace 60, Contract 17, User 3 plus runtime suites and native/broker/role
   checks. Synthetic local policy and owner-fixture limitations remain explicit.
+- Hosted checkpoint: all 13 checks passed at `071967d` (exact implementation head);
+  later test-runner/documentation follow-ups require their own hosted result.
