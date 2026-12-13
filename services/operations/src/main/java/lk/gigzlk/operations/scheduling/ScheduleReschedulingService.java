@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class ScheduleReschedulingService {
 
+    private final ScheduleWorkerAuthority workers;
     private final EntityManager entityManager;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -27,8 +28,10 @@ class ScheduleReschedulingService {
     ScheduleReschedulingService(
             EntityManager entityManager,
             JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            ScheduleWorkerAuthority workers
     ) {
+        this.workers = workers;
         this.entityManager = entityManager;
         this.jdbc = jdbc;
         transaction = new TransactionTemplate(transactionManager);
@@ -102,6 +105,14 @@ class ScheduleReschedulingService {
             throw new StaleScheduleVersionException();
         }
 
+        UUID worker = Objects.requireNonNull(schedule.getWorkerId(), "Legacy worker binding requires verification");
+        WorkerIntervals.lock(jdbc, worker);
+        revalidateAttempt.run();
+        authorizeNewRescheduling.accept(schedule.getAssignmentId());
+        if (!worker.equals(workers.worker(schedule.getAssignmentId()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Worker binding changed");
+        }
+        WorkerIntervals.requireAvailable(jdbc, worker, command.startsAt(), command.endsAt(), schedule.getId());
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         schedule.reschedule(command.startsAt(), command.endsAt(), command.timeZone(), now);
         entityManager.flush();

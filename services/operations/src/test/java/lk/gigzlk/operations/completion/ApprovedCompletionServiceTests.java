@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ApprovedCompletionServiceTests {

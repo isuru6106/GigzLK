@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.test.context.ActiveProfiles;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class OperationsHttpTests {
@@ -31,6 +32,24 @@ class OperationsHttpTests {
     private final HttpClient client = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NEVER)
         .build();
+
+    @Test void replacementEndpointsRemainDeniedAtTheExistingSecurityBoundary() throws Exception {
+        String id="00000000-0000-4000-8000-000000000001";
+        for(var path:new String[]{"/internal/v1/operations/assignments/"+id+"/replacements",
+                "/internal/v1/operations/replacements/"+id+"/offers",
+                "/internal/v1/operations/replacement-offers/"+id+"/dispatch",
+                "/internal/v1/operations/replacement-offers/"+id+"/accept",
+                "/internal/v1/operations/replacement-offers/"+id+"/reject",
+                "/internal/v1/operations/replacement-offers/"+id+"/expire",
+                "/internal/v1/operations/replacements/"+id+"/handoff/dispatch",
+                "/internal/v1/operations/replacements/"+id+"/handoff/reconcile"}) {
+            var request=HttpRequest.newBuilder(uri(path)).header("Content-Type","application/json")
+                .header("Authorization","Bearer untrusted").POST(HttpRequest.BodyPublishers.ofString("{}")).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+            assertEquals(403,response.statusCode());
+        }
+        assertEquals(403,get("/internal/v1/operations/replacements/"+id,"Bearer untrusted").statusCode());
+    }
 
     @Test void deferredMutationTransportsAreMountedButRuntimeAuthorityDenies() throws Exception {
         for(var path:new String[]{"/internal/v1/operations/schedules/00000000-0000-0000-0000-000000000001/attendance/check-in",

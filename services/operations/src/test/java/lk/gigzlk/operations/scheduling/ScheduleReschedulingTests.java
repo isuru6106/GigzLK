@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ScheduleReschedulingTests {
@@ -46,7 +47,7 @@ class ScheduleReschedulingTests {
     @BeforeEach
     void setUp() {
         scheduleId = schedules.saveAndFlush(
-                WorkSchedule.create(assignment, START, END, ZONE, START)
+                lk.gigzlk.operations.scheduling.SyntheticSchedules.create(assignment, START, END, ZONE, START)
         ).getId();
         command = newCommand(0);
     }

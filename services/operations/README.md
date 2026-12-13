@@ -351,3 +351,12 @@ admission-bound, default-denying authority and evidence gates. See the [deferred
 route/persistence contract](../../docs/api/member3-deferred-transports-v1.md).
 These exact stateless service routes supersede the earlier read-only runtime note;
 they do not grant browser-cookie authority or activate replacement automation.
+
+## Worker-wide conflicts and Emergency Replacement
+
+See [the overlap/replacement implementation contract](OVERLAP-AND-REPLACEMENT.md)
+for worker-wide PostgreSQL constraints, legacy-data quarantine, urgent offer
+coordination, first-winner acceptance and durable Contract handoff recovery.
+New HTTP handlers remain behind the unchanged denyAll security boundary; all
+production worker, incident, eligibility and transport adapters remain unavailable.
+No live offer, assignment, Notification or Payment action is activated.

@@ -90,6 +90,8 @@ class ScheduleCancellationService {
             throw new ScheduleNotFoundException();
         }
 
+        WorkerIntervals.lock(jdbc, schedule.getWorkerId());
+        revalidateAttempt.run();
         authorizeNewCancellation.accept(schedule.getAssignmentId());
         if (schedule.getVersion() != command.expectedVersion()) {
             throw new StaleScheduleVersionException();

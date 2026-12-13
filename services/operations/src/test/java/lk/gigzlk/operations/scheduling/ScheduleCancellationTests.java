@@ -21,6 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ScheduleCancellationTests {
@@ -38,7 +39,7 @@ class ScheduleCancellationTests {
     @BeforeEach
     void setUp() {
         Instant start = Instant.parse("2026-12-03T03:30:00Z");
-        WorkSchedule schedule = WorkSchedule.create(
+        WorkSchedule schedule = lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 "synthetic-" + UUID.randomUUID(), start, start.plusSeconds(3600),
                 "Asia/Colombo", start.minusSeconds(3600)
         );

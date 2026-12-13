@@ -12,6 +12,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class SchedulePrincipalScopePersistenceTests {
@@ -221,7 +222,7 @@ class SchedulePrincipalScopePersistenceTests {
         UUID sharedRequestId = UUID.randomUUID();
 
         CreateScheduleCommand first = command(firstScope, sharedRequestId);
-        CreateScheduleCommand second = command(secondScope, sharedRequestId);
+        CreateScheduleCommand second = new CreateScheduleCommand(secondScope,sharedRequestId,assignment,first.endsAt(),first.endsAt().plusSeconds(3600),first.timeZone());
 
         UUID firstId = creation.create(first);
         UUID secondId = creation.create(second);

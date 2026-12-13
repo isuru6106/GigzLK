@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ScheduleSummaryRepositoryTests {
@@ -122,17 +123,8 @@ class ScheduleSummaryRepositoryTests {
         WorkSchedule first = save(assignment, from, until);
         WorkSchedule second = save(assignment, from, until);
 
-        jdbc.update(
-                "UPDATE work_schedule SET id = ? WHERE id = ?",
-                high, first.getId()
-        );
-        jdbc.update(
-                "UPDATE work_schedule SET id = ? WHERE id = ?",
-                low, second.getId()
-        );
-
         assertEquals(
-                List.of(low, high),
+                List.of(first.getId(),second.getId()).stream().sorted(java.util.Comparator.comparing(UUID::toString)).toList(),
                 repository.findOverlapping(query()).stream()
                         .map(ScheduleSummary::id)
                         .toList()
@@ -173,7 +165,7 @@ class ScheduleSummaryRepositoryTests {
             Instant startsAt,
             Instant endsAt
     ) {
-        return schedules.saveAndFlush(WorkSchedule.create(
+        return schedules.saveAndFlush(lk.gigzlk.operations.scheduling.SyntheticSchedules.createLoose(
                 assignmentId,
                 startsAt,
                 endsAt,

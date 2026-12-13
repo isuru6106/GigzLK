@@ -15,6 +15,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class DeferredOpsTests {
@@ -129,7 +130,7 @@ class DeferredOpsTests {
     var assignment = UUID.randomUUID();
     var schedule =
         schedules.saveAndFlush(
-            WorkSchedule.create(
+            lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 assignment.toString(),
                 Instant.parse("2026-12-12T01:00:00Z"),
                 Instant.parse("2026-12-12T02:00:00Z"),

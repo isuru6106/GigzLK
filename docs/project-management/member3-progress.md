@@ -1,11 +1,49 @@
 # Member 3 progress and evidence record
 
-Updated: December 12, 2026 (Asia/Colombo). Owner: Member 3.
+Updated: December 13, 2026 (Asia/Colombo). Owner: Member 3.
 
 The [existing milestone checklist](member3-remaining-tasks.md) is the **primary
 work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
+
+
+## December 13: worker-wide overlaps and Emergency Replacement foundations
+
+Fetched origin/main `6cddfc9` includes merged #317; isolated branch
+`feat/ops-overlap-prevention-and-emergency-replacement` preserves the root checkout,
+stashes and earlier worktrees. SCH-06.F2 adds verified schedule-worker binding,
+immutable coordinated assignment-worker registration, shared half-open PostgreSQL
+interval claims/exclusion and current checks after request/row/assignment/worker
+waits. Cancellation/released capacity is excluded; unknown-worker legacy active
+rows remain unchanged and quarantine new coordinated writes until verified.
+
+EMR-03.F1/EMR-04.F1 add verified-evidence workflow ports, durable Application offer
+intent/receipt coordination, candidate expiry/rejection, first-winner acceptance,
+shared worker reservation and Contract-owned linked assignment/revision handoff.
+Possible sends commit before transport; uncertain retries use the original
+operation lookup. Missing/contradictory proof cannot release capacity. Confirmed
+handoff atomically replaces the temporary claim with a new schedule; original
+history and other services remain untouched. See the
+[service contract](../../services/operations/OVERLAP-AND-REPLACEMENT.md) and
+[primary checklist](member3-remaining-tasks.md).
+
+Local evidence: Maven verify passed 393 tests, zero failures/errors/skips,
+including real PostgreSQL concurrency/rollback, source cancellation, principal
+binding, uncertain/contradictory/failed-result recovery, V13-to-V16 legacy migration,
+strict handler schemas and HTTP denial. Java 21 main/test compilation provides
+static typechecking; packaged Spring Boot build and git diff check passed.
+These are implementation checks, not test-count-based completion percentages.
+
+Production worker/incident/candidate/handoff authority and transport ports remain
+default-denying. New HTTP handlers stay behind the unchanged denyAll filter;
+no permitAll/CSRF exemption, Gateway business route, Kafka dispatch, Notification
+send, financial transition, credential change or Crew implementation is enabled.
+Members 2/3 own live evidence/offer/Contract/lifecycle and mutation coordination;
+Member 4 owns Crew/ML/platform/event collaboration; Member 1 owns UI/error/privacy
+review. Distance, opt-in, incentives, final rejection/cancellation and retention
+policies remain joint gates. PR review, hosted CI, merge and root-main update
+remain pending until independently evidenced.
 
 ## December 12: exact completion binding and refund/withdrawal foundations
 

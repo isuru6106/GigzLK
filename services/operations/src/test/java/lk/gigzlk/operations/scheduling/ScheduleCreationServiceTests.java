@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ScheduleCreationServiceTests {
@@ -169,7 +170,7 @@ class ScheduleCreationServiceTests {
         ScheduleCreationService failingService = new ScheduleCreationService(
                 schedules,
                 failingJdbc,
-                transactionManager
+                transactionManager, new SyntheticSchedules.Authority()
         );
 
         assertThrows(
@@ -362,7 +363,7 @@ class ScheduleCreationServiceTests {
         UUID recoveredId = application.create(command);
 
         assertEquals(committedId, recoveredId);
-        assertEquals(1, creationChecks.get());
+        assertEquals(2, creationChecks.get());
         assertCounts(1);
 
         // A different key is a new operation and must still be denied.
@@ -371,7 +372,7 @@ class ScheduleCreationServiceTests {
                 () -> application.create(command(UUID.randomUUID()))
         );
 
-        assertEquals(2, creationChecks.get());
+        assertEquals(3, creationChecks.get());
         assertCounts(1);
     }
 }
