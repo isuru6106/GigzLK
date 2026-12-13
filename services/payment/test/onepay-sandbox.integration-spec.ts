@@ -16,7 +16,7 @@ import {
   type StatusOutcome,
   type TrustedPayment,
 } from '../src/onepay/collection.ports';
-import { PaymentReleaseService } from '../src/payments/payment-release.service';
+import { FixtureReleaseService as PaymentReleaseService } from './completion.fixture';
 
 jest.setTimeout(30000);
 class SyntheticAuthority extends OnePayCollectionAuthority {

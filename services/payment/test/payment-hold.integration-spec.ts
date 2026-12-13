@@ -11,9 +11,9 @@ import {
   type HoldAuthorizationStage,
   type HoldPrincipal,
 } from '../src/payments/payment-hold.authority';
-import { PaymentReleaseService } from '../src/payments/payment-release.service';
+import { FixtureReleaseService as PaymentReleaseService } from './completion.fixture';
 import { PaymentRepository } from '../src/payments/payment.repository';
-import { PaymentApprovalRepository } from '../src/payments/payment-approval.repository';
+import { FixtureApprovalRepository as PaymentApprovalRepository } from './completion.fixture';
 import { SimulatedPayoutService } from '../src/payments/simulated-payout.service';
 import { toPaymentResponse } from '../src/payments/payment-response';
 

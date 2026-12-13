@@ -13,7 +13,25 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — DEL-05.T2 / PAY-08.S2.F1: gated deferred transports
+## Current milestone — PAY-06.F2 / PAY-09.F1 / PAY-10.F1: completion binding and movements
+
+Base origin/main `5094c99`; branch `feat/payment-completion-binding-and-payouts`.
+[Implemented accounting and remaining gates](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
+
+- [x] Persist exact accepted-Contract/submission/approval/worker evidence; revalidate authority after Payment locks and approval disclosure. Legacy unbound approvals cannot grant new releases.
+- [x] Implement full/partial funded-unreleased refunds, balanced append-only reversals, release/refund serialization and conservative verified-observation recovery.
+- [x] Implement exact-worker released balance, atomic withdrawal reservations, bounded history and explicit no-transfer restoration.
+- [x] Keep authority/provider ports default-denying and document internal schemas and unresolved live policy.
+- [x] Local verification: 109 unit, 47 HTTP, 110 PostgreSQL and one real Kafka case; migration smoke, Prisma validation, typecheck, lint and build. Final affected PostgreSQL rerun: 55/55.
+- [ ] Required review and hosted CI accepted.
+- [ ] Implementation PR merged into main.
+- [ ] Local root main updated only when separately authorized; preserve existing root edits/stashes/worktrees.
+- [ ] Members 2/3: approve exact completion transport, Payment grants, cancellation lifecycle and mutation coordination.
+- [ ] Members 2/3/4: approve refund/withdrawal authority, provider submission/recovery, retention and restrictions. Member 1: review response mappings before UI integration.
+
+Next: complete this PR's verification and review; then resolve those exact authority/provider gates before live acceptance. Released-fund clawbacks, commission reversal after recognition and partial residual release need separate policy.
+
+## Previous milestone — DEL-05.T2 / PAY-08.S2.F1: gated deferred transports
 
 Verified main `1ccd788` includes [#305](https://github.com/isuru6106/GigzLK/pull/305) (`e274f19`),
 [#306](https://github.com/isuru6106/GigzLK/pull/306) (`52c8742`) and
@@ -532,7 +550,7 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 - [x] Isolated: session, assignment and completion client defaults report unavailable; HTTP tests exercise synthetic authority.
 - [ ] Implement Payment-specific service registrations and current delegated-session/resource/action adapters; do not copy Operations' grants.
-- [ ] Bind approval/release eligibility to exact approved work and accepted Contract revision (SCH-11); an assignment-only completion boolean is insufficient.
+- [x] PAY-06.F2 isolated: exact completion binding and locked eligibility checks replace the assignment-only boolean; runtime adapters and reviewed cross-service mutation coordination remain pending (see current milestone).
 - [ ] Reauthorize attempts, retries and actual-result disclosure; agree stable principal namespaces, concealment, expiry/revocation and mutation-race handling.
 - [ ] Test real authority, cross-account denial, unavailable dependencies, refreshed credentials and post-commit disclosure-denial recovery before live exposure.
 
@@ -559,19 +577,23 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-09 — Refunds and financial cancellation
 
-**State:** Pending implementation and policy review. **Evidence:** [payment contract][payment-api]; LED-03 and PAY-14 dependencies.
+**State:** Isolated foundation implemented; final policy/live integration and delivery gates remain pending. **Evidence:** [payment contract][payment-api]; LED-03 and PAY-14 dependencies.
 
 - [ ] Agree refundable amounts, authorities and lifecycle rules, including independent holds and already released/paid funds.
 - [ ] Implement authorized, idempotent refunds/cancellation with provider reconciliation and atomic accounting/outbox changes.
 - [ ] Test partial/full reversal, conflicting retries, concurrent release/refund and rollback; expose safe statuses to Member 1.
 
+- [x] PAY-09.F1 isolated foundation: funded-unreleased partial/full reservations, duplicate/over-refund fencing, append-only balanced reversal journals and verified-observation recovery. See current milestone and Payment contract.
+
 ### PAY-10 — Worker withdrawals and payout history
 
-**State:** Pending implementation and policy review. **Evidence:** [current payout simulator][pay-payout]; PAY-06, PAY-08 and LED-03 dependencies.
+**State:** Isolated foundation implemented; final policy/live integration and delivery gates remain pending. **Evidence:** [current payout simulator][pay-payout]; PAY-06, PAY-08 and LED-03 dependencies.
 
 - [ ] Implement worker-authorized withdrawal requests against actual eligible balances and independently owned restrictions.
 - [ ] Provide authorized paginated payout/withdrawal history with pending, failed and uncertain outcomes.
 - [ ] Test over-withdrawal, concurrent requests, duplicate identity, cross-worker access and provider recovery.
+
+- [x] PAY-10.F1 isolated foundation: exact-worker eligible balance, atomic withdrawal reservations, scoped history, terminal reconciliation and conservative unknown-outcome recovery. See current milestone and Payment contract.
 
 ### PAY-11 — Receipts and invoices
 
@@ -672,11 +694,13 @@ Dependencies/ownership: Member 3 owns financial records; Member 2 supplies autho
 
 ### LED-03 — Settlement, refunds and reversal accounting
 
-**State:** Pending implementation and policy review. **Evidence:** [current ledger][ledger], [payment contract][payment-api]; PAY-08–10 and PAY-14 dependencies.
+**State:** Isolated refund/withdrawal journal foundation implemented; actual provider settlement and policy/live acceptance remain pending. **Evidence:** [current ledger][ledger], [payment contract][payment-api]; PAY-08–10 and PAY-14 dependencies.
 
 - [ ] Define immutable entries and reconciliation for actual settlement, refunds, reversals and withdrawals.
 - [ ] Preserve original journals; link compensating entries to the exact operation/provider reference.
 - [ ] Verify conservation, concurrent reversal/release, repeat reconciliation and failure rollback.
+
+- [x] LED-03.F1: preserve original journals and record exact-operation balanced reservation/settlement/restoration pairs with deferred consistency and append-only protections; verify rollback and reconciliation in Payment tests.
 
 ### LED-04 — Authoritative job/assignment/party/transaction linkage
 
@@ -1208,8 +1232,8 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | PAY-06 | F | F | F | P | P | F | F |
 | PAY-07 | F | F | F | P | P | F | F |
 | PAY-08 | F | F | F | P | P | F | P |
-| PAY-09 | P | P | P | P | P | P | P |
-| PAY-10 | P | P | P | P | P | P | P |
+| PAY-09 | F | F | F | P | P | P | P |
+| PAY-10 | F | F | F | P | P | P | P |
 | PAY-11 | P | P | P | P | P | P | P |
 | PAY-12 | P | P | P | P | P | P | P |
 | PAY-13 | P | P | P | P | P | P | P |
@@ -1218,7 +1242,7 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | COM-02 | V | V | V | NV | NV | V | V |
 | LED-01 | V | V | V | NV | NV | V | V |
 | LED-02 | V | V | V | NV | NV | V | V |
-| LED-03 | P | P | P | P | P | P | P |
+| LED-03 | F | F | F | P | P | P | P |
 | LED-04 | P | P | P | P | P | P | P |
 | LED-05 | P | P | P | P | P | P | P |
 | NOT-01 | V | V | V | NV | NV | V | V |

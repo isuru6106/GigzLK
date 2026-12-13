@@ -7,6 +7,32 @@ work queue**. It contains stable IDs, actionable scope, dependencies, ordered
 priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
+## December 12: exact completion binding and refund/withdrawal foundations
+
+Branch `feat/payment-completion-binding-and-payouts` starts at fetched origin/main
+`5094c99`; root checkout, its pending tracker edits, stashes and other worktrees
+are preserved. PAY-06.F2 replaces assignment-only completion booleans with exact
+immutable Contract/submission/approval/worker binding and locked current authority
+checks. Legacy unbound approvals cannot authorize new releases. PAY-09.F1 and
+PAY-10.F1 add PostgreSQL refund/withdrawal reservations, balanced append-only
+compensation journals, atomic state/outbox changes, conservative provider-proof
+reconciliation and bounded worker payout history. See the
+[Payment implementation contract](../../services/payment/COMPLETION-AND-MOVEMENTS.md)
+and [primary checklist](member3-remaining-tasks.md).
+
+Local verification: 109 unit, 47 HTTP, 110 PostgreSQL tests across five suites and
+one real Kafka publication case; legacy migration smoke, Prisma validation,
+typecheck, lint and build. Final affected rerun is recorded in the PR. These
+counts are verification evidence, not completion percentages or live acceptance.
+
+All new runtime authority/provider ports deny. No live transfer dispatcher,
+OnePay activation, business Gateway routing or credentials changed. Refunds are
+limited to funded-unreleased funds; post-release clawbacks, recognized commission
+reversals and residual partial release need reviewed policy. Members 2/3/4 retain
+live authority, freshness/mutation coordination, provider submission/recovery and
+retention decisions; Member 1 retains frontend/error-contract acceptance. Review,
+hosted CI, merge and root-main delivery remain pending until separately evidenced.
+
 ## December 12: merged-state tracker synchronization
 
 Verified against origin/main `1ccd788`: #305 merged at `e274f19`, #306 at

@@ -1,3 +1,8 @@
+import {
+  PaymentMutationAuthority,
+  exactEvidence,
+  sameEvidence,
+} from './completion-evidence';
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
@@ -8,7 +13,10 @@ import { isPaymentTransactionConflict } from './payment-transaction-conflict';
 
 @Injectable()
 export class PaymentReleaseService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly authority: PaymentMutationAuthority = new PaymentMutationAuthority(),
+  ) {}
 
   async release(paymentId: string, callerId: string, idempotencyKey: string) {
     const uuidPattern =
@@ -25,33 +33,40 @@ export class PaymentReleaseService {
       try {
         return await this.database.$transaction(
           async (tx) => {
-            const previous = await tx.releaseJournal.findUnique({
-              where: {
-                callerId_idempotencyKey: { callerId, idempotencyKey },
-              },
-              include: {
-                entries: { orderBy: { position: 'asc' } },
-              },
-            });
-
-            if (previous) {
-              if (previous.paymentId !== paymentId) {
-                throw new Error('Idempotency key belongs to another payment');
-              }
-
-              return previous;
-            }
-
+            await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['release', callerId, idempotencyKey])},0))::text`;
             await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE`;
             const payment = await tx.payment.findUnique({
               where: { id: paymentId },
               include: { ownedHolds: { where: { removedAt: null } } },
             });
-
-            if (!payment) {
-              throw new Error('Payment not found');
-            }
-
+            if (!payment) throw new Error('Payment not found');
+            const current = exactEvidence(
+              await this.authority.check(payment, callerId, 'RELEASE'),
+              payment.assignmentId,
+            );
+            const previous = await tx.releaseJournal.findUnique({
+              where: { callerId_idempotencyKey: { callerId, idempotencyKey } },
+              include: { entries: { orderBy: { position: 'asc' } } },
+            });
+            if (previous && previous.paymentId !== paymentId)
+              throw new Error('Idempotency key belongs to another payment');
+            const binding = await tx.paymentCompletionBinding.findUnique({
+              where: { paymentId },
+            });
+            if (
+              !binding ||
+              !sameEvidence(
+                current,
+                exactEvidence(binding.evidence, payment.assignmentId),
+              )
+            )
+              throw new Error('Payment is not eligible for release');
+            if (previous) return previous;
+            const refunds = await tx.moneyMovement.count({
+              where: { paymentId, kind: 'REFUND', state: { not: 'FAILED' } },
+            });
+            if (refunds > 0)
+              throw new Error('Payment is not eligible for release');
             if (
               !payment.fundedAt ||
               !payment.approvedAt ||
@@ -140,6 +155,7 @@ export class PaymentReleaseService {
           },
           {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            timeout: 15000,
           },
         );
       } catch (error) {

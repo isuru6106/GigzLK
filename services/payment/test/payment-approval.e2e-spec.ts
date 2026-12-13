@@ -1,3 +1,5 @@
+import { evidenceFor } from './completion.fixture';
+import type { CompletionEvidence } from '../src/payments/completion-evidence';
 import {
   afterEach,
   beforeEach,
@@ -60,12 +62,16 @@ describe('Payment approval HTTP authorization', () => {
   };
 
   const assignments = {
+    authorizeCompletion: jest
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValue(true),
     canApprovePayment:
       jest.fn<(account: string, assignment: string) => Promise<boolean>>(),
   };
 
   const completion = {
-    isCompleted: jest.fn<(assignment: string) => Promise<boolean>>(),
+    lookupEvidence:
+      jest.fn<(assignment: string) => Promise<CompletionEvidence | null>>(),
   };
 
   const repository = {
@@ -80,6 +86,7 @@ describe('Payment approval HTTP authorization', () => {
           callerId: string,
           key: string,
           version: number,
+          lockedCheck: unknown,
         ) => Promise<Prisma.JsonValue>
       >(),
   };
@@ -87,7 +94,9 @@ describe('Payment approval HTTP authorization', () => {
   beforeEach(async () => {
     sessions.checkSession.mockReset().mockResolvedValue({ accountId });
     assignments.canApprovePayment.mockReset().mockResolvedValue(true);
-    completion.isCompleted.mockReset().mockResolvedValue(true);
+    completion.lookupEvidence
+      .mockReset()
+      .mockResolvedValue(evidenceFor(payment.assignmentId, accountId));
     repository.findById.mockReset().mockResolvedValue(payment);
     approvals.approve.mockReset().mockResolvedValue(response);
 
@@ -158,12 +167,15 @@ describe('Payment approval HTTP authorization', () => {
       accountId,
       payment.assignmentId,
     );
-    expect(completion.isCompleted).toHaveBeenCalledWith(payment.assignmentId);
+    expect(completion.lookupEvidence).toHaveBeenCalledWith(
+      payment.assignmentId,
+    );
     expect(approvals.approve).toHaveBeenCalledWith(
       payment.id,
       accountId,
       'approval-test-key',
       payment.version,
+      expect.any(Function),
     );
   });
 
@@ -205,7 +217,7 @@ describe('Payment approval HTTP authorization', () => {
 
     await approve().expect(404);
 
-    expect(completion.isCompleted).not.toHaveBeenCalled();
+    expect(completion.lookupEvidence).not.toHaveBeenCalled();
     expect(approvals.approve).not.toHaveBeenCalled();
   });
 
@@ -219,7 +231,7 @@ describe('Payment approval HTTP authorization', () => {
   });
 
   it('rejects approval when work is incomplete', async () => {
-    completion.isCompleted.mockResolvedValueOnce(false);
+    completion.lookupEvidence.mockResolvedValueOnce(null);
 
     await approve().expect(409);
 
@@ -238,7 +250,7 @@ describe('Payment approval HTTP authorization', () => {
     } else if (code === 'ASSIGNMENT_UNAVAILABLE') {
       assignments.canApprovePayment.mockRejectedValueOnce(error);
     } else {
-      completion.isCompleted.mockRejectedValueOnce(error);
+      completion.lookupEvidence.mockRejectedValueOnce(error);
     }
 
     await approve().expect(503).expect('Cache-Control', 'no-store');
@@ -284,8 +296,8 @@ describe('Payment approval HTTP authorization', () => {
 
     await approve().expect(404);
 
-    expect(sessions.checkSession).toHaveBeenCalledTimes(2);
-    expect(assignments.canApprovePayment).toHaveBeenCalledTimes(2);
+    expect(sessions.checkSession).toHaveBeenCalledTimes(3);
+    expect(assignments.canApprovePayment).toHaveBeenCalledTimes(3);
     expect(approvals.approve).toHaveBeenCalledTimes(1);
   });
 });

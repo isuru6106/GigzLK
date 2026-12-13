@@ -223,3 +223,58 @@ model SimulatedPayoutRequest {
   @@unique([callerId, idempotencyKey])
   @@index([paymentId])
 }
+
+// No invented completion or worker binding is backfilled for legacy approvals.
+model PaymentCompletionBinding {
+  paymentId       String   @id @db.Uuid
+  evidence        Json
+  workerAccountId String   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum MoneyMovementKind {
+  REFUND
+  WITHDRAWAL
+}
+
+enum MoneyMovementState {
+  REQUESTED
+  PROCESSING
+  PAID
+  FAILED
+}
+
+model MoneyMovement {
+  id                String             @id @default(uuid()) @db.Uuid
+  ownerScope        String             @db.VarChar(200)
+  operationId       String             @db.Uuid
+  kind              MoneyMovementKind
+  paymentId         String?            @db.Uuid
+  workerAccountId   String?            @db.Uuid
+  amountMinor       BigInt
+  currency          Currency           @default(LKR)
+  state             MoneyMovementState @default(REQUESTED)
+  providerReference String?            @unique @db.VarChar(128)
+  version           Int                @default(0)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@unique([ownerScope, operationId])
+  @@index([workerAccountId, createdAt, id])
+  @@index([paymentId, state])
+}
+
+// Immutable balanced journal pair, separate from the protected release journal.
+model MovementJournal {
+  id            String   @id @default(uuid()) @db.Uuid
+  movementId    String   @db.Uuid
+  phase         String   @db.VarChar(16)
+  debitAccount  String   @db.VarChar(32)
+  creditAccount String   @db.VarChar(32)
+  debitMinor    BigInt
+  creditMinor   BigInt
+  currency      Currency @default(LKR)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([movementId, phase])
+}

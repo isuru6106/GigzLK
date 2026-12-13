@@ -4,6 +4,11 @@ import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Response } from 'express';
 
 const safeErrors: Record<string, { status: number; message: string }> = {
+  SERVICE_AUTH_INVALID: {
+    status: 401,
+    message: 'Invalid service authentication',
+  },
+  SERVICE_ACCESS_DENIED: { status: 403, message: 'Service access denied' },
   INVALID_REQUEST: {
     status: 400,
     message: 'Invalid payment request',

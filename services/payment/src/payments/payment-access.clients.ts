@@ -1,3 +1,4 @@
+import type { CompletionEvidence } from './completion-evidence';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 export interface PaymentPrincipal {
@@ -29,6 +30,18 @@ export class PaymentAssignmentClient {
       }),
     );
   }
+  // Must establish exact accepted Contract revision, participant/action permission,
+  // cancellation/replacement eligibility and current worker/publisher binding.
+  authorizeCompletion(
+    _accountId: string,
+    _evidence: CompletionEvidence,
+  ): Promise<boolean> {
+    void _accountId;
+    void _evidence;
+    return Promise.reject(
+      new ServiceUnavailableException({ code: 'ASSIGNMENT_UNAVAILABLE' }),
+    );
+  }
   canApprovePayment(accountId: string, assignmentId: string): Promise<boolean> {
     void accountId;
     void assignmentId;
@@ -44,7 +57,7 @@ export class PaymentAssignmentClient {
 
 @Injectable()
 export class PaymentCompletionClient {
-  isCompleted(assignmentId: string): Promise<boolean> {
+  lookupEvidence(assignmentId: string): Promise<CompletionEvidence | null> {
     void assignmentId;
 
     return Promise.reject(
