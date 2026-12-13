@@ -32,3 +32,14 @@ PR #309, including its concurrency fix, is merged; do not repeat that work.
   no cleanup or session retirement is authorized by the merged outbox implementation.
 
 No source changes, activation or fresh test execution are part of this tracker sync.
+
+## Phase 2 Slice 1a follow-up (13 December 2026)
+
+Native Marketplace Auth/JWKS/User adapter composition is implemented in the current
+isolated increment; see [scope and exact dependencies](../deployment/member2-phase2-runtime-wiring-v1.md).
+Remaining: reviewed accepting policy and mutation/commit boundary (Members 2/3),
+BFF payload/context/continuity authority (Members 1/2), exact accepted-offer handoff
+and lifecycle/disclosure transports (Members 2/3), plus provisioning, aggregate
+budgets and protected restore review (Member 4 with service owners). User profile
+mutation authentication is not supplied by the new Marketplace-only factory.
+No normal/production provider, outbox control or Kafka registration is enabled.

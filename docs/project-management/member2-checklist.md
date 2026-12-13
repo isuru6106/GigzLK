@@ -654,3 +654,23 @@ Prior static clearance at bad09fe covered PR #295's reviewed correction scope on
 - DatabaseService owns the actual shared pg.Pool; explicit RecoveryDomainAttachmentFactory captures that pool and per-invocation independent lifecycle/budget/disclosure ports. Normal wiring remains default-denying.
 - Passed 879 unit / 86 HTTP / 83 PostgreSQL groups, production typecheck, maintained source/test ESLint (generated Prisma excluded), script syntax and whitespace. Broad lint found generated Prisma formatting; generated files untouched.
 - Remaining: Member 4 composes factory with persistent ticket/disclosure ports; Member 1 verifies BFF path and joint pool/deadline inventory. Authority/fault fixtures are synthetic. domainAttachmentReady=false; no activation or production provisioning.
+
+## Phase 2 Slice 1a — native runtime adapter increment (13 December 2026)
+
+- [x] Implement native Marketplace composition for real Auth JWKS/session-check
+  and User eligibility clients, separate audiences and immutable invocation bindings.
+- [x] Preserve independent local domain/restore authority: missing policy, malformed
+  configuration, production profile and asynchronous local checks fail closed.
+- [x] Add actual dependency readiness probes and real-controller/SQL composition
+  regressions, plus a dedicated isolated CI job. See the [bounded-scope evidence](../deployment/member2-phase2-runtime-wiring-v1.md).
+- [ ] Accept non-production configuration/domain policy and shared deadline/commit
+  boundaries. Synthetic authority in tests does not implement these decisions.
+- [ ] Complete the remaining Slice 1 Auth/User accepting authority, Contract handoff/
+  lifecycle lookups and reviewed Kafka composition. Default-deny gates remain.
+
+Adapter implementation, real transport verification, configuration review and
+production activation are distinct checkpoints. No deployment approval is asserted.
+- Verification at this increment: Auth 884 unit / 86 HTTP / 90 PostgreSQL groups;
+  new native composition 9 tests; User 3+9, Marketplace 55+9, Contract 15+9,
+  actual Kafka and separate role isolation passed. Combined transport uses owner
+  fixture connections and synthetic domain/restore policy, not reviewed live grants.

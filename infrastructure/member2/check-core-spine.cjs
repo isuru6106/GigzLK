@@ -221,6 +221,7 @@ async function main() {
       await nodeScript("marketplace", "test/service-assertion-auth.cjs", [
         "--test",
       ]);
+      await nodeScript("marketplace", "test/reviewed-runtime-integration.cjs", ["--test"]);
       for (const file of [
         "user-profile-integration.cjs",
         "offer-contract-integration.cjs",

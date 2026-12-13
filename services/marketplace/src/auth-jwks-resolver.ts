@@ -116,6 +116,11 @@ export class AuthJwksResolver implements MarketplaceAccessKeys {
     throw new Error('No usable Auth signing key');
   }
 
+  // Explicit probe: a cached signing key is not live dependency readiness.
+  async checkReadiness(): Promise<void> {
+    await this.refresh();
+  }
+
   private async refresh(): Promise<void> {
     const started = performance.now();
     const response = await fetch(this.endpoint, {

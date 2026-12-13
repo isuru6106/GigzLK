@@ -32,6 +32,7 @@ class RuntimeModule {}
 
 export type MarketplaceRuntimeComposition = Readonly<{
   assertCurrent(): void;
+  checkDependencies?(): Promise<void>;
   create(pool: Pool): Omit<Parameters<typeof MarketplaceHttpModule.withOptions>[0], 'pool'> & {
     requireSession(principal: VerifiedMarketplaceAccess, accessToken: string): Promise<void>;
   };
@@ -75,7 +76,7 @@ export async function createMarketplaceApp(config: ReturnType<typeof runtimeConf
         { provide: readiness, useValue: async () => {
           if (enabled) current(); await checkSchema(pool, plan);
           if (enabled) {
-            current(); const row=(await pool.query('SELECT enabled,retained_record_limit,(SELECT count(*) FROM marketplace_event_outbox) AS retained FROM marketplace_event_control WHERE id=true')).rows[0];
+            await composition?.checkDependencies?.(); current(); const row=(await pool.query('SELECT enabled,retained_record_limit,(SELECT count(*) FROM marketplace_event_outbox) AS retained FROM marketplace_event_control WHERE id=true')).rows[0];
             if(!row?.enabled || !row.retained_record_limit || BigInt(row.retained)>=BigInt(row.retained_record_limit)) throw new Error('Event custody unavailable');
           }
         } },
