@@ -33,25 +33,42 @@ test(
       child = spawn(process.execPath, ["dist/main.js"], {
         env: {
           ...process.env,
+          NODE_ENV: "test",
           DATABASE_URL: url.href,
           PORT: String(port),
           HOST: "127.0.0.1",
           CHAT_REDIS_URL: process.env.CHAT_TEST_REDIS_URL,
           CHAT_SOCKET_ORIGINS: "https://fixture.example.invalid",
         },
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
         windowsHide: true,
       });
       const base = "http://127.0.0.1:" + port;
-      let live;
-      for (let i = 0; i < 80; i++) {
-        try {
-          live = await fetch(base + "/health/live");
-          if (live.ok) break;
-        } catch {}
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      assert.equal(live?.status, 200);
+      await new Promise((resolve, reject) => {
+        // Leave the rest of the existing 20s test budget for HTTP/socket checks.
+        // Cold module loading has no eight-second polling deadline of its own.
+        const timer = setTimeout(
+          () => finish(new Error("Chat did not report listening within 15s")),
+          15000,
+        );
+        function finish(error) {
+          clearTimeout(timer);
+          child.off("message", ready);
+          child.off("error", failed);
+          child.off("exit", exited);
+          if (error) reject(error);
+          else resolve();
+        }
+        function ready(message) {
+          if (message?.type === "CHAT_LISTENING") finish();
+        }
+        function failed() { finish(new Error("Chat process failed to start")); }
+        function exited() { finish(new Error("Chat exited before listening")); }
+        child.on("message", ready);
+        child.once("error", failed);
+        child.once("exit", exited);
+      });
+      assert.equal((await fetch(base + "/health/live")).status, 200);
       assert.equal((await fetch(base + "/health/ready")).status, 200);
       const denied = await fetch(base + "/internal/v1/chat/conversations", {
         method: "POST",

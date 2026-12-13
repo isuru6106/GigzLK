@@ -4,6 +4,11 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpHeaders;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -16,6 +21,10 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +36,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static lk.gigzlk.operations.authority.AuthorityClientException.Kind.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class AuthorityClientsTests {
     static KeyPair keys;
@@ -214,12 +225,38 @@ class AuthorityClientsTests {
         chunked = true; responseBody.set(" ".repeat(8193));
         try (var client = auth()) { failure(AUTH_UNAVAILABLE, () -> client.check(USER_TOKEN)); }
     }
-    @Test void responseBodyHasTheSameBoundedDeadlineAsHeaders() {
-        chunked = true; delayBody = 1000;
-        try (var client = auth(Duration.ofMillis(200))) {
-            assertTimeout(Duration.ofSeconds(2), () -> failure(AUTH_UNAVAILABLE, () -> client.check(USER_TOKEN)));
+    @Test void responseBodyHasTheSameBoundedDeadlineAsHeaders() throws Exception {
+        // No RSA/JIT/network scheduling or sleep races: headers and a partial body
+        // arrive, but body completion is withheld past the exact transport budget.
+        var transport = mock(HttpClient.class);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<HttpResponse<byte[]>> response = mock(CompletableFuture.class);
+        var pendingBody = new AtomicReference<java.util.concurrent.CompletionStage<byte[]>>();
+        when(transport.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any()))
+            .thenAnswer(invocation -> {
+                HttpRequest request = invocation.getArgument(0);
+                assertEquals(Duration.ofMillis(200), request.timeout().orElseThrow());
+                HttpResponse.BodyHandler<byte[]> handler = invocation.getArgument(1);
+                var info = mock(HttpResponse.ResponseInfo.class);
+                when(info.headers()).thenReturn(HttpHeaders.of(java.util.Map.of(
+                    "Content-Type", List.of("application/json"), "Cache-Control", List.of("no-store")), (a, b) -> true));
+                var subscriber = handler.apply(info);
+                subscriber.onSubscribe(mock(Flow.Subscription.class));
+                subscriber.onNext(List.of(ByteBuffer.wrap("{".getBytes(StandardCharsets.UTF_8))));
+                pendingBody.set(subscriber.getBody());
+                assertFalse(pendingBody.get().toCompletableFuture().isDone());
+                return response;
+            });
+        when(response.get(200, TimeUnit.MILLISECONDS)).thenThrow(new TimeoutException("synthetic withheld body"));
+        try (var http = new AuthorityHttp(Duration.ofMillis(200), transport)) {
+            assertThrows(TimeoutException.class, () -> http.send(endpoint("/"), "synthetic-proof", null));
+            assertNotNull(pendingBody.get());
+            assertFalse(pendingBody.get().toCompletableFuture().isDone());
+            verify(response).get(200, TimeUnit.MILLISECONDS);
+            verify(response).cancel(true);
+            verify(transport, times(1)).sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<byte[]>>any());
         }
-        assertEquals(1, requests.get());
+        verify(transport).shutdownNow();
     }
     @Test void slowHeadersFailWithoutApplicationRetry() {
         delayHeaders = 1000;
