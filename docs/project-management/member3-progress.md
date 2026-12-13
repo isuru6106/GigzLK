@@ -1,13 +1,12 @@
 # Member 3 progress and evidence record
 
-Updated December 13, 2026. Current tracking scope: **Chat, Operations and Reviews**,
-as explicitly directed by the owner. The [primary checklist](member3-remaining-tasks.md)
+Updated December 14, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
 ## Verified repository checkpoint
 
-Baseline `eab3452e8012ecad09129cc91974a4db00e61957` includes merged
+Audited origin/main `ee436a4fcceb22dcc4bfe5073035213a711d8b36` includes merged
 [#324](https://github.com/isuru6106/GigzLK/pull/324),
 [#325](https://github.com/isuru6106/GigzLK/pull/325),
 [#326](https://github.com/isuru6106/GigzLK/pull/326) and
@@ -17,6 +16,11 @@ reconciliation. Other services' successful jobs are not Member 3 delivery credit
 No application tests were rerun for this documentation cleanup.
 
 ## Evidence by service
+
+**Payment/PayHere/Ledger:** Internal protected accounting, commission, exact locked completion evidence, independently owned holds, refund reversals and worker withdrawal reservations/history are implemented as isolated foundations. [Movement contract](../../services/payment/COMPLETION-AND-MOVEMENTS.md). #326 replaces executable OnePay with [PayHere sandbox checkout/IPN](../../services/payment/PAYHERE.md); historical OnePay custody is preserved. [Successful Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266) supports implementation, not actual provider acceptance. Sandbox receipts never establish live funding. Provider reconciliation/transfer dispatch, live authority and PayHere Live/HTTPS activation remain open.
+
+**Notification:** Verification worker retry/recovery, durable held event intake and recipient inbox read/mark-read persistence are implemented. [Service evidence and limitations](../../services/notification/README.md), [Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436502). Actual business Kafka consumption, approved recipient authority and real provider delivery remain pending. Durable acceptance is not recipient delivery.
+
 
 **Chat:** PostgreSQL conversations/messages and retry/history persistence, guarded
 Socket.IO/Redis multi-node transport, foreign-party/principal/resource isolation
@@ -54,14 +58,13 @@ The 31 test cases are evidence for existing milestones, not 31 completion items.
 ## Remaining delivery boundary
 
 Phase 3 covers measured VPS JVM/container/port/proxy/Redis controls and actual
-runtime authority, lifecycle, policy and recovery acceptance for these three
+runtime authority, lifecycle, policy and recovery acceptance for these five
 services. Outstanding agreed service capabilities remain within their respective
-Phase 3 acceptance criteria rather than being silently discarded. Phase 4 covers
+Phase 3 acceptance criteria rather than being silently discarded. Member 1 frontend handoff covers
 connected Chat, Operations and Reviews product UIs with Member 1. Every remaining
 checkbox and its stable ID lives only in the [primary checklist](member3-remaining-tasks.md).
 
-Payment/Notification owners provide financial-status/completion/event/reminder
-handoffs; their implementations and test totals are excluded from this scope.
+Member 3 owns Payment and Notification implementation as well as their financial-status, completion, event and reminder handoffs.
 Member 4 owns Dispute; only an authorized Operations evidence/status dependency
 remains. Its backend suites, production policy and Admin resolution panel are not
 Member 3 milestones. Auth/Contract and platform owners retain their own authority
@@ -70,7 +73,7 @@ and deployment responsibilities. No external service implementation is counted.
 ## Documentation cleanup and maintenance
 
 [PR #329](https://github.com/isuru6106/GigzLK/pull/329) consolidates duplicated
-historical rows into one Phase 1-4 structure and removes legacy out-of-scope task
+historical rows into one backend Phase 1-3 structure and removes legacy out-of-scope task
 inventories. Earlier records remain available in Git history. The delivery-plan
 and unsent team-message files now point to this primary queue instead of repeating
 old dates, service ownership or implementation totals.

@@ -1,47 +1,56 @@
 # Member 3 milestone checklist
 
-Updated December 13, 2026. Current scope, per the owner's instruction:
-**Chat, Operations and Reviews only.** This is the single Member 3 work queue;
+Updated December 14, 2026. Exact backend ownership:
+**Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
-**Summary: 13 completed milestones / 22 unique milestones; 9 remaining.**
-Each stable ID below occurs once. Test cases, migrations, PRs, CI jobs, evidence
-links and cross-service dependencies are not additional milestones. This is an
-unweighted milestone count, not a percentage of engineering effort or live delivery.
+**Summary: 24 completed / 37 unique backend deliverables.**
 
-| Phase | Completed | Remaining | Total |
-| --- | ---: | ---: | ---: |
-| 1 - isolated service foundations | 7 | 0 | 7 |
-| 2 - verified isolation and safety boundaries | 6 | 0 | 6 |
-| 3 - VPS and approved runtime activation | 0 | 6 | 6 |
-| 4 - connected frontend UI | 0 | 3 | 3 |
-| **Total** | **13** | **9** | **22** |
+Each stable ID occurs once. The percentage is checked deliverables divided by all listed deliverables, equally weighted; it is not engineering effort or end-to-end production readiness. Tests, PRs, CI, documentation and external dependencies are evidence, not extra items. Checked Phase 1/2 foundations do not complete unchecked live acceptance.
 
-| Service | Completed | Remaining | Total |
-| --- | ---: | ---: | ---: |
-| Chat | 4 | 3 | 7 |
-| Operations | 7 | 3 | 10 |
-| Reviews | 2 | 3 | 5 |
+| Service | Completed | Remaining | Total | Checklist completion |
+| --- | ---: | ---: | ---: | ---: |
+| Payment/PayHere/Ledger | 7 | 4 | 11 | 63.6% |
+| Notification | 4 | 3 | 7 | 57.1% |
+| Chat | 4 | 2 | 6 | 66.7% |
+| Operations | 7 | 2 | 9 | 77.8% |
+| Reviews | 2 | 2 | 4 | 50.0% |
+| **Total** | **24** | **13** | **37** | **64.9%** |
 
 ## Current milestone and evidence boundary
 
 Documentation cleanup on `docs/update-member3-checklist`, updating
 [PR #329](https://github.com/isuru6106/GigzLK/pull/329). Repository evidence baseline:
-`eab3452e8012ecad09129cc91974a4db00e61957`, including merged
+`ee436a4fcceb22dcc4bfe5073035213a711d8b36` (fetched origin/main), including merged
 [#324](https://github.com/isuru6106/GigzLK/pull/324),
 [#325](https://github.com/isuru6106/GigzLK/pull/325),
 [#326](https://github.com/isuru6106/GigzLK/pull/326) and
 [#327](https://github.com/isuru6106/GigzLK/pull/327).
-Only relevant Chat/Operations/Reviews evidence contributes below. Other members'
+Only evidence for the five owned backend services contributes below. Their source trees are unchanged between #327 and this audit baseline. Other members'
 merged work is not Member 3 implementation credit. Application tests were not
 rerun for this documentation-only cleanup; linked results retain their actual scope.
 
 Completed Phase 1/2 items mean isolated implementation or tested denial/privacy
 boundaries. They do not mean accepted live identities, production policy, enabled
-business dispatch or delivered frontend. Phase 3/4 remain open. Existing default-deny
+business dispatch or delivered frontend. Phase 3 remains open; frontend delivery is not counted. Existing default-deny
 controls must remain until separately reviewed implementation and acceptance.
 
 ## Phase 1 - completed isolated service foundations
+
+### Payment/PayHere/Ledger
+
+- [x] P1-PAY-01 - Protected-funds ledger and commission calculation: balanced release entries, integer rounding and immutable accounting are implemented. This is internal accounting, not a claim of legally regulated escrow. [Commission](../../services/payment/src/payments/commission.ts), [accounting contract](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
+- [x] P1-PAY-02 - Exact completion binding and locked approval/release: persist assignment/accepted Contract revision/submission revision/approval actor and time; recheck authority after locks. [Contract and PostgreSQL verification](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
+- [x] P1-PAY-03 - Independently owned holds: placement/removal retries, immutable bindings, multiple restrictions and release serialization are implemented; removal never grants release. [Payment service](../../services/payment/src/payments), [Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266).
+- [x] P1-PAY-04 - Refund reservations and balanced append-only reversal journals prevent over-refund and serialize against release; terminal recovery is persisted. [Movement implementation](../../services/payment/src/payments/money-movements.ts), [limits and tests](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
+- [x] P1-PAY-05 - Worker withdrawal reservations, bounded worker payout history and terminal restoration prevent overdraft; uncertain outcomes retain custody. Provider transfers remain disabled. [Movement contract](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
+- [x] P1-PAY-06 - PayHere sandbox checkout hash, durable attempt/order custody and notify_url IPN adapter with atomic sandbox receipts/journals are implemented. Executable OnePay integration is retired; historical evidence remains preserved. [PayHere contract](../../services/payment/PAYHERE.md), [adapter](../../services/payment/src/payhere/collection-http.ts), [#326](https://github.com/isuru6106/GigzLK/pull/326).
+
+### Notification
+
+- [x] P1-NOT-01 - Verification notification worker persists encrypted acceptance, leases, retry/uncertain-outcome recovery and retention boundaries. [Worker process regression](../../services/notification/test/worker-process-smoke.cjs), [service](../../services/notification/README.md). Real email delivery is not enabled.
+- [x] P1-NOT-02 - Durable event intake deduplication, held work and conflict quarantine survive process restart; acknowledgement follows durable acceptance. [Inbox persistence](../../services/notification/test/notification-inbox.integration-spec.ts), [restart regression](../../services/notification/test/notification-inbox-process-smoke.cjs). This is not a live Kafka offset implementation.
+- [x] P1-NOT-03 - Recipient inbox persistence and strict read/mark-read transports enforce scoped principal and operation bindings. [Persistence regression](../../services/notification/test/recipient-inbox.integration-spec.ts), [HTTP regression](../../services/notification/test/recipient-inbox.e2e-spec.ts).
 
 ### Chat
 
@@ -67,6 +76,14 @@ not counted again as separate build, migration or testing milestones.
 
 ## Phase 2 - completed isolation and safety verification
 
+### Payment/PayHere/Ledger
+
+- [x] P2-PAY-01 - Idempotency conflicts, tampered callback fields, duplicate receipts, chargeback/reversal ordering, rollback and default-deny runtime behavior have regression verification. Sandbox journals never fund real Payment rows. [PayHere implementation and limitations](../../services/payment/PAYHERE.md), [successful #326 CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266). PayHere payment_id/environment are not authenticated by its documented checksum; no stronger guarantee is claimed.
+
+### Notification
+
+- [x] P2-NOT-01 - Candidate membership facts do not grant recipient/delivery permission; runtime/dispatch defaults deny and worker recovery is isolated. [Membership binding](../../services/notification/src/candidate-membership-context.ts), [candidate regression harness](../../infrastructure/member3/contract-read-consumers.cjs), [Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436502).
+
 ### Chat
 
 - [x] P2-CHT-01 - Foreign/non-party accounts, changed principals, wrong assignment/revision and substituted participant bindings are rejected; candidate membership supplies context rather than room/message permission. [Membership client](../../services/chat/src/candidate-membership-context.ts), [consumer regression harness](../../infrastructure/member3/contract-read-consumers.cjs), [#324 candidate CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436509).
@@ -82,7 +99,20 @@ not counted again as separate build, migration or testing milestones.
 
 - [x] P2-REV-01 - Private review/PRIVATE_ML_APPROVED disclosure remains denied without accepted policy; completion projections reject extra private fields. [Boundary tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/ReviewsRuntimeBoundaryTests.java), [projection tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/CandidateCompletionProjectionTests.java), [verification](https://github.com/isuru6106/GigzLK/actions/runs/49105436416). This completes denial/privacy verification, not accepted ratings, eligibility, moderation, public disclosure or ML authorization.
 
-## Phase 3 - remaining VPS and production activation
+## Phase 3 - remaining implementation, VPS and production acceptance
+
+### Payment/PayHere/Ledger
+
+- [ ] P3-PAY-01 - Complete approved sandbox merchant/domain registration and actual provider interoperability tests, then separately approve PayHere Live credentials and HTTPS notify_url/return/cancel activation. Verify signature, acknowledgement/retry/order constraints and safe key/config changes; never put secrets in this tracker. Local adapter tests do not establish provider acceptance.
+- [ ] P3-PAY-02 - Implement reviewed authoritative provider reconciliation and refund/payout dispatch with beneficiary ownership, limits/fees, durable lookup, original-operation custody and no-transfer failure proof. Missing lookup must not cause a new transfer. Agree post-release clawbacks, recognized commission reversals and residual-release policy before implementing those paths.
+- [ ] P3-PAY-03 - Ratify exact completion/Contract bindings, current actor/service/action authority, freshness/revocation and mutation coordination; implement live adapters and joint lock-wait/denial/recovery tests before financial activation.
+- [ ] P3-PAY-04 - Verify private container/port/database isolation, resource budgets, migrations, ledger backup/restore, monitoring and disabled-by-default outbox recovery on the target VPS with Member 4.
+
+### Notification
+
+- [ ] P3-NOT-01 - Ratify event vocabulary/envelope/topic access/retention, producer ownership, canonical fingerprint, bootstrap/version-gap and suppression accounting; implement actual Kafka custody/offset/replay integration and joint recovery tests.
+- [ ] P3-NOT-02 - Implement approved recipient/template authority and actual delivery provider integration, retry limits, uncertain-outcome reconciliation, reminder lookup/cancellation and key rotation. Durable acceptance alone is not recipient delivery.
+- [ ] P3-NOT-03 - Verify private port/container/database isolation, worker resource limits, secure provider configuration, monitoring and restart/backup recovery on the VPS; activate only approved inbox/consumer/worker profiles.
 
 ### Chat
 
@@ -99,38 +129,28 @@ not counted again as separate build, migration or testing milestones.
 - [ ] P3-REV-01 - Set measured VPS JVM `-Xmx`/container memory limits and verify separate ports/container/network/database ownership, probes, migrations and outage recovery on the target host.
 - [ ] P3-REV-02 - Ratify and implement completion eligibility/reference mapping, reviewer/reviewee direction, rating/text/duplicate/edit/moderation/visibility and current authority. Resolve reputation/badge formulas and correction rules; PRIVATE_ML_APPROVED disclosure needs its own reviewed grant. Complete joint policy/privacy/recovery tests before production activation.
 
-## Phase 4 - remaining connected frontend UI
+## External dependencies and UI handoff - excluded from implementation totals
 
-### Chat
+- Member 1 owns frontend/BFF screens for payments, inbox, Chat, scheduling/attendance/completion and Reviews; agree API schemas, authorization/error mapping and recovery UX. No UI checkbox is counted here.
+- Member 2 owns Auth/User/Marketplace/Contract, caller registration, current session/assignment/participant facts and exact completion/replacement contracts. Successful lookup is not action permission.
+- Member 4 owns Dispute implementation and platform/VPS/proxy infrastructure. Coordinate independently owned Payment restrictions, authorized evidence and Notification handoffs without counting their implementation here.
+- PayHere merchant onboarding and provider evidence require the account owner; secrets remain private. Reviews policy ratification and PRIVATE_ML_APPROVED grants remain joint decisions.
 
-- [ ] P4-CHT-01 - With Member 1, deliver the real-time Chat drawer/page using reviewed BFF/session/room authority, history/reconnect and accessible failure/recovery states; verify account isolation and the agreed attachment/read/typing/moderation experience. Existing backend transports and the isolated browser demo are not product UI acceptance.
+## Ordered next priorities
 
-### Operations
-
-- [ ] P4-OPS-01 - With Member 1, deliver schedule/calendar and attendance UI plus the agreed submission/approval/replacement/reminder flows; verify worker/publisher permissions, evidence inputs, concealed errors and pending/recovery behavior end to end.
-
-### Reviews
-
-- [ ] P4-REV-01 - With Member 1, deliver eligible review submission/display and agreed moderation/reputation presentation only after accepted Phase 3 policy; verify reviewer/reviewee isolation, duplicate behavior, private disclosure and accessible errors. No public/private content switch is implied by UI completion.
-
-## Cross-service dependencies - not Member 3 implementation tasks or counts
-
-- Frontend/BFF owner: connect the three product UIs to reviewed current-session/error/recovery contracts.
-- Auth/Contract owner: supply dedicated caller registrations, exact assignment/completion/party bindings and current action/lifecycle authority; a lookup supplies context only.
-- Payment owner (outside this scope): accept exact Operations completion evidence and return agreed financial status; Member 3 does not implement funding, ledger, commission, refunds or payouts here.
-- Notification owner (outside this scope): accept agreed Chat/Operations events and reminder/recipient handoffs; Member 3 does not implement inbox, email/push delivery or consumer dispatch here.
-- Dispute owner (Member 4): agree authorized Operations evidence/status handoff where required; dispute persistence/security/production policy and Admin resolution UI are not Member 3 tasks.
-- Platform owner: approve VPS/proxy/container/Redis configuration and service trust; no shared service is activated by checking a documentation item.
+1. P3-PAY-01: establish provider sandbox evidence before requesting Live activation; never treat sandbox receipts as live funding.
+2. P3-OPS-02 and P3-PAY-03: ratify exact authority/completion/replacement boundaries with Member 2. Independent documentation and adapter tests may proceed without enabling dispatch.
+3. P3-NOT-01/P3-NOT-02: finish event, recipient and provider recovery contracts.
+4. Complete the five services' target-environment isolation checks with Member 4, Chat proxy verification and Reviews policy sign-off before activation.
 
 ## Delivery and maintenance rule
 
 For each implementation milestone, require its implementation, meaningful tests,
 service documentation, independent review/required CI, merged PR and authorized
 local-main update. Record those as evidence under that same ID, not extra counted
-checkboxes. Phase 1/2 results above are verified isolated foundations; Phase 3/4
+checkboxes. Phase 1/2 results above are verified isolated foundations; Phase 3
 acceptance stays unchecked. This documentation PR is not a production acceptance.
 
 Update this checklist in every relevant feature PR, attach exact evidence and
 select the next unblocked ID after delivery. No other tracker owns a competing
-count. Historical full-scope Payment/Notification/Dispute implementation records
-remain available through Git history, not in the current Member 3 task inventory.
+count. Preserve prior evidence through Git history. This five-service backend queue supersedes the earlier three-service interpretation; Dispute and frontend implementation are excluded.

@@ -1,27 +1,11 @@
 # Member 3 delivery priorities
 
-Updated December 13, 2026. Scope: **Chat, Operations and Reviews**. Project target:
-December 20, 2026. The [primary milestone checklist](member3-remaining-tasks.md)
-contains the only task IDs, checkboxes and completion counts; this plan supplies
-ordering, not another inventory or permission to reduce the original scope.
+Updated December 14, 2026. Backend ownership: Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews. Project target: December 20, 2026.
 
-Phase 1/2 isolated foundations and safety checks are recorded as complete with
-scoped evidence in the [progress record](member3-progress.md). Transport tests,
-private-policy denial and replacement denial do not establish live delivery.
+The [primary checklist](member3-remaining-tasks.md) is the only counted work queue. The [progress record](member3-progress.md) retains scoped evidence. Completed isolated foundations and verified denial boundaries are not production acceptance.
 
-Next, resolve each service's exact runtime identity/policy/recovery prerequisites
-with the authoritative owners. Coordinate Phase 3 VPS memory/port/container limits
-and Nginx WebSocket/private Redis verification with the platform owner. Keep the
-production and dispatch gates closed until that service's acceptance criteria pass.
+Follow the checklist's ordered next priorities: PayHere sandbox interoperability evidence, exact Operations/Payment authority and completion agreement, Notification event/recipient/provider contracts, then target-environment isolation and separately approved activation. Operations/Reviews need measured JVM limits; Chat needs Nginx WebSocket and private Redis verification. Missing credentials, grants or approved policy must preserve denial.
 
-Then complete Phase 4 connected Chat, schedule/attendance/completion and Reviews
-product UIs with Member 1. UI work may proceed against reviewed contracts, but
-synthetic fixtures must not be represented as current production authority.
+Member 1 owns product frontend screens; coordinate API/error/recovery handoffs without counting their UI implementation here. Member 2 owns authoritative Auth/Contract facts and registrations. Member 4 owns platform and Dispute implementation. Payment and Notification remain Member 3 services.
 
-Payment/Notification require only agreed financial/event/reminder handoffs here;
-Dispute is Member 4-owned, with an Operations evidence/status dependency only.
-Their implementation, deployment and UI tasks do not enter Member 3 totals.
-
-After delivery of an ID, attach implementation/test/documentation/review/CI/merge
-and authorized-main-update evidence to that same checklist row, then select the
-next unblocked ID. Do not add duplicate build, test or PR-count milestones.
+Update the primary checklist with implementation, meaningful test, documentation, review/CI, merge and local-main evidence under the existing deliverable ID; do not create duplicate task counts in this plan.
