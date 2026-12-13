@@ -28,6 +28,7 @@ class ScheduleReminderTests {
     @Autowired private ScheduleReschedulingService rescheduling;
     @Autowired private WorkScheduleRepository schedules;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ReminderHandoffPreparation preparation;
 
     private final List<UUID> created = new ArrayList<>();
 
@@ -38,6 +39,30 @@ class ScheduleReminderTests {
             jdbc.update("DELETE FROM schedule_cancellation_request WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM schedule_rescheduling_request WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM work_schedule WHERE id = ?", id);
+        }
+    }
+
+    @Test
+    void durableRecipientPreparationRetainsIdentityAcrossConcurrentRetries() throws Exception {
+        UUID id = schedule(Instant.now().plusSeconds(300).truncatedTo(java.time.temporal.ChronoUnit.MICROS), "UTC");
+        assertTrue(reminders.materialize(id));
+        var claim = reminders.claimDue(100, Duration.ofMinutes(1)).stream()
+                .filter(c -> c.candidate().scheduleId().equals(id)).findFirst().orElseThrow();
+        var recipient = UUID.randomUUID();
+        ReminderHandoffPreparation.Authority authority = (candidate, target, channel) -> {};
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<ReminderHandoffPreparation.Prepared> run =
+                    () -> preparation.prepare(claim,1800,recipient,"EMAIL",authority);
+            var a = workers.submit(run);var b = workers.submit(run);
+            assertEquals(a.get(5,TimeUnit.SECONDS),b.get(5,TimeUnit.SECONDS));
+            assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM schedule_reminder_handoff WHERE schedule_id=?",Integer.class,id));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> preparation.prepare(claim,1800,recipient,"EMAIL",(candidate,target,channel) -> {throw new org.springframework.security.access.AccessDeniedException("Fixture denied");}));
+            jdbc.update("UPDATE work_schedule SET version=version+1 WHERE id=?",id);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> preparation.prepare(claim,1800,recipient,"EMAIL",authority));
+        } finally {
+            jdbc.update("DELETE FROM schedule_reminder_handoff WHERE schedule_id=?",id);
         }
     }
 
