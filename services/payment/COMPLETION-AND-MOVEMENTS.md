@@ -101,7 +101,7 @@ restrictions, freshness coordination, provider submission/idempotency, bank
 beneficiary ownership, payout fees/limits, recovery custody and retention remain
 unapproved/unconfigured. `MoneyMovementAuthority` and `MoneyMovementRecovery`
 always deny in runtime; there is no enabled transfer dispatcher. Synthetic
-authority and provider observations exist only in tests. OnePay sandbox receipts
+authority and provider observations exist only in tests. PayHere sandbox receipts
 do not fund real Payment rows or authorize these movements.
 
 ## Mounted but denied HTTP schemas

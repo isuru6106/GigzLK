@@ -74,10 +74,10 @@ describe('Payment HTTP endpoints', () => {
       .expect({ status: 'UP', service: 'payment' });
   });
 
-  it('does not expose unreviewed OnePay checkout, callbacks, reconciliation or browser return mutations', async () => {
+  it('does not expose unreviewed PayHere checkout, callbacks, reconciliation or browser return mutations', async () => {
     for (const action of ['checkout', 'callback', 'reconcile', 'return']) {
       await request(server())
-        .post('/api/v1/payments/providers/onepay/' + action)
+        .post('/api/v1/payments/providers/payhere/' + action)
         .send({ status: 1, amount: '100.00' })
         .expect(404);
     }

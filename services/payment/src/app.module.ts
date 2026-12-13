@@ -8,9 +8,9 @@ import {
 import { PaymentMutationAuthority } from './payments/completion-evidence';
 import { Module } from '@nestjs/common';
 import {
-  OnePayCollectionController,
-  OnePayHttpFactory,
-} from './onepay/collection-http';
+  PayHereCollectionController,
+  PayHereHttpFactory,
+} from './payhere/collection-http';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -30,10 +30,7 @@ import { PaymentApprovalRepository } from './payments/payment-approval.repositor
 import { PaymentApprovalService } from './payments/payment-approval.service';
 import { PaymentHoldAuthority } from './payments/payment-hold.authority';
 import { PaymentHoldService } from './payments/payment-hold.service';
-import {
-  OnePayCollectionAuthority,
-  OnePayCallbackVerifier,
-} from './onepay/collection.ports';
+import { PayHereCollectionAuthority } from './payhere/collection.ports';
 
 @Module({
   imports: [],
@@ -41,7 +38,7 @@ import {
     AppController,
     HealthController,
     PaymentController,
-    OnePayCollectionController,
+    PayHereCollectionController,
     MoneyMovementsController,
   ],
   providers: [
@@ -59,9 +56,8 @@ import {
     PaymentReadService,
     PaymentHoldAuthority,
     PaymentHoldService,
-    OnePayCollectionAuthority,
-    OnePayCallbackVerifier,
-    OnePayHttpFactory,
+    PayHereCollectionAuthority,
+    PayHereHttpFactory,
     MoneyMovementAuthority,
     MoneyMovementRecovery,
     MoneyMovementService,
@@ -73,7 +69,7 @@ export class AppModule implements NestModule {
       .apply(PaymentNoStoreMiddleware)
       .forRoutes(
         PaymentController,
-        OnePayCollectionController,
+        PayHereCollectionController,
         MoneyMovementsController,
       );
   }

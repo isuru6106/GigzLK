@@ -126,20 +126,15 @@ its own unique schema and verifies existing true/false legacy holds unchanged.
 Do not run this against shared business data or roll back to boolean-only writers
 after owned holds exist. Coordinated cutover and live authority acceptance remain pending.
 
-## OnePay sandbox collection
+## PayHere Checkout and server-to-server notifications
 
-The isolated PAY-08.S1 adapter, recovery rules, configuration and outstanding
-provider gates are documented in [the collection contract](../../docs/api/onepay-sandbox-collection-v1.md).
-Business routes and callback authority remain disabled; sandbox evidence never
-funds a live Payment or authorizes release.
-
-## Deferred OnePay HTTP and sandbox journal
-
-The [deferred transport contract](../../docs/api/member3-deferred-transports-v1.md)
-adds checkout/lookup/reconcile/callback mounts behind unavailable authority and v3
-proof gates, plus an atomic balanced sandbox journal and half-up commission quote.
-This supersedes S1's unmounted-transport status. Sandbox evidence never funds a
-live Payment or recognizes commission revenue; PAY-08.S2 live acceptance is pending.
+The [PayHere collection contract](PAYHERE.md) replaces the executable historical
+provider adapter. Explicit non-production sandbox configuration and independent
+collection/callback registration are required; credentials/profile alone deny.
+The native callback uses form-urlencoded signed notifications. Browser return and
+cancel URLs never establish funding. Receipts, balanced sandbox journals and local
+events commit atomically; live Payment funding, settlement, release and payouts
+remain separate and denied. Existing historical provider reservations remain retained.
 
 ## Completion-bound approvals, refunds and withdrawals
 
