@@ -18,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class ScheduleReminderTests {
@@ -318,7 +319,7 @@ class ScheduleReminderTests {
         return jdbc.queryForObject("SELECT clock_timestamp()", java.time.OffsetDateTime.class).toInstant();
     }
     private UUID schedule(Instant start, String zone) {
-        UUID id = schedules.saveAndFlush(WorkSchedule.create(
+        UUID id = schedules.saveAndFlush(lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 "synthetic-" + UUID.randomUUID(), start, start.plusSeconds(3600), zone, start.minusSeconds(3600)
         )).getId();
         created.add(id);

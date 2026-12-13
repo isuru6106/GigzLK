@@ -19,7 +19,8 @@ public class WorkSchedule {
 
     public enum Status {
         SCHEDULED,
-        CANCELLED
+        CANCELLED,
+        RELEASED
     }
 
     @Id
@@ -27,6 +28,22 @@ public class WorkSchedule {
 
     @Column(name = "assignment_id", nullable = false, length = 200, updatable = false)
     private String assignmentId;
+
+    @Column(name = "worker_id", updatable = false)
+    private UUID workerId;
+
+    public UUID getWorkerId() {
+        return workerId;
+    }
+
+    public static WorkSchedule createBound(
+            String assignment, Instant start, Instant end,
+            String zone, Instant now, UUID worker
+    ) {
+        WorkSchedule result = create(assignment, start, end, zone, now);
+        result.workerId = Objects.requireNonNull(worker, "Verified worker required");
+        return result;
+    }
 
     @Column(name = "starts_at", nullable = false)
     private Instant startsAt;
@@ -55,7 +72,7 @@ public class WorkSchedule {
         // Required by JPA.
     }
 
-    public static WorkSchedule create(
+    private static WorkSchedule create(
             String assignmentId,
             Instant startsAt,
             Instant endsAt,
@@ -113,8 +130,8 @@ public class WorkSchedule {
     }
 
     void reschedule(Instant startsAt, Instant endsAt, String timeZone, Instant now) {
-        if (status == Status.CANCELLED) {
-            throw new IllegalStateException("Cancelled schedules cannot be rescheduled");
+        if (status != Status.SCHEDULED) {
+            throw new IllegalStateException("Inactive schedules cannot be rescheduled");
         }
         if (this.startsAt.equals(startsAt)
                 && this.endsAt.equals(endsAt)

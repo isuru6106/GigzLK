@@ -19,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class AttendanceHistoryTests {
@@ -135,10 +136,10 @@ class AttendanceHistoryTests {
 
         jdbc.update("""
                 WITH inserted AS (
-                    INSERT INTO work_schedule (
+                    INSERT INTO work_schedule (worker_id,
                         id, assignment_id, starts_at, ends_at, time_zone, status, created_at, updated_at
                     )
-                    SELECT gen_random_uuid(), ?, now(), now() + INTERVAL '1 hour', 'UTC', 'SCHEDULED', now(), now()
+                    SELECT gen_random_uuid(), gen_random_uuid(), ?, now(), now() + INTERVAL '1 hour', 'UTC', 'SCHEDULED', now(), now()
                     FROM generate_series(1, 101)
                     RETURNING id
                 )
@@ -159,10 +160,10 @@ class AttendanceHistoryTests {
     private UUID fixture(String assignmentId, String worker, Instant checkIn, Instant checkOut, String status) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO work_schedule (
+                INSERT INTO work_schedule (worker_id,
                     id, assignment_id, starts_at, ends_at, time_zone, status, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, 'Asia/Colombo', ?, now(), now())
+                VALUES (gen_random_uuid(),?, ?, ?, ?, 'Asia/Colombo', ?, now(), now())
                 """, id, assignmentId, Timestamp.from(UNTIL.plusSeconds(1)), Timestamp.from(UNTIL.plusSeconds(3600)),
                 status);
         jdbc.update("""

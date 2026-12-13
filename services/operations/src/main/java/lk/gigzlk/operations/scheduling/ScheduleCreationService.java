@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ScheduleCreationService {
 
+    private final ScheduleWorkerAuthority workers;
     private final WorkScheduleRepository schedules;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -23,8 +24,10 @@ public class ScheduleCreationService {
     public ScheduleCreationService(
             WorkScheduleRepository schedules,
             JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            ScheduleWorkerAuthority workers
     ) {
+        this.workers = workers;
         this.schedules = schedules;
         this.jdbc = jdbc;
 
@@ -130,14 +133,24 @@ UUID create(
         // Only a new creation must satisfy current creation prerequisites.
         authorizeNewCreation.run();
 
+        UUID worker = Objects.requireNonNull(workers.worker(command.assignmentId()));
+        WorkerIntervals.bindAssignment(jdbc, command.assignmentId(), worker);
+        revalidateAuthorization.run();
+        WorkerIntervals.lock(jdbc, worker);
+        revalidateAuthorization.run();
+        authorizeNewCreation.run();
+        if (!worker.equals(workers.worker(command.assignmentId()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Worker binding changed");
+        }
+        WorkerIntervals.requireAvailable(jdbc, worker, command.startsAt(), command.endsAt(), null);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
-        WorkSchedule schedule = WorkSchedule.create(
+        WorkSchedule schedule = WorkSchedule.createBound(
                 command.assignmentId(),
                 command.startsAt(),
                 command.endsAt(),
                 command.timeZone(),
-                now
+                now, worker
         );
 
         schedules.saveAndFlush(schedule);

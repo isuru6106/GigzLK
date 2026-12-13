@@ -20,6 +20,7 @@ import static lk.gigzlk.operations.attendance.AttendanceAction.CHECK_OUT;
 import static lk.gigzlk.operations.attendance.AttendanceOutboxWorker.Result.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class AttendanceOutboxPublicationTests {
@@ -142,9 +143,9 @@ class AttendanceOutboxPublicationTests {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 WITH inserted AS (
-                    INSERT INTO work_schedule (
+                    INSERT INTO work_schedule (worker_id,
                         id, assignment_id, starts_at, ends_at, time_zone, status, created_at, updated_at
-                    ) VALUES (?, ?, now(), now() + INTERVAL '1 hour', 'UTC', 'SCHEDULED', now(), now())
+                    ) VALUES (gen_random_uuid(),?, ?, now(), now() + INTERVAL '1 hour', 'UTC', 'SCHEDULED', now(), now())
                     RETURNING id
                 )
                 INSERT INTO schedule_attendance (schedule_id, worker_identity, checked_in_at, checked_out_at)

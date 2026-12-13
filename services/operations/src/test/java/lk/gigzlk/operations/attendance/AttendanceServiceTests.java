@@ -28,6 +28,7 @@ import static lk.gigzlk.operations.attendance.AttendanceAction.CHECK_IN;
 import static lk.gigzlk.operations.attendance.AttendanceAction.CHECK_OUT;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class AttendanceServiceTests {
@@ -45,7 +46,7 @@ class AttendanceServiceTests {
     @BeforeEach
     void createSchedule() {
         Instant start = Instant.parse("2026-12-03T03:00:00Z");
-        scheduleId = schedules.saveAndFlush(WorkSchedule.create(
+        scheduleId = schedules.saveAndFlush(lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 assignment, start, start.plusSeconds(3600), "Asia/Colombo", start
         )).getId();
     }

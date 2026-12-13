@@ -16,6 +16,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+@org.springframework.context.annotation.Import(lk.gigzlk.operations.scheduling.SyntheticSchedules.Configuration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -36,7 +37,7 @@ class WorkScheduleRepositoryTests {
         Instant start = Instant.parse("2026-12-02T03:30:00Z");
         Instant end = Instant.parse("2026-12-02T11:30:00Z");
 
-        WorkSchedule schedule = WorkSchedule.create(
+        WorkSchedule schedule = lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 "synthetic-assignment-001",
                 start,
                 end,
@@ -72,7 +73,7 @@ class WorkScheduleRepositoryTests {
         void rejectsAnUpdateFromAStaleCopy() {
         Instant now = Instant.parse("2026-12-01T09:00:00Z");
 
-        WorkSchedule original = WorkSchedule.create(
+        WorkSchedule original = lk.gigzlk.operations.scheduling.SyntheticSchedules.create(
                 "synthetic-concurrent-assignment",
                 Instant.parse("2026-12-02T03:30:00Z"),
                 Instant.parse("2026-12-02T11:30:00Z"),
@@ -110,11 +111,11 @@ class WorkScheduleRepositoryTests {
         DataIntegrityViolationException exception = assertThrows(
                 DataIntegrityViolationException.class,
                 () -> jdbcTemplate.update("""
-                        INSERT INTO work_schedule (
+                        INSERT INTO work_schedule (worker_id,
                             id, assignment_id, starts_at, ends_at,
                             time_zone, status, version, created_at, updated_at
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (gen_random_uuid(),?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         UUID.randomUUID(),
                         "synthetic-invalid-interval",

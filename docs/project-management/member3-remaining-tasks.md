@@ -13,7 +13,28 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — PAY-06.F2 / PAY-09.F1 / PAY-10.F1: completion binding and movements
+## Current milestone — SCH-06.F2 / EMR-03.F1 / EMR-04.F1: overlap and replacement
+
+Base fetched origin/main `6cddfc9` includes merged Payment PR #317. Isolated branch
+`feat/ops-overlap-prevention-and-emergency-replacement` preserves root checkout,
+stashes and all existing worktrees. [Implementation and live gates](../../services/operations/OVERLAP-AND-REPLACEMENT.md).
+
+- [x] SCH-06.F2: verified worker binding, immutable coordinated assignment ownership, shared half-open interval claims, database exclusion and locks across create/reschedule/cancel/replacement handoff.
+- [x] Revalidate current authorization and worker/source context after waits; allow adjacent ranges and exclude cancelled/released capacity; quarantine unknown-worker legacy active rows without fabricating identity.
+- [x] EMR-03.F1: local candidate-conflict enforcement and default-denying eligibility/incident/offer/handoff policy ports. Distance, incentives and live opt-in policy remain open.
+- [x] EMR-04.F1: durable urgent offer intents, original-ID Application receipt recovery, first-winner worker acceptance, capacity reservation, Contract-owned linked-assignment confirmation and conservative uncertain-outcome handling.
+- [x] Preserve original schedules, attendance, submissions, approvals, Chat membership and Payment history. No automatic transfer or funding action.
+- [x] Keep new HTTP paths behind existing denyAll and runtime authority/transport gates closed; document strict candidate schemas and member-owned dependencies.
+- [x] Local verification: full Maven verify passed 393 tests with zero failures/errors/skips; Java 21 main/test compilation and packaged build passed; legacy V13-to-V16 migration and git diff checks passed.
+- [ ] Required independent review and hosted CI accepted.
+- [ ] Implementation PR merged into main.
+- [ ] Local root main updated only when separately authorized; preserve its existing changes.
+- [ ] Members 2/3: approve incident evidence, lifecycle/eligibility, opt-in, Application offers, Contract receipts/submission/lookup, cancellation effects and mutation fencing.
+- [ ] Members 1/3/4: review UI/error/privacy, Crew/ML handoff, Notification recipients, broker contracts and live registrations before activation.
+
+Next: deliver/review this isolated milestone, then resolve the specific authority/transport/legacy-cutover gates before any live acceptance. No percentage is inferred from test counts.
+
+## Previous milestone — PAY-06.F2 / PAY-09.F1 / PAY-10.F1: completion binding and movements
 
 Base origin/main `5094c99`; branch `feat/payment-completion-binding-and-payouts`.
 [Implemented accounting and remaining gates](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
@@ -914,6 +935,8 @@ Dependencies/ownership: Member 2: accepted assignment/Contract, Auth and lifecyc
 - [ ] Agree worker overlap rules and enforce them race-safely across different request IDs/assignments, not just same-key retry locks.
 - [ ] Implement live mutation adapters and test permission/lifecycle changes after both lock waits and through the agreed commit boundary.
 
+- [x] SCH-06.F2 isolated: shared worker interval claims/exclusion, immutable assignment-worker registration, current checks after lock waits and migration quarantine. See current milestone.
+
 ### SCH-07 — Authorized calendar/listing and frontend delivery
 
 **State:** Partial foundation / integration or acceptance pending. **Evidence:** [list service][schedule-list], [request-bound adapter][read-adapter], [adapter tests][read-tests]; E-OPS/E-REAL; [PR #125](https://github.com/isuru6106/GigzLK/pull/125), [PR #243](https://github.com/isuru6106/GigzLK/pull/243).
@@ -1069,20 +1092,24 @@ Dependencies/ownership: Member 3 owns detection/prompts/requests/orchestration; 
 
 ### EMR-03 — Availability, distance and incentive contracts
 
-**State:** Pending implementation and policy review. **Evidence:** [Member 4 remaining-work dependencies](member4-remaining-tasks.md); Members 1/2/4 agreement required.
+**State:** Isolated coordination foundation implemented; reviewed policy, live integration and delivery gates remain pending. **Evidence:** [Member 4 remaining-work dependencies](member4-remaining-tasks.md); Members 1/2/4 agreement required.
 
 - [ ] Agree worker opt-in availability, authoritative eligibility/conflicts, travel-distance inputs and contact/location permissions.
 - [ ] Agree minimum payment, incentive funding and cancellation rules with Payment and Contract owners.
 - [ ] Document exact request/response, freshness, unavailability and consent contracts before consuming matching.
 
+- [x] EMR-03.F1 isolated implementation: see the current milestone and Operations overlap/replacement contract for verified local scope and explicit remaining gates.
+
 ### EMR-04 — Urgent offers, acceptance and final assignment confirmation
 
-**State:** Pending implementation and policy review. **Evidence:** [assignment authority proposal][revision-api]; Member 4 matching and Member 2 Application/Contract handoff required.
+**State:** Isolated coordination foundation implemented; reviewed policy, live integration and delivery gates remain pending. **Evidence:** [assignment authority proposal][revision-api]; Member 4 matching and Member 2 Application/Contract handoff required.
 
 - [ ] Consume reviewed matching output without treating scores as current availability or permission.
 - [ ] Implement bounded urgent offers and explicit worker acceptance, expiry and withdrawal.
 - [ ] Race-safely confirm a new linked assignment through the authoritative owner; do not transfer old schedules, approvals or Chat membership.
 - [ ] Verify competing acceptances, stale candidates, conflict changes and uncertain finalization.
+
+- [x] EMR-04.F1 isolated implementation: see the current milestone and Operations overlap/replacement contract for verified local scope and explicit remaining gates.
 
 ### EMR-05 — Genuine emergencies, consequences and audit
 
@@ -1277,8 +1304,8 @@ starts from this verified merge baseline; its own delivery gates remain pending.
 | ATT-05 | P | P | P | P | P | P | P |
 | EMR-01 | P | P | P | P | P | P | P |
 | EMR-02 | P | P | P | P | P | P | P |
-| EMR-03 | P | P | P | P | P | P | P |
-| EMR-04 | P | P | P | P | P | P | P |
+| EMR-03 | F | F | F | P | P | P | P |
+| EMR-04 | F | F | F | P | P | P | P |
 | EMR-05 | P | P | P | P | P | P | P |
 | REV-01 | F | F | F | P | P | P | P |
 | REV-02 | P | P | P | P | P | P | P |
