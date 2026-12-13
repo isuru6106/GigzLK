@@ -19,16 +19,15 @@ Each stable ID occurs once. The percentage is checked deliverables divided by al
 
 ## Current milestone and evidence boundary
 
-Documentation cleanup on `docs/update-member3-checklist`, updating
-[PR #329](https://github.com/isuru6106/GigzLK/pull/329). Repository evidence baseline:
-`ee436a4fcceb22dcc4bfe5073035213a711d8b36` (fetched origin/main), including merged
-[#324](https://github.com/isuru6106/GigzLK/pull/324),
-[#325](https://github.com/isuru6106/GigzLK/pull/325),
-[#326](https://github.com/isuru6106/GigzLK/pull/326) and
-[#327](https://github.com/isuru6106/GigzLK/pull/327).
-Only evidence for the five owned backend services contributes below. Their source trees are unchanged between #327 and this audit baseline. Other members'
-merged work is not Member 3 implementation credit. Application tests were not
-rerun for this documentation-only cleanup; linked results retain their actual scope.
+Current work: isolated remaining backend foundations on
+`feat/m3-remaining-backend-features`, based on fetched origin/main
+`693d73a442a6d095bfe3ca50d3cbebdb336fb72d` (merged #329, including #324-#327).
+See the [requested-ID mapping, implemented scope and open contracts](../api/member3-remaining-backend-foundations-v1.md)
+and [actual local verification](member3-progress.md#remaining-backend-foundations-local-verification).
+New code is pending PR review/CI/merge. It adds partial acceptance criteria under
+existing Phase 3 IDs, not duplicate counted milestones or completed live delivery.
+The 24/37 baseline count is therefore unchanged; this is not a claim that the new
+feature PR or its remaining integrations have been delivered.
 
 Completed Phase 1/2 items mean isolated implementation or tested denial/privacy
 boundaries. They do not mean accepted live identities, production policy, enabled
@@ -138,10 +137,11 @@ not counted again as separate build, migration or testing milestones.
 
 ## Ordered next priorities
 
-1. P3-PAY-01: establish provider sandbox evidence before requesting Live activation; never treat sandbox receipts as live funding.
-2. P3-OPS-02 and P3-PAY-03: ratify exact authority/completion/replacement boundaries with Member 2. Independent documentation and adapter tests may proceed without enabling dispatch.
-3. P3-NOT-01/P3-NOT-02: finish event, recipient and provider recovery contracts.
-4. Complete the five services' target-environment isolation checks with Member 4, Chat proxy verification and Reviews policy sign-off before activation.
+1. Review the current feature PR and its unresolved contracts; keep all Phase 3 acceptance boxes open until their full criteria and review/CI/merge evidence are satisfied.
+2. P3-PAY-01: establish provider sandbox evidence before requesting Live activation; never treat sandbox receipts as live funding.
+3. P3-OPS-02 and P3-PAY-03: ratify exact authority/completion/replacement boundaries with Member 2. Independent documentation and adapter tests may proceed without enabling dispatch.
+4. P3-NOT-01/P3-NOT-02: finish event, recipient and provider recovery contracts.
+5. Complete the five services' target-environment isolation checks with Member 4, Chat proxy verification and Reviews policy sign-off before activation.
 
 ## Delivery and maintenance rule
 
@@ -149,7 +149,7 @@ For each implementation milestone, require its implementation, meaningful tests,
 service documentation, independent review/required CI, merged PR and authorized
 local-main update. Record those as evidence under that same ID, not extra counted
 checkboxes. Phase 1/2 results above are verified isolated foundations; Phase 3
-acceptance stays unchecked. This documentation PR is not a production acceptance.
+acceptance stays unchecked. An isolated implementation PR is not production acceptance.
 
 Update this checklist in every relevant feature PR, attach exact evidence and
 select the next unblocked ID after delivery. No other tracker owns a competing
