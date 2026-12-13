@@ -28,7 +28,7 @@ merge of #319; includes merged Member 3 #317/#318. Branch `feat/phase2-m3-runtim
 - [x] Add startup/default/production-negative profile checks across Payment, Operations, Chat, Notification and Reviews without installing unsupported accepting authority or starting workers/consumers.
 - [x] Local checks: Payment 137 unit / 49 HTTP / 119 PostgreSQL plus migration smoke; Operations 396 plus real receiver rehearsal; Chat 6 foundation/profile plus 13 socket/runtime; Notification 118 unit / 27 HTTP / 43 PostgreSQL plus both process smokes; Reviews 27. Builds/typechecks/lint applicable to each toolchain passed; final diff review pending below.
 - [x] Final source/contract review and git diff --check passed; this partial increment is for Draft PR review only.
-- [ ] Publish/record Draft PR and current hosted CI status.
+- [x] Published [Draft PR #320](https://github.com/isuru6106/GigzLK/pull/320); implementation commit `ebccf7278ef5b97d518d7df07fbc255a83f2d137`. Hosted CI is pending; no acceptance/merge is claimed.
 - [ ] Required hosted CI and independent review accepted; PR merged; local root main updated only when separately authorized.
 - [ ] Members 2/3: Payment receiver registrations and exact approval/completion authority; financial action/disclosure and commit/revocation coordination. #319 supplies none.
 - [ ] Members 2/3: Operations accepting inbound/action permissions, Application/Contract linked-replacement submit/lookup receipts and current mutation fencing; preserve lookup-only boundary.

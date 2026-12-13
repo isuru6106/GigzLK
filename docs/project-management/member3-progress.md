@@ -10,6 +10,9 @@ limitations; it is not a second checklist.
 
 ## December 13: Phase 2 Slice 2 partial non-production runtime composition
 
+Delivery record: [Draft PR #320](https://github.com/isuru6106/GigzLK/pull/320), implementation
+commit `ebccf7278ef5b97d518d7df07fbc255a83f2d137`. Hosted CI/review pending; no merge.
+
 Exact fetched baseline `c0b8f83cba5eef96865bcc639a8f4306dacb22bb` merges #319 and
 includes #317/#318. Pre-fetch preservation snapshot records root full HEAD
 `4d75d6c2c5fa6992da585fec2d86b03cd435b9e2`, root tracked/untracked/index state,
