@@ -1,5 +1,34 @@
 # Runtime and hosted CI inventory
 
+## Current Member 4 / shared foundation inventory — through #327
+
+Reviewed against `origin/main` `eab3452e8012ecad09129cc91974a4db00e61957`
+on 13 December 2026. This tracking-only update inspects repository paths and
+records prior verification; no Docker command, service, test or scan was run.
+The 4 December snapshot below is historical, including its old packaging gaps
+and vulnerability reports; it is not a current scan or deployment assessment.
+
+| Component | Current repository evidence | Delivery status |
+| --- | --- | --- |
+| ML | [Dockerfile](../../ml-service/Dockerfile), [ML workflow](../../.github/workflows/ml-service.yml), [vector workflow](../../.github/workflows/vector-checks.yml) | Image and vector CI foundations complete; #327 recorded real non-root live/ready HTTP 200 smoke with no external network. Production worker packaging/activation remains separate. |
+| Learning / Crew Dispatch | [Learning](../../services/learning/package.json), [Crew](../../services/crew-dispatch/package.json), [Node/PostgreSQL workflow](../../.github/workflows/learning-crew-dispatch.yml) | Backend build/persistence/CI foundations and bounded preflight signing complete (#308/#325). Neither service has a tracked dedicated Dockerfile; production packaging and UI remain unchecked. |
+| Dispute | [Dockerfile](../../services/dispute/Dockerfile), [service workflow](../../.github/workflows/dispute-service.yml), [persistence workflow](../../.github/workflows/dispute-persistence.yml) | Internal lifecycle/HTTP and isolated persistence foundations complete; accepting identity/admin/disclosure and Payment/Notification coordination remain separate. |
+| Shared development dependencies | [Compose](../../infrastructure/docker/compose.yaml), [vector overlay](../../infrastructure/docker/compose.vector-dev.yaml), [local Compose workflow](../../.github/workflows/local-compose.yml) | PostgreSQL/Redis/Kafka development/test setup complete for recorded scope; isolated pgvector/Kafka durable replay verified. No healthy shared runtime or production deployment is inferred. |
+| Peer packaging (inventory only) | Tracked Dockerfiles now exist under `services/user`, `marketplace`, `contract`, `payment`, `chat`, `notification` and `operations`, alongside Auth. Frontend package manifests exist under `apps/marketplace` and `apps/admin`. | Supersedes the historical absent-file statements below; does not approve peer runtime permissions or claim a production frontend image/deployment. |
+
+- [x] Development/test CI and Docker foundations for the recorded scope.
+- [x] #327 non-root ML runtime health smoke and real Payment Kafka outbox follow-up.
+- [ ] Ubuntu VPS/domain, `docker-compose.prod.yml`, Nginx/SSL and joint deployment acceptance.
+- [ ] Reviewed production `CORE_SPINE_RUNTIME_PROFILE` and outbox gate unlocks.
+- [ ] AI matching/recommendation and Learning/Crew UI delivery.
+- [ ] Prometheus/Grafana production dashboards and alerts.
+
+No production Compose file, accepting authority, live consumer or production
+outbox is enabled by this inventory. See the [phase checklist](phase-delivery-checklist.md)
+for evidence attribution and all unchecked Phase 3/4 prerequisites.
+
+## Historical snapshot — 4 December 2026
+
 Snapshot reviewed on 4 December 2026 at main commit `368004e`.
 The linked results are the latest completed main runs observed during review.
 Path filters mean that the runs cover different commits.
@@ -27,7 +56,7 @@ because stable Prisma config 7.10.1 pins effect 3.20.0.
 The scan reported 24 high and one critical OS findings.
 [Prisma tracks the dependency update upstream](https://github.com/prisma/orm/issues/31125).
 
-## Next verification
+## Historical next-verification list (4 December snapshot)
 
 - [Auth startup smoke](https://github.com/isuru6106/GigzLK/pull/167) verified
   liveness and the readiness transition after migration. The recovery follow-up
