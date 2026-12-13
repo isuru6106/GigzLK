@@ -107,7 +107,9 @@ test('offer acceptance reserves capacity and creates immutable recoverable Contr
       async requireOperation(proof) {
         if (proof !== 'TEST_AUTHORIZED_SERVICE') throw new Error('TEST_UNAUTHORIZED');
       },
-    });
+    }, {assertCurrent(binding) { // Synthetic local fence; real persisted acceptance source.
+      assert.ok(Object.isFrozen(binding)); assert.match(binding.snapshotDigest,/^[a-f0-9]{64}$/);
+    }});
     await assert.rejects(() => contracts.recordAcceptedOffer('untrusted', accepted.id));
     sourceFailure = true;
     await assert.rejects(() => contracts.recordAcceptedOffer('TEST_AUTHORIZED_SERVICE', accepted.id));

@@ -110,6 +110,20 @@ test('Contract lookup transport with real PostgreSQL replay protection', async t
       assert.equal(result.body.code, 'SERVICE_ACCESS_DENIED');
       scope = true;
     });
+    await t.test('pending handoff, replacement, completion and membership names are not lookup grant aliases',async()=>{
+      const {PENDING_CONTRACT_ACTIONS,resolveContractRead}=require('../dist/contract-scopes');
+      for(const action of PENDING_CONTRACT_ACTIONS) await assert.rejects(
+        ()=>authority.requireOperation(proof(token()),action,id),e=>e.getStatus()===403 && e.getResponse().code==='SERVICE_ACCESS_DENIED');
+      for(const name of ['payment','reviews','chat','notification','dispute','learning','crew','ml']) {
+        const denied=await get(token({iss:'urn:gigzlk:test:unregistered:'+name}));assert.equal(denied.status,401);
+      }
+      assert.equal(resolveContractRead('GET','/internal/v1/contracts/assignments/'+id+'?fields=all'),undefined);
+      await assert.rejects(()=>authority.requireOperation({...proof(token()),url:'/internal/v1/contracts/__unregistered'},'READ_ASSIGNMENT',undefined),e=>e.getStatus()===403);
+      assert.equal(resolveContractRead('POST','/internal/v1/contracts/assignments/'+id),undefined);
+      assert.deepEqual(resolveContractRead('GET','/internal/v1/contracts/assignments/'+id),{action:'READ_ASSIGNMENT',assignmentId:id});
+      assert.equal((await get(token(),id+'/membership')).status,404);
+      assert.equal((await get(token(),id+'/completion')).status,404);
+    });
     await t.test('distinguishes malformed and missing identifiers without caching', async () => {
       for (const [identifier, status, code] of [['bad', 400, 'INVALID_ASSIGNMENT_ID'],
         [randomUUID(), 404, 'ASSIGNMENT_NOT_FOUND']]) {

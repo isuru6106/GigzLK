@@ -694,3 +694,25 @@ See the [Slice 1b boundary and owner decisions](../deployment/member2-phase2-run
   checks. Synthetic local policy and owner-fixture limitations remain explicit.
 - Hosted checkpoint: all 13 checks passed at `071967d` (exact implementation head);
   later test-runner/documentation follow-ups require their own hosted result.
+
+## Phase 2 Slice 4 — supported boundary increment (13 December 2026)
+
+- [x] Verify merged #319–#321 by GitHub metadata and ancestry; new isolated branch
+  based on `f9229e6`. Reuse existing native lookup/runtime and durable handoff code.
+- [x] Add internal acceptance snapshot-bound transaction/fence hooks and exact-result
+  recovery/concurrency tests; this is not a reviewed accepting HTTP handoff.
+- [x] Explicitly reject pending action aliases/unregistered consumers on existing
+  Operations lookup; preserve response fields, replay and production/default-deny.
+- [ ] Accepted-offer HTTP submit/result lookup and caller-scoped idempotency contract.
+- [ ] Replacement authority/linkage and exact original/replacement revision schema.
+- [ ] Operations-owned expanded completion/approval evidence and Payment/Reviews grants.
+- [ ] Consumer-specific membership/disclosure policy for Chat, Notification, Dispute,
+  Learning/Crew and any explicitly required ML use.
+
+See [Slice 4 evidence/owners](../api/member2-slice4-cross-service-contracts-v1.md).
+Unresolved or synthetic integration is not complete; no activation is authorized.
+- Slice 4 checks: Contract 23 final unit/HTTP/PostgreSQL; Auth 885 unit / 86 HTTP;
+  Marketplace 60 and existing native composition 9 passed. The fixture-isolated
+  guarded handoff rerun passed after correcting test schema reuse. Builds, types,
+  lint and whitespace passed. No new HTTP acceptance, synthetic grant or skipped
+  external/unchanged suite is marked complete.
