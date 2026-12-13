@@ -1,6 +1,70 @@
-## Phase 2 Slice 4 - bounded consumer inputs (13 December 2026)
+## Current Member 4 delivery status — merged through #327
 
-Baseline #323 merge f8140afed5074f753b856a4ce0830caf475a3093. Branch feat/phase2-slice4-m4-consumer-wiring: partial/review-only, not activation.
+Verified against `origin/main` **`eab3452e8012ecad09129cc91974a4db00e61957`**
+on 13 December 2026. Git ancestry and GitHub metadata confirm merged #324/#325/#327.
+This documentation-only sync records prior verification; no tests/services were rerun.
+This section and the [overall phase checklist](phase-delivery-checklist.md) govern
+current status. Dated implementation records below are historical: old draft labels,
+unavailable fixtures and counts are not current blockers. Checked items mean verified
+internal/offline or disposable-test scope, not live delivery or model accuracy.
+
+### Phase 1 — completed foundations
+
+- [x] Core embeddings: pinned `intfloat/multilingual-e5-small`, normalized 384-dimensional
+  vectors and isolated PostgreSQL/`pgvector` storage/retrieval.
+- [x] Learning backend courses/enrolments/progress/assessments/badges/media boundaries,
+  typed HTTP validation and isolated PostgreSQL persistence (#308).
+- [x] Crew Dispatch backend crews/invitations/consent/staffing/progress, typed HTTP
+  validation and isolated PostgreSQL persistence (#308). Coordination is not a live
+  assignment-creation grant.
+- [x] Development/test CI and Docker foundations: shared dependency Compose, ML image
+  build/health, vector checks and Learning/Crew Node/PostgreSQL CI. Dedicated
+  Learning/Crew images and production Compose are not claimed.
+
+### Phase 2 — completed bounded implementation and verification
+
+- [x] Real Kafka durable acknowledgement/replay and PostgreSQL/pgvector persistence:
+  24 integration cases, including pinned E5 execution (#311; recorded joint run on
+  `99a13b8`). Normal consumers remain disabled.
+- [x] Consent/visibility enforcement, HIDDEN/DELETED tombstone precedence, cached
+  embedding/sentiment purging and non-decreasing revision fences (#311).
+- [x] Bounded consumer inputs/signing and deadline zero-dispatch regressions (#325).
+  #324 supplies peer candidate Contract consumers, not Member 4 permissions.
+- [x] ML Ruff import-order fix and exact scoped lint with zero errors (#327).
+- [x] ML image build and real non-root live/ready health smoke (#327): HTTP 200,
+  UID 10001, no pip/Kafka SDK, isolated network and no consumer launch.
+- [x] Joint follow-up (#327): Auth spec 4/4 plus full types/ESLint; Chat 6 domain +
+  13 socket/runtime; Operations 396/396; Payment Kafka outbox 1/1. These recorded
+  checks do not constitute a complete accepted live cross-service journey.
+
+### Phase 3 — unchecked deployment and authorization next steps
+
+- [ ] Provision the agreed Ubuntu VPS and domain/DNS after environment approval.
+- [ ] Create/review `docker-compose.prod.yml` and remaining deployment packaging.
+- [ ] Deploy Nginx routing and SSL/TLS; verify ingress/cross-service boundaries.
+- [ ] Agree roles, source/action/delegation contracts, protected restore authority
+  and measured budgets; separately authorize any production `CORE_SPINE_RUNTIME_PROFILE`
+  or outbox unlock. Current `DISABLED`, `enabled=false`, `DOMAIN_ATTACHMENT_READY=False`
+  and default-denying providers remain intact; a flag cannot install authority.
+
+### Phase 4 — unchecked UI delivery and production observability
+
+- [ ] Deliver AI matching/recommendations UI with Member 1 and approved visibility/
+  eligibility contracts; offline similarity is not suitability or access authority.
+- [ ] Deliver and jointly verify Learning/Crew UI and authorized backend adapters.
+- [ ] Deploy Prometheus/Grafana production dashboards and actionable alerts.
+
+Representative permitted data, live source/consent/authority contracts, actual PayHere
+sandbox acceptance and production readiness remain separate gaps. Private exploratory
+payment work produced **no estimate or accuracy metric**; synthetic tests establish
+neither real-world model quality nor future pay. See the [runtime inventory](member4-runtime-inventory.md)
+and [consumer mappings/gaps](../api/member4-slice4-consumer-inputs-v1.md).
+
+---
+
+## Historical implementation record — Phase 2 Slice 4 (#325)
+
+Implementation-time baseline: #323 merge f8140afed5074f753b856a4ce0830caf475a3093. The feature branch subsequently merged as #325; its scope remains partial/review-only, not activation.
 Learning/Crew add explicit Auth session and Contract READ_ASSIGNMENT_MEMBERSHIP preflight clients; Dispute adds an unattached Java client. Exact assignment/revision/independently known parties, immutable delegated session, current local read bindings, bounded signing/HTTP and strict response validation return facts only. No domain permission, eligibility, admin/MFA, resolution or assignment-creation grant is inferred. Normal authorities stay denied; no unnecessary Learning membership I/O or locked-callback network calls.
 
 Observed verification: Learning80, Crew70; warmed native Auth/Contract/PostgreSQL joint9; Dispute129 unit/security/HTTP-contract +20 focused PostgreSQL integration; ML664 passed/24 unavailable fixture checks skipped. Node builds/types/scoped lint and ML scoped lint/format/types/dependency checks passed. Dispute Maven packaging with the 129 tests also passed. Native joint registrations/grants/owner projections are synthetic; Java peer HTTP fixtures are synthetic. A cold Auth/Prisma attempt exceeded the fixed 3000ms phase and denied; cold-start timing remains unvalidated. Not deployment/TLS or representative-data acceptance.
@@ -9,12 +73,12 @@ Still pending: dedicated M4 Auth caller registrations (existing Marketplace/Oper
 Hosted CI follow-up: fixed the pre-existing badge uniqueness race using achievement serialization and ISSUE_BADGE revalidation after lock waits. A deterministic two-waiter PostgreSQL case verifies rollback on revocation; the existing winner/replay/revocation tests remain intact. No migration or runtime gate changed.
 See [exact mappings, commands, evidence and gaps](../api/member4-slice4-consumer-inputs-v1.md).
 
-## Current merged Phase 1 / Phase 2 status
+## Historical milestone evidence — #308 / #311
 
-## Phase 2 Slice 3 ? partial host attachment (13 December 2026)
+## Historical implementation record — Phase 2 Slice 3 (#321)
 
 Baseline origin/main `a8bf62f92cb8c45ae80740d3ba776d7d59b56f83` includes merged #320.
-Branch `feat/phase2-m4-runtime-wiring`; draft/incomplete, no activation approval.
+Implementation-time branch `feat/phase2-m4-runtime-wiring` subsequently merged as #321; no activation approval.
 Learning/Crew optional module composition now binds existing authority ports using
 composition-local opaque proofs, immutable identities and current checks. Crew
 attachment permits reads/disclosure only; assignment/staffing mutations still deny.
@@ -877,7 +941,7 @@ staging deployment or production deployment.
 
 ## 10. Monitoring and final delivery
 
-- [ ] Add Prometheus metrics and Grafana dashboards.
+- [ ] Deploy Prometheus/Grafana production dashboards and actionable alerts; internal metrics alone are not production monitoring.
 - [ ] Add safe centralized logs and actionable alerts.
 - [ ] Monitor APIs, authentication failures, databases, Redis, Kafka and ML.
 - [ ] Verify integrated recommendations and payment estimation.
