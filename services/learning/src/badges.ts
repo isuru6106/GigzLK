@@ -44,11 +44,17 @@ export class LearningBadges {
       await this.learner.require(proof,'ATTEMPT',evidence.course_id,identity.learnerId,tx);
       const previous=await this.prior(tx,identity.callerScope,operationId,binding);
       if(previous) {await this.learner.require(proof,'DISCLOSE_BADGE',evidence.course_id,identity.learnerId,tx);return previous.result;}
+      // Distinct operation IDs/qualifying attempts still compete for the same
+      // achievement. Serialize before INSERT so its two uniqueness constraints
+      // cannot race; permission must be current after this lock wait.
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [JSON.stringify(['learning-badge-achievement',identity.learnerId,evidence.assessment_id,evidence.assessment_version])]);
       await this.learner.require(proof,'ISSUE_BADGE',evidence.course_id,identity.learnerId,tx);
       if(evidence.state!=='SUBMITTED' || evidence.result?.passed!==true) throw new ConflictException('Assessment pass required');
       const enrolled=await tx.query('SELECT e.acknowledged_lessons,v.lessons FROM learning_enrolment e JOIN learning_course_version v ON v.course_id=e.course_id AND v.revision=e.published_revision WHERE e.course_id=$1 AND e.learner_id=$2 AND e.published_revision=$3 FOR SHARE OF e',[evidence.course_id,identity.learnerId,evidence.course_revision]);
       const course=enrolled.rows[0];
       if(!course || !course.lessons.length || !course.lessons.every((lesson:{id:string})=>course.acknowledged_lessons.includes(lesson.id))) throw new ConflictException('Course acknowledgements required');
+      await this.learner.require(proof,'ISSUE_BADGE',evidence.course_id,identity.learnerId,tx);
       // One immutable achievement per learner and assessment version, even across
       // different qualifying attempts/operation IDs. Revocation never reissues it.
       const inserted=await tx.query("INSERT INTO learning_badge(id,learner_id,assessment_id,assessment_version,attempt_id,course_id,course_revision,policy_version,issued_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp(),clock_timestamp()+interval '365 days') ON CONFLICT(learner_id,assessment_id,assessment_version) DO NOTHING RETURNING id,policy_version",[randomUUID(),identity.learnerId,evidence.assessment_id,evidence.assessment_version,attemptId,evidence.course_id,evidence.course_revision,BADGE_POLICY]);

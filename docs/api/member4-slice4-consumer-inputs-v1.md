@@ -88,7 +88,7 @@ Fixture files, PEMs, logs, virtualenv and generated clients are excluded from Gi
 
 | Command / working directory | Result |
 | --- | --- |
-| `npm test` in `services/learning`, owned `LEARNING_TEST_DATABASE_URL` | 79 passed, 0 failed/skipped; includes 21 new client unit/HTTP-contract cases and existing real-PG START_ASSESSMENT lock-wait revocation/rollback. |
+| `npm test` in `services/learning`, owned `LEARNING_TEST_DATABASE_URL` | 80 passed, 0 failed/skipped; includes 21 new client unit/HTTP-contract cases and existing real-PG START_ASSESSMENT lock-wait revocation/rollback. |
 | `npm test` in `services/crew-dispatch`, owned `CREW_TEST_DATABASE_URL` | 70 passed, 0 failed/skipped; includes 21 new client unit/HTTP-contract cases and existing consent/capacity/idempotency/denied-assignment tests. |
 | Each Node service: `npm run build`, `npm run typecheck`, `npm run lint` | Passed; build also runs as part of npm test. |
 | `MEMBER4_SLICE4_FIXTURE=<private owned manifest> node --test services/learning/integration-checks/consumer-joint.cjs` | 9 passed (8 subcases plus parent), 0 failed/skipped. Actual merged Auth/Contract controllers, native RSA, Prisma/pg, real sessions/assignment rows and durable replay. |
@@ -123,6 +123,24 @@ existing maximum 5000ms with runtime caps unchanged. ML's first generic pytest l
 the required owned-PG manifest; the rerun includes it. Broad default Ruff selection
 reported existing FURB162/C408 style findings; the documented scoped rules pass.
 No authorization checks, denial assertions or runtime limits were relaxed.
+
+## Hosted Learning follow-up
+
+The first hosted Learning run exposed an existing concurrent-award race: the
+achievement-targeted ON CONFLICT clause did not cover a competing `attempt_id`
+unique-index check. Two valid requests could fail unavailable rather than recover
+one badge. No consumer-client test failed in that hosted run.
+
+Issuance now takes a transaction-scoped advisory lock for the exact learner and
+assessment/version, after its original operation-identity lock. It rechecks
+ISSUE_BADGE after that wait and after the enrolment row wait before insertion.
+Existing constraints, immutable evidence, saved-operation replay, separate
+disclosure and lost-COMMIT recovery remain unchanged; no migration edit.
+The PostgreSQL regression holds that exact lock until both issuers demonstrably
+wait. One case revokes ISSUE_BADGE while disclosure remains allowed and verifies
+both requests roll back with zero badge/operation/audit rows; the other releases
+both contenders and verifies one shared badge. This fixes the observed CI failure
+without skipping its existing concurrency/recovery assertions.
 
 ## Outstanding acceptance, not implemented by this increment
 
