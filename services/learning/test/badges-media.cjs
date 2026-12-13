@@ -119,8 +119,39 @@ test('badge evidence and thumbnail persistence with PostgreSQL',async t=>{
       denied='DISCLOSE_BADGE';await assert.rejects(()=>badges.issue(null,randomUUID(),attempt.attemptId),e=>e.getStatus()===403);denied=null;
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_badge')).rows[0].n,0);
     });
+    async function competingAwards(whileBlocked=()=>{}) {
+      const blocker=await pool.connect(),pids=[];
+      let pending;
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+          [JSON.stringify(['learning-badge-achievement',learnerId,assessmentId,1])]);
+        const tracked={async connect(){const tx=await pool.connect();pids.push(tx.processID);return tx;}};
+        const issuer=new LearningBadges(tracked,learner,author);
+        pending=Promise.allSettled([issuer.issue(null,randomUUID(),attempt.attemptId),issuer.issue(null,randomUUID(),attempt.attemptId)]);
+        const deadline=Date.now()+5000;
+        for(;;){
+          const waiting=await pool.query("SELECT count(*)::int n FROM pg_stat_activity WHERE pid=ANY($1::int[]) AND wait_event='advisory' AND $2=ANY(pg_blocking_pids(pid))",[pids,blocker.processID]);
+          if(pids.length===2 && waiting.rows[0].n===2)break;
+          assert.ok(Date.now()<deadline,'Both issuers must wait on the exact achievement lock');
+          await new Promise(resolve=>setTimeout(resolve,10));
+        }
+        whileBlocked();await blocker.query('COMMIT');return await pending;
+      } finally {
+        await blocker.query('ROLLBACK').catch(()=>{});blocker.release();
+        if(pending)await pending;
+        denied=null;
+      }
+    }
+    await t.test('issuance revoked during achievement lock wait rolls back both requests',async()=>{
+      const outcomes=await competingAwards(()=>{denied='ISSUE_BADGE';});
+      assert.ok(outcomes.every(x=>x.status==='rejected'&&x.reason.getStatus()===403));
+      for(const table of ['learning_badge','learning_badge_operation','learning_badge_audit'])
+        assert.equal((await pool.query('SELECT count(*)::int n FROM '+table)).rows[0].n,0);
+    });
     await t.test('concurrent awards create one badge with minimal authorized summary',async()=>{
-      const result=await Promise.all([badges.issue(null,randomUUID(),attempt.attemptId),badges.issue(null,randomUUID(),attempt.attemptId)]);
+      const outcomes=await competingAwards();assert.ok(outcomes.every(x=>x.status==='fulfilled'));
+      const result=outcomes.map(x=>x.value);
       assert.equal(result[0].badgeId,result[1].badgeId);badgeId=result[0].badgeId;
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM learning_badge')).rows[0].n,1);
       const summary=await badges.verify(null,badgeId);assert.equal(summary.status,'ACTIVE');assert.ok(!JSON.stringify(summary).includes(learnerId));

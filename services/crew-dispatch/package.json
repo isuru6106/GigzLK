@@ -7,12 +7,13 @@
     "test": "npm run build && node --test test/*.cjs",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src/http-boundary.ts src/http.controller.ts src/main.ts src/runtime-boundary.ts src/reviewed-composition.ts --max-warnings 0"
+    "lint": "eslint src/http-boundary.ts src/http.controller.ts src/main.ts src/runtime-boundary.ts src/reviewed-composition.ts src/consumer-clients.ts --max-warnings 0"
   },
   "dependencies": {
     "@nestjs/common": "11.2.7",
     "@nestjs/core": "11.2.7",
     "@nestjs/platform-express": "11.2.7",
+    "jsonc-parser": "3.3.1",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",

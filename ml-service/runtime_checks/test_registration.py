@@ -25,13 +25,18 @@ from consumer_checks.support import Gate
 def database():
     path = Path(os.environ["MEMBER4_RUNTIME_CHECK_CONFIG"]).resolve()
     config = json.loads(path.read_text())
-    assert config["purpose"] == "owned-member4-slice3-postgres-test"
+    fixture_shapes = {
+        "owned-member4-slice3-postgres-test": ("pgdata", "slice3_admin"),
+        "owned-member4-slice4-postgres-test": ("postgres-data", "slice4_fixture"),
+    }
+    cluster_name, user = fixture_shapes[config["purpose"]]
     cluster = Path(config["cluster"]).resolve()
-    assert cluster.parent == path.parent and cluster.name == "pgdata"
+    assert cluster.parent == path.parent and cluster.name == cluster_name
+    assert (cluster / "PG_VERSION").read_text().strip() == "17"
     options = dict(
         host="127.0.0.1",
         port=config["port"],
-        user="slice3_admin",
+        user=user,
         password=config["password"],
         connect_timeout=3,
         autocommit=True,
