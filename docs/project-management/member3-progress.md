@@ -51,6 +51,14 @@ retains original operations/reservations, and never treats missing evidence as a
 new-charge permission. Neither plan selection nor Checkout establishes escrow or
 worker payout authorization. Source/configuration/history exception search, local documentation links and CI YAML passed; no applied migration, completion consumer, hold/release/movement source or Dockerfile changed. Publication/hosted evidence is reported in the PR. No provider sandbox acceptance is inferred.
 
+Publication: implementation 458c978e0af4640105378a13a493841530ae54d5 is
+committed/pushed as [Draft PR #326](https://github.com/isuru6106/GigzLK/pull/326).
+All three candidate-wire checks passed on that head; Payment/container checks
+were in progress at this recording. Their final observation belongs in the PR,
+not an inferred test count. Both owned native fixtures stopped, running PID markers
+are absent, and the final root/index/status/stash/twelve-worktree comparison passed.
+No shared containers, original data, credentials, production or real funds changed.
+
 ## December 13: Slice 4 candidate HTTP-read compatibility (partial)
 
 New isolated branch/worktree `feat/phase2-slice4-m3-consumer-wiring` starts at
