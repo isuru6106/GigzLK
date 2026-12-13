@@ -204,7 +204,8 @@ async function main() {
     if (!process.argv.includes("--kafka-only"))
       for (const service of ["user", "marketplace", "contract"]) {
         await npm(service, ["test"]);
-        await npm(service, ["run", "test:runtime"]);
+        if (process.argv.includes("--skip-runtime-tests")) console.log("SKIP " + service + " runtime suite (explicit focused run; not counted as passing)");
+        else await npm(service, ["run", "test:runtime"]);
       }
     await npm("marketplace", ["run", "test:kafka"]);
     if (!process.argv.includes("--kafka-only")) {
@@ -260,7 +261,7 @@ async function main() {
     );
     console.log("PASS independent database role isolation");
     console.log(
-      "PASS owned Core Spine PostgreSQL/HTTP/Kafka suites; normal/production gates remain denying",
+      process.argv.includes("--skip-runtime-tests") ? "PASS focused owned PostgreSQL/HTTP/Kafka; runtime suites explicitly skipped, gates remain denying" : "PASS owned Core Spine PostgreSQL/HTTP/Kafka suites; normal/production gates remain denying",
     );
   } catch (error) {
     writeFileSync(

@@ -13,6 +13,8 @@ import { ApplicationManagement, ApplicationSubmission, JobPublication } from './
 import { Offers } from './offers';
 import { JobDrafts } from './job-drafts';
 
+import type { OfferMutationAuthority } from './offer-mutation-authority';
+
 const writeAuthority = Symbol('MarketplaceWriteAuthority');
 
 function budgetFilter(value: unknown): number | undefined {
@@ -352,6 +354,7 @@ export class MarketplaceHttpModule {
     issuer: string;
     keys: MarketplaceAccessKeys;
     writeAuthority: MarketplaceWriteAuthority;
+    offerAuthority?: OfferMutationAuthority;
   }): DynamicModule {
     if (typeof options.keys?.get !== 'function' ||
         typeof options.writeAuthority?.requireWrite !== 'function') {
@@ -359,7 +362,7 @@ export class MarketplaceHttpModule {
     }
     return {
       module: MarketplaceHttpModule,
-      imports: [MarketplaceModule.withPool(options.pool)],
+      imports: [MarketplaceModule.withPool(options.pool, options.offerAuthority)],
       controllers: [MarketplaceWriteController, PublisherJobsController, ApplicationManagementController, OffersController, JobDraftController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },

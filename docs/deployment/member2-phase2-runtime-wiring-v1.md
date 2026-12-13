@@ -144,3 +144,97 @@ running simultaneously under restricted deployment writer roles. No browser logi
 HTTP accepted-offer handoff, Payment release, new Kafka registration, restore-authority
 acceptance or environment activation was exercised. No JNP native runner was rerun
 or its previously recorded Windows startup limitation claimed resolved.
+
+## Slice 1b — bounded authority and dispatch delta
+
+Continues Slice 1a without rebasing/replacing `d809710`.
+
+- Offers now accept an optional **local synchronous** `OfferMutationAuthority`.
+  The native Marketplace composition always installs a denying-or-reviewed adapter:
+  absent `ReviewedMarketplacePolicy.assertOffer` denies offer creation/decisions.
+  Legacy internal domain callers remain compatible; they are not runtime grants.
+  Context pins the verified principal, internal operation, resource, expected
+  revision and mutation/disclosure stage. These labels do not create wire grants.
+- Existing job → application → offer lock order is retained. Current local policy
+  is checked after lock waits, before protected writes and before COMMIT submission.
+  Exact committed retries require disclosure checks without re-running transition
+  eligibility/capacity logic or adding a second handoff. New mutations still check
+  existing ownership, revision, lifecycle, expiry and capacity invariants.
+  Disclosure is checked again after confirmed COMMIT; denial withholds the result
+  without rolling back a known commit. No physical-commit-before-expiry guarantee.
+- `createReviewedContractComposition` binds the **existing Operations lookup-only**
+  verifier to the runtime's pool. Actual signature/audience/path/replay admission
+  happens once against a copied request. An immutable request-local association
+  permits current resource/expiry checks after SQL without consuming replay again.
+  Permission loss during a real lookup lock wait withholds the response. The HTTP
+  projection remains the existing seven fields (`revision` and
+  `acceptedContractRevision` distinct), never raw terms/approval data.
+- Both outbox workers now require enabled controls when claiming, before dispatch
+  and at conditional settlement. Disabling during broker acknowledgement leaves
+  the original event pending. Capture controls/migrations remain disabled by default.
+  These checks do not retract an already transmitted Kafka message or establish an
+  atomic control-toggle/broker fence. No production/non-prod registration is added.
+
+`Offers` local checks require an independently accepted authority/eligibility fence.
+They do not turn pre-transaction remote Auth/User observations into an atomic
+cross-service decision. The native runtime keeps missing Offer policy denied.
+Jobs/drafts/Application general mutation guards and full current saved-result
+policy remain unfinished; their existing Slice 1a boundary must not be advertised
+as complete Slice 1b mutation/commit integration. This PR remains Draft.
+
+### Exact remaining contract decisions
+
+- Members 2/3: accepted-offer HTTP operation/grant and exact-operation recovery
+  schema/idempotency semantics. Main exposes only a persisted handoff and internal
+  Contract source port. No reviewed `contractRevision` owner/wire alias was found;
+  existing accepted-contract revision is 1 and must not be guessed from offer revision.
+- Members 2/3: Jobs/Applications/Offers external authorization/eligibility fence,
+  local revocation ordering and full saved-result disclosure policy. Remote calls
+  remain outside domain locks; no unreviewed in-transaction network call is added.
+- Members 2/3/4: creation versus activation/completion/Payment lookup grants and
+  exact approval bindings. Operations READ_ASSIGNMENT supplies none of them.
+- Members 1/2/4: browser/context/payload and independent restore authority; unchanged.
+- Member 4/service owners: reviewed Kafka topic/schema registrations and aggregate
+  execution budgets. Publisher construction is still owned-fixture-only; no worker starts.
+
+### Auth public-key template
+
+`services/auth/config/examples/operations-assertion-keys.template.json` contains
+only the agreed local Operations issuer/subject and Auth audience. Replace its
+public-PEM placeholder with the reviewed public key before setting
+`AUTH_ASSERTION_KEYS_FILE`; unrendered input deliberately fails the actual parser.
+`AUTH_OPERATIONS_SERVICE_ISSUER=urn:gigzlk:local:service:operations` retains only
+POST session-check permission. An ephemeral-key parser test validates the rendered
+schema and confirms normal restore still denies. No private key is committed.
+
+The consumer scope matrix above remains authoritative for this increment: BFF,
+Marketplace backend, Contract, Payment and Member 4 consumers are separate; no
+new active examples/grants are invented for pending actions. Recovery registrations
+remain a separate cancellation-only manifest, absent unless independently provisioned.
+
+### Slice 1b verification (13 December 2026)
+
+Auth 885 unit tests / 61 suites and 86 HTTP / 9 suites passed; the added public-key
+template is validated through the actual parser with a disposable public key.
+The isolated Auth PostgreSQL review runner passed all 90 groups. Maintained lint,
+strict builds/typechecks and final owned Core PostgreSQL/HTTP/Kafka results are
+recorded in the PR. No shared database or broker was used.
+
+The first completed Core run after these regressions passed Marketplace 60 tests,
+Contract 17, User 3 and each service's 9 runtime checks, native composition 9,
+actual Kafka and separate role isolation. A later repetition under concurrent
+build load hit the unchanged 10-second entry-point startup test deadline; that
+failed attempt is not counted as passing or a reason to relax runtime budgets.
+
+HTTP replay limit: existing entry-point Auth/User authorizers still perform their
+operation-level eligibility check before reaching Offers. The new domain hooks do
+not yet distinguish a saved-result disclosure request before that remote check;
+a post-withdrawal HTTP replay is not claimed enabled. Its exact policy and binding
+remain part of the gated saved-result contract, not proof supplied by signing keys.
+
+Final execution limit: the serial repetition also timed out in the unchanged User
+real-entry-point 10-second startup test. No deadline was increased. The harness
+now supports explicit `--skip-runtime-tests` for focused PostgreSQL/HTTP/Kafka
+verification; it prints SKIP for each runtime suite and a distinct focused footer.
+This does not replace the full runtime suites, which remain enabled by default
+and in CI. Final-head full runtime revalidation remains incomplete; keep Draft.

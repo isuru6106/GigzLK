@@ -285,6 +285,7 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
       },
     );
     const composition = createReviewedMarketplaceComposition(settings, policy);
+    assert.throws(()=>composition.create(marketPool).offerAuthority.assertCurrent({principal:{accountId:account,audience:'MARKETPLACE'},operation:'CREATE_OFFER',resourceId:randomUUID(),expectedRevision:1,phase:'MUTATION'}),e=>e.getStatus()===503);
     market = await createMarketplaceApp(config, composition);
     await market.listen(0, '127.0.0.1');
     const endpoint = (await market.getUrl()) + '/internal/v1/marketplace/jobs';

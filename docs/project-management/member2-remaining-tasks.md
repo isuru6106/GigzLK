@@ -43,3 +43,10 @@ and lifecycle/disclosure transports (Members 2/3), plus provisioning, aggregate
 budgets and protected restore review (Member 4 with service owners). User profile
 mutation authentication is not supplied by the new Marketplace-only factory.
 No normal/production provider, outbox control or Kafka registration is enabled.
+
+Slice 1b adds Offer local lock/commit/disclosure hooks, native Contract Operations
+lookup composition and outbox dispatch controls. Still pending: accepted external
+policy/fence (Members 2/3), general Jobs/Application lock integration, handoff wire/
+exact-operation recovery and canonical revision ownership (Members 2/3), separate
+activation/completion/Payment disclosure grants (Members 2/3/4), and reviewed Kafka
+registration (Member 4/service owners). No live authority is inferred from test hooks.

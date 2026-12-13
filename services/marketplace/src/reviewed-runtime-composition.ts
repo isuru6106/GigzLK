@@ -9,6 +9,7 @@ import {
   type MarketplaceWriteAuthority,
   type VerifiedMarketplaceAccess,
 } from './marketplace-access';
+import type { OfferAuthorization } from './offer-mutation-authority';
 import type { MarketplaceRuntimeComposition } from './runtime';
 
 export type MarketplaceOperation = Parameters<
@@ -18,6 +19,7 @@ export interface ReviewedMarketplacePolicy {
   // Local current registration/grant/restore decision, supplied independently of keys/config.
   // Must be synchronous and fail closed; no network work or shared request context.
   assertCurrent(): void;
+  assertOffer?(context: OfferAuthorization): void;
   assertPermission(
     principal: VerifiedMarketplaceAccess,
     operation: MarketplaceOperation,
@@ -84,7 +86,8 @@ export function createReviewedMarketplaceComposition(
   }
   // Pin methods, not a mutable per-request object supplied by the host.
   const current = policy.assertCurrent.bind(policy),
-    permission = policy.assertPermission.bind(policy);
+    permission = policy.assertPermission.bind(policy),
+    offer = policy.assertOffer?.bind(policy);
   const assertCurrent = () => {
     if (process.env.NODE_ENV === 'production') unavailable();
     synchronous(current);
@@ -198,6 +201,10 @@ export function createReviewedMarketplaceComposition(
         keys: jwks,
         requireSession,
         writeAuthority,
+        offerAuthority: Object.freeze({ assertCurrent(context: OfferAuthorization) {
+          assertCurrent(); if (!offer) unavailable();
+          synchronous(() => offer(context));
+        } }),
       });
     },
   });

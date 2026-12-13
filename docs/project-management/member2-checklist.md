@@ -674,3 +674,21 @@ production activation are distinct checkpoints. No deployment approval is assert
   new native composition 9 tests; User 3+9, Marketplace 55+9, Contract 15+9,
   actual Kafka and separate role isolation passed. Combined transport uses owner
   fixture connections and synthetic domain/restore policy, not reviewed live grants.
+
+### Slice 1b bounded continuation (13 December 2026)
+
+- [x] Offer local authority hooks after real locks, before writes/COMMIT and for
+  current saved-result disclosure; exact retry does not create a second handoff.
+- [x] Native Contract Operations lookup composition with one-time cryptographic/
+  replay admission and independent post-query current disclosure checks.
+- [x] Both outboxes check disabled dispatch controls at claim/send/settlement;
+  no registration, control, worker or production runtime is activated.
+- [x] Add public-only Operations key template and actual-parser regression.
+- [ ] Complete general Jobs/Application mutation fencing, full saved-result policy,
+  accepted-offer HTTP/reconciliation contract, activation/completion/Payment lookup
+  grants and reviewed Kafka registration. Slice 1b is not claimed complete.
+
+See the [Slice 1b boundary and owner decisions](../deployment/member2-phase2-runtime-wiring-v1.md).
+- Slice 1b local evidence: Auth 885 unit / 86 HTTP / 90 PostgreSQL groups;
+  Marketplace 60, Contract 17, User 3 plus runtime suites and native/broker/role
+  checks. Synthetic local policy and owner-fixture limitations remain explicit.

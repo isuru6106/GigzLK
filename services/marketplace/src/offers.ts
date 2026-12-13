@@ -5,6 +5,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import type { MarketplacePrincipal } from './marketplace';
+import { offerAuthorization, type OfferMutationAuthority } from './offer-mutation-authority';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const columns = `id, request_id AS "requestId", job_id AS "jobId",
@@ -32,7 +33,7 @@ function revision(value: number) {
 }
 
 export class Offers {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly mutationAuthority?: OfferMutationAuthority) {}
 
   async listOwn(principal: MarketplacePrincipal, limit = 20, after?: string) {
     const accountId = actor(principal);
@@ -54,16 +55,19 @@ export class Offers {
     }
   }
 
-  private async transaction<T>(action: (client: PoolClient) => Promise<T>) {
+  private async transaction<T>(action: (client: PoolClient) => Promise<T>, disclose: () => void, beforeCommit: () => void) {
     const client = await this.pool.connect();
-    let discard = false;
+    let discard = false, committed = false;
     try {
       await client.query('BEGIN');
       const result = await action(client);
-      await client.query('COMMIT');
+      beforeCommit();
+      disclose();
+      await client.query('COMMIT'); committed = true;
+      disclose();
       return result;
     } catch (error) {
-      try { await client.query('ROLLBACK'); } catch { discard = true; }
+      if (!committed) { try { await client.query('ROLLBACK'); } catch { discard = true; } }
       if ((error as { code?: string }).code === '23505') throw new ConflictException('Offer identity already used');
       throw error;
     } finally { client.release(discard); }
@@ -89,6 +93,10 @@ export class Offers {
     revision(expectedJobRevision);
     revision(expectedApplicationRevision);
     const expiry = new Date(expiresAt);
+    let changed = false;
+    const pinned = Object.freeze({ ...principal });
+    const check = (phase: 'MUTATION' | 'DISCLOSURE') => offerAuthorization(this.mutationAuthority, { principal: pinned, operation: 'CREATE_OFFER', resourceId: applicationId.toLowerCase(), expectedRevision: expectedApplicationRevision, phase });
+    check('DISCLOSURE');
     return this.transaction(async client => {
       // All hiring writes lock job, application, then offer.
       const reference = await client.query<{ job_id: string }>(
@@ -104,6 +112,7 @@ export class Offers {
         [applicationId],
       )).rows[0];
       if (!job || job.publisher_id !== publisherId || !application) throw new NotFoundException('Application unavailable');
+      check('DISCLOSURE');
       const previous = (await client.query<Offer>(
         `SELECT ${columns} FROM marketplace_offer WHERE publisher_id = $1 AND request_id = $2`,
         [publisherId, requestId],
@@ -119,6 +128,7 @@ export class Offers {
       if (job.state !== 'OPEN' || job.revision !== expectedJobRevision ||
           application.revision !== expectedApplicationRevision ||
           !['SUBMITTED', 'SHORTLISTED'].includes(application.state)) throw new ConflictException('Application or job changed');
+      check('MUTATION'); changed = true;
       const { rows } = await client.query<Offer>(
         `INSERT INTO marketplace_offer
          (id, request_id, job_id, application_id, publisher_id, worker_id, job_revision,
@@ -131,7 +141,7 @@ export class Offers {
       );
       if (!rows[0]) throw new ConflictException('Offer deadline elapsed');
       return rows[0];
-    });
+    }, () => check('DISCLOSURE'), () => { if (changed) check('MUTATION'); });
   }
 
   async decide(principal: MarketplacePrincipal, offerId: string, expectedRevision: number,
@@ -139,6 +149,10 @@ export class Offers {
     const workerId = actor(principal);
     if (!uuid.test(offerId) || !['ACCEPT', 'DECLINE'].includes(action)) throw new BadRequestException('Invalid offer decision');
     revision(expectedRevision);
+    let changed = false;
+    const pinned = Object.freeze({ ...principal });
+    const check = (phase: 'MUTATION' | 'DISCLOSURE') => offerAuthorization(this.mutationAuthority, { principal: pinned, operation: action === 'ACCEPT' ? 'ACCEPT_OFFER' : 'DECLINE_OFFER', resourceId: offerId.toLowerCase(), expectedRevision, phase });
+    check('DISCLOSURE');
     return this.transaction(async client => {
       const ref = (await client.query<{ job_id: string; application_id: string }>(
         'SELECT job_id, application_id FROM marketplace_offer WHERE id = $1 AND worker_id = $2',
@@ -155,6 +169,7 @@ export class Offers {
         `SELECT ${columns} FROM marketplace_offer WHERE id = $1 FOR UPDATE`, [offerId],
       )).rows[0];
       if (!offer) throw new NotFoundException('Offer unavailable');
+      check('DISCLOSURE');
       const target = action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
       if (offer.state === target && offer.revision === expectedRevision + 1) return offer;
       if (offer.state !== 'PENDING' || offer.revision !== expectedRevision) throw new ConflictException('Offer changed');
@@ -168,6 +183,7 @@ export class Offers {
         )).rows[0].n;
         if (count >= job.capacity) throw new ConflictException('Job capacity filled');
       }
+      check('MUTATION'); changed = true;
       const updated = (await client.query<Offer>(
         `UPDATE marketplace_offer SET state = $2, revision = revision + 1,
          accepted_at = CASE WHEN $2 = 'ACCEPTED' THEN clock_timestamp() ELSE NULL END
@@ -176,17 +192,19 @@ export class Offers {
       )).rows[0];
       if (!updated) throw new ConflictException('Offer expired');
       if (action === 'ACCEPT') {
+        check('MUTATION');
         await client.query(
           "UPDATE marketplace_application SET state = 'ACCEPTED', revision = revision + 1 WHERE id = $1",
           [offer.applicationId],
         );
+        check('MUTATION');
         await client.query(
           'INSERT INTO marketplace_contract_handoff (offer_id, payload) VALUES ($1, $2::jsonb)',
           [offerId, JSON.stringify(updated)],
         );
       }
       return updated;
-    });
+    }, () => check('DISCLOSURE'), () => { if (changed) check('MUTATION'); });
   }
 
   async read(principal: MarketplacePrincipal, offerId: string) {

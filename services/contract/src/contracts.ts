@@ -8,6 +8,7 @@ export interface AcceptedOfferSource {
 }
 
 export interface ContractServiceAuthority {
+  requireDisclosure?(proof: unknown, assignmentId: string): void;
   requireOperation(proof: unknown, operation: 'RECORD_ACCEPTANCE' | 'READ_ASSIGNMENT', resourceId: string): Promise<void>;
 }
 
@@ -82,6 +83,7 @@ export class Contracts {
     const row = (await this.pool.query(
       `SELECT ${columns} FROM accepted_contract WHERE assignment_id = $1`, [assignmentId],
     )).rows[0];
+    this.authority.requireDisclosure?.(proof, assignmentId);
     if (!row) throw new NotFoundException('Assignment unavailable');
     return row;
   }
