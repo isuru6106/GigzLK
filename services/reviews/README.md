@@ -19,7 +19,7 @@ creates a separate service; no other member's service is changed.
 - Only GET liveness/readiness probes are public. The exact private submission route
   reaches a default-denying policy controller (503); other business/actuator paths
   and untrusted bearer requests stay denied. No login, redirect,
-  session, public review feed, reputation update or moderation action is provided.
+  session, public review feed, reputation update or live moderation action is provided.
 
 The original REV-01.F1 metadata milestone deliberately did not encode a rating scale, comment limits,
 participant direction, one-review-per-assignment rule, visibility state or
@@ -37,7 +37,7 @@ none is installed in runtime. No private submission becomes public or affects re
 | --- | --- |
 | Eligibility | Member 2 with Member 3: authoritative completion condition, cancelled/replaced/disputed assignment behavior, freshness and revocation. Acceptance alone is insufficient. |
 | Reviewer/reviewee | Members 1/2/3: permitted directions, account/assignment/Contract binding, self/cross-assignment rules and durable authority evidence. |
-| Rating and text | Members 1/3: allowed scale, precision, optional/required text, validation/length/language bounds. No scale or text field is persisted yet. |
+| Rating and text | Members 1/3: allowed scale, precision, optional/required text, validation/length/language bounds. No canonical scale is approved; V2 persists policy-bounded private rating/text. |
 | Duplicate/edit/removal | Members 1/2/3: uniqueness scope, idempotency/recovery, edit window, deletion/history and concurrent updates. UUID uniqueness here is only technical identity. |
 | Visibility/moderation | Members 1/2/3: readers, publication timing, reciprocal visibility, moderator permissions, redaction and appeal/correction. No public/default visibility is assumed. |
 | Reputation and sentiment | Members 1/3/4: reviewed formulas, provenance, correction/recompute and ML use. Member 4's offline heuristics are not moderation or reputation authority. |
@@ -45,7 +45,7 @@ none is installed in runtime. No private submission becomes public or affects re
 
 The eligibility port's UUID arguments are context placeholders, not proof or an
 accepted wire contract. Passing them cannot authorize a submission. Future
-review payloads, moderation and live HTTP require separate migrations/contracts.
+public review payloads and live moderation/HTTP activation still require reviewed contracts. V2/V3 isolated storage grants no such access.
 
 ## Configuration and startup
 
@@ -122,3 +122,9 @@ See [candidate wire clients, exact model gaps and remaining grants](../../docs/d
 Merged #323 is a candidate transport, not cross-member ratification. Existing
 runtime authority, dispatch and production gates remain denying. No replacement
 handoff permission, financial authority or private Review disclosure is inferred.
+
+## Remaining backend foundations (isolated)
+
+Flyway V3 adds append-only private moderation evidence and separately authorized private summaries/listing. PUBLISHED is an isolated projection label, not public or ML permission. No canonical rating/uniqueness/publication policy was ratified; existing HTTP security and admission ports deny the new proposed read routes.
+
+See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).
