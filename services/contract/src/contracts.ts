@@ -55,6 +55,13 @@ export class Contracts {
     private readonly acceptanceAuthority?: ContractAcceptanceAuthority,
   ) {}
 
+  async prepareAcceptedOffer(proof: unknown, offerId: string) {
+    if (!uuid.test(offerId)) throw new BadRequestException('Invalid offer');
+    offerId=offerId.toLowerCase();
+    await this.authority.requireOperation(proof,'RECORD_ACCEPTANCE',offerId);
+    const accepted=snapshot(await this.source.resolveAcceptedOffer(offerId),offerId);
+    return Object.freeze({offerId,offerRevision:accepted.offerRevision as number,payload:JSON.stringify(accepted)});
+  }
   async recordAcceptedOffer(proof: unknown, offerId: string) {
     if (!uuid.test(offerId)) throw new BadRequestException('Invalid offer');
     offerId = offerId.toLowerCase();

@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Controller, Get, Header, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
+import { ContractCrossServiceModule, type CrossServiceOptions } from './cross-service-http.module';
 import { ContractHttpModule } from './contract-http.module';
 import type { ContractServiceAuthority } from './contracts';
 import { checkSchema, migrationPlan } from './migrations';
@@ -29,7 +30,7 @@ class HealthController {
 @Module({})
 class RuntimeModule {}
 
-export type ContractRuntimeComposition = Readonly<{ assertCurrent(): void; create(pool: Pool): ContractServiceAuthority }>;
+export type ContractRuntimeComposition = Readonly<{ assertCurrent(): void; create(pool: Pool): ContractServiceAuthority; crossService?(pool:Pool): CrossServiceOptions }>;
 export async function createContractApp(config: ReturnType<typeof runtimeConfig>, composition?: ContractRuntimeComposition) {
   const plan = migrationPlan();
   const pool = new Pool(config.database);
@@ -48,7 +49,7 @@ export async function createContractApp(config: ReturnType<typeof runtimeConfig>
     const requireOperation = authority?.requireOperation.bind(authority);
     app = await NestFactory.create({
       module: RuntimeModule,
-      imports: [ContractHttpModule.withOptions({ pool, authority: {
+      imports: [ContractCrossServiceModule.withOptions(pool,config.businessProfile,enabled?composition?.crossService?.(pool):undefined,current),ContractHttpModule.withOptions({ pool, authority: {
         requireDisclosure: authority?.requireDisclosure?.bind(authority),
         async requireOperation(proof, operation, resource) {
           if (enabled) { current(); await requireOperation!(proof, operation, resource); current(); return; }
@@ -62,7 +63,7 @@ export async function createContractApp(config: ReturnType<typeof runtimeConfig>
         { provide: 'CoreBusinessState', useValue: enabled ? 'ENABLED' : 'DISABLED' },
         { provide: 'ContractPoolShutdown', useValue: { onApplicationShutdown: () => pool.end() } },
       ],
-    }, { logger: false, abortOnError: false });
+    }, { logger: false, abortOnError: false, rawBody: true });
     app.enableShutdownHooks();
     return app;
   } catch (error) {

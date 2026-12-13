@@ -143,6 +143,11 @@ async function main() {
       env[key] = u.href;
     }
     if (process.argv.includes('--cross-service-contracts-only')) {
+      if (process.argv.includes('--http-handoff-only')) {
+        await nodeScript('marketplace','test/contract-http-handoff.cjs',['--test']);
+        console.log('PASS candidate HTTP handoff and read transport fixtures; no reviewed live authority claimed');
+        return;
+      }
       if (process.argv.includes('--contract-only')) {
         await npm('contract',['test']);
         console.log('PASS focused Contract unit/HTTP/PostgreSQL scope and acceptance checks only');
