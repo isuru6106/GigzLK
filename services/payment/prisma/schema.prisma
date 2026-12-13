@@ -278,3 +278,57 @@ model MovementJournal {
 
   @@unique([movementId, phase])
 }
+
+// Historical OnePay tables above are deliberately retained read-only for recovery.
+// PayHere sandbox collection never establishes live Payment.fundedAt or settlement.
+model PayHereAttempt {
+  id String @id @db.Uuid
+  ownerScope String @db.VarChar(200)
+  operationId String @db.Uuid
+  paymentId String @unique @db.Uuid
+  assignmentId String @db.Uuid
+  orderId String @unique @db.VarChar(26)
+  merchantId String @db.VarChar(20)
+  environment String @default("SANDBOX") @db.VarChar(16)
+  provider String @default("PAYHERE") @db.VarChar(16)
+  grossMinor BigInt
+  currency Currency @default(LKR)
+  configBinding String @db.VarChar(64)
+  checkoutExposed Boolean @default(false)
+  state String @default("RESERVED") @db.VarChar(24)
+  providerPaymentId String? @db.VarChar(64)
+  reviewRequired Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([ownerScope,operationId])
+  @@unique([merchantId,environment,providerPaymentId])
+}
+model PayHereNotifyReceipt {
+  attemptId String @db.Uuid
+  statusCode String @db.VarChar(2)
+  fingerprint String @db.VarChar(64)
+  providerPaymentId String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([attemptId,statusCode])
+}
+model PayHereCollectionJournal {
+  attemptId String @db.Uuid
+  phase String @db.VarChar(16)
+  debitAccount String @db.VarChar(32)
+  creditAccount String @db.VarChar(32)
+  debitMinor BigInt
+  creditMinor BigInt
+  commissionQuoteMinor BigInt
+  netQuoteMinor BigInt
+  currency Currency @default(LKR)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([attemptId,phase])
+}
+// Dedicated durable local facts, never an automatically dispatched business topic.
+model PayHereCollectionEvent {
+  eventId String @id @db.Uuid
+  attemptId String @db.Uuid
+  phase String @db.VarChar(16)
+  enabled Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([attemptId,phase])
+}

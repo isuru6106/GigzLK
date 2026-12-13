@@ -13,7 +13,31 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone - P2-M3.CW1: Slice 4 candidate Contract-read consumers (partial)
+## Current milestone - PAY-08.PH1: PayHere Checkout and verified sandbox notifications
+
+Baseline `4235d42a1ce72ef0515be1654b8755c5142d6bce` includes GitHub-confirmed
+merged #324 (`dfa6e3f8`) and #325; both merge commits are ancestors. New worktree:
+`.worktrees/phase2-slice4-payhere-adapter`, branch `feat/phase2-slice4-payhere-adapter`.
+[Exact provider contract, history fence and activation gates](../../services/payment/PAYHERE.md).
+
+- [x] Inspect official Checkout, notify signature/status, sandbox, plan limits and Retrieval documentation; record unspecified order-length/acknowledgement/retry details as provider acceptance gates, not invented guarantees.
+- [x] Replace executable historical provider adapters/configuration with strictly configured PayHere hosted form/hash and raw form-urlencoded callback verification; keep simulator payout and all financial authority separation.
+- [x] Add provider-separated immutable orders, durable original operations, one-time form exposure, exact integer amounts, strict constant-time callback checks and post-lock authority revalidation. No exposed form is reissued on uncertainty.
+- [x] Add atomic sandbox receipt/journal/local-event persistence, distinct pending/cancelled/failed states, no confirmed-state downgrade, balanced chargeback reversal and concurrent retry handling. No live fundedAt, settlement, recognized commission, hold removal or payout change.
+- [x] Preserve applied migrations and historical collected/uncertain attempts. Add a read-only historical reservation fence, additive writer retirement and migration coverage; never reinterpret old operations as PayHere.
+- [x] Keep CORE/PAYMENT runtime profiles disabled by default; callback admission independently default-denies. Live configuration can be constructed for isolated vectors but no live runtime form/callback processing is accepted.
+- [x] Record independent fixed hash vectors and synthetic unit/HTTP tests: 152 unit and 51 HTTP cases passed. New deterministic PostgreSQL concurrency/rollback/migration suites are implemented; actual results recorded below after verification.
+- [x] Verify final build, full source/test typecheck/lint, 152 unit / 51 HTTP and 129 real PostgreSQL cases, historical migration smoke, documentation links/CI YAML and preservation of all twelve prior worktree HEADs/indexes/statuses/stash IDs. Correct the test-only waiter-chain barrier and rerun affected 27/27 without relaxing guards/deadlines.
+- [ ] Complete final staged whitespace/diff, native fixture stop confirmation and observed hosted CI/publication record. Local Kafka unavailable after Docker fixture creation failed; do not count it passing.
+- [ ] Independent review and required CI accepted; PR merged only on separate instruction, root main updated only with explicit authorization.
+- [ ] Provider/Member 3: approved sandbox merchant/domain and independent merchant/environment callback registration, actual hosted Checkout/notify acceptance, payment-ID/environment signature limitations, callback acknowledgement/retry guarantee and duplicate-payment recovery.
+- [ ] Members 2/3/4: live collection/action/custody grants, native completion fields and separate future funding/refund/chargeback/settlement/worker payout policy. Ordinary Checkout does not establish legal escrow, split payments or worker payout approval.
+- [ ] Retrieval OAuth credentials/merchant capability, authoritative multi-payment reconciliation and retention/key-rotation contracts before automated/manual financial recovery can mutate state. Current reconcile is read-only and preserves reservations.
+
+Next: review this provider replacement as a sandbox-only foundation; obtain actual
+provider/authority evidence before a separately authorized activation milestone.
+
+## Previous milestone - P2-M3.CW1: Slice 4 candidate Contract-read consumers (partial)
 
 Baseline `f8140afed5074f753b856a4ce0830caf475a3093` is the #323 merge;
 its second parent `5c9348f9f2821a11738d6e74325c6b51299fe0cd` is the post-signing

@@ -8,6 +8,49 @@ priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
 
+## December 13: PayHere Checkout provider replacement (sandbox foundation)
+
+New isolated `feat/phase2-slice4-payhere-adapter` starts at `4235d42`, the verified
+#325 merge including merged #324. GitHub merged metadata and exact ancestry were
+checked. Root checkout, index, pending trackers, all stash IDs and twelve existing
+worktrees were recorded and preserved; only the new worktree is used for changes.
+
+The executable historical provider implementation is replaced with PayHere
+Checkout form/hash and strict server-to-server notification verification. Separate
+PayHere tables/additive migration preserve original provider bindings and deny
+recollection of historical uncertain attempts. Exact raw signed fields, integer
+amount, merchant/order and current callback authority must match. Receipt, state,
+balanced sandbox collection/chargeback journals and disabled local events are
+atomic. Holds, live fundedAt, settlement, commission recognition, release and payout
+remain unchanged and independently denying. Browser navigation cannot fund.
+[Official sources, provider limitations, configuration and recovery](../../services/payment/PAYHERE.md).
+
+152 unit and 51 HTTP tests passed after correcting a typo in a duplicate-key test.
+Final build/source compilation, strict full source/test typecheck and lint passed.
+Real PostgreSQL 17.12: 25 Payment repository, 8 outbox repository, 30 owned-hold,
+39 money-movement and 27 new PayHere tests passed (129 total), plus the historical
+migration smoke. The first PayHere run passed 26/27; its blocker barrier incorrectly
+required both queued row waiters to directly name the first holder. The corrected
+recursive exact-holder chain passed 27/27 without increasing deadlines or changing
+application behavior. Both collected and uncertain historical attempts/receipts/
+journals survive; old writers, cross-provider reuse and historical-operation lookup
+as PayHere are rejected. Local Kafka could not be run because Docker creation
+failed; unchanged broker integration remains a separate hosted verification gate.
+Callbacks are synthetic; no actual PayHere sandbox/live transaction, credential
+change or public tunnel. Docker could not create an owned PostgreSQL fixture;
+the full official binary archive download timed out. A pinned native PostgreSQL
+17.12 test package was obtained in ignored build storage, its SHA-512 checked
+against npm integrity, with no application dependency or installation change.
+An owned loopback-only password-protected fixture is used for PostgreSQL checks.
+
+Missing provider delivery/retry/acknowledgement guarantees, exact chosen order-format
+acceptance, unsigned payment-ID/environment limitations, approved domain/secret,
+independent callback authority and actual sandbox verification remain explicit.
+Retrieval requires separate OAuth capability; current recovery is read-only,
+retains original operations/reservations, and never treats missing evidence as a
+new-charge permission. Neither plan selection nor Checkout establishes escrow or
+worker payout authorization. Source/configuration/history exception search, local documentation links and CI YAML passed; no applied migration, completion consumer, hold/release/movement source or Dockerfile changed. Publication/hosted evidence is reported in the PR. No provider sandbox acceptance is inferred.
+
 ## December 13: Slice 4 candidate HTTP-read compatibility (partial)
 
 New isolated branch/worktree `feat/phase2-slice4-m3-consumer-wiring` starts at

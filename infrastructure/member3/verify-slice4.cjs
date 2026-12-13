@@ -51,7 +51,7 @@ async function freePort(){const s=createServer();await new Promise(r=>s.listen(0
   }
   // Preserve each suite's empty-outbox precondition. Broad Jest collection
   // reorders these suites by duration and can contaminate later preconditions.
-  const suites=service==='payment'?['payment.repository','outbox.repository','outbox.kafka','payment-hold','onepay-sandbox','payment-movements']:
+  const suites=service==='payment'?['payment.repository','outbox.repository','outbox.kafka','payment-hold','payhere-sandbox','payment-movements']:
     ['verification-notification.repository','verification-delivery.repository','notification-inbox','recipient-inbox'];
   for(const suite of suites)await command(service+'-pg-'+suite,join(root,'services',service),'node',['--experimental-vm-modules','./node_modules/jest/bin/jest.js','--config','./test/jest-e2e.json','--runInBand','--testRegex',suite.replaceAll('.','[.]')+'[.]integration-spec[.]ts$'],e);
   if(service==='payment')await command('payment-migration-smoke',join(root,'services',service),'node',['test/payment-hold-migration-smoke.cjs'],e);
