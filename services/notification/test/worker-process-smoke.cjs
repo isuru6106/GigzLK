@@ -63,7 +63,7 @@ async function main() {
     const id = accepted.notification.notificationId;
     child = fork(__filename, ['--worker'], {
       execArgv: [],
-      env: { ...process.env, NODE_ENV: 'development', NOTIFICATION_WORKER_ENABLED: 'true',
+      env: { ...process.env, NODE_ENV: 'development', NOTIFICATION_WORKER_ENABLED: 'true', NOTIFICATION_DELIVERY_ADAPTER: 'LOCAL_SIMULATION', EMAIL_DELIVERY_ENABLED: 'false',
         NOTIFICATION_ENCRYPTION_KEY_ID: keyId, NOTIFICATION_ENCRYPTION_KEY_BASE64: key.toString('base64') },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });

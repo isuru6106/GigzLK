@@ -1,3 +1,4 @@
+import { smtpDelivery } from './smtp-delivery';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseService } from '../database.service';
 import { LocalVerificationDelivery } from './verification-delivery';
@@ -54,6 +55,20 @@ async function main(): Promise<void> {
     new Map([[keyId, key]]),
   );
 
+  const simulation =
+    process.env.NOTIFICATION_DELIVERY_ADAPTER === 'LOCAL_SIMULATION';
+  if (
+    process.env.EMAIL_DELIVERY_ENABLED !== undefined &&
+    !['true', 'false'].includes(process.env.EMAIL_DELIVERY_ENABLED)
+  )
+    throw new Error('Invalid email delivery flag');
+  if (simulation && process.env.EMAIL_DELIVERY_ENABLED === 'true')
+    throw new Error('Simulation cannot stand in for enabled email delivery');
+  if (!simulation && process.env.NOTIFICATION_DELIVERY_ADAPTER !== 'SMTP')
+    throw new Error('Explicit delivery adapter selection is required');
+  const delivery = simulation
+    ? new LocalVerificationDelivery()
+    : smtpDelivery();
   const database = new DatabaseService();
   const abort = new AbortController();
   let stopping = false;
@@ -72,10 +87,14 @@ async function main(): Promise<void> {
     const worker = new VerificationDeliveryWorker(
       new VerificationDeliveryRepository(database),
       encryption,
-      new LocalVerificationDelivery(),
+      delivery,
     );
 
-    console.info('Local notification simulation started; no email is sent');
+    console.info(
+      simulation
+        ? 'Local notification simulation started; no email is sent'
+        : 'Explicit non-production SMTP worker started',
+    );
 
     while (!stopping) {
       let pause = 1_000;
@@ -113,7 +132,11 @@ async function main(): Promise<void> {
     await database.$disconnect();
   }
 
-  console.info('Local notification simulation stopped');
+  console.info(
+    simulation
+      ? 'Local notification simulation stopped'
+      : 'Non-production SMTP worker stopped',
+  );
 }
 
 void main().catch(() => {

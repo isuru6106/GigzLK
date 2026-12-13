@@ -145,3 +145,9 @@ See [candidate wire clients, exact model gaps and remaining grants](../../docs/d
 Merged #323 is a candidate transport, not cross-member ratification. Existing
 runtime authority, dispatch and production gates remain denying. No replacement
 handoff permission, financial authority or private Review disclosure is inferred.
+
+## Remaining backend foundations (isolated)
+
+Explicit opt-in SMTP delivery is now available through the verification port, with strict TLS/config validation, no silent simulation fallback and loopback-only transport tests. Normal worker/consumer defaults remain disabled; business lifecycle event and recipient grants are still unratified.
+
+See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).
