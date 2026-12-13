@@ -1,3 +1,4 @@
+import { RuntimeBoundaryGuard } from './runtime-boundary';
 import { MoneyMovementsController } from './payments/money-movements.controller';
 import {
   MoneyMovementAuthority,
@@ -44,6 +45,7 @@ import {
     MoneyMovementsController,
   ],
   providers: [
+    RuntimeBoundaryGuard,
     AppService,
     DatabaseService,
     PaymentRepository,

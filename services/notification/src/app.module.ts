@@ -1,3 +1,4 @@
+import { RuntimeBoundaryGuard } from './runtime-boundary';
 import { Module } from '@nestjs/common';
 import { RecipientInboxModule } from './recipient-inbox';
 import { AppController } from './app.controller';
@@ -8,6 +9,6 @@ import { NotificationInternalModule } from './email-verification/notification-in
 @Module({
   imports: [NotificationInternalModule.register(), RecipientInboxModule],
   controllers: [AppController, HealthController],
-  providers: [AppService],
+  providers: [RuntimeBoundaryGuard, AppService],
 })
 export class AppModule {}

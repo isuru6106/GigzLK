@@ -108,3 +108,10 @@ persistence, 4 runtime), with zero failures/errors/skips, and Maven packaging.
 The packaged health/denial/database-outage/recovery smoke passed. Inherited
 datasource isolation, runner syntax, workflow YAML, documentation links and
 tracked/new-file whitespace were checked. Hosted CI remains pending.
+
+## Phase 2 reviewed non-production runtime boundary
+
+See [the partial Member 3 composition and contract matrix](../../docs/deployment/member3-phase2-runtime-wiring-v1.md).
+The default profile is disabled. Selecting a reviewed non-production profile
+does not install missing action/resource authority or start a consumer/worker.
+Production and unreviewed integration paths remain denied.

@@ -8,7 +8,7 @@
     "lint": "eslint src",
     "test:socket": "npm run build && node --test --test-timeout=20000 test/socket.cjs test/runtime-transport.cjs",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test test/chat.cjs",
+    "test": "npm run build && node --test test/chat.cjs test/runtime-boundary.cjs",
     "demo:chat": "npm run build && node test/rehearsal.cjs",
     "demo:browser": "npm run build && node demo/server.cjs"
   },

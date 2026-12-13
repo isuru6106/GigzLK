@@ -67,9 +67,11 @@ class SyntheticCompletionAuthority extends PaymentMutationAuthority {
   denied = false;
   evidence!: CompletionEvidence;
   checks = 0;
-  override check(_p: Payment): Promise<CompletionEvidence> {
+  onCheck: () => Promise<void> = () => Promise.resolve();
+  override async check(_p: Payment): Promise<CompletionEvidence> {
     void _p;
     this.checks++;
+    await this.onCheck();
     return this.denied
       ? Promise.reject(new Error('AUTHORITY_REVOKED'))
       : Promise.resolve(this.evidence);
@@ -168,6 +170,384 @@ describe('Completion binding, refunds and withdrawals with PostgreSQL', () => {
     await locked.promise;
     return { unlock: unlock.open, done };
   }
+
+  async function bounded<T>(
+    promise: Promise<T>,
+    label: string,
+    ms = 8000,
+  ): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(label)), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  function pauseResource() {
+    const reached = gate(),
+      resume = gate();
+    let once = true;
+    return {
+      reached: reached.promise,
+      resume: resume.open,
+      hook: async () => {
+        if (once) {
+          once = false;
+          reached.open();
+          await bounded(resume.promise, 'Commit barrier not released');
+        }
+      },
+    };
+  }
+  async function orderedRace(
+    first: () => Promise<unknown>,
+    second: () => Promise<unknown>,
+    pause: ReturnType<typeof pauseResource>,
+    kind: 'PAYMENT' | 'WORKER',
+    onWait: () => void = () => {},
+  ) {
+    const settle = (p: Promise<unknown>) =>
+      p.then(
+        (value) => ({ status: 'fulfilled' as const, value }),
+        (reason) => ({
+          status: 'rejected' as const,
+          reason: reason as unknown,
+        }),
+      );
+    const a = settle(first());
+    let b: ReturnType<typeof settle> | undefined;
+    let secondDone = false;
+    try {
+      await bounded(
+        Promise.race([
+          pause.reached,
+          a.then(() => {
+            throw new Error(
+              'First transaction finished before its lock barrier',
+            );
+          }),
+        ]),
+        'First lock barrier not reached',
+      );
+      b = settle(second()).then((result) => {
+        secondDone = true;
+        return result;
+      });
+      let observed = false;
+      const deadline = Date.now() + 6000;
+      while (Date.now() < deadline) {
+        const rows =
+          kind === 'PAYMENT'
+            ? await db.$queryRaw<
+                { n: bigint }[]
+              >`SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%"Payment"%' AND query LIKE '%FOR UPDATE%' AND pid<>pg_backend_pid()`
+            : await db.$queryRaw<
+                { n: bigint }[]
+              >`SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%pg_advisory_xact_lock%' AND pid<>pg_backend_pid()`;
+        if (rows[0].n > 0n) {
+          observed = true;
+          break;
+        }
+        if (secondDone) break;
+        await new Promise((resolve) => setTimeout(resolve, 10)); // polling only; observed PG wait is the proof
+      }
+      expect(observed).toBe(true);
+      expect(secondDone).toBe(false);
+      onWait();
+      pause.resume();
+      return await bounded(
+        Promise.all([a, b]),
+        'Ordered transactions did not settle',
+        20000,
+      );
+    } finally {
+      pause.resume();
+      await bounded(
+        Promise.all([a, ...(b ? [b] : [])]),
+        'Ordered race cleanup failed',
+        20000,
+      );
+    }
+  }
+  function pauseMovement(
+    auth: SyntheticMovementAuthority,
+    pause: ReturnType<typeof pauseResource>,
+  ) {
+    auth.onCheck = (stage) =>
+      stage === 'resource-lock' ? pause.hook() : Promise.resolve();
+  }
+  async function balanced(operationId: string) {
+    const movement = await db.moneyMovement.findFirstOrThrow({
+      where: { operationId },
+    });
+    const rows = await db.movementJournal.findMany({
+      where: { movementId: movement.id },
+    });
+    expect(rows.filter((row) => row.phase === 'RESERVE')).toHaveLength(1);
+    for (const row of rows) {
+      expect(row.debitMinor).toBe(row.creditMinor);
+      expect(row.debitMinor).toBe(movement.amountMinor);
+    }
+    return movement;
+  }
+  it.each(['A', 'B'] as const)(
+    'competing refunds observe committed reservations when %s commits first',
+    async (order) => {
+      const { p } = await payment();
+      await db.payment.update({
+        where: { id: p.id },
+        data: { holdActive: true },
+      });
+      const hold = await db.paymentHold.create({
+        data: {
+          ownerScope: 'urn:test:independent-hold',
+          holdReference: randomUUID(),
+          paymentId: p.id,
+          binding: {
+            paymentId: p.id,
+            assignmentId: p.assignmentId,
+            contractId: randomUUID(),
+            assignmentRevision: 1,
+            acceptedContractRevision: 1,
+            disputeId: randomUUID(),
+            placementDecisionId: null,
+          },
+        },
+      });
+      const { service, auth } = movements(),
+        pause = pauseResource();
+      pauseMovement(auth, pause);
+      const a = {
+          kind: 'REFUND' as const,
+          operationId: randomUUID(),
+          paymentId: p.id,
+          amountMinor: '6000',
+        },
+        b = { ...a, operationId: randomUUID(), amountMinor: '7000' };
+      const first = order === 'A' ? a : b,
+        second = order === 'A' ? b : a;
+      const outcomes = await orderedRace(
+        () => service.request(first, 'test'),
+        () => service.request(second, 'test'),
+        pause,
+        'PAYMENT',
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'rejected']);
+      expect(
+        (
+          await db.moneyMovement.aggregate({
+            where: { paymentId: p.id, state: { not: 'FAILED' } },
+            _sum: { amountMinor: true },
+          })
+        )._sum.amountMinor,
+      ).toBe(BigInt(first.amountMinor));
+      expect(
+        await db.moneyMovement.count({
+          where: { operationId: second.operationId },
+        }),
+      ).toBe(0);
+      await balanced(first.operationId);
+      expect(
+        (await db.payment.findUniqueOrThrow({ where: { id: p.id } }))
+          .holdActive,
+      ).toBe(true);
+      expect(
+        (
+          await db.paymentHold.findUniqueOrThrow({
+            where: {
+              ownerScope_holdReference: {
+                ownerScope: hold.ownerScope,
+                holdReference: hold.holdReference,
+              },
+            },
+          })
+        ).removedAt,
+      ).toBeNull();
+    },
+  );
+  it.each(['REFUND', 'RELEASE'] as const)(
+    'refund/release sees the committed winner when %s commits first',
+    async (order) => {
+      const { p, evidence } = await payment(true),
+        completion = new SyntheticCompletionAuthority();
+      completion.evidence = evidence;
+      const { service, auth } = movements(),
+        pause = pauseResource(),
+        operationId = randomUUID();
+      const refund = () =>
+        service.request(
+          {
+            kind: 'REFUND',
+            operationId,
+            paymentId: p.id,
+            amountMinor: '10000',
+          },
+          'test',
+        );
+      const release = () =>
+        new PaymentReleaseService(db, completion).release(
+          p.id,
+          'synthetic-ordered-release',
+          randomUUID(),
+        );
+      if (order === 'REFUND') pauseMovement(auth, pause);
+      else completion.onCheck = pause.hook;
+      const outcomes = await orderedRace(
+        order === 'REFUND' ? refund : release,
+        order === 'REFUND' ? release : refund,
+        pause,
+        'PAYMENT',
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'rejected']);
+      expect(
+        await db.releaseJournal.count({ where: { paymentId: p.id } }),
+      ).toBe(order === 'RELEASE' ? 1 : 0);
+      expect(await db.moneyMovement.count({ where: { paymentId: p.id } })).toBe(
+        order === 'REFUND' ? 1 : 0,
+      );
+      if (order === 'REFUND') await balanced(operationId);
+      else {
+        const entries = await db.ledgerEntry.findMany({
+          where: { journal: { paymentId: p.id } },
+        });
+        const sum = (side: string) =>
+          entries
+            .filter((e) => e.side === side)
+            .reduce((total, e) => total + e.amountMinor, 0n);
+        expect(sum('DEBIT')).toBe(sum('CREDIT'));
+      }
+    },
+  );
+  it.each(['A', 'B'] as const)(
+    'withdrawals observe committed worker reservations when %s commits first',
+    async (order) => {
+      const { service, auth } = movements();
+      await earnings(auth.actor);
+      const pause = pauseResource();
+      pauseMovement(auth, pause);
+      const a = {
+          kind: 'WITHDRAWAL' as const,
+          operationId: randomUUID(),
+          amountMinor: '6000',
+        },
+        b = { ...a, operationId: randomUUID(), amountMinor: '7000' };
+      const first = order === 'A' ? a : b,
+        second = order === 'A' ? b : a;
+      const outcomes = await orderedRace(
+        () => service.request(first, 'test'),
+        () => service.request(second, 'test'),
+        pause,
+        'WORKER',
+      );
+      expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'rejected']);
+      await balanced(first.operationId);
+      expect((await service.history('test')).availableMinor).toBe(
+        (9000n - BigInt(first.amountMinor)).toString(),
+      );
+      expect(
+        await db.moneyMovement.count({
+          where: { operationId: second.operationId },
+        }),
+      ).toBe(0);
+    },
+  );
+  it.each(['REFUND', 'WITHDRAWAL'] as const)(
+    'definite %s failure restoration serializes in both commit orders',
+    async (kind) => {
+      for (const restorationFirst of [true, false]) {
+        const { service, auth, recovery } = movements();
+        const fixture =
+          kind === 'REFUND' ? (await payment()).p : await earnings(auth.actor);
+        const old =
+          kind === 'REFUND'
+            ? {
+                kind,
+                operationId: randomUUID(),
+                paymentId: fixture.id,
+                amountMinor: '3000',
+              }
+            : { kind, operationId: randomUUID(), amountMinor: '3000' };
+        await service.request(old, 'test');
+        recovery.state = 'FAILED';
+        recovery.finalNoTransfer = true;
+        const next = { ...old, operationId: randomUUID(), amountMinor: '5000' },
+          pause = pauseResource();
+        pauseMovement(auth, pause);
+        const restore = () => service.reconcile(old.operationId, 'test'),
+          request = () => service.request(next, 'test');
+        const results = await orderedRace(
+          restorationFirst ? restore : request,
+          restorationFirst ? request : restore,
+          pause,
+          kind === 'REFUND' ? 'PAYMENT' : 'WORKER',
+        );
+        for (const result of results)
+          if (result.status === 'rejected') throw result.reason;
+        expect(results.map((r) => r.status)).toEqual([
+          'fulfilled',
+          'fulfilled',
+        ]);
+        const failed = await balanced(old.operationId);
+        expect(failed.state).toBe('FAILED');
+        await balanced(next.operationId);
+        expect(
+          await db.movementJournal.count({
+            where: { movementId: failed.id, phase: 'RESTORE' },
+          }),
+        ).toBe(1);
+        if (kind === 'WITHDRAWAL')
+          expect((await service.history('test')).availableMinor).toBe('4000');
+        else
+          expect(
+            (
+              await db.moneyMovement.aggregate({
+                where: { paymentId: fixture.id, state: { not: 'FAILED' } },
+                _sum: { amountMinor: true },
+              })
+            )._sum.amountMinor,
+          ).toBe(5000n);
+      }
+    },
+  );
+  it('revocation during an observed worker-lock wait cannot reserve a withdrawal', async () => {
+    const first = movements(),
+      second = movements();
+    second.auth.actor = first.auth.actor;
+    await earnings(first.auth.actor);
+    const pause = pauseResource();
+    pauseMovement(first.auth, pause);
+    const firstOp = randomUUID(),
+      secondOp = randomUUID();
+    const outcomes = await orderedRace(
+      () =>
+        first.service.request(
+          { kind: 'WITHDRAWAL', operationId: firstOp, amountMinor: '6000' },
+          'test',
+        ),
+      () =>
+        second.service.request(
+          { kind: 'WITHDRAWAL', operationId: secondOp, amountMinor: '3000' },
+          'test',
+        ),
+      pause,
+      'WORKER',
+      () => {
+        second.auth.denied = true;
+      },
+    );
+    expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'rejected']);
+    expect(
+      await db.moneyMovement.count({ where: { operationId: secondOp } }),
+    ).toBe(0);
+    await balanced(firstOp);
+    expect((await first.service.history('test')).availableMinor).toBe('3000');
+  });
+
   it.each([
     'session',
     'identity',

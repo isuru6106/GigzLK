@@ -56,7 +56,16 @@ class AuthorityRehearsalIT {
         }
         String accessToken = AuthorityJson.text(fixture, "accessToken");
         UUID assignmentId = UUID.fromString(AuthorityJson.uuid(fixture, "assignmentId"));
-        try (var clients = OperationsAuthorityClients.fromEnvironment(env);
+        env.put("OPERATIONS_RUNTIME_PROFILE","REVIEWED_NON_PRODUCTION");env.put("SPRING_PROFILES_ACTIVE","test");
+        var registrationCurrent=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var localPolicy=new ReviewedOperationsComposition.LocalPolicy(){
+            public void requireCurrentRegistration(){if(!registrationCurrent.get())throw new org.springframework.security.access.AccessDeniedException("Fixture registration withdrawn");}
+            public void requireAssignmentRead(lk.gigzlk.operations.scheduling.ScheduleVerifiedPrincipal p,UUID id){assertEquals(assignmentId,id);}
+            public void requireScheduleRead(lk.gigzlk.operations.scheduling.ScheduleVerifiedPrincipal p,UUID id){requireAssignmentRead(p,id);}
+        };
+        var deployment=new org.springframework.mock.env.MockEnvironment().withProperty("OPERATIONS_RUNTIME_PROFILE","REVIEWED_NON_PRODUCTION");deployment.setActiveProfiles("test");
+        try (var composed=ReviewedOperationsComposition.open(env,deployment,localPolicy);
+             var clients = OperationsAuthorityClients.fromEnvironment(env);
              var raw = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(3)).build()) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 var session = clients.auth().check(accessToken);
@@ -92,10 +101,24 @@ class AuthorityRehearsalIT {
                     requireQuery(context, target); assertEquals(List.of(schedule), results);
                 }
             };
-            java.util.function.Supplier<ScheduleReadService> read = () -> new ScheduleReadService(
-                    new RequestBoundScheduleReadAuthorization(inbound, clients.auth(), clients.assignments(), readPolicy, Clock.systemUTC()), repository);
+            var admittedWorker=new lk.gigzlk.operations.scheduling.ScheduleVerifiedPrincipal("synthetic-inbound-bff-fixture",AuthorityJson.uuid(fixture,"worker"));
+            var invocation=composed.forInvocation(admittedWorker,accessToken,assignmentId);
+            assertEquals(UUID.fromString(AuthorityJson.uuid(fixture,"worker")),invocation.workerLookup().worker(assignmentId.toString()));
+            java.util.function.Supplier<ScheduleReadService> read = () -> new ScheduleReadService(invocation.scheduleRead(inbound,readPolicy),repository);
             assertEquals(List.of(schedule), read.get().list(query));
             pass("Request-bound listing composes real Auth/Contract checks with fixture inbound policy and schedule storage");
+
+            String publisherToken=AuthorityJson.text(fixture,"publisherAccessToken");
+            var admittedPublisher=new lk.gigzlk.operations.scheduling.ScheduleVerifiedPrincipal("synthetic-inbound-bff-fixture",AuthorityJson.uuid(fixture,"publisher"));
+            var publisherInvocation=composed.forInvocation(admittedPublisher,publisherToken,assignmentId);
+            try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)){
+                var one=executor.submit(()->invocation.lookup(assignmentId));var two=executor.submit(()->publisherInvocation.lookup(assignmentId));
+                assertEquals(assignmentId,one.get(15,TimeUnit.SECONDS).assignmentId());assertEquals(assignmentId,two.get(15,TimeUnit.SECONDS).assignmentId());
+            }
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,()->composed.forInvocation(admittedWorker,publisherToken,assignmentId).lookup(assignmentId));
+            registrationCurrent.set(false);assertThrows(org.springframework.security.access.AccessDeniedException.class,()->invocation.lookup(assignmentId));registrationCurrent.set(true);
+            control(raw,controlUri,fixture,"/deny-read");failure(CONTRACT_UNAVAILABLE,()->invocation.lookup(assignmentId));control(raw,controlUri,fixture,"/allow-read");
+            pass("Reviewed composition uses native Contract, independent participant/session binding and isolated concurrent invocations; withdrawn lookup grants stay dependency failures");
 
             var authSigner = signer(env, env.get("OPERATIONS_SERVICE_ASSERTION_AUDIENCE"));
             var contractSigner = signer(env, env.get("OPERATIONS_CONTRACT_SERVICE_ASSERTION_AUDIENCE"));
@@ -134,6 +157,7 @@ class AuthorityRehearsalIT {
             control(raw, controlUri, fixture, "/revoke");
             failure(SESSION_INVALID, () -> clients.auth().check(accessToken));
             failure(SESSION_INVALID, () -> read.get().list(query));
+            assertEquals(assignmentId,publisherInvocation.lookup(assignmentId).assignmentId());
             verify(repository, times(1)).findOverlapping(query);
             control(raw, controlUri, fixture, "/verify-storage");
             pass("Revocation in real Auth persistence invalidates the previously accepted user token; replay receipts are durable");
