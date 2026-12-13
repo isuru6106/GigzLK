@@ -181,7 +181,7 @@ export class PostgresDomainOutbox {
       const row = (
         await this.pool.query(
           `UPDATE marketplace_event_outbox o SET claim_id=$1,lease_until=clock_timestamp()+$2::double precision*interval '1 millisecond',attempts=attempts+1
-        WHERE event_id=(SELECT e.event_id FROM marketplace_event_outbox e WHERE sent_at IS NULL AND next_attempt_at<=clock_timestamp()
+        WHERE EXISTS (SELECT 1 FROM marketplace_event_control WHERE id=true AND enabled=true) AND event_id=(SELECT e.event_id FROM marketplace_event_outbox e WHERE sent_at IS NULL AND next_attempt_at<=clock_timestamp()
         AND (lease_until IS NULL OR lease_until<=clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM marketplace_event_outbox prior
           WHERE prior.aggregate_id=e.aggregate_id AND prior.sent_at IS NULL AND prior.aggregate_version<e.aggregate_version)
         ORDER BY created_at,event_id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`,
@@ -190,6 +190,7 @@ export class PostgresDomainOutbox {
       ).rows[0];
       if (!row) return "EMPTY";
       try {
+        if (!(await this.pool.query('SELECT enabled FROM marketplace_event_control WHERE id=true')).rows[0]?.enabled) throw Error('Event dispatch disabled');
         const event = validateDomainEvent({
           eventId: row.event_id,
           eventType: row.event_type,
@@ -206,7 +207,8 @@ export class PostgresDomainOutbox {
         current(this.assertCurrent);
         const ack = await this.pool.query(
           `UPDATE marketplace_event_outbox SET sent_at=clock_timestamp(),claim_id=NULL,lease_until=NULL
-          WHERE event_id=$1 AND claim_id=$2 AND sent_at IS NULL AND lease_until>clock_timestamp()`,
+          WHERE event_id=$1 AND claim_id=$2 AND sent_at IS NULL AND lease_until>clock_timestamp()
+          AND EXISTS (SELECT 1 FROM marketplace_event_control WHERE id=true AND enabled=true)`,
           [event.eventId, claim],
         );
         return ack.rowCount === 1 ? "SENT" : "PENDING";

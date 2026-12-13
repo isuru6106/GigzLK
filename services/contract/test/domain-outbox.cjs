@@ -11,9 +11,8 @@ const {
   KafkaDomainPublisher,
   PostgresDomainOutbox,
 } = require("../dist/domain-outbox");
-const {
-  OperationsAssignmentAuthority,
-} = require("../dist/operations-assignment-authority");
+const { createReviewedContractComposition } = require('../dist/reviewed-runtime-composition');
+const { ForbiddenException } = require('@nestjs/common');
 const { runtimeConfig } = require("../dist/runtime-config");
 const { createContractApp } = require("../dist/runtime");
 test("Contract events remain candidates and acceptance never becomes operational activation", async (t) => {
@@ -240,6 +239,23 @@ test("Contract events remain candidates and acceptance never becomes operational
         assert.equal(sent, 0);
       },
     );
+    await t.test("disabled controls never dispatch retained pending events",async()=>{
+      const before=(await pool.query('SELECT sum(attempts)::int n FROM contract_event_outbox')).rows[0].n;
+      await pool.query('UPDATE contract_event_control SET enabled=false WHERE id=true');
+      let calls=0;try{
+        const box=new PostgresDomainOutbox(pool,{async publish(){calls++;}},()=>{},{leaseMs:6000,retryMs:1});
+        assert.equal(await box.runOnce(),'EMPTY');assert.equal(calls,0);
+        assert.equal((await pool.query('SELECT sum(attempts)::int n FROM contract_event_outbox')).rows[0].n,before);
+      }finally{await pool.query('UPDATE contract_event_control SET enabled=true WHERE id=true');}
+    });
+    await t.test("disabling dispatch during acknowledgement retains the original pending event",async()=>{
+      await pool.query('UPDATE contract_event_outbox SET next_attempt_at=clock_timestamp() WHERE sent_at IS NULL AND claim_id IS NULL');
+      let id;try{
+        const box=new PostgresDomainOutbox(pool,{async publish(event){id=event.eventId;await pool.query('UPDATE contract_event_control SET enabled=false WHERE id=true');}},()=>{},{leaseMs:6000,retryMs:1});
+        assert.equal(await box.runOnce(),'PENDING');assert.ok(id);
+        assert.equal((await pool.query('SELECT sent_at FROM contract_event_outbox WHERE event_id=$1',[id])).rows[0].sent_at,null);
+      }finally{await pool.query('UPDATE contract_event_control SET enabled=true WHERE id=true');}
+    });
     await t.test(
       "explicit Contract runtime preserves real lookup-only assertion audience/replay boundaries",
       async () => {
@@ -258,24 +274,13 @@ test("Contract events remain candidates and acceptance never becomes operational
         const keys = generateKeyPairSync("rsa", { modulusLength: 2048 }),
           identity = "urn:test:operations",
           audience = "urn:test:contract";
-        let current = true;
-        app = await createContractApp(cfg, {
-          assertCurrent() {
-            if (!current) throw Error("Revoked");
-          },
-          create(p) {
-            return new OperationsAssignmentAuthority(
-              p,
-              {
-                issuer: identity,
-                subject: identity,
-                audience,
-                keys: new Map([["fixture", keys.publicKey]]),
-              },
-              async (id) => id === assignmentId,
-            );
-          },
-        });
+        let current = true, readable = true;
+        app = await createContractApp(cfg, createReviewedContractComposition('REVIEWED_NON_PRODUCTION', {
+          issuer: identity, subject: identity, audience, keys:new Map([['fixture',keys.publicKey]]),
+        }, {
+          assertCurrent(){if(!current)throw Error('Revoked');},
+          assertReadAssignment(id){if(!readable || id!==assignmentId)throw new ForbiddenException({code:'SERVICE_ACCESS_DENIED'});},
+        }));
         await app.listen(0, "127.0.0.1");
         const endpoint =
           (await app.getUrl()) +
@@ -320,6 +325,19 @@ test("Contract events remain candidates and acceptance never becomes operational
           ).status,
           401,
         );
+        // Block real SELECT after admission, then revoke only disclosure permission.
+        const blocker=await pool.connect();let pending;
+        try{
+          await blocker.query('BEGIN');await blocker.query('LOCK TABLE accepted_contract IN ACCESS EXCLUSIVE MODE');
+          const pid=(await blocker.query('SELECT pg_backend_pid() pid')).rows[0].pid;
+          const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));claims.jti=randomUUID().replaceAll('-','');
+          const payload=b({alg:'RS256',typ:'gigzlk-service-assertion+jwt',kid:'fixture'})+'.'+b(claims);
+          const fresh=payload+'.'+sign('sha256',Buffer.from(payload),keys.privateKey).toString('base64url');
+          pending=fetch(endpoint,{headers:{Authorization:'Bearer '+fresh}});
+          const deadline=Date.now()+5000;
+          for(;;){const row=(await pool.query('SELECT count(*)::int n FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid))',[pid])).rows[0];if(row.n>0)break;assert.ok(Date.now()<deadline,'must observe lookup table lock wait');await new Promise(r=>setTimeout(r,10));}
+          readable=false;await blocker.query('ROLLBACK');assert.equal((await pending).status,403);
+        }finally{await blocker.query('ROLLBACK');blocker.release();if(pending)await pending.catch(()=>{});readable=true;}
         current = false;
         assert.equal((await fetch(endpoint)).status, 503);
       },

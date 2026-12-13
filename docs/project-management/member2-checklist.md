@@ -654,3 +654,43 @@ Prior static clearance at bad09fe covered PR #295's reviewed correction scope on
 - DatabaseService owns the actual shared pg.Pool; explicit RecoveryDomainAttachmentFactory captures that pool and per-invocation independent lifecycle/budget/disclosure ports. Normal wiring remains default-denying.
 - Passed 879 unit / 86 HTTP / 83 PostgreSQL groups, production typecheck, maintained source/test ESLint (generated Prisma excluded), script syntax and whitespace. Broad lint found generated Prisma formatting; generated files untouched.
 - Remaining: Member 4 composes factory with persistent ticket/disclosure ports; Member 1 verifies BFF path and joint pool/deadline inventory. Authority/fault fixtures are synthetic. domainAttachmentReady=false; no activation or production provisioning.
+
+## Phase 2 Slice 1a — native runtime adapter increment (13 December 2026)
+
+- [x] Implement native Marketplace composition for real Auth JWKS/session-check
+  and User eligibility clients, separate audiences and immutable invocation bindings.
+- [x] Preserve independent local domain/restore authority: missing policy, malformed
+  configuration, production profile and asynchronous local checks fail closed.
+- [x] Add actual dependency readiness probes and real-controller/SQL composition
+  regressions, plus a dedicated isolated CI job. See the [bounded-scope evidence](../deployment/member2-phase2-runtime-wiring-v1.md).
+- [ ] Accept non-production configuration/domain policy and shared deadline/commit
+  boundaries. Synthetic authority in tests does not implement these decisions.
+- [ ] Complete the remaining Slice 1 Auth/User accepting authority, Contract handoff/
+  lifecycle lookups and reviewed Kafka composition. Default-deny gates remain.
+
+Adapter implementation, real transport verification, configuration review and
+production activation are distinct checkpoints. No deployment approval is asserted.
+- Verification at this increment: Auth 884 unit / 86 HTTP / 90 PostgreSQL groups;
+  new native composition 9 tests; User 3+9, Marketplace 55+9, Contract 15+9,
+  actual Kafka and separate role isolation passed. Combined transport uses owner
+  fixture connections and synthetic domain/restore policy, not reviewed live grants.
+
+### Slice 1b bounded continuation (13 December 2026)
+
+- [x] Offer local authority hooks after real locks, before writes/COMMIT and for
+  current saved-result disclosure; exact retry does not create a second handoff.
+- [x] Native Contract Operations lookup composition with one-time cryptographic/
+  replay admission and independent post-query current disclosure checks.
+- [x] Both outboxes check disabled dispatch controls at claim/send/settlement;
+  no registration, control, worker or production runtime is activated.
+- [x] Add public-only Operations key template and actual-parser regression.
+- [ ] Complete general Jobs/Application mutation fencing, full saved-result policy,
+  accepted-offer HTTP/reconciliation contract, activation/completion/Payment lookup
+  grants and reviewed Kafka registration. Slice 1b is not claimed complete.
+
+See the [Slice 1b boundary and owner decisions](../deployment/member2-phase2-runtime-wiring-v1.md).
+- Slice 1b local evidence: Auth 885 unit / 86 HTTP / 90 PostgreSQL groups;
+  Marketplace 60, Contract 17, User 3 plus runtime suites and native/broker/role
+  checks. Synthetic local policy and owner-fixture limitations remain explicit.
+- Hosted checkpoint: all 13 checks passed at `071967d` (exact implementation head);
+  later test-runner/documentation follow-ups require their own hosted result.

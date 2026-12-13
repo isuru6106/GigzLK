@@ -173,6 +173,15 @@ test("Marketplace outbox persists atomic stable events, retains uncertain ACKs a
         assert.equal(sent, 1);
       },
     );
+    await t.test("disabled controls never dispatch retained pending events",async()=>{
+      const before=(await pool.query('SELECT sum(attempts)::int n FROM marketplace_event_outbox')).rows[0].n;
+      await pool.query('UPDATE marketplace_event_control SET enabled=false WHERE id=true');
+      let calls=0;try{
+        const box=new PostgresDomainOutbox(pool,{async publish(){calls++;}},()=>{},{leaseMs:6000,retryMs:1});
+        assert.equal(await box.runOnce(),'EMPTY');assert.equal(calls,0);
+        assert.equal((await pool.query('SELECT sum(attempts)::int n FROM marketplace_event_outbox')).rows[0].n,before);
+      }finally{await pool.query('UPDATE marketplace_event_control SET enabled=true WHERE id=true');}
+    });
     await t.test(
       "lost broker ACK retries identical event; database claim never becomes business retry",
       async () => {

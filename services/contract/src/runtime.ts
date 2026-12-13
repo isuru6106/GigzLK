@@ -49,6 +49,7 @@ export async function createContractApp(config: ReturnType<typeof runtimeConfig>
     app = await NestFactory.create({
       module: RuntimeModule,
       imports: [ContractHttpModule.withOptions({ pool, authority: {
+        requireDisclosure: authority?.requireDisclosure?.bind(authority),
         async requireOperation(proof, operation, resource) {
           if (enabled) { current(); await requireOperation!(proof, operation, resource); current(); return; }
           // No runtime service/resource grant exists until its policy is reviewed.

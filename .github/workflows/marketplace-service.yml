@@ -301,3 +301,59 @@ jobs:
         run: docker build -t gigzlk-marketplace:ci .
       - name: Verify container migrations, startup and blocked Marketplace business routes
         run: bash ./ci-smoke.sh gigzlk-marketplace:ci
+
+  reviewed-runtime-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_auth_ci
+      USER_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_user_test
+      MARKETPLACE_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_marketplace_test
+      CORE_SPINE_RUNTIME_PROFILE: DISABLED
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gigzlk_auth_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d gigzlk_auth_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            services/auth/package-lock.json
+            services/user/package-lock.json
+            services/marketplace/package-lock.json
+      - name: Install locked dependencies and build real receivers
+        run: |
+          npm ci --prefix services/auth
+          npm ci --prefix services/user
+          npm ci --prefix services/marketplace
+          npm run build --prefix services/auth
+          npm run build --prefix services/user
+          npm run build --prefix services/marketplace
+      - name: Provision only job-owned fixture databases
+        run: |
+          node - <<'NODE'
+          const {Pool}=require('./services/marketplace/node_modules/pg');
+          const pool=new Pool({connectionString:process.env.DATABASE_URL});
+          (async()=>{try{for(const name of ['gigzlk_user_test','gigzlk_marketplace_test']) await pool.query('CREATE DATABASE '+name);}finally{await pool.end();}})().catch(()=>{console.error('Owned fixture provisioning failed');process.exitCode=1;});
+          NODE
+      - name: Migrate only temporary Auth database
+        working-directory: services/auth
+        run: npx --no-install prisma migrate deploy
+      - name: Verify native composition through actual Auth/User/Marketplace HTTP and PostgreSQL
+        working-directory: services/marketplace
+        run: node --test test/reviewed-runtime-integration.cjs

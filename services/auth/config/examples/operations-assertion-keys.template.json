@@ -1,0 +1,8 @@
+[
+  {
+    "issuer": "urn:gigzlk:local:service:operations",
+    "subject": "urn:gigzlk:local:service:operations",
+    "audience": "urn:gigzlk:local:auth",
+    "keys": [{ "kid": "operations-reviewed-test", "pem": "REPLACE_WITH_REVIEWED_PUBLIC_PEM" }]
+  }
+]
