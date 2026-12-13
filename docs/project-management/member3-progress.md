@@ -8,6 +8,55 @@ priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
 
+## December 13: Slice 4 candidate HTTP-read compatibility (partial)
+
+New isolated branch/worktree `feat/phase2-slice4-m3-consumer-wiring` starts at
+`f8140afed5074f753b856a4ce0830caf475a3093`, the verified #323 merge including
+review correction `5c9348f9f2821a11738d6e74325c6b51299fe0cd`. Its history also
+confirms #317/#318/#320/#321/#322; their older dated pending labels below remain
+historical implementation records, not claims those PRs are still open.
+
+The merged [candidate contract](../contracts/reviewed-non-prod-cross-service-v1.md)
+is explicitly NOT ratified for cross-member grants/activation. Independent
+transport plumbing is implemented, with default-denying domain adapters retained.
+[Exact client behavior and blockers](../deployment/member3-slice4-consumer-wiring-v1.md)
+record the Payment actor/time/worker evidence gap, Reviews reference/party mapping,
+and unapproved Chat/Notification delegation/field/action/lifecycle policies.
+No model is weakened or lookup permission promoted into action authority.
+
+Payment/Chat/Notification have candidate-only non-production GET transports and
+strict completion/membership projection clients; no startup/module installs them.
+Immutable original principal/registration/resource context is checked after
+asynchronous signing immediately before dispatch and again before disclosure.
+Total deadlines, response limits, duplicate/extra-field rejection, no redirects,
+no automatic retry and outbound-service-error separation remain enforced.
+Reviews adds a strict Java candidate projection parser, not an eligibility or HTTP
+adapter. Operations lookup and replacement denial are unchanged. No credentials,
+private review disclosure, database controls, workers or real payments are enabled.
+
+Observed local verification: 45 synthetic Node consumer tests (including actual
+loopback redirects, monotonic deadlines and default-domain denial) and four Java
+projection tests passed. Payment: build/typecheck/full lint, 137 unit, 49 HTTP,
+119 PostgreSQL and one real Kafka publication test plus legacy migration smoke
+passed. Notification: build/typecheck/full lint, 118 unit, 27 HTTP, 43 PostgreSQL
+and both process smokes passed. Chat build/typecheck/lint passed; its subsequent
+npm test command failed with a local V8 allocation error before completing.
+Operations full Maven verification, Chat/Socket.IO regression reruns and Reviews
+full PostgreSQL/runtime suite remain unverified in this attempt. The focused
+Reviews Maven command compiled Java 21 source/tests and passed all four new tests.
+
+Initial runner failures were a Kafka readiness addressing error, nine empty-outbox
+precondition failures from broad Jest suite reordering, and new scanner/type lint
+issues. Those were corrected; ordered Payment suites and full Notification checks
+passed without changing application guards/tests. Additional concurrent rebuilds
+hit local memory-allocation failure; the sequential Notification rebuild/type/lint
+and final candidate tests passed. No failure/skip is counted as success.
+
+Three owned containers from the final failed fixture run required explicit cleanup;
+completion was not yet confirmed at this record. No shared container/volume is
+selected or removed. Publication and observed hosted CI will be recorded separately.
+These checks are not composed Contract/Auth integration or live acceptance.
+
 ## December 13: Phase 2 Slice 2 partial non-production runtime composition
 
 Delivery record: [Draft PR #320](https://github.com/isuru6106/GigzLK/pull/320), implementation

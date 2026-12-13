@@ -13,7 +13,34 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — P2-M3.RW1: reviewed non-production runtime composition (partial)
+## Current milestone - P2-M3.CW1: Slice 4 candidate Contract-read consumers (partial)
+
+Baseline `f8140afed5074f753b856a4ce0830caf475a3093` is the #323 merge;
+its second parent `5c9348f9f2821a11738d6e74325c6b51299fe0cd` is the post-signing
+revalidation/stored-party review fix. #317/#318/#320/#321/#322 are ancestors.
+The root checkout remains preserved at its original HEAD, not silently updated.
+[Exact candidate scope and blocking contracts](../deployment/member3-slice4-consumer-wiring-v1.md).
+
+- [x] Record root branch/HEAD/index/status, stash IDs and existing worktree identities; fetch and create only `feat/phase2-slice4-m3-consumer-wiring` in a new worktree.
+- [x] Inspect #323's actual method/path/action/schema/error contracts and corrections. Record that they explicitly remain candidate, not ratified consumer grants or activation.
+- [x] Add explicit non-production candidate GET transports for Payment/Chat/Notification, immutable invocation bindings, current checks after signing, total deadlines, redirect denial, strict bounded responses and source-aware internal errors. No accepting runtime provider is installed.
+- [x] Validate exact completion references and membership candidate projections. Require independent party binding; preserve separate financial, room/action, producer/recipient and disclosure authority.
+- [x] Add strict Java Reviews completion projection tests without fabricating contractId, completionId or participant/direction policy. Keep its eligibility/HTTP adapter denied while that essential model mapping is missing.
+- [x] Preserve Operations READ_ASSIGNMENT composition and default-denying replacement handoff; no new Operations source or mutation grant.
+- [x] Add deterministic synthetic transport/revocation/deadline tests and scoped CI. Real loopback redirect tests are not a composed Contract/RSA/replay/session acceptance claim.
+- [x] Record local evidence: Payment 137 unit / 49 HTTP / 119 PostgreSQL + 1 Kafka and migration smoke; Notification 118 unit / 27 HTTP / 43 PostgreSQL + both process smokes. Builds/typechecks/lint passed for those services and Chat. Focused candidate transport tests 45/45; Reviews new Java tests 4/4.
+- [ ] Complete remaining local Chat/Socket.IO, Operations full Maven and Reviews full PostgreSQL/runtime regression verification. Chat's attempted npm test and concurrent extra rebuilds hit local memory-allocation failures; do not count them passing.
+- [ ] Confirm owned fixture teardown after Docker cleanup stalls; preserve all shared containers/volumes. Final workspace preservation comparison and publication evidence remain required.
+- [ ] Required hosted CI and independent review accepted; Draft PR merged only with separate authorization. Update root main only when explicitly authorized.
+- [ ] Members 2/3/4: ratify exact consumer caller/audience/action/delegation/field/disclosure registrations and current lifecycle/restore/freshness boundaries. Native receiver/replay tests and joint real HTTP acceptance remain required.
+- [ ] Members 2/3: extend/agree Payment completion actor/time/worker binding and Reviews contract/completion/participant reference mapping before domain attachment. Do not weaken existing evidence models.
+- [ ] Members 1/2/3/4: approve Chat room/action and Notification event-recipient policies, Review visibility/direction/moderation, public error mappings and replacement finality. No profile or successful lookup enables dispatch, financial mutation or private disclosure.
+
+Next unblocked milestone: joint review of these exact model/grant gaps with Members 2/4,
+then implement only the ratified adapters and real receiver tests. This partial slice
+must not be marked as completed live integration or included in invented percentages.
+
+## Previous milestone — P2-M3.RW1: reviewed non-production runtime composition (partial)
 
 Baseline origin/main `c0b8f83cba5eef96865bcc639a8f4306dacb22bb` is the verified
 merge of #319; includes merged Member 3 #317/#318. Branch `feat/phase2-m3-runtime-wiring`.

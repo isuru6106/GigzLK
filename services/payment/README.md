@@ -151,3 +151,10 @@ See [the partial Member 3 composition and contract matrix](../../docs/deployment
 The default profile is disabled. Selecting a reviewed non-production profile
 does not install missing action/resource authority or start a consumer/worker.
 Production and unreviewed integration paths remain denied.
+
+## Slice 4 consumer compatibility (partial, not activated)
+
+See [candidate wire clients, exact model gaps and remaining grants](../../docs/deployment/member3-slice4-consumer-wiring-v1.md).
+Merged #323 is a candidate transport, not cross-member ratification. Existing
+runtime authority, dispatch and production gates remain denying. No replacement
+handoff permission, financial authority or private Review disclosure is inferred.

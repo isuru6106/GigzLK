@@ -1,0 +1,41 @@
+name: Member 3 candidate Contract read consumers
+on:
+  pull_request:
+    paths:
+      - 'services/payment/**'
+      - 'services/chat/**'
+      - 'services/notification/**'
+      - 'infrastructure/member3/contract-read-consumers.cjs'
+      - '.github/workflows/member3-contract-consumers.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-wire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [payment, chat, notification]
+    env:
+      NODE_ENV: test
+      MEMBER3_CONTRACT_SERVICE: ${{ matrix.service }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+      - run: npm ci
+      - if: matrix.service != 'chat'
+        run: npx --no-install prisma generate --config ./prisma7.config.ts
+      - run: npm run build
+      - name: Synthetic candidate wire and loopback redirect tests (not live acceptance)
+        run: node --test ../../infrastructure/member3/contract-read-consumers.cjs
