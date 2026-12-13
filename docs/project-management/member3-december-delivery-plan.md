@@ -1,5 +1,16 @@
 # Member 3 delivery plan for December 20, 2026
 
+## Current status reference - December 13, 2026
+
+This dated December 4 plan is historical planning, not the current delivery status
+or a reduction of the original scope. The [primary milestone checklist](member3-remaining-tasks.md)
+and [verified progress checkpoint](member3-progress.md) now record merged #324-#327,
+completed Phase 1/2 foundations and unchecked Phase 3 deployment/policy and Phase 4
+product UI work. Dispute is Member 4-owned dependency work. Follow that primary
+queue; do not interpret the old dates, demo cut line or former missing-interface
+statements below as current policy approval, production readiness or deferral.
+
+
 Updated December 4, 2026. Target is one reproducible, authorized demo
 of the worker-to-payment flow. The remaining-task checklist remains
 the full inventory. Work below the cut line stays visible until the

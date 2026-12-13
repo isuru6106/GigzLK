@@ -8,6 +8,53 @@ priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
 
+## December 13: verified merged Phase 1/2 checkpoint and Phase 3/4 next work
+
+Verified `origin/main` `eab3452e8012ecad09129cc91974a4db00e61957`. Actual GitHub
+merge metadata and Git ancestry confirm #324 (`dfa6e3f8`), #325 (`4235d42a`),
+#326 (`99a13b8d`) and #327 (`eab3452e`). Their final source-head check runs all
+succeeded (10, 6, 5 and 18 observed jobs respectively). These job totals are audit
+metadata, not test counts, implementation percentages or formal review acceptance.
+No application suites, Docker or runtime activation were run by this docs change.
+
+The [primary checklist's current DEL-06.R2 section](member3-remaining-tasks.md)
+records individually checked Phase 1 core Node/Socket.IO/Redis and Operations/
+Reviews Java/PostgreSQL foundations; Phase 2 foreign-party/membership isolation,
+private Reviews/PRIVATE_ML_APPROVED denial, unratified replacement handoff denial,
+and #327 packaged Chat startup/deterministic Operations body-deadline verification.
+Dispute service/security/PostgreSQL checks from #325 are explicitly Member 4-owned
+cross-service evidence, excluded from Member 3 implementation totals. Successful
+Auth/membership lookups remain policy inputs, not case/admin/financial permissions.
+
+Inspected #327 source confirms Auth changed only test PEM typing, ML only import
+ordering, Chat signals test-only IPC after listening while retaining health/HTTP/
+socket denial assertions, and Operations retains its production bounded response
+subscriber/timed wait/cancellation while using a package-private test transport.
+No CORE_SPINE profile, migration, outbox enabled=false or authority gate changed.
+See the primary checklist for exact source/test/workflow links and merge SHAs.
+
+Phase 3 remains unchecked: measured VPS JVM limits, Operations/Reviews/Dispute
+port/container isolation, Nginx WebSocket forwarding/private Redis, accepted Reviews
+and Dispute production policy and per-service live identity/recovery approval.
+Phase 4 remains unchecked: product real-time Chat, schedule/attendance and Reviews
+UI with Member 1, plus Member 1/4's Admin dispute-resolution panel. Existing local
+prototypes and transport tests do not complete connected product delivery.
+PayHere's merged sandbox foundation does not accept actual provider integration,
+legal escrow, live funding/settlement or worker payouts. Earlier dated PR-pending
+labels below are historical; this verified checkpoint governs current merge status.
+
+The Member 3 delivery-plan and unsent team-message documents were identified as
+historical planning/draft material and linked to the current primary queue. API
+contracts, deployment instructions, other members' trackers, application code,
+configuration and tests are unchanged. No competing checklist was created.
+
+Requested root checkout/pull was attempted: main was already checked out, and
+Git safely refused the fast-forward because it would overwrite the two pre-existing
+local tracker edits. They were not stashed, reset, committed or replaced. This
+branch uses a new worktree directly from latest origin/main; root main remains
+`4d75d6c` pending separate resolution of those edits. Its contents/index and original
+stashes/worktrees are preserved; no successful root-main update is claimed.
+
 ## December 13: PayHere Checkout provider replacement (sandbox foundation)
 
 New isolated `feat/phase2-slice4-payhere-adapter` starts at `4235d42`, the verified

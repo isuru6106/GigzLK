@@ -1,5 +1,16 @@
 # Operations integration message — draft for the team
 
+## Historical draft status - December 13, 2026
+
+The message below is an unsent December 5 draft, retained for history. Its old
+response dates and implementation status are superseded by the [primary checklist](member3-remaining-tasks.md)
+and [verified #324-#327 progress record](member3-progress.md). Do not send it as a
+current integration request without reconciling the exact remaining grants/model/
+policy dependencies. Phase 3 deployment/production policy and Phase 4 product UI
+remain open; Dispute belongs to Member 4, with Member 3 Payment/Notification
+coordination only. This documentation update sends no teammate message.
+
+
 Prepared December 5, 2026.
 
 Hi everyone, the isolated Operations foundations are working: scheduling,

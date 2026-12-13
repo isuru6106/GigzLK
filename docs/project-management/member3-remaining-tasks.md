@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Owner: Member 3. Merged-state sync: December 12, 2026 (Asia/Colombo).
+Owner: Member 3. Merged-state sync: December 13, 2026 (Asia/Colombo).
 Earlier domain evidence retains its recorded audit scope; the separate full
 DEL-06.R1 documentation reconciliation remains in the original worktree.
 This existing file is the **primary work queue**. The [progress record](member3-progress.md)
@@ -13,7 +13,79 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone - PAY-08.PH1: PayHere Checkout and verified sandbox notifications
+## Current milestone - DEL-06.R2: verified Phase 1/2 checkpoint and Phase 3/4 queue
+
+Verified December 13, 2026 against `origin/main`
+`eab3452e8012ecad09129cc91974a4db00e61957`. GitHub merge metadata, Git ancestry,
+current source/tests and final source-head check runs were inspected; no application
+suite was rerun by this documentation-only reconciliation. This checkpoint governs
+older dated "pending PR/CI" labels below; those sections retain historical evidence.
+
+| PR | Verified merge | Final source head / observed hosted checks |
+| --- | --- | --- |
+| [#324](https://github.com/isuru6106/GigzLK/pull/324) | `dfa6e3f84fae88c30294b019bca7726c05c73b79` | `d0139894f364233c83488f05dec6276004cd1e70`; 10 checks successful. |
+| [#325](https://github.com/isuru6106/GigzLK/pull/325) | `4235d42a1ce72ef0515be1654b8755c5142d6bce` | `8291bf5ccec37c5f4edffa43746ecd93a3642aa1`; 6 checks successful, including the signing-deadline review fix. |
+| [#326](https://github.com/isuru6106/GigzLK/pull/326) | `99a13b8d848becfc422d3dac52dced79b2850131` | `37cbb5c206594ef6435009c350ea1a46a6b61c60`; 5 checks successful. PayHere replaced executable OnePay; historical records remain retained. |
+| [#327](https://github.com/isuru6106/GigzLK/pull/327) | `eab3452e8012ecad09129cc91974a4db00e61957` | `15fb9e1bb756ee2c5438ada1719cdcc5cbf6b321`; 18 checks successful. |
+
+Successful jobs are observed verification, not an inferred formal required-review
+policy, provider approval or live acceptance. These phases organize the next work;
+the existing domain IDs below retain the complete scope and do not receive duplicate
+implementation credit. Dispute remains Member 4 implementation, excluded from
+Member 3 totals; its checks below record cross-service dependency evidence only.
+
+### Phase 1 - isolated core builds, migrations and transport foundations
+
+- [x] P1-NODE: Payment/Notification Node build, Prisma/PostgreSQL migrations and isolated persistence checks passed. Evidence: [#326 Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266), [#324 Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436502), [Payment migrations](../../services/payment/prisma/migrations), [Notification migrations](../../services/notification/prisma/migrations). Provider delivery/funding and production dispatch remain separate gates.
+
+- [x] P1-CHAT: Node/TypeScript Chat build and PostgreSQL migration/persistence foundation; Socket.IO + Redis composition, guarded room/send and cross-node transport verified. Evidence: [Chat sources/tests](../../services/chat/test/socket.cjs), [migration](../../services/chat/migrations/001_chat.sql), [#324 Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436496), [#327 Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49142076075). This is transport verification, not live membership/UI acceptance.
+- [x] P1-JAVA: Operations/Reviews Java 21 Spring Boot packaging, Flyway/PostgreSQL foundation and runtime-denial checks verified. Evidence: [Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436587), [Reviews CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436416), [container checks](https://github.com/isuru6106/GigzLK/actions/runs/49105436470), [service packaging notes](../deployment/member3-service-containers.md). Existing migration/build success does not establish VPS configuration.
+- [x] P1-DISPUTE-DEP (Member 4): Dispute Java packaging and PostgreSQL/security foundation are available as dependency evidence. [#325 service/security CI](https://github.com/isuru6106/GigzLK/actions/runs/49112495401) and [PostgreSQL persistence CI](https://github.com/isuru6106/GigzLK/actions/runs/49112495402) passed. No ownership transfer or Member 3 implementation credit.
+
+### Phase 2 - verified isolation, privacy and denial boundaries
+
+- [x] P2-CHAT: #324 candidate membership rejects foreign/non-party accounts, assignment/revision/participant substitutions and unavailable results; successful lookup returns context only. Evidence: [candidate client](../../services/chat/src/candidate-membership-context.ts), [consumer regressions](../../infrastructure/member3/contract-read-consumers.cjs), [hosted candidate Chat checks](https://github.com/isuru6106/GigzLK/actions/runs/49105436509). Runtime admission/action grants remain independently denied.
+- [x] P2-REVIEWS: Private Reviews and PRIVATE_ML_APPROVED boundary remain enforced by denying unapproved policy/disclosure, with strict completion projection rejecting extra private fields. Evidence: [runtime boundary/tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/ReviewsRuntimeBoundaryTests.java), [projection tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/CandidateCompletionProjectionTests.java), [ML private-source gate](../../ml-service/app/event_consumers/composition.py), [Reviews CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436416), [#325 ML CI](https://github.com/isuru6106/GigzLK/actions/runs/49112495396). This completes the deny/privacy foundation, not accepted Review eligibility, a private-ML grant, public feed or reputation activation.
+- [x] P2-OPS: Unratified replacement handoff remains unavailable, separate from READ_ASSIGNMENT/membership context. Evidence: [ReplacementTransport](../../services/operations/src/main/java/lk/gigzlk/operations/replacement/ReplacementTransport.java), [candidate Contract specification](../contracts/reviewed-non-prod-cross-service-v1.md), [#324 Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436587). No assignment creation/financial permission is inferred.
+- [x] P2-DISPUTE-DEP (Member 4): #325 Auth/membership clients provide policy inputs only; current service/delegation/assignment, case/Admin/MFA and Payment/Notification permissions remain separate and denied. [Current contract/evidence limits](../api/member4-slice4-consumer-inputs-v1.md), [Dispute authority](../../services/dispute/src/main/java/lk/gigzlk/dispute/DisputeHttpAuthority.java), [security tests](../../services/dispute/src/test/java/lk/gigzlk/dispute/DisputeMembershipInputsTest.java) and the successful service/persistence jobs above support this dependency checkpoint. They do not accept production Dispute policy.
+- [x] P2-JOINT-327.CHAT: Packaged startup synchronizes through a test-only CHAT_LISTENING IPC signal after actual listening, then still checks live/ready health, HTTP denial, zero conversation writes and socket rejection. Evidence: [packaged test](../../services/chat/test/runtime-transport.cjs), [runtime](../../services/chat/src/main.ts), [#327 Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49142076075). Runtime profile and denying authority are unchanged.
+- [x] P2-JOINT-327.OPS: Deterministic response-body deadline test injects a package-private transport, withholds body completion and verifies timed wait/cancellation. Production still uses the native no-redirect client and bounded body subscriber; no timeout cap was relaxed. Evidence: [AuthorityHttp](../../services/operations/src/main/java/lk/gigzlk/operations/authority/AuthorityHttp.java), [AuthorityClientsTests](../../services/operations/src/test/java/lk/gigzlk/operations/authority/AuthorityClientsTests.java), [#327 Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49142076070).
+- [x] P2-JOINT-327.HYGIENE: Auth change is PEM-to-string typing in a test; ML change is import ordering only. [#327 exact diff](https://github.com/isuru6106/GigzLK/pull/327/files) and passing source-head checks show no profile, grant, migration or activation change. CORE_SPINE defaults DISABLED and database/outbox enabled=false boundaries remain unchanged.
+- [x] P2-PAYHERE: #326 sandbox-only Checkout/notify replacement, historical reservation protection, balanced sandbox accounting and existing completion/hold/release separation are merged; its full Payment and container checks passed. [PayHere contract and remaining provider gates](../../services/payment/PAYHERE.md), [Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266), [container CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835272). No actual provider sandbox transaction, escrow/settlement or payout approval is inferred.
+
+### Phase 3 - deployment and approved runtime policy (next; not delivered)
+
+- [ ] P3-JVM: Members 3/4: set and verify measured VPS/container JVM heap and memory limits for Operations/Reviews; Member 4 owns Dispute limits. Document startup/resource budgets and verify actual runtime limits under the approved workload.
+- [ ] P3-ISOLATION: Members 3/4: verify distinct ports, container/network/database ownership, restricted ingress and health checks for Operations/Reviews/Dispute on the target VPS. Local packaging/smoke success is insufficient.
+- [ ] P3-CHAT-PROXY: Member 4 with Members 1/3: configure and verify Nginx Socket.IO WebSocket Upgrade/Connection forwarding, proxy timeouts/origin handling and private Redis access across the intended replicas. Do not activate it merely from this checklist.
+- [ ] P3-REVIEWS-POLICY: Members 2/3 with Member 1: approve/implement live eligibility, reviewer/reviewee binding, duplicate/moderation/visibility and disclosure policy, registrations and joint tests before any production Reviews or PRIVATE_ML_APPROVED activation.
+- [ ] P3-DISPUTE-POLICY (Member 4 owner): Members 2/4 with Member 3 Payment/Notification dependencies: approve live Dispute participant/Admin/MFA/action/resource/freshness and recovery policy; jointly verify financial holds and recipient disclosure before activation. Removing a hold never grants release.
+- [ ] P3-LIVE-GATES: retain production/profile, callback/provider, mutation/outbox/consumer/dispatch denial until each separate contract, identity, recovery and operational acceptance gate is met. This phase label does not shorten the complete domain backlog.
+
+### Phase 4 - connected product frontend delivery (next; not delivered)
+
+- [ ] P4-CHAT-UI: Member 1 with Member 3: integrate product real-time Chat UI through reviewed BFF/session/room authority; verify reconnect/history, account isolation and error handling. Existing transport and isolated browser demo are not the product UI acceptance.
+- [ ] P4-OPS-UI: Member 1 with Member 3: integrate schedule/calendar, attendance check-in/out and recovery/error states using reviewed lifecycle/evidence permissions; jointly test worker/publisher isolation and uncertain outcomes.
+- [ ] P4-REVIEWS-UI: Member 1 with Member 3: deliver eligible review submission/display/moderation UI only after accepted rating/visibility/direction policies and real disclosure tests. No public content or reputation switch is implied.
+- [ ] P4-DISPUTE-ADMIN-UI (Members 1/4): deliver authorized Admin dispute-resolution panel with current role/MFA, audit, concealed errors and independent Payment/Notification coordination. Member 3 supplies only its agreed integration dependencies.
+
+Ordered next work: resolve unblocked per-service registration/model/policy gates;
+prepare measured P3 deployment configuration with Member 4; then jointly deliver
+P4 product flows with Member 1. Preserve all existing financial, recovery and
+cross-service tasks below. Update this primary queue with evidence in each PR.
+
+Documentation delivery checks: link/checkbox validation and git diff --check passed;
+application tests were not rerun. Independent review, this PR's hosted status and
+merge remain separate gates; local root-main fast-forward is explicitly blocked
+by preserved pre-existing edits, not marked complete.
+
+Workspace note: requested root `git checkout main` succeeded (already main), but
+`git pull --ff-only origin main` safely aborted because the two pre-existing local
+tracker edits would be overwritten. They were not stashed/reset/committed here.
+This doc branch is cleanly based on the latest origin/main in a new worktree;
+root main remains at `4d75d6c` until those local edits are resolved separately.
+
+## Previous milestone - PAY-08.PH1: PayHere Checkout and verified sandbox notifications
 
 Baseline `4235d42a1ce72ef0515be1654b8755c5142d6bce` includes GitHub-confirmed
 merged #324 (`dfa6e3f8`) and #325; both merge commits are ancestors. New worktree:
@@ -662,15 +734,15 @@ Dependencies/ownership: Member 2: current sessions, authoritative assignment/Con
 
 ### PAY-08 — Provider sandbox funding, payout and reconciliation
 
-**State:** Implemented — gated (`default-deny`), awaiting Phase 2 activation sign-off. S1 foundation (#305) and S2 checkout/sandbox-journal plumbing (#310) are merged; actual callback verification, approved sandbox/live credentials, funding and settlement acceptance remain pending. **Evidence:** [collection notes](../api/onepay-sandbox-collection-v1.md), [simulator][pay-payout], [local demo guide][pay-demo-doc].
+**State:** PayHere sandbox implementation merged in #326; actual provider acceptance, live funding/settlement/payout and recovery policy remain pending. Historical #305/#310 OnePay evidence is retained only as retired-provider history. **Evidence:** [PayHere contract and verified tests](../../services/payment/PAYHERE.md), [#326](https://github.com/isuru6106/GigzLK/pull/326), [Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49117835266).
 
-- [x] Select OnePay provisionally and merge durable sandbox attempts/status recovery (#305).
-- [x] Merge S2 checkout/lookup/reconcile/raw-callback transport and atomic balanced sandbox journals/10% half-up quotes (#310).
-- [ ] Obtain approved sandbox/live access, v3 callback-token evidence, settlement authority and reconciliation ownership.
-- [x] Persist stable provider references, suppress duplicate creation and retain unknown outcomes without replacement charges.
-- [ ] Accept real callback cryptography/wire evidence and implement approved live funding/payout; sandbox quotes are not revenue or release authority.
-- [ ] Verify cancellation/retry/crash paths and distinguish internal release, worker payable, provider acceptance and actual settlement.
-- [ ] Any simulator-only scope decision needs explicit team acceptance; the current simulator does not complete provider integration.
+- [x] Replace executable historical provider/configuration with PayHere Checkout and strict signed form notifications; preserve old tables, immutable history and unresolved reservation bindings without recollection.
+- [x] Verify durable original-operation/one-time form exposure, exact integer amounts, atomic sandbox receipt/balanced collection/chargeback journal/local event, duplicate/conflict/lock-wait denial and historical migration smoke in #326. Live funding and worker payouts remain separate.
+- [ ] Obtain approved sandbox/domain/secret and independent callback registration; verify actual Checkout/notify and chosen order format, delivery/acknowledgement/retry guarantees and unsigned payment-ID/environment limitations.
+- [ ] Agree separate Merchant API/OAuth capability, multiple-payment reconciliation, retention/key rotation and protected recovery; manual/read-only recovery must preserve original identity and reservations.
+- [ ] Accept reviewed live funding, chargeback/refund, settlement and worker-payout authority/adapters. Internal held funds and commission quotes are not legal escrow, provider settlement, revenue or release permission.
+- [ ] Verify actual provider cancellation/retry/crash and uncertain/lost responses, distinguishing internal release, worker payable, provider acceptance and settlement.
+- [ ] Run joint provider/identity/frontend/operational acceptance. Simulator-only or other scope decisions require explicit team agreement; no original domain scope is removed.
 
 ### PAY-09 — Refunds and financial cancellation
 
