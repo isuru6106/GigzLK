@@ -134,3 +134,11 @@ roles or access peer databases. Grant provisioning is not performed at startup.
 
 See [CONSUMER-VERIFICATION.md](CONSUMER-VERIFICATION.md) for exact observed results
 and reproducible owned-fixture commands. No shared-stack/live acceptance claimed.
+
+## Phase 2 explicit host attachment (partial)
+
+`app/event_consumers/composition.py` adds reviewed non-production host ports,
+validated Snapshot/purpose boundaries and bounded sequential lifecycle. It does not
+install accepting source/service policy, launch on FastAPI startup, enable database
+controls or change `DOMAIN_ATTACHMENT_READY=False`. See
+[exact prerequisites and observed checks](../docs/deployment/member4-phase2-runtime-wiring-v1.md).

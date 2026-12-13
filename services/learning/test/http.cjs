@@ -122,24 +122,16 @@ test("real PostgreSQL course transport retains concurrent retry identity and str
         assert.equal(p, proof);
       },
     };
-    const metadata = LearningModule.withPool(pool);
-    metadata.providers = metadata.providers.map((p) =>
-      p === HttpAuthority
-        ? {
-            provide: HttpAuthority,
-            useValue: {
-              async authenticate() {
-                return proof;
-              },
-            },
-          }
-        : p.provide === LearningCatalog
-          ? {
-              provide: LearningCatalog,
-              useValue: new LearningCatalog(pool, domain),
-            }
-          : p,
+    // Actual reviewed module/guard composition; all authority below is synthetic.
+    const { createReviewedLearningComposition } = require('../dist/reviewed-composition');
+    const { LearnerAuthority } = require('../dist/progress');
+    const { ObjectStorage } = require('../dist/media');
+    const composition = createReviewedLearningComposition(
+      { NODE_ENV:'test', LEARNING_RUNTIME_PROFILE:'REVIEWED_NON_PRODUCTION' },
+      { assertCurrent(){}, http:{async authenticate(){return proof;}},
+        catalog:domain, learner:new LearnerAuthority(), storage:new ObjectStorage() },
     );
+    const metadata = LearningModule.withPool(pool,composition);
     s = await server(metadata);
     const key = randomUUID(),
       id = randomUUID(),

@@ -261,3 +261,9 @@ Docker was unavailable locally; no container or health smoke is claimed.
 Normal authority/storage/assignment adapters retain their denying/unavailable
 defaults. No route, live dispatch, Payment action, notification or deployment
 is enabled. Synthetic integration fixtures establish internal behavior only.
+
+## Phase 2 partial host composition
+
+See [Member 4 Slice 3 boundaries](../../docs/deployment/member4-phase2-runtime-wiring-v1.md).
+The reviewed non-production profile supplies no identity/action grant. Normal
+runtime remains default-denying; missing receiving/source contracts remain blocked.

@@ -1,0 +1,2 @@
+# Slice-local verification environment; no dependencies or generated artifacts in Git.
+.venv-slice3/
