@@ -8,6 +8,49 @@ priorities and per-milestone delivery gates. This document records evidence and
 limitations; it is not a second checklist.
 
 
+## December 13: Phase 2 Slice 2 partial non-production runtime composition
+
+Delivery record: [Draft PR #320](https://github.com/isuru6106/GigzLK/pull/320), implementation
+commit `ebccf7278ef5b97d518d7df07fbc255a83f2d137`. Hosted CI/review pending; no merge.
+
+Exact fetched baseline `c0b8f83cba5eef96865bcc639a8f4306dacb22bb` merges #319 and
+includes #317/#318. Pre-fetch preservation snapshot records root full HEAD
+`4d75d6c2c5fa6992da585fec2d86b03cd435b9e2`, root tracked/untracked/index state,
+all ten prior worktree HEADs/branches/statuses/indexes/file hashes and one stash
+object ID. They were compared unchanged after implementation; final comparison is
+required before delivery. New worktree/branch: `.worktrees/phase2-m3-runtime-wiring`
+/ `feat/phase2-m3-runtime-wiring`. Only remote-tracking refs changed by fetch.
+
+[The primary checklist](member3-remaining-tasks.md) and
+[configuration/contract matrix](../deployment/member3-phase2-runtime-wiring-v1.md)
+record partial scope. The implementation composes real Operations outbound Auth
+and exact Contract lookup, never mutation permission. The rehearsal now exercises
+#319's actual native receiver with persistent replay/session state and private
+synthetic registration/inbound/domain-policy fixtures. Missing Payment completion,
+Chat membership, Notification recipient/producer and Reviews eligibility/visibility
+contracts remain explicitly denied. Replacement submit/lookup remains unavailable.
+
+OnePay provider selection requires explicit reviewed non-production sandbox
+controls; collection authority, callback verifier, real funding and payouts remain
+denied. Deterministic two-order financial regressions identified and fixed a direct
+Prisma serializable-COMMIT error classification gap; only known aborted transaction
+states are retried. No uncertain provider call is resent.
+
+Local evidence: Payment 137 unit, 49 HTTP, 119 PostgreSQL and migration smoke;
+Operations Maven verify 396 tests plus one actual Auth/native-Contract rehearsal;
+Chat 6 PostgreSQL-foundation/profile tests and 13 socket/runtime cases;
+Notification 118 unit, 27 HTTP, 43 PostgreSQL and two standalone recovery smokes;
+Reviews Maven verify 27 tests. Appropriate builds, static typechecks and maintained
+lint passed. Initial parallel Operations deadline and Chat packaged-startup runs
+failed under load; unchanged-deadline separate reruns passed. These failures and
+mock/transport/real-receiver distinctions remain documented, not erased.
+
+No live provider call, charge, payout, public tunnel, accepting mutation adapter,
+private review/ML disclosure, consumer, publication worker, production deployment
+or merge occurred. PR remains Draft while material receiver/policy/registration
+contracts are missing. Hosted CI is separately reported in delivery; no prior
+counts or proposal merges imply acceptance.
+
 ## December 13: worker-wide overlaps and Emergency Replacement foundations
 
 Fetched origin/main `6cddfc9` includes merged #317; isolated branch

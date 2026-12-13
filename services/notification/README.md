@@ -131,3 +131,10 @@ defines recipient read/mark-read and independently authorized event intake. This
 PostgreSQL inbox is distinct from verification delivery status and NOT-07 event
 acceptance. Runtime admission/recipient profiles deny by default. No public event
 submission, contacts, email content or accepted Kafka mapping is introduced.
+
+## Phase 2 reviewed non-production runtime boundary
+
+See [the partial Member 3 composition and contract matrix](../../docs/deployment/member3-phase2-runtime-wiring-v1.md).
+The default profile is disabled. Selecting a reviewed non-production profile
+does not install missing action/resource authority or start a consumer/worker.
+Production and unreviewed integration paths remain denied.

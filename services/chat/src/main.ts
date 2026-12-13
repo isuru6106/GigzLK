@@ -1,3 +1,4 @@
+import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
 import {
   Controller,
@@ -66,6 +67,7 @@ class Health {
 })
 class App {}
 async function main() {
+  runtimeBoundary();
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL required");
   const port = Number(process.env.PORT ?? 3012);
   if (!Number.isInteger(port) || port < 1 || port > 65535)

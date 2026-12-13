@@ -360,3 +360,10 @@ coordination, first-winner acceptance and durable Contract handoff recovery.
 New HTTP handlers remain behind the unchanged denyAll security boundary; all
 production worker, incident, eligibility and transport adapters remain unavailable.
 No live offer, assignment, Notification or Payment action is activated.
+
+## Phase 2 reviewed non-production runtime boundary
+
+See [the partial Member 3 composition and contract matrix](../../docs/deployment/member3-phase2-runtime-wiring-v1.md).
+The default profile is disabled. Selecting a reviewed non-production profile
+does not install missing action/resource authority or start a consumer/worker.
+Production and unreviewed integration paths remain denied.

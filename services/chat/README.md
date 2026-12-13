@@ -166,3 +166,10 @@ The essential isolated text-chat demo is implemented. Live Auth and
 assignment adapters, frontend/BFF integration, deployment, attachments,
 WebSockets, read receipts, moderation and notifications remain pending.
 This milestone does not mark the full Chat/files scope done.
+
+## Phase 2 reviewed non-production runtime boundary
+
+See [the partial Member 3 composition and contract matrix](../../docs/deployment/member3-phase2-runtime-wiring-v1.md).
+The default profile is disabled. Selecting a reviewed non-production profile
+does not install missing action/resource authority or start a consumer/worker.
+Production and unreviewed integration paths remain denied.

@@ -3,7 +3,7 @@ const { createRequire } = require('node:module');
 const { join, resolve, dirname, basename } = require('node:path');
 const { tmpdir } = require('node:os');
 const { generateKeyPairSync, randomUUID, randomBytes } = require('node:crypto');
-const { writeFileSync, readFileSync } = require('node:fs');
+const { writeFileSync } = require('node:fs');
 const { createServer } = require('node:http');
 const assert = require('node:assert/strict');
 const repo = resolve(__dirname, '../..');
@@ -13,12 +13,11 @@ const authRequire = createRequire(join(authRoot, 'package.json'));
 const contractRequire = createRequire(join(contractRoot, 'package.json'));
 authRequire('reflect-metadata');
 const { NestFactory } = authRequire('@nestjs/core');
-const { NestFactory: ContractNestFactory } = contractRequire('@nestjs/core');
 const { Pool } = contractRequire('pg');
 const identity = 'urn:gigzlk:local:service:operations';
 const authAudience = 'urn:gigzlk:local:auth';
 const contractAudience = 'urn:gigzlk:local:contract';
-let authApp, contractApp, lookupPool, contractAdmin, database, control, closing;
+let authApp, contractApp, contractAdmin, database, control, closing;
 let authPort = 0, contractPort = 0;
 
 const close = () => closing ??= (async () => {
@@ -27,7 +26,6 @@ const close = () => closing ??= (async () => {
   finally {
     try { if (contractApp) await contractApp.close(); }
     finally {
-      if (lookupPool) await lookupPool.end();
       if (contractAdmin) await contractAdmin.end();
       if (database) await database.onModuleDestroy();
     }
@@ -53,6 +51,7 @@ async function main() {
   };
   const serviceKeyFile = file('operations-private.pem', service.privateKey.export({ format: 'pem', type: 'pkcs8' }));
   const deniedServiceKeyFile = file('ungranted-private.pem', deniedService.privateKey.export({ format: 'pem', type: 'pkcs8' }));
+  process.env.NODE_ENV = 'test';
   process.env.DATABASE_URL = process.env.REHEARSAL_AUTH_DATABASE_URL;
   process.env.AUTH_OPERATIONS_SERVICE_ISSUER = identity;
   process.env.AUTH_ACCESS_TOKEN_ISSUER = authAudience;
@@ -72,8 +71,8 @@ async function main() {
   const { AccessSigningKeyService } = authRequire('./dist/access-tokens/access-signing-key.service.js');
   const { MarketplaceSessionService } = authRequire('./dist/sessions/marketplace-session.service.js');
   const { Contracts } = contractRequire('./dist/contracts.js');
-  const { ContractHttpModule } = contractRequire('./dist/contract-http.module.js');
-  const { OperationsAssignmentAuthority } = contractRequire('./dist/operations-assignment-authority.js');
+  const { createContractApp } = contractRequire('./dist/runtime.js');
+  const { createReviewedContractComposition } = contractRequire('./dist/reviewed-runtime-composition.js');
   database = new DatabaseService();
   // Fresh disposable rehearsal database only; no live control state is changed.
   const hour = BigInt(Math.floor(Date.now() / 3_600_000));
@@ -85,12 +84,13 @@ async function main() {
     id: worker, email: worker + '@example.invalid', emailNormalized: worker + '@example.invalid',
     passwordHash: 'SYNTHETIC_NOT_A_PASSWORD_HASH', status: 'ACTIVE', emailVerifiedAt: new Date(),
   } });
+  await database.client.account.create({data:{id:publisher,email:publisher+'@example.invalid',emailNormalized:publisher+'@example.invalid',passwordHash:'SYNTHETIC_NOT_A_PASSWORD_HASH',status:'ACTIVE',emailVerifiedAt:new Date()}});
   const authenticatedAt = new Date(Date.now() - 1000);
   const session = await new MarketplaceSessionService(database).createForAccount(worker, authenticatedAt, 1, 1);
+  const publisherSession = await new MarketplaceSessionService(database).createForAccount(publisher,authenticatedAt,1,1);
   contractAdmin = new Pool({ connectionString: process.env.REHEARSAL_CONTRACT_DATABASE_URL });
   contractAdmin.on('error', () => {});
-  for (const migration of ['001_accepted_contract.sql', '002_service_assertion_replay.sql'])
-    await contractAdmin.query(readFileSync(join(contractRoot, 'migrations', migration), 'utf8'));
+  await contractRequire('./dist/migrations.js').applyMigrations({connectionString:process.env.REHEARSAL_CONTRACT_DATABASE_URL,max:5,connectionTimeoutMillis:2000});
   const offerIds = [randomUUID(), randomUUID()];
   const fixtureProof = Symbol('fixture acceptance');
   const contracts = new Contracts(contractAdmin, {
@@ -112,19 +112,21 @@ async function main() {
     authPort = authApp.getHttpServer().address().port;
   }
   async function startContract() {
-    lookupPool = new Pool({ connectionString: process.env.REHEARSAL_CONTRACT_DATABASE_URL });
-    lookupPool.on('error', () => {});
-    const authority = new OperationsAssignmentAuthority(lookupPool, {
+    // Actual PR #319 native composition. Resource policy remains an explicit owned fixture.
+    const composition = createReviewedContractComposition('REVIEWED_NON_PRODUCTION', {
       issuer: identity, subject: identity, audience: contractAudience,
       keys: new Map([['operations-rehearsal', service.publicKey]]),
-    }, async id => whitelist.has(id));
-    contractApp = await ContractNestFactory.create(ContractHttpModule.withOptions({ pool: lookupPool, authority }),
-      { logger: false, abortOnError: false });
+    }, {
+      assertCurrent() { assert.equal(process.env.NODE_ENV, 'test'); },
+      assertReadAssignment(id) { if (!whitelist.has(id)) throw new (contractRequire('@nestjs/common').ForbiddenException)({ code: 'SERVICE_ACCESS_DENIED' }); },
+    });
+    contractApp = await createContractApp({database:{connectionString:process.env.REHEARSAL_CONTRACT_DATABASE_URL,max:5,connectionTimeoutMillis:2000,query_timeout:5000,statement_timeout:4000},port:contractPort,host:'127.0.0.1',businessProfile:'REVIEWED_NON_PRODUCTION'},composition);
     await contractApp.listen(contractPort, '127.0.0.1'); contractPort = contractApp.getHttpServer().address().port;
   }
   await startAuth(); await startContract();
   const accessToken = authApp.get(AccessSigningKeyService).sign({ issuer: authAudience,
     accountId: worker, sessionId: session.sessionId, sessionExpiresAt: session.sessionExpiresAt, authenticatedAt }).accessToken;
+  const publisherAccessToken = authApp.get(AccessSigningKeyService).sign({issuer:authAudience,accountId:publisher,sessionId:publisherSession.sessionId,sessionExpiresAt:publisherSession.sessionExpiresAt,authenticatedAt}).accessToken;
   const controlToken = randomBytes(32).toString('hex');
   control = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store'); response.setHeader('Content-Type', 'application/json');
@@ -133,8 +135,12 @@ async function main() {
     }
     try {
       if (request.url === '/restart') {
-        await authApp.close(); await contractApp.close(); await lookupPool.end();
+        await authApp.close(); await contractApp.close();
         await startAuth(); await startContract();
+      } else if (request.url === '/deny-read') {
+        whitelist.delete(accepted.assignmentId);
+      } else if (request.url === '/allow-read') {
+        whitelist.add(accepted.assignmentId);
       } else if (request.url === '/revoke') {
         await database.client.authSession.update({ where: { id: session.sessionId }, data: { revokedAt: new Date() } });
       } else if (request.url === '/verify-storage') {
@@ -154,7 +160,7 @@ async function main() {
       OPERATIONS_SERVICE_ASSERTION_AUDIENCE: authAudience, OPERATIONS_CONTRACT_SERVICE_ASSERTION_AUDIENCE: contractAudience,
       OPERATIONS_SERVICE_ASSERTION_KEY_ID: 'operations-rehearsal', OPERATIONS_SERVICE_ASSERTION_PRIVATE_KEY_FILE: serviceKeyFile,
     },
-    accessToken, worker, publisher, sessionId: session.sessionId, assignmentId: accepted.assignmentId,
+    accessToken, publisherAccessToken, worker, publisher, sessionId: session.sessionId, assignmentId: accepted.assignmentId,
     deniedIssuer, deniedServiceKeyFile,
     contractId: accepted.contractId, deniedAssignmentId: denied.assignmentId, missingAssignmentId: missing,
     controlUrl: 'http://127.0.0.1:' + control.address().port, controlToken,

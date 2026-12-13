@@ -144,3 +144,10 @@ live Payment or recognizes commission revenue; PAY-08.S2 live acceptance is pend
 ## Completion-bound approvals, refunds and withdrawals
 
 See [the exact completion and money-movement contract](COMPLETION-AND-MOVEMENTS.md) for persistence, internal schemas, accounting, recovery and explicit live-activation gates. All new authority/provider ports remain default-denying.
+
+## Phase 2 reviewed non-production runtime boundary
+
+See [the partial Member 3 composition and contract matrix](../../docs/deployment/member3-phase2-runtime-wiring-v1.md).
+The default profile is disabled. Selecting a reviewed non-production profile
+does not install missing action/resource authority or start a consumer/worker.
+Production and unreviewed integration paths remain denied.

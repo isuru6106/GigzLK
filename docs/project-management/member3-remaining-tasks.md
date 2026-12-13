@@ -13,7 +13,31 @@ Dispute implementation and Member 4's ML/platform implementation are excluded
 from Member 3 delivery totals. Member 3 still owns the relevant Payment holds,
 Notification consumers and Operations integration dependencies.
 
-## Current milestone — SCH-06.F2 / EMR-03.F1 / EMR-04.F1: overlap and replacement
+## Current milestone — P2-M3.RW1: reviewed non-production runtime composition (partial)
+
+Baseline origin/main `c0b8f83cba5eef96865bcc639a8f4306dacb22bb` is the verified
+merge of #319; includes merged Member 3 #317/#318. Branch `feat/phase2-m3-runtime-wiring`.
+[Exact implemented scope, configuration and missing contracts](../deployment/member3-phase2-runtime-wiring-v1.md).
+
+- [x] Record pre-fetch root/index/status hashes, all stash IDs and all ten existing worktrees; use a new isolated worktree only.
+- [x] Review actual #319 receiver contracts and distinguish Operations READ_ASSIGNMENT from action, completion, financial, membership and recipient permissions.
+- [x] P2-M3.RW1.O: explicit non-production Java Auth/Contract lookup-only composition with immutable service/account/token/resource invocation context, independent current local policy, separate audiences, fresh assertions and safe dependency error classification.
+- [x] Rehearse the actual #319 native Contract composition and real Auth persistence/replay/session receiver, including concurrent invocation isolation, audience/resource denial, grant withdrawal, receiver recreation and session revocation. Inbound admission/local policy remain test fixtures.
+- [x] P2-M3.RW1.P: explicitly gated OnePay sandbox-provider selection; conflicting/incomplete/changed controls deny. Collection authority/callback verification, live funding and payouts remain denied.
+- [x] Add deterministic PostgreSQL commit-order tests for competing refunds, refund/release, withdrawals, failure restoration and worker-lock revocation; fix the narrowly identified serializable-COMMIT adapter retry gap.
+- [x] Add startup/default/production-negative profile checks across Payment, Operations, Chat, Notification and Reviews without installing unsupported accepting authority or starting workers/consumers.
+- [x] Local checks: Payment 137 unit / 49 HTTP / 119 PostgreSQL plus migration smoke; Operations 396 plus real receiver rehearsal; Chat 6 foundation/profile plus 13 socket/runtime; Notification 118 unit / 27 HTTP / 43 PostgreSQL plus both process smokes; Reviews 27. Builds/typechecks/lint applicable to each toolchain passed; final diff review pending below.
+- [x] Final source/contract review and git diff --check passed; this partial increment is for Draft PR review only.
+- [x] Published [Draft PR #320](https://github.com/isuru6106/GigzLK/pull/320); implementation commit `ebccf7278ef5b97d518d7df07fbc255a83f2d137`. Hosted CI is pending; no acceptance/merge is claimed.
+- [ ] Required hosted CI and independent review accepted; PR merged; local root main updated only when separately authorized.
+- [ ] Members 2/3: Payment receiver registrations and exact approval/completion authority; financial action/disclosure and commit/revocation coordination. #319 supplies none.
+- [ ] Members 2/3: Operations accepting inbound/action permissions, Application/Contract linked-replacement submit/lookup receipts and current mutation fencing; preserve lookup-only boundary.
+- [ ] Members 2/3/4: Chat authoritative membership, Notification recipient/producer namespace grants, Reviews exact completion/reviewer/reviewee/moderation/private visibility contracts and live registration/custody/retention.
+- [ ] OnePay: approved sandbox access and actual v3 callback/lost-create recovery evidence; no actual provider transaction has been executed.
+
+Next: review this partial Draft increment and obtain those exact receiver contracts before attaching an accepting mutation adapter. Runtime selectors and passing tests are not production activation or complete Slice 2 delivery.
+
+## Previous milestone — SCH-06.F2 / EMR-03.F1 / EMR-04.F1: overlap and replacement
 
 Base fetched origin/main `6cddfc9` includes merged Payment PR #317. Isolated branch
 `feat/ops-overlap-prevention-and-emergency-replacement` preserves root checkout,

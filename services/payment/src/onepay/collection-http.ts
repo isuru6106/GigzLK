@@ -20,10 +20,7 @@ import {
 } from './collection.ports';
 import { OnePayCollectionRepository } from './collection.repository';
 import { OnePaySandboxCollectionService } from './collection.service';
-import {
-  OnePaySandboxProvider,
-  readOnePaySandboxConfig,
-} from './onepay.provider';
+import { createReviewedSandboxProvider } from './reviewed-sandbox-provider';
 
 type RawRequest = Request & { rawBody?: Buffer };
 function body(request: RawRequest, fields: string[]): Record<string, unknown> {
@@ -72,7 +69,7 @@ export class OnePayHttpFactory {
     return new OnePaySandboxCollectionService(
       new OnePayCollectionRepository(this.database, denied),
       denied,
-      new OnePaySandboxProvider(readOnePaySandboxConfig()),
+      createReviewedSandboxProvider(),
       new OnePayCallbackVerifier(),
     );
   }
