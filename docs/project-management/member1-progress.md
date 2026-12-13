@@ -1,5 +1,32 @@
 # Member 1 progress
 
+## Auth / Payment / Notification tracker sync — 13 December 2026
+
+- [x] Fetched origin, cleanly fast-forwarded local `main` to `daf00ec`, and created
+  `docs/update-member1-checklist` from `origin/main`. Existing worktrees/stashes
+  and unrelated branches were preserved.
+- [x] Inspected merged #324/#325 bounded consumer implementations and their
+  contract/verification notes: Payment/Chat/Notification Contract-read plumbing
+  and Learning/Crew/Dispute membership preflights are present, without accepting
+  domain authority or production activation. Phase 1 core service build/migration
+  foundations are merged; VPS application remains a separate unchecked task.
+- [x] Inspected #326 PayHere provider, checkout/IPN transport, migration and tests.
+  Hash vectors, exact order/environment binding, duplicate/idempotency, tamper
+  and reversal regressions are present. The owner records 152 unit / 51 HTTP and
+  129 PostgreSQL cases, including 27 PayHere cases, plus migration/history smoke.
+  These are recorded owner results, not new runs or real PayHere callback evidence.
+- [x] Inspected #327 Auth trusted-issuer fixture's explicit PEM `.toString()` fix.
+- [ ] **Phase 3:** VPS PostgreSQL UTC lock and migrations, production Kafka outbox
+  activation, PayHere Lite merchant approval, Live credentials with reviewed
+  `PAYHERE_SANDBOX=false` and public HTTPS `notify_url`, and deployment acceptance.
+- [ ] **Phase 4:** Auth login/register, PayHere checkout/return/cancel and
+  Notification inbox UI. Redesign, public landing page and SEO remain pending.
+- Validation for this increment is markdown scope/whitespace and evidence-link
+  review only. No code/config/test or default-deny gate is changed; no service
+  suite, migration, deployment or activation is performed.
+
+Earlier progress below is historical evidence, not current activation permission.
+
 ## Merged tracker synchronization — 12 December 2026 (Asia/Colombo)
 
 - [x] Inspected `origin/main` at `1ccd788`, including PR #307 merge `cd2a06c`

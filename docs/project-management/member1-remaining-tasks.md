@@ -1,11 +1,21 @@
 ﻿# Member 1 remaining work
 
-Updated: 12 December 2026 (Asia/Colombo). Reviewed `origin/main` at `1ccd788`,
-including PR #307 merge `cd2a06c` and contract correction `4dc4453`.
+Updated: 13 December 2026 (Asia/Colombo). Reviewed `origin/main` at `daf00ec`,
+including merged #324/#325 consumer wiring, #326 PayHere and #327 Auth typing fix,
+as well as PR #307 merge `cd2a06c` and contract correction `4dc4453`.
 This tracker supersedes the earlier pre-merge sequencing; historical evidence
 remains in [progress](member1-progress.md).
 
 ## Phase 1 / Phase 2 — merged implementation
+
+- [x] Core service build/migration foundations, including Auth, Payment and
+  Notification; this does not mean VPS migrations were applied.
+- [x] Bounded candidate cross-service consumer plumbing (#324/#325), preserving
+  denied/unavailable results and independent authority/disclosure requirements.
+- [x] PayHere Sandbox checkout hash and configured `notify_url` IPN adapter,
+  idempotency/tamper/reversal tests and historical provider separation (#326).
+  Verification uses synthetic callbacks, not accepted real merchant integration.
+- [x] Auth spec PEM string typing fix (#327).
 
 - [x] Marketplace and separate Admin foundations and BFF-facing service forms.
 - [x] Typed HTTP clients, strict response projections, deadlines/circuits and
@@ -29,17 +39,33 @@ not deployed or universally accepting operations. See the exact routes and test
 boundaries in [the merged handoff](../api/member1-phase1-upstream-wiring-v1.md).
 `JOB_CLOSED` never confirms Auth admission cancellation or replacement readiness.
 
-## Phase 3 — pending Member 1 deliverables
+## Phase 3 — pending deployment / activation
 
-- [ ] **Pending Phase 3:** Marketplace UI redesign, responsive/accessibility review
+- [ ] VPS PostgreSQL `UTC` lock/configuration and reviewed migrations.
+- [ ] Production Kafka outbox/consumer activation with reviewed authority,
+  capacity, operational ownership and reconciliation.
+- [ ] PayHere Lite merchant approval and accepted merchant/domain setup.
+- [ ] Reviewed Live switch (`PAYHERE_SANDBOX=false`), Live credentials and public
+  HTTPS `notify_url`. Current provider runtime denies live use; configuration
+  changes alone are insufficient and no live credentials are introduced here.
+- [ ] Production frontend deployment and post-deployment/security verification.
+
+## Phase 4 — pending Member 1 UI work
+
+- [ ] Auth login/register UI with accepting custody, CSRF/Origin and browser
+  delivery; existing preview/lockout components do not complete sign-in.
+- [ ] PayHere checkout, return and cancel UI with original-operation recovery;
+  browser return/cancel is not authoritative financial confirmation.
+- [ ] Notification inbox UI with recipient/disclosure checks; push invalidation
+  is not inbox content or delivery confirmation.
+
+- [ ] **Pending Phase 4:** Marketplace UI redesign, responsive/accessibility review
   and verified redesigned flows.
-- [ ] **Pending Phase 3:** Admin UI redesign with separate audience/MFA boundaries.
-- [ ] **Pending Phase 3:** Public `/` landing page; the existing browse/preview
+- [ ] **Pending Phase 4:** Admin UI redesign with separate audience/MFA boundaries.
+- [ ] **Pending Phase 4:** Public `/` landing page; the existing browse/preview
   homepage does not complete the requested landing-page redesign.
-- [ ] **Pending Phase 3:** Production SEO metadata, sitemap and robots coverage.
+- [ ] **Pending Phase 4:** Production SEO metadata, sitemap and robots coverage.
   Existing baseline metadata does not establish completion of this deliverable.
-- [ ] **Pending Phase 3:** Production frontend deployment, environment configuration
-  and post-deployment verification after the required authority/activation review.
 
 ## Remaining integration and activation gates
 

@@ -1,5 +1,46 @@
 # Member 1 delivery checklist
 
+## Current Auth / Payment / Notification status — 13 December 2026
+
+Verified against `origin/main` at `daf00ec`, including merged #324, #325,
+#326 and #327. Checkmarks below mean source/test implementation is present;
+they do not establish deployment, production acceptance or live provider evidence.
+
+### Phase 1 / Phase 2 — completed implementation milestones
+
+- [x] Phase 1 core service build/migration foundations are merged, including Auth, Payment and Notification; recorded service verification is separate from unapplied VPS migrations.
+- [x] Phase 2 bounded cross-service consumer plumbing (#324/#325): Payment/Chat/Notification candidate Contract reads and Learning/Crew/Dispute membership preflight clients. These are not accepting domain authority providers; ML approved-source authority remains unresolved.
+- [x] PayHere Sandbox checkout hash and configured `notify_url` IPN adapter (#326), replacing the executable OnePay provider while preserving historical records.
+- [x] PayHere fixed hash/signature vectors, duplicate/idempotency, tamper, reversal and retained-original-operation regression coverage is merged. Callbacks are synthetic; real PayHere domain/merchant acceptance remains unverified.
+- [x] Auth spec PEM typing fix (#327): SPKI export is explicitly converted with `.toString()` in trusted assertion issuer fixtures.
+
+Evidence: [consumer wiring](../deployment/member3-slice4-consumer-wiring-v1.md),
+[bounded membership inputs](../api/member4-slice4-consumer-inputs-v1.md),
+and [PayHere implementation / verification](../../services/payment/PAYHERE.md).
+This docs-only update inspects existing code/tests and recorded results; it does
+not rerun service suites or apply migrations.
+
+### Phase 3 — unchecked deployment / activation prerequisites
+
+- [ ] VPS PostgreSQL `UTC` lock/configuration and reviewed migration application/verification.
+- [ ] Production Kafka outbox/consumer activation with reviewed registrations, budgets and reconciliation ownership.
+- [ ] PayHere Lite merchant approval and accepted merchant/domain configuration.
+- [ ] Reviewed switch to `PAYHERE_SANDBOX=false`, Live credentials and a public HTTPS `notify_url`; current live runtime remains denied and this is not a toggle-only change.
+- [ ] Production frontend deployment and environment-specific security/restore approval.
+
+### Phase 4 — unchecked Member 1 UI next steps
+
+- [ ] Auth login/register UI connected to reviewed accepting custody and browser delivery contracts; existing previews/lockout UI do not complete this journey.
+- [ ] PayHere checkout / return / cancel UI. Browser redirects must not confirm payment; authoritative IPN/reconciliation evidence remains separate.
+- [ ] Notification inbox UI with current recipient/disclosure authority; invalidation hooks alone are insufficient.
+- [ ] Marketplace/Admin UI redesign, public `/` landing page and production SEO metadata/sitemap/robots, carried forward as pending frontend work.
+
+Normal/default-deny gates are unchanged. No deployment, grant provisioning,
+production key or provider activation is performed. The dated snapshot below
+retains prior evidence; this section supersedes its phase numbering and status.
+
+## Previous merged snapshot — 12 December 2026
+
 ## Current merged status — 12 December 2026 (Asia/Colombo)
 
 Synced against `origin/main` at `1ccd788`. PR #307 merged at `cd2a06c`,
