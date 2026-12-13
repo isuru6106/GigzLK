@@ -1,5 +1,37 @@
 ## Current merged Phase 1 / Phase 2 status
 
+## Phase 2 Slice 3 ? partial host attachment (13 December 2026)
+
+Baseline origin/main `a8bf62f92cb8c45ae80740d3ba776d7d59b56f83` includes merged #320.
+Branch `feat/phase2-m4-runtime-wiring`; draft/incomplete, no activation approval.
+Learning/Crew optional module composition now binds existing authority ports using
+composition-local opaque proofs, immutable identities and current checks. Crew
+attachment permits reads/disclosure only; assignment/staffing mutations still deny.
+Learning adds private scoped S3/MinIO-interface thumbnail wiring; default storage
+and all normal HTTP/domain authority remain denied. ML explicit bounded attachment
+requires independent readiness/source/authority, TLS and SQL registration before
+Kafka connect; default start and DOMAIN_ATTACHMENT_READY=False remain unchanged.
+Dispute adds configuration validation only; denyAll/proof/financial/dispatch gates
+are untouched because accepted receiving contracts are absent.
+
+Observed: ML660 core +1 installed-SDK check +2 focused native PostgreSQL control/lock checks; Learning58,
+Crew49 with real PostgreSQL; Dispute114 unit/security/controller. Configured scoped
+lint/typechecks/builds passed. These are synthetic authority/storage/source ports,
+not live Auth/source acceptance. Real Kafka/pgvector/pinned-E5 and container smoke
+are locally blocked (no Docker CLI/native vector extension), not counted passing.
+Dispute PostgreSQL: 67 cases in six completed classes passed; the full attempt
+exceeded its 15-minute cap during existing 60,000-event fixture cleanup and remains
+incomplete. No test was skipped/relaxed to claim a pass.
+
+Still required: accepted per-service issuer/audience/action/delegated-session and
+source-owner/disclosure/withdrawal contracts, accepting adapters, private storage
+provisioning, worker assets, restricted grants/topics/ACLs, measured budgets/restore
+authority and joint negative/recovery verification. #319 Operations lookup and
+#320 profiles grant none of these. No production/profile-only or database-toggle
+unlock, financial dispatch, representative-data accuracy or payment estimate.
+See [exact boundaries, verification and missing interfaces](../deployment/member4-phase2-runtime-wiring-v1.md).
+
+
 Verified read-only against `origin/main` **`1ccd788033371564b5d19388e0a20c9a0ffb8913`**
 on 12 December 2026. This summary governs current #308/#311 status; dated
 implementation sections below preserve historical scope/results and are not a

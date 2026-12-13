@@ -7,37 +7,41 @@ import { LearnerAuthority, LearnerProgress } from "./progress";
 import { LearningAssessments } from "./assessments";
 import { LearningBadges } from "./badges";
 import { CourseThumbnails } from "./media";
+import type { ReviewedLearningComposition } from './reviewed-composition';
 
 @Module({})
 export class LearningModule {
-  static withPool(pool: Pool): DynamicModule {
+  static withPool(pool: Pool, composition?: ReviewedLearningComposition): DynamicModule {
+    composition?.assertCurrent();
+    const catalog = composition?.catalog ?? new CatalogAuthority();
+    const learner = composition?.learner ?? new LearnerAuthority();
     return {
       module: LearningModule,
       controllers: [LearningController],
       providers: [
         {
           provide: LearningCatalog,
-          useFactory: () => new LearningCatalog(pool, new CatalogAuthority()),
+          useFactory: () => new LearningCatalog(pool, catalog),
         },
         {
           provide: LearnerProgress,
-          useFactory: () => new LearnerProgress(pool, new LearnerAuthority()),
+          useFactory: () => new LearnerProgress(pool, learner),
         },
         {
           provide: LearningAssessments,
           useFactory: () =>
             new LearningAssessments(
               pool,
-              new CatalogAuthority(),
-              new LearnerAuthority(),
+              catalog,
+              learner,
             ),
         },
-        { provide: LearningBadges, useFactory: () => new LearningBadges(pool) },
+        { provide: LearningBadges, useFactory: () => new LearningBadges(pool, learner, catalog) },
         {
           provide: CourseThumbnails,
-          useFactory: () => new CourseThumbnails(pool),
+          useFactory: () => new CourseThumbnails(pool, catalog, composition?.storage),
         },
-        HttpAuthority,
+        composition ? { provide: HttpAuthority, useValue: composition.http } : HttpAuthority,
         DomainGuard,
       ],
       exports: [

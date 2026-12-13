@@ -788,3 +788,9 @@ fails the workflow.
 The scan does not publish the image, deploy it, or change the persistence
 workflow. The report covers the built runtime image and its installed
 packages, so source scanning remains separate.
+
+## Phase 2 partial host composition
+
+See [Member 4 Slice 3 boundaries](../../docs/deployment/member4-phase2-runtime-wiring-v1.md).
+The reviewed non-production profile supplies no identity/action grant. Normal
+runtime remains default-denying; missing receiving/source contracts remain blocked.

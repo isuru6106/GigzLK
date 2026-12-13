@@ -1,3 +1,4 @@
+import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -5,6 +6,7 @@ import { Pool } from "pg";
 import { LearningModule } from "./learning.module";
 import { DomainErrors } from "./http-boundary";
 export async function bootstrap() {
+  runtimeBoundary();
   const url = new URL(process.env.DATABASE_URL ?? "");
   if (
     !["postgres:", "postgresql:"].includes(url.protocol) ||

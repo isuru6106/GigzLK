@@ -50,6 +50,19 @@ class PostgresStore:
         if self.db.info.transaction_status != TransactionStatus.IDLE:
             raise Unavailable("Consumer store owns its transaction")
 
+    def assert_registration(self):
+        """Readiness only; never enables admission or changes retained capacity."""
+        self._idle()
+        with self.db.transaction():
+            self._budgets()
+            self._enabled()
+            row = self.db.execute(
+                "SELECT retained_limit FROM ml_consumer.control WHERE id=true"
+            ).fetchone()
+            if not row or not row["retained_limit"]:
+                raise Unavailable("Database consumer capacity unavailable")
+            self._current()
+
     def accept(self, event, topic, partition, offset, bound):
         if not isinstance(bound, BoundAuthority) or bound.event != event:
             raise Unavailable("Admission does not bind this event")

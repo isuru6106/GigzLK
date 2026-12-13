@@ -6,27 +6,30 @@ import { CrewAuthority, CrewStaffing } from "./staffing";
 import { CrewGroups } from "./groups";
 import { CrewAssignments } from "./assignments";
 import { CrewProgress } from "./progress";
+import type { ReviewedCrewComposition } from './reviewed-composition';
 @Module({})
 export class CrewModule {
-  static withPool(pool: Pool): DynamicModule {
+  static withPool(pool: Pool, composition?: ReviewedCrewComposition): DynamicModule {
+    composition?.assertCurrent();
+    const authority = composition?.authority ?? new CrewAuthority();
     return {
       module: CrewModule,
       controllers: [CrewController],
       providers: [
         {
           provide: CrewStaffing,
-          useFactory: () => new CrewStaffing(pool, new CrewAuthority()),
+          useFactory: () => new CrewStaffing(pool, authority),
         },
         {
           provide: CrewGroups,
-          useFactory: () => new CrewGroups(pool, new CrewAuthority()),
+          useFactory: () => new CrewGroups(pool, authority),
         },
         {
           provide: CrewAssignments,
           useFactory: () => new CrewAssignments(pool),
         },
-        { provide: CrewProgress, useFactory: () => new CrewProgress(pool) },
-        HttpAuthority,
+        { provide: CrewProgress, useFactory: () => new CrewProgress(pool, authority) },
+        composition ? { provide: HttpAuthority, useValue: composition.http } : HttpAuthority,
         DomainGuard,
       ],
       exports: [CrewStaffing, CrewGroups, CrewAssignments, CrewProgress],

@@ -92,6 +92,9 @@ class KafkaReceiver:
             security_protocol="SSL",
             ssl_context=ssl_context,
             max_poll_records=1,
+            bootstrap_timeout_ms=3000,
+            request_timeout_ms=15000,
+            session_timeout_ms=10000,
         )
         return cls(client, ingress)
 
