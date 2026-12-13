@@ -264,7 +264,8 @@ class CrossServiceController {
       const revision = this.revision(req),
         ctx = await this.admit(req, "READ_ASSIGNMENT_MEMBERSHIP", id);
       ctx.check("DISCLOSURE");
-      await this.assignment(ctx, id, revision);
+      const assignment = await this.assignment(ctx, id, revision);
+      const parties = new Set([assignment.worker_id, assignment.publisher_id]);
       const r = (await this.d.owners.membership(ctx, id, revision)) as Record<
         string,
         unknown
@@ -297,7 +298,9 @@ class CrossServiceController {
             : !["participantAccountIds", "recipientAccountIds"].includes(key) ||
               !Array.isArray(value) ||
               value.length > 8 ||
-              !value.every(uuid)
+              !value.every(uuid) ||
+              new Set(value).size !== value.length ||
+              !value.every((accountId) => parties.has(accountId))
         )
           throw new ServiceUnavailableException({
             code: "MEMBERSHIP_UNAVAILABLE",

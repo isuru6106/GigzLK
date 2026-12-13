@@ -30,6 +30,8 @@ export class AcceptedOfferHttpClient {
     profile: 'REVIEWED_NON_PRODUCTION',
     origin: string,
     assertion: (s: AbortSignal) => Promise<string>,
+    // Must check the original captured principal/registration version, audience
+    // and action; never resolve a replacement registration when superseded.
     current: () => void,
   ) {
     const u = new URL(origin);
@@ -96,6 +98,9 @@ export class AcceptedOfferHttpClient {
         !/^[-A-Za-z0-9_]+\.[-A-Za-z0-9_]+\.[-A-Za-z0-9_]+$/.test(assertion)
       )
         return pending();
+      // Recheck the same captured authority after deferred signing. No await may
+      // separate this check from dispatch. This is not remote atomic authorization.
+      this.check();
       const response = await fetch(
         this.origin +
           (lookup

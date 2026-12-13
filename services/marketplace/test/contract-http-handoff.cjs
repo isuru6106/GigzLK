@@ -76,6 +76,7 @@ test("candidate Contract HTTP handoff journal and scoped reads use native bounda
     sourceAvailable = true,
     completionBad = false,
     notifyLeak = false;
+  let membershipOverride, membershipFieldsOverride;
   const snapshots = new Map();
   const submission = randomUUID(),
     approval = randomUUID();
@@ -129,9 +130,11 @@ test("candidate Contract HTTP handoff journal and scoped reads use native bounda
         resource,
         issuedAtMs: Date.now(),
         expiresAtMs: identity.expiresAt * 1000,
-        membershipFields: identity.issuer.endsWith("notification")
-          ? ["eligible"]
-          : ["participantAccountIds"],
+        membershipFields:
+          membershipFieldsOverride ??
+          (identity.issuer.endsWith("notification")
+            ? ["eligible"]
+            : ["participantAccountIds"]),
         check(_phase, evidence) {
           assert.ok(Object.isFrozen(evidence));
           assert.equal(evidence.resource, resource);
@@ -158,6 +161,7 @@ test("candidate Contract HTTP handoff journal and scoped reads use native bounda
       };
     },
     async membership(ctx, id, revision) {
+      if (membershipOverride) return membershipOverride(id, revision);
       return {
         assignmentId: id,
         contractRevision: revision,
@@ -498,6 +502,101 @@ test("candidate Contract HTTP handoff journal and scoped reads use native bounda
           ).status,
           403,
         );
+      },
+    );
+    await t.test(
+      "membership binds every collection to persisted parties and rejects duplicates without mutations",
+      async () => {
+        const id = result.assignmentId;
+        const read = () =>
+          direct(
+            "CHAT",
+            "/internal/contracts/assignments/" + id + "/membership",
+            "GET",
+            undefined,
+            undefined,
+            { "X-Contract-Revision": "1" },
+          );
+        const counts = async () =>
+          (
+            await pool.query(
+              "SELECT (SELECT count(*)::int FROM accepted_contract) contracts, (SELECT count(*)::int FROM contract_handoff_request) requests, (SELECT count(*)::int FROM contract_event_outbox) events",
+            )
+          ).rows[0];
+        const before = await counts();
+        const foreign = randomUUID();
+        try {
+          for (const field of [
+            "participantAccountIds",
+            "recipientAccountIds",
+          ]) {
+            membershipFieldsOverride = [field];
+            for (const ids of [[foreign], [participant, participant]]) {
+              membershipOverride = (assignmentId, contractRevision) => ({
+                assignmentId,
+                contractRevision,
+                fields: { [field]: ids },
+              });
+              const response = await read();
+              assert.equal(response.status, 503);
+              assert.deepEqual(await response.json(), {
+                code: "MEMBERSHIP_UNAVAILABLE",
+              });
+            }
+          }
+          membershipFieldsOverride = ["participantAccountIds"];
+          for (const invalid of [
+            {
+              assignmentId: randomUUID(),
+              contractRevision: 1,
+              fields: { participantAccountIds: [participant] },
+            },
+            {
+              assignmentId: id,
+              contractRevision: 2,
+              fields: { participantAccountIds: [participant] },
+            },
+            {
+              assignmentId: id,
+              contractRevision: 1,
+              fields: {
+                participantAccountIds: [
+                  { role: "publisher", accountId: participant },
+                ],
+              },
+            },
+          ]) {
+            membershipOverride = () => invalid;
+            const response = await read();
+            assert.equal(response.status, 503);
+            assert.deepEqual(await response.json(), {
+              code: "MEMBERSHIP_UNAVAILABLE",
+            });
+          }
+          // A party may legitimately appear once in each separately granted collection.
+          membershipFieldsOverride = [
+            "participantAccountIds",
+            "recipientAccountIds",
+          ];
+          membershipOverride = (assignmentId, contractRevision) => ({
+            assignmentId,
+            contractRevision,
+            fields: {
+              participantAccountIds: [participant],
+              recipientAccountIds: [participant],
+            },
+          });
+          const good = await read();
+          assert.equal(good.status, 200);
+          assert.deepEqual((await good.json()).fields, {
+            participantAccountIds: [participant],
+            recipientAccountIds: [participant],
+          });
+          assert.deepEqual(await counts(), before);
+        } finally {
+          membershipOverride = undefined;
+          membershipFieldsOverride = undefined;
+        }
       },
     );
     await t.test(

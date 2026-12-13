@@ -200,3 +200,35 @@ consumer suites or complete JNP rerun is claimed. Owner/grant fixtures are
 synthetic; these results do not ratify cross-member policies or activate runtime.
 
 Composition requires an explicit receiving Contract audience; every registered caller must match it. Current immutable grant evidence also binds the verified keyId and assertionId. No audience is inferred from caller input.
+
+
+## PR #323 authority/binding corrections
+
+The Marketplace client rechecks its original captured synchronous authority after
+asynchronous signing and immediately before fetch, with no intervening await.
+The current-authority provider must validate the same principal, registration/key
+version, audience and action captured by the signer, including expiry/revocation;
+it must not substitute a newly selected registration. No accepting provider is
+introduced here. This prevents dispatch after changes observed during deferred
+signing, not atomic authorization across remote processing. The immutable original
+handoff request/key and original callback/signer remain unchanged on failure.
+
+Both membership account-ID collections are independently checked against worker_id
+and publisher_id read from the exact persisted assignment at the supported immutable
+contract revision. Each collection rejects duplicates and foreign IDs. Authorised
+subsets and overlap between collections are valid. This schema has no role-labelled
+objects: such objects/extra role fields are rejected rather than inferred or silently
+accepted. Invalid owner responses return only MEMBERSHIP_UNAVAILABLE (503), with no
+partial membership payload. Per-consumer field grants remain independently required.
+
+Correction verification: deferred-signing regression tests 4/4; native
+HTTP/PostgreSQL handoff/membership tests 8/8 (fixture gigzlk-member2-core-YbJRAa).
+Full owned Core harness passed (gigzlk-member2-core-Ar8CSK): Marketplace 64,
+Contract 23, both runtime suites 9 each, Kafka 1, native assertion 2,
+reviewed runtime HTTP 9, User-profile 1 and offer/Contract 1, plus Auth
+persistence scripts and restricted database-role isolation. Both affected tsc
+builds/typechecks, Core source lint, CJS syntax and diff whitespace passed.
+Deferred-signing tests mock transport/authority; membership tests use actual
+HTTP, native assertions and PostgreSQL with synthetic grant/owner adapters.
+No accepting production authority, deployment, migration activation, or
+full unchanged Auth/JNP/other-member suite rerun is claimed.
