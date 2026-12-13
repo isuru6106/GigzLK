@@ -20,10 +20,15 @@ final class AuthorityHttp implements AutoCloseable {
     private final HttpClient client;
 
     AuthorityHttp(Duration timeout) {
+        this(timeout, null);
+    }
+
+    // Package-private transport seam; normal runtime always builds the native client.
+    AuthorityHttp(Duration timeout, HttpClient transport) {
         if (timeout == null || timeout.compareTo(Duration.ofMillis(10)) < 0 || timeout.compareTo(Duration.ofSeconds(3)) > 0)
             throw new IllegalArgumentException("Authority timeout must be 10ms through 3s");
         this.timeout = timeout;
-        client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER)
+        client = transport != null ? transport : HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER)
                 .version(HttpClient.Version.HTTP_1_1).build();
     }
 

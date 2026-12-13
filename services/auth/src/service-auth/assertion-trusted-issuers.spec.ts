@@ -6,7 +6,7 @@ describe('buildTrustedAssertionIssuers', () => {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     return {
       publicKey,
-      pem: publicKey.export({ format: 'pem', type: 'spki' }),
+      pem: publicKey.export({ format: 'pem', type: 'spki' }).toString(),
     };
   }
 

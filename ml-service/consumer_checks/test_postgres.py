@@ -9,6 +9,9 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg import sql
+from psycopg.rows import dict_row
+
 from app.event_consumers.contracts import (
     BoundAuthority,
     Conflict,
@@ -28,8 +31,6 @@ from consumer_checks.support import (
     envelope,
     event,
 )
-from psycopg import sql
-from psycopg.rows import dict_row
 
 
 @pytest.fixture(scope="session")

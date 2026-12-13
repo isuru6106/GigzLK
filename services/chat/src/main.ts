@@ -120,6 +120,10 @@ async function main() {
   const host = process.env.HOST ?? "127.0.0.1";
   if (!["127.0.0.1", "0.0.0.0"].includes(host)) throw new Error("Invalid host");
   await app.listen(port, host);
+  // Disposable process tests synchronize on actual listening, not cold-import timing.
+  // No HTTP authority or production activation is supplied by this test-only signal.
+  if (process.env.NODE_ENV === "test" && process.send && process.connected)
+    process.send({ type: "CHAT_LISTENING" }, () => {});
 }
 void main().catch(async () => {
   await stopRealtime().catch(() => {});
