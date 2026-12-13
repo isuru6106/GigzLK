@@ -86,3 +86,30 @@ test('budget exhausted inside the pre-dispatch authority check makes zero fetch 
   await assert.rejects(()=>c.read(context(),'synthetic-access'));assert.equal(checks,2);assert.equal(calls,0);
  } finally {global.fetch=original;}
 });
+for(const [boundary,overallMs,deadlineMs] of [['overall',40,40],['Auth phase',5000,3000]])
+ for(const completion of ['resolve','reject'])test(`${boundary} deadline rejects withheld signing before late ${completion}`,async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  t.mock.method(performance,'now',()=>0);
+  let callback,requests=0,outcome='PENDING';
+  t.mock.method(require('node:crypto'),'sign',(_algorithm,_bytes,_key,done)=>{callback=done;});
+  t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('Must not dispatch');});
+  const client=createMembershipInputs(env,{...settings('http://127.0.0.1:1'),overallMs},
+   {assertCurrent(){},requireRead(){}});
+  const observed=client.read(context(),'synthetic-access').then(()=>{outcome='SUCCESS';},error=>{outcome=error;});
+  assert.equal(typeof callback,'function');
+  let completed=false;
+  try {
+   t.mock.timers.tick(deadlineMs-1);await new Promise(setImmediate);
+   assert.equal(outcome,'PENDING');assert.equal(requests,0);
+   t.mock.timers.tick(1);await new Promise(setImmediate);
+   // Must reject while the RSA callback is STILL withheld, not on its completion.
+   assert.notEqual(outcome,'PENDING');assert.equal(outcome.getStatus(),503);
+   assert.equal(outcome.getResponse().code,'AUTH_UNAVAILABLE');assert.equal(requests,0);
+   completed=true;callback(completion==='reject'?Error('Synthetic late signing failure'):null,Buffer.alloc(256));
+   await new Promise(setImmediate);await observed;
+   assert.equal(outcome.getStatus(),503);assert.equal(requests,0);
+  } finally {
+   if(!completed)callback(Error('Synthetic test cleanup'),Buffer.alloc(256));
+   await observed;
+  }
+ });

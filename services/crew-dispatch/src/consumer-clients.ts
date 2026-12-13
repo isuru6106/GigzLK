@@ -45,6 +45,17 @@ function origin(value: string, local: boolean) {
     throw Error('Trusted HTTPS origin required');
   return u.origin;
 }
+async function beforeAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let abort!: () => void;
+  const expired = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+  });
+  // Promise.race observes both outcomes even when signing finishes after abort.
+  try { return await Promise.race([work, expired]); }
+  finally { signal.removeEventListener('abort', abort); }
+}
 
 export function createMembershipInputs(env: NodeJS.ProcessEnv, input: MembershipSettings,
   policy: { assertCurrent(): void; requireRead(context: ReadBinding): void }) {
@@ -101,13 +112,15 @@ export function createMembershipInputs(env: NodeJS.ProcessEnv, input: Membership
       const until = performance.now() + settings.overallMs;
       const request = async (isAuth: boolean) => {
         const unavailable = isAuth ? 'AUTH_UNAVAILABLE' : 'CONTRACT_UNAVAILABLE';
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           const phaseUntil = Math.min(until, performance.now() + (isAuth ? 3000 : 5000));
           check(context, isAuth);
           const remaining = Math.floor(phaseUntil - performance.now());
           if (remaining < 1) fail(unavailable);
-          const signal = AbortSignal.timeout(remaining);
-          const assertion = await issue(isAuth ? settings.authAudience : settings.contractAudience);
+          const controller = new AbortController(), signal = controller.signal;
+          timer = setTimeout(() => controller.abort(new Error('Lookup deadline exceeded')), remaining);
+          const assertion = await beforeAbort(issue(isAuth ? settings.authAudience : settings.contractAudience), signal);
           signal.throwIfAborted(); check(context, isAuth); // same principal/grant, immediately before dispatch
           if (performance.now() >= phaseUntil) fail(unavailable);
           const response = await fetch(isAuth ? auth + '/internal/v1/auth/session/check' :
@@ -135,7 +148,7 @@ export function createMembershipInputs(env: NodeJS.ProcessEnv, input: Membership
         } catch (error) {
           if (error instanceof HttpException && [401, 403].includes(error.getStatus())) throw error;
           fail(unavailable);
-        }
+        } finally { clearTimeout(timer); }
       };
       const session = async () => {
         const body = await request(true);
