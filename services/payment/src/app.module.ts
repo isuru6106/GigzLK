@@ -1,3 +1,8 @@
+import { FinancialHistoryController } from './payments/financial-history.controller';
+import {
+  FinancialHistoryService,
+  FinancialReadAuthority,
+} from './payments/financial-history';
 import { RuntimeBoundaryGuard } from './runtime-boundary';
 import { MoneyMovementsController } from './payments/money-movements.controller';
 import {
@@ -40,8 +45,11 @@ import { PayHereCollectionAuthority } from './payhere/collection.ports';
     PaymentController,
     PayHereCollectionController,
     MoneyMovementsController,
+    FinancialHistoryController,
   ],
   providers: [
+    FinancialHistoryService,
+    FinancialReadAuthority,
     RuntimeBoundaryGuard,
     AppService,
     DatabaseService,
@@ -71,6 +79,7 @@ export class AppModule implements NestModule {
         PaymentController,
         PayHereCollectionController,
         MoneyMovementsController,
+        FinancialHistoryController,
       );
   }
 }

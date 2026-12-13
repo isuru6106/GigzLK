@@ -153,3 +153,9 @@ See [candidate wire clients, exact model gaps and remaining grants](../../docs/d
 Merged #323 is a candidate transport, not cross-member ratification. Existing
 runtime authority, dispatch and production gates remain denying. No replacement
 handoff permission, financial authority or private Review disclosure is inferred.
+
+## Remaining backend foundations (isolated)
+
+Read-only party-scoped financial history and stable internal release statements use committed historical amounts. They do not issue tax invoices or claim customer collection, merchant settlement or bank payout. New financial admission remains default-denying.
+
+See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).
