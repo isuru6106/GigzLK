@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { checkAcceptance, type ContractAcceptanceAuthority } from './acceptance-authority';
 
 export interface AcceptedOfferSource {
   resolveAcceptedOffer(offerId: string): Promise<unknown>;
@@ -51,6 +52,7 @@ export class Contracts {
     private readonly pool: Pool,
     private readonly source: AcceptedOfferSource,
     private readonly authority: ContractServiceAuthority,
+    private readonly acceptanceAuthority?: ContractAcceptanceAuthority,
   ) {}
 
   async recordAcceptedOffer(proof: unknown, offerId: string) {
@@ -60,6 +62,7 @@ export class Contracts {
     // Resolve independently. Callers cannot supply parties, prices or acceptance state.
     const accepted = snapshot(await this.source.resolveAcceptedOffer(offerId), offerId);
     const payload = JSON.stringify(accepted);
+    if (this.acceptanceAuthority) return this.recordGuarded(offerId, accepted.offerRevision as number, payload);
     const inserted = await this.pool.query(
       `INSERT INTO accepted_contract
        (id, assignment_id, source_offer_id, publisher_id, worker_id, payload)
@@ -74,6 +77,45 @@ export class Contracts {
     )).rows[0];
     if (!previous) throw new ConflictException('Accepted terms differ from recorded contract');
     return previous;
+  }
+
+  private async recordGuarded(offerId: string, offerRevision: number, payload: string) {
+    const supplied = this.acceptanceAuthority!;
+    const authority = Object.freeze({assertCurrent:supplied.assertCurrent.bind(supplied)});
+    const snapshotDigest = createHash('sha256').update(payload,'utf8').digest('hex');
+    const check = (phase: 'MUTATION' | 'DISCLOSURE') => checkAcceptance(authority,{offerId,offerRevision,snapshotDigest,phase});
+    check('DISCLOSURE');
+    const client = await this.pool.connect();
+    let committed = false, discard = false;
+    try {
+      await client.query('BEGIN');
+      const prior = (await client.query('SELECT payload FROM accepted_contract WHERE source_offer_id=$1',[offerId])).rows[0];
+      let result;
+      if (!prior) {
+        check('MUTATION');
+        const accepted = JSON.parse(payload) as {publisherId:string;workerId:string};
+        result = (await client.query(
+          `INSERT INTO accepted_contract (id,assignment_id,source_offer_id,publisher_id,worker_id,payload)
+           VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT(source_offer_id) DO NOTHING RETURNING ${columns}`,
+          [randomUUID(),randomUUID(),offerId,accepted.publisherId,accepted.workerId,payload],
+        )).rows[0];
+        // Unique-index waits may outlive admission. Never commit a newly written row on stale authority.
+        if (result) check('MUTATION');
+      }
+      const wrote = Boolean(result);
+      if (!result) result = (await client.query(
+        `SELECT ${columns} FROM accepted_contract WHERE source_offer_id=$1 AND payload=$2::jsonb`,[offerId,payload],
+      )).rows[0];
+      check('DISCLOSURE');
+      if (!result) throw new ConflictException('Accepted terms differ from recorded contract');
+      if (wrote) check('MUTATION');
+      await client.query('COMMIT'); committed = true;
+      check('DISCLOSURE');
+      return result;
+    } catch(error) {
+      if (!committed) { try { await client.query('ROLLBACK'); } catch { discard = true; } }
+      throw error;
+    } finally { client.release(discard); }
   }
 
   async assignment(proof: unknown, assignmentId: string) {

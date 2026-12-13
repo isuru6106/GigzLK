@@ -50,3 +50,11 @@ policy/fence (Members 2/3), general Jobs/Application lock integration, handoff w
 exact-operation recovery and canonical revision ownership (Members 2/3), separate
 activation/completion/Payment disclosure grants (Members 2/3/4), and reviewed Kafka
 registration (Member 4/service owners). No live authority is inferred from test hooks.
+
+Slice 4: existing internal acceptance gets guarded transaction/replay checks, while
+new HTTP handoff/replacement/completion/membership actions remain pending. Exact
+missing schemas, revision ownership, evidence owner and consumer disclosure decisions
+are listed in [the boundary inventory](../api/member2-slice4-cross-service-contracts-v1.md).
+Members 2/3 own handoff/evidence binding; Member 3 owns completion evidence; Member 4
+and each service owner approve independent registration/disclosure and deployment.
+No new accepting adapters, grants, publisher activation or production profile enabled.

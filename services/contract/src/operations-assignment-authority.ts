@@ -3,6 +3,7 @@ import { constants, verify, type KeyObject } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { visit } from 'jsonc-parser';
 import { Pool } from 'pg';
+import { resolveContractRead } from './contract-scopes';
 import type { ContractServiceAuthority } from './contracts';
 
 export interface TrustedOperationsService {
@@ -120,8 +121,8 @@ export class OperationsAssignmentAuthority implements ContractServiceAuthority {
     }
     // Keep consumed identifiers even if the assertion expires while its insert waits.
     timing(claims.iat, claims.exp);
-    if (operation !== 'READ_ASSIGNMENT' || request.method !== 'GET' ||
-        request.url !== '/internal/v1/contracts/assignments/' + resourceId) {
+    const target = resolveContractRead(request.method, request.url);
+    if (operation !== 'READ_ASSIGNMENT' || !target || target.assignmentId !== resourceId) {
       throw new ForbiddenException({ code: 'SERVICE_ACCESS_DENIED', message: 'Service permission denied' });
     }
     let allowed: boolean;

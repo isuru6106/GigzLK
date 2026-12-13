@@ -142,6 +142,31 @@ async function main() {
       u.pathname = "/" + name;
       env[key] = u.href;
     }
+    if (process.argv.includes('--cross-service-contracts-only')) {
+      if (process.argv.includes('--contract-only')) {
+        await npm('contract',['test']);
+        console.log('PASS focused Contract unit/HTTP/PostgreSQL scope and acceptance checks only');
+        return;
+      }
+      if (!process.argv.includes('--handoff-only')) {
+      await npm('contract',['test']);
+      await npm('marketplace',['test']);
+      await npm('auth',['exec','--','prisma','migrate','deploy']);
+      await nodeScript('auth','scripts/check-operations-session-http.cjs');
+      await nodeScript('marketplace','test/service-assertion-auth.cjs',['--test']);
+      await nodeScript('marketplace','test/reviewed-runtime-integration.cjs',['--test']);
+      }
+      const overrides = {};
+      for (const key of ['MARKETPLACE_TEST_DATABASE_URL','CONTRACT_TEST_DATABASE_URL']) {
+        const u = new URL(key === 'CONTRACT_TEST_DATABASE_URL' ? env.CONTRACT_OFFER_TEST_DATABASE_URL : env[key]);
+        const schema = 'handoff_' + randomBytes(8).toString('hex'), p = new Pool({connectionString:u.href,max:1});
+        try { await p.query('CREATE SCHEMA '+schema); } finally { await p.end(); }
+        u.searchParams.set('options','-c search_path='+schema); overrides[key]=u.href;
+      }
+      await nodeScript('marketplace','test/offer-contract-integration.cjs',['--test'],overrides);
+      console.log(process.argv.includes('--handoff-only') ? 'PASS focused existing handoff integration only; other suites not rerun' : 'PASS focused Contract scope/internal acceptance and existing cross-service HTTP checks; no Kafka worker or new pending transport activated');
+      return;
+    }
     const kafkaPort = await freePort(),
       broker = "127.0.0.1:" + kafkaPort,
       kafkaName = "m2-core-kafka-" + nonce;
