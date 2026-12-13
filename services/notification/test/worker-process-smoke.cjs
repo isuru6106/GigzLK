@@ -61,6 +61,16 @@ async function main() {
     };
     const accepted = await repository.accept(caller, input, requestId);
     const id = accepted.notification.notificationId;
+    await assert.rejects(promisify(execFile)(process.execPath, ['dist/src/email-verification/main.js'], {
+      env: { ...process.env, NODE_ENV: 'development', NOTIFICATION_WORKER_ENABLED: 'true',
+        NOTIFICATION_DELIVERY_ADAPTER: 'SMTP', EMAIL_DELIVERY_ENABLED: 'false',
+        NOTIFICATION_ENCRYPTION_KEY_ID: keyId, NOTIFICATION_ENCRYPTION_KEY_BASE64: key.toString('base64') },
+      timeout: 10000, windowsHide: true,
+    }), error => error.code === 1);
+    const untouched = await database.verificationNotification.findUniqueOrThrow({ where: { id }, include: { payload: true } });
+    assert.equal(untouched.status, 'QUEUED');
+    assert.equal(untouched.attempts, 0);
+    assert.ok(untouched.payload, 'Disabled SMTP must preserve queued encrypted work');
     child = fork(__filename, ['--worker'], {
       execArgv: [],
       env: { ...process.env, NODE_ENV: 'development', NOTIFICATION_WORKER_ENABLED: 'true', NOTIFICATION_DELIVERY_ADAPTER: 'LOCAL_SIMULATION', EMAIL_DELIVERY_ENABLED: 'false',

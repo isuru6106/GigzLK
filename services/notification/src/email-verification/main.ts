@@ -66,6 +66,8 @@ async function main(): Promise<void> {
     throw new Error('Simulation cannot stand in for enabled email delivery');
   if (!simulation && process.env.NOTIFICATION_DELIVERY_ADAPTER !== 'SMTP')
     throw new Error('Explicit delivery adapter selection is required');
+  if (!simulation && process.env.EMAIL_DELIVERY_ENABLED !== 'true')
+    throw new Error('Disabled SMTP worker must not claim queued work');
   const delivery = simulation
     ? new LocalVerificationDelivery()
     : smtpDelivery();
@@ -103,7 +105,11 @@ async function main(): Promise<void> {
         const result = await worker.runOnce();
 
         if (result === 'RECORDED') {
-          console.info('Simulated notification result recorded');
+          console.info(
+            simulation
+              ? 'Simulated notification result recorded'
+              : 'SMTP result recorded',
+          );
           pause = 0;
         } else if (result === 'CLAIM_LOST') {
           console.warn('Notification claim lost');
