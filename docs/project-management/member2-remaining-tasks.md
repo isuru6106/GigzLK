@@ -58,3 +58,11 @@ are listed in [the boundary inventory](../api/member2-slice4-cross-service-contr
 Members 2/3 own handoff/evidence binding; Member 3 owns completion evidence; Member 4
 and each service owner approve independent registration/disclosure and deployment.
 No new accepting adapters, grants, publisher activation or production profile enabled.
+
+The follow-up implements candidate HTTP transport/journal/client and typed read
+projections, but not ratified accepting integration. Required before attachment:
+Members 2/3 approve expected accepted revision mapping, operation/finality and
+replacement/approval associations; each consumer owner approves delegation and
+field disclosure; Member 3 supplies expanded authoritative completion lookup;
+Member 4 approves independent current grants/key custody, budgets, TLS and restore
+fencing. Missing owner/grant providers and replacement remain unavailable.

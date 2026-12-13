@@ -31,3 +31,21 @@ is a separate cancellation-only manifest; leave unprovisioned manifests absent.
 Normal RecoveryRestoreAuthority and production gates remain default-denying.
 
 See `docs/api/member2-slice4-cross-service-contracts-v1.md` for evidence and blockers.
+
+## Candidate HTTP transport follow-up
+
+The four requested `/internal/contracts/...` routes and explicit
+READ_HANDOFF_RESULT lookup now have candidate runtime transport code; none is
+activated by this Auth key file. See
+`docs/contracts/reviewed-non-prod-cross-service-v1.md` for the exact role/path/schema
+matrix, original-key recovery and pending decisions. Replacement still denies;
+completion/membership owner ports deny by default. Consumer grants/issuer literals
+and the proposed revision mapping are not ratified by the document's filename.
+
+Contract host composition reuses the existing identity object shape
+`{issuer,subject,audience,keys}` and adds separately reviewed action/grant/owner
+ports. It is not a second Auth key-file format. Do not copy Contract receiving
+audiences into this Auth template or add ignored `actions` properties to infer
+permissions. No new active JSON registrations are provided for pending consumers.
+Immutable grant evidence must check current key ID, registration/grant version,
+action, resource and delegation independently of a valid service signature.

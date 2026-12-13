@@ -716,3 +716,30 @@ Unresolved or synthetic integration is not complete; no activation is authorized
   guarded handoff rerun passed after correcting test schema reuse. Builds, types,
   lint and whitespace passed. No new HTTP acceptance, synthetic grant or skipped
   external/unchanged suite is marked complete.
+
+## Slice 4 candidate HTTP transport increment (13 December 2026)
+
+- [x] Candidate accepted-offer POST, retained caller-scoped request journal and
+  READ_HANDOFF_RESULT GET; native client preserves original binding on uncertainty.
+- [x] Reuse #322 guarded recording, independent persisted-owner snapshot verification,
+  native RSA/replay and immutable current grant/key/version evidence; no Auth method widening.
+- [x] Candidate completion/membership HTTP projections with strict associations and
+  per-consumer field limits; owner providers remain default-denying, not live integrations.
+- [x] Mount replacement intake as explicitly unavailable after its separate scope
+  check. This is not a completed accepting replacement workflow.
+- [ ] Cross-member approval of issuer/action/delegation bindings, revision mapping,
+  replacement linkage, evidence/membership policy, owner adapters, budgets/restore.
+
+Spec/review status: [candidate non-production HTTP contract](../contracts/reviewed-non-prod-cross-service-v1.md).
+No production, restore, database-control or event dispatch activation approved.
+
+Verification for this candidate: Auth 885 unit and 86 HTTP tests passed;
+Contract 23 regression tests passed in the owned PostgreSQL harness; candidate
+HTTP tests 7/7 passed (fixture gigzlk-member2-core-PZvHam). The complete Core
+Spine harness also passed User/Marketplace/Contract runtime, native assertion,
+Kafka and restricted-role database-isolation checks. Both affected service
+builds/typechecks, source lint and whitespace checks passed. The final direct
+Contract npm test invocation lacked its fixture URL and could not run; the
+fixture-managed regression run above supplies that evidence. No external
+consumer suites or complete JNP rerun is claimed. Owner/grant fixtures are
+synthetic; these results do not ratify cross-member policies or activate runtime.

@@ -309,6 +309,7 @@ jobs:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_auth_ci
       USER_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_user_test
       MARKETPLACE_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_marketplace_test
+      CONTRACT_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gigzlk_contract_transport_test
       CORE_SPINE_RUNTIME_PROFILE: DISABLED
     services:
       postgres:
@@ -338,6 +339,8 @@ jobs:
             services/marketplace/package-lock.json
       - name: Install locked dependencies and build real receivers
         run: |
+          npm ci --prefix services/contract
+          npm run build --prefix services/contract
           npm ci --prefix services/auth
           npm ci --prefix services/user
           npm ci --prefix services/marketplace
@@ -349,7 +352,7 @@ jobs:
           node - <<'NODE'
           const {Pool}=require('./services/marketplace/node_modules/pg');
           const pool=new Pool({connectionString:process.env.DATABASE_URL});
-          (async()=>{try{for(const name of ['gigzlk_user_test','gigzlk_marketplace_test']) await pool.query('CREATE DATABASE '+name);}finally{await pool.end();}})().catch(()=>{console.error('Owned fixture provisioning failed');process.exitCode=1;});
+          (async()=>{try{for(const name of ['gigzlk_user_test','gigzlk_marketplace_test','gigzlk_contract_transport_test']) await pool.query('CREATE DATABASE '+name);}finally{await pool.end();}})().catch(()=>{console.error('Owned fixture provisioning failed');process.exitCode=1;});
           NODE
       - name: Migrate only temporary Auth database
         working-directory: services/auth
@@ -357,3 +360,7 @@ jobs:
       - name: Verify native composition through actual Auth/User/Marketplace HTTP and PostgreSQL
         working-directory: services/marketplace
         run: node --test test/reviewed-runtime-integration.cjs
+
+      - name: Verify candidate Contract HTTP journal, native proofs and field disclosure
+        working-directory: services/marketplace
+        run: node --test test/contract-http-handoff.cjs
