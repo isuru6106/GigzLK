@@ -35,6 +35,7 @@ async function startDemo(port = 3013) {
     pool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 2000 });
     pool.on('error', () => console.error('Demo database unavailable'));
     await pool.query(readFileSync(join(__dirname, '../migrations/001_chat.sql'), 'utf8'));
+    await pool.query(readFileSync(join(__dirname, '../migrations/002_read_and_moderation.sql'), 'utf8'));
     app = await NestFactory.create(ChatHttpModule.withOptions(pool, {
       forRequest(request) {
         const role = Object.keys(tokens).find(key => request.headers.authorization === 'Bearer ' + tokens[key]);

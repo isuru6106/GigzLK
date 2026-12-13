@@ -21,6 +21,9 @@ export interface ChatAuthority {
     principal: ChatPrincipal,
     assignmentId: string,
   ): Promise<ConversationContext>;
+  // A room lookup never grants moderation. Runtime adapters omit this grant.
+  requireModeration?(principal: ChatPrincipal, conversationId: string, sequence: string): Promise<void>;
+  requireReadReceipt?(principal: ChatPrincipal, conversationId: string, sequence: string): Promise<void>;
 }
 export class UnavailableChatAuthority implements ChatAuthority {
   verify(): Promise<ChatPrincipal> {
@@ -52,8 +55,9 @@ function same(a: ChatPrincipal, b: ChatPrincipal) {
 export interface Message {
   sequence: string;
   sender_id: string;
-  body: string;
+  body: string | null;
   created_at: Date;
+  deleted?: true;
 }
 
 @Injectable()
@@ -87,7 +91,7 @@ export class ChatService {
   }
   async open(assignmentId: string): Promise<string> {
     reference(assignmentId);
-    const principal = await this.authority.verify();
+    const principal = Object.freeze({ ...await this.authority.verify() });
     const context = await this.authorize(principal, assignmentId);
     const client = await this.pool.connect();
     try {
@@ -154,7 +158,7 @@ export class ChatService {
       body.includes("\u0000")
     )
       throw new Error("Invalid message");
-    const principal = await this.authority.verify();
+    const principal = Object.freeze({ ...await this.authority.verify() });
     const assignmentId = await this.conversation(id, principal);
     const client = await this.pool.connect();
     let message: Message;
@@ -190,7 +194,12 @@ export class ChatService {
       client.release();
     }
     await this.authorize(principal, assignmentId);
-    return message;
+    const deletion = await this.pool.query(
+      "SELECT 1 FROM chat_message_deletion WHERE conversation_id=$1 AND sequence=$2::bigint",
+      [id,message.sequence],
+    );
+    await this.authorize(principal, assignmentId);
+    return deletion.rowCount ? { ...message, body: null, deleted: true } : message;
   }
   async history(id: string, after = "0"): Promise<readonly Message[]> {
     identifier(id);
@@ -199,13 +208,86 @@ export class ChatService {
       BigInt(after) > 9223372036854775807n
     )
       throw new Error("Invalid message cursor");
-    const principal = await this.authority.verify();
+    const principal = Object.freeze({ ...await this.authority.verify() });
     const assignmentId = await this.conversation(id, principal);
     const result = await this.pool.query<Message>(
-      "SELECT sequence::text,sender_id,body,created_at FROM chat_message WHERE conversation_id=$1 AND sequence>$2::bigint ORDER BY chat_message.sequence LIMIT 50",
+      "SELECT m.sequence::text,m.sender_id,CASE WHEN d.sequence IS NULL THEN m.body ELSE NULL END AS body,m.created_at FROM chat_message m LEFT JOIN chat_message_deletion d USING(conversation_id,sequence) WHERE m.conversation_id=$1 AND m.sequence>$2::bigint ORDER BY m.sequence LIMIT 50",
       [id, after],
     );
     await this.authorize(principal, assignmentId);
     return Object.freeze(result.rows);
+  }
+
+  /** Records only this authenticated participant's watermark, not comprehension. */
+  async markRead(id: string, sequence: string): Promise<string> {
+    identifier(id);
+    this.sequence(sequence);
+    const admitted = await this.authority.verify();
+    const principal = Object.freeze({ ...admitted });
+    const assignment = await this.conversation(id, principal);
+    const check = async () => {
+      await this.conversation(id,principal);
+      if (!this.authority.requireReadReceipt) throw new ForbiddenException("Read receipt policy unavailable");
+      await this.authority.requireReadReceipt(principal,id,sequence);
+      await this.conversation(id,principal);
+    };
+    await check();
+    const client = await this.pool.connect();
+    let result: string;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM chat_conversation WHERE id=$1 FOR UPDATE", [id]);
+      await check();
+      const target = await client.query("SELECT sequence FROM chat_message WHERE conversation_id=$1 AND sequence=$2::bigint", [id,sequence]);
+      if (!target.rowCount) throw new ForbiddenException("Receipt target unavailable");
+      const saved = await client.query<{sequence:string}>(
+        "INSERT INTO chat_read_receipt(conversation_id,account_id,sequence) VALUES($1,$2,$3::bigint) ON CONFLICT(conversation_id,account_id) DO UPDATE SET sequence=GREATEST(chat_read_receipt.sequence,EXCLUDED.sequence) RETURNING sequence::text",
+        [id,principal.accountId,sequence]);
+      result = saved.rows[0].sequence;
+      await check();
+      await client.query("COMMIT");
+    } catch(error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+    await this.authorize(principal, assignment);
+    await check();
+    return result;
+  }
+  private sequence(value: string) {
+    if (typeof value !== "string" || !/^[1-9][0-9]{0,18}$/.test(value) || BigInt(value)>9223372036854775807n)
+      throw new Error("Invalid message sequence");
+  }
+  /** Immutable retained content plus append-only moderation metadata. No hard delete. */
+  async softDelete(id: string, sequence: string, requestId: string, reason: string): Promise<void> {
+    identifier(id); identifier(requestId); this.sequence(sequence);
+    if (typeof reason !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(reason)) throw new Error("Invalid moderation reason");
+    const principal = Object.freeze({ ...await this.authority.verify() });
+    const assignment = await this.conversation(id, principal);
+    const check = async () => {
+      await this.conversation(id, principal);
+      if (!this.authority.requireModeration) throw new ForbiddenException("Moderation authority unavailable");
+      await this.authority.requireModeration(principal,id,sequence);
+      await this.conversation(id, principal);
+    };
+    await check();
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM chat_conversation WHERE id=$1 FOR UPDATE", [id]);
+      await check();
+      const target = await client.query("SELECT sequence FROM chat_message WHERE conversation_id=$1 AND sequence=$2::bigint", [id,sequence]);
+      if (!target.rowCount) throw new ForbiddenException("Message unavailable");
+      const prior = await client.query("SELECT conversation_id,sequence::text,reason FROM chat_message_deletion WHERE service_id=$1 AND actor_id=$2 AND request_id=$3", [principal.serviceId,principal.accountId,requestId]);
+      if (prior.rows.length && (prior.rows[0].conversation_id!==id || prior.rows[0].sequence!==sequence || prior.rows[0].reason!==reason))
+        throw new ConflictException("Moderation operation conflict");
+      if (!prior.rows.length) {
+        const removed = await client.query("SELECT sequence FROM chat_message_deletion WHERE conversation_id=$1 AND sequence=$2::bigint", [id,sequence]);
+        if (removed.rowCount) throw new ConflictException("Message already moderated");
+        await client.query("INSERT INTO chat_message_deletion(conversation_id,sequence,service_id,actor_id,request_id,reason) VALUES($1,$2::bigint,$3,$4,$5,$6)", [id,sequence,principal.serviceId,principal.accountId,requestId,reason]);
+      }
+      await check();
+      await client.query("COMMIT");
+    } catch(error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+    await check(); await this.authorize(principal,assignment);
   }
 }

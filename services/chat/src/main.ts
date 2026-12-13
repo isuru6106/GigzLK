@@ -34,6 +34,7 @@ class Health {
   @Get("ready") async ready() {
     try {
       await this.pool.query("SELECT id FROM chat_conversation LIMIT 0");
+      await this.pool.query("SELECT 1 FROM chat_read_receipt,chat_message_deletion LIMIT 0");
       if (process.env.CHAT_REDIS_URL && !realtimeReady())
         throw Error("Redis unavailable");
     } catch {
