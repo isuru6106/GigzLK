@@ -24,6 +24,7 @@ test(
         options: "-c search_path=" + schema,
       });
       await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
+    await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
       const probe = createServer();
       probe.listen(0, "127.0.0.1");
       await once(probe, "listening");
@@ -69,6 +70,14 @@ test(
         child.once("exit", exited);
       });
       assert.equal((await fetch(base + "/health/live")).status, 200);
+      assert.equal((await fetch(base + "/health/ready")).status, 200);
+      await pool.query("ALTER TABLE chat_read_receipt RENAME TO fixture_missing_receipt");
+      try {
+        assert.equal((await fetch(base + "/health/ready")).status, 503);
+        assert.equal((await fetch(base + "/health/live")).status, 200);
+      } finally {
+        await pool.query("ALTER TABLE fixture_missing_receipt RENAME TO chat_read_receipt");
+      }
       assert.equal((await fetch(base + "/health/ready")).status, 200);
       const denied = await fetch(base + "/internal/v1/chat/conversations", {
         method: "POST",

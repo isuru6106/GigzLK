@@ -36,7 +36,9 @@ export const MessageSchema = z.strictObject({
     .regex(/^[1-9][0-9]{0,18}$/)
     .refine((value) => BigInt(value) <= 9223372036854775807n),
   sender_id: z.string().min(1).max(200),
-  body: SendSchema.shape.text,
+  // Content is absent after retained moderation. Null never permits a send.
+  body: SendSchema.shape.text.nullable(),
+  deleted: z.literal(true).optional(),
   created_at: z.iso.datetime({ offset: true }),
 });
 export const MessageEventSchema = JoinSchema.extend({ message: MessageSchema });

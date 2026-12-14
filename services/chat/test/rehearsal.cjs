@@ -22,6 +22,7 @@ async function main() {
     url.searchParams.set("options", "-c search_path=" + schema);
     pool = new Pool({ connectionString: url.toString() });
     await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
+    await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
     const assignment = "synthetic-chat-demo-" + randomUUID();
     app = await NestFactory.create(
       ChatHttpModule.withOptions(pool, {

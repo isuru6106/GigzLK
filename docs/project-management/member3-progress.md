@@ -13,7 +13,7 @@ Audited origin/main `ee436a4fcceb22dcc4bfe5073035213a711d8b36` includes merged
 [#327](https://github.com/isuru6106/GigzLK/pull/327). Merge metadata, ancestry,
 source/tests and final source-head check results were inspected during PR #329's
 reconciliation. Other services' successful jobs are not Member 3 delivery credit.
-No application tests were rerun for this documentation cleanup.
+No application tests were rerun for the earlier PR #329 documentation cleanup; current feature verification is recorded below.
 
 ## Evidence by service
 
@@ -70,7 +70,7 @@ remains. Its backend suites, production policy and Admin resolution panel are no
 Member 3 milestones. Auth/Contract and platform owners retain their own authority
 and deployment responsibilities. No external service implementation is counted.
 
-## Documentation cleanup and maintenance
+## PR #329 documentation checkpoint and maintenance
 
 [PR #329](https://github.com/isuru6106/GigzLK/pull/329) consolidates duplicated
 historical rows into one backend Phase 1-3 structure and removes legacy out-of-scope task
@@ -78,7 +78,78 @@ inventories. Earlier records remain available in Git history. The delivery-plan
 and unsent team-message files now point to this primary queue instead of repeating
 old dates, service ownership or implementation totals.
 
-No application source, configuration, tests, runtime/default-deny gate, credentials,
-stashes or unrelated worktree changes are included. No live integration, provider
+That documentation-only PR included no application source, configuration, tests, runtime/default-deny gate, credentials,
+stashes or unrelated worktree changes. No live integration, provider
 execution, production activation or merge is authorized by this documentation.
 Update evidence in each relevant feature PR; keep counts only in the checklist.
+## Remaining backend foundations: local verification
+
+Worktree: `.worktrees/m3-remaining-backend-features`; branch:
+`feat/m3-remaining-backend-features`. Baseline origin/main:
+`693d73a442a6d095bfe3ca50d3cbebdb336fb72d`. The [scope and ID mapping](../api/member3-remaining-backend-foundations-v1.md)
+distinguishes existing implementation, new isolated functionality and blocked work.
+Older IDs for attachments, time-to-leave, reliability/badges and ML are not falsely
+closed by implementing different capabilities under the same labels.
+
+New isolated scope: explicit TLS SMTP verification adapter; stable internal release
+statements and party-scoped financial history; private Reviews moderation/list and
+summary projections; durable reminder operation preparation; explicit-policy attendance
+and replacement calculations; authenticated Chat read watermarks, retained redaction
+and immutable HTTP admission. Other services' source and authority are unchanged.
+
+| Service | Current local verification |
+| --- | --- |
+| Payment | Build/typecheck/source+test lint, 154 unit and 54 HTTP tests; 134 real PostgreSQL tests across repository 25, outbox 8, holds 30, movements 39, PayHere 27 and financial reads 5. |
+| Notification | Build/typecheck/source+test lint, 123 unit (including loopback SMTP) and 27 HTTP tests; 43 real PostgreSQL tests and both worker/inbox restart process checks, including disabled-SMTP custody preservation. |
+| Operations | Java 21 Maven verify/package: 405 tests with real isolated PostgreSQL, including timing, distance/incentive, concurrent reminder identity and the three reminder lease/claim race regressions below. |
+| Reviews | Java 21 Maven verify/package: 34 tests with isolated PostgreSQL, including saved-retry transition revocation, concurrent moderation and separate private text/summary grants. Live policy remains denied. |
+| Chat | Build/typecheck/lint; 8 unit/persistence and 13 Socket.IO/runtime checks, sequential suite groups with isolated PostgreSQL schemas and loopback Redis. Packaged readiness also verifies the new tables and database-readiness recovery while liveness and business denial remain intact. |
+
+Notification/Payment/Chat runtime dependency audits passed with zero reported
+vulnerabilities. Native PostgreSQL uses a dedicated loopback-only cluster with
+fresh test credentials, and SMTP uses only a loopback test server. The initial
+Notification fixture used the Windows server timezone; rerunning with explicit UTC
+matched CI and passed. An initial grouped Payment run encountered the outbox's
+empty-fixture precondition; a later grouped process exceeded its runner deadline.
+All six suites subsequently passed individually/sequentially without changing an
+assertion or test timeout. One original immutable-ledger test also passed unchanged
+on sequential rerun after an initial timeout.
+
+Docker's read-only status probe stalled; no shared containers/volumes were changed.
+Docker/container smoke and the broker-backed Kafka regression are not locally
+verified in this run. Payment's hosted workflow still includes its actual Kafka
+regression and now includes financial-history PostgreSQL coverage. Hosted CI,
+independent review, merge and real provider sandbox execution are separate evidence;
+none is invented here. No real email, payment, production activation or deployment
+occurred. Phase 3 boxes remain open pending their full implementation/acceptance.
+
+## Reminder lease race follow-up (PR #332)
+
+Baseline feature head: `eb2d34f8ec6d141aa9211841eeb787d43e741daa`.
+Reminder preparation now locks rows by durable identity, then freshly validates
+`clock_timestamp()` against exact claim token/expiry, due/start bounds and the
+pinned schedule/assignment/worker binding. Recipient callbacks are followed by
+fresh validation; the insert repeats the full predicate in its own guarded
+`INSERT ... SELECT`. The final in-transaction callback/check can also roll back
+an inserted row. No existing operation identity is replaced on denial.
+
+Real PostgreSQL regressions establish that:
+- Transaction A holds the schedule/claim row locks without updating either tuple;
+  Transaction B is observed waiting via `pg_blocking_pids`. A releases only after
+  the database clock reaches the original lease expiry; B denies with zero handoffs.
+- Expiry inside the post-lock recipient callback denies before handoff insertion.
+- A callback that replaces the claim token causes denial, rolls back that token
+  change and leaves zero handoff rows.
+
+All three regressions failed against the original service, demonstrating the gap.
+The fixed standalone `ScheduleReminderTests` run passed **18 tests**, and full
+Operations Maven `verify` passed **405 tests**, with zero failures/errors/skips
+and successful packaging. One earlier focused wrapper attempt timed out; the
+standalone rerun and full run passed without relaxing any assertion or test timeout.
+Other service results above retain their prior isolated verification scope and
+were not rerun for this Operations-only fix.
+
+The API foundation note and primary checklist describe these local validation
+boundaries. Live reminder recipient/delivery authority and production default-deny
+gates remain unchanged; P3-OPS-02 remains open. This is not live-integration or
+production-policy acceptance. PR #332 is updated without merging.

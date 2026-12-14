@@ -42,8 +42,36 @@ class ChatAdmissionGuard implements CanActivate {
       const authority = this.factory.forRequest(request);
       if (!authority)
         throw new ForbiddenException("Chat authority unavailable");
-      await authority.verify();
-      request[BOUND_AUTHORITY] = authority;
+      const principal = Object.freeze({ ...await authority.verify() });
+      const verify = async () => {
+        const now = await authority.verify();
+        if (!now || now.serviceId !== principal.serviceId || now.accountId !== principal.accountId)
+          throw new ForbiddenException("Chat principal changed");
+        return principal;
+      };
+      request[BOUND_AUTHORITY] = Object.freeze<ChatAuthority>({
+        verify,
+        async requireConversation(supplied, assignmentId) {
+          await verify();
+          if (supplied.accountId !== principal.accountId || supplied.serviceId !== principal.serviceId)
+            throw new ForbiddenException("Chat principal changed");
+          const result = await authority.requireConversation(principal, assignmentId);
+          await verify();
+          return Object.freeze({ ...result });
+        },
+        async requireModeration(_supplied, conversationId, sequence) {
+          await verify();
+          if (!authority.requireModeration) throw new ForbiddenException("Moderation authority unavailable");
+          await authority.requireModeration(principal, conversationId, sequence);
+          await verify();
+        },
+        async requireReadReceipt(_supplied, conversationId, sequence) {
+          await verify();
+          if (!authority.requireReadReceipt) throw new ForbiddenException("Read receipt policy unavailable");
+          await authority.requireReadReceipt(principal, conversationId, sequence);
+          await verify();
+        },
+      });
     } catch (error) {
       if (error instanceof HttpException) throw error;
       throw new ServiceUnavailableException("Chat operation unavailable");
@@ -141,6 +169,16 @@ class ChatController {
       throw new BadRequestException("Invalid cursor");
     return this.invoke(request, (service) => service.history(id, after));
   }
+  @Post(":id/read-receipts")
+  @Header("Cache-Control", "no-store")
+  async read(@Req() request: IncomingMessage, @Param("id") id: string, @Body() body: unknown) {
+    uuid(id);
+    const { sequence } = bodyFields(body,["sequence"]);
+    if (typeof sequence !== "string" || !/^[1-9][0-9]{0,18}$/.test(sequence) || BigInt(sequence)>9223372036854775807n)
+      throw new BadRequestException("Invalid sequence");
+    return { sequence: await this.invoke(request, service => service.markRead(id,sequence)) };
+  }
+  // Moderation transport is intentionally absent: cache invalidation and audience policy need review.
 }
 @Module({})
 export class ChatHttpModule {

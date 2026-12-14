@@ -45,7 +45,7 @@ class ReviewsRuntimeTests {
         }
     }
     @Test void businessReadsAndWritesStayDeniedWithOrWithoutBearer() throws Exception {
-        for (var path : new String[]{"/api/v1/reviews", "/internal/v1/reviews", "/api/v1/reputation"}) {
+        for (var path : new String[]{"/api/v1/reviews", "/internal/v1/reviews", "/api/v1/reputation", "/internal/v1/reviews/reviewees/00000000-0000-0000-0000-000000000001/private-summary", "/internal/v1/reviews/reviewees/00000000-0000-0000-0000-000000000001/private-reviews"}) {
             for (var method : new String[]{"GET", "POST", "PUT", "DELETE"}) {
                 for (boolean credential : new boolean[]{false, true}) {
                     var result = request(method, path, credential);

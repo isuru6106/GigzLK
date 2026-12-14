@@ -374,3 +374,9 @@ See [candidate wire clients, exact model gaps and remaining grants](../../docs/d
 Merged #323 is a candidate transport, not cross-member ratification. Existing
 runtime authority, dispatch and production gates remain denying. No replacement
 handoff permission, financial authority or private Review disclosure is inferred.
+
+## Remaining backend foundations (isolated)
+
+Flyway V17 persists immutable per-recipient reminder operation preparation. Explicit-policy attendance observations distinguish event and received times. Advisory replacement distance/filter/incentive calculations do not grant authority, start delivery or confirm an assignment.
+
+See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).

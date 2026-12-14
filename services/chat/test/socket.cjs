@@ -109,6 +109,7 @@ before(async () => {
     options: "-c search_path=" + schema,
   });
   await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
+    await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
   const chat = new ChatService(
     pool,
     await authority.admit({ handshake: { auth: { proof: "worker" } } }),
