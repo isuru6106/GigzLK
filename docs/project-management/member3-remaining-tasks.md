@@ -29,6 +29,12 @@ existing Phase 3 IDs, not duplicate counted milestones or completed live deliver
 The 24/37 baseline count is therefore unchanged; this is not a claim that the new
 feature PR or its remaining integrations have been delivered.
 
+PR #332 follow-up: reminder preparation now revalidates database-clock expiry and
+exact claim/assignment/worker binding after the row-lock wait, after recipient
+callbacks and in the guarded insert. The regression/evidence update is recorded
+in [progress](member3-progress.md#reminder-lease-race-follow-up-pr-332).
+This isolated race fix does not complete P3-OPS-02 or enable reminder delivery.
+
 Completed Phase 1/2 items mean isolated implementation or tested denial/privacy
 boundaries. They do not mean accepted live identities, production policy, enabled
 business dispatch or delivered frontend. Phase 3 remains open; frontend delivery is not counted. Existing default-deny

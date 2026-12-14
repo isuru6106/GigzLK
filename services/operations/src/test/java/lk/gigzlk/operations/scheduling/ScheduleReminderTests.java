@@ -6,8 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -29,16 +33,122 @@ class ScheduleReminderTests {
     @Autowired private WorkScheduleRepository schedules;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ReminderHandoffPreparation preparation;
+    @Autowired private DataSource dataSource;
 
     private final List<UUID> created = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
         for (UUID id : created) {
+            jdbc.update("DELETE FROM schedule_reminder_handoff WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM schedule_reminder_candidate WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM schedule_cancellation_request WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM schedule_rescheduling_request WHERE schedule_id = ?", id);
             jdbc.update("DELETE FROM work_schedule WHERE id = ?", id);
+        }
+    }
+
+    @Test
+    void handoffDeniesLeaseThatExpiresWhileWaitingOnUnchangedLockedRows() throws Exception {
+        UUID id=dueSchedule();
+        var claim=reminders.claimDue(100,Duration.ofSeconds(4)).stream()
+                .filter(c -> c.candidate().scheduleId().equals(id)).findFirst().orElseThrow();
+        var checks=new AtomicInteger();
+        var executor=Executors.newSingleThreadExecutor();
+        try (var blocker=dataSource.getConnection()) {
+            blocker.setAutoCommit(false);
+            try {
+                int blockerPid;
+                try (var statement=blocker.createStatement();var rows=statement.executeQuery("SELECT pg_backend_pid()")) {
+                    assertTrue(rows.next());blockerPid=rows.getInt(1);
+                }
+                try (var statement=blocker.prepareStatement("""
+                        SELECT s.id FROM work_schedule s
+                        JOIN schedule_reminder_candidate r ON r.schedule_id=s.id
+                        WHERE s.id=? AND r.schedule_version=? AND r.lead_seconds=1800
+                        FOR UPDATE OF s,r
+                        """)) {
+                    statement.setObject(1,id);statement.setLong(2,claim.candidate().scheduleVersion());
+                    try (var rows=statement.executeQuery()) { assertTrue(rows.next()); }
+                }
+                var pending=executor.submit(() -> preparation.prepare(claim,1800,UUID.randomUUID(),"EMAIL",
+                        (candidate,recipient,channel) -> checks.incrementAndGet()));
+                awaitDatabaseCondition(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+                        WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid)))
+                        """,Boolean.class,blockerPid)),"Preparation must actually wait on Transaction A's row lock");
+                assertTrue(databaseTime().isBefore(claim.expiresAt()),"Lock wait must begin before lease expiry");
+                awaitLeaseExpiry(claim);
+                // No UPDATE occurs in Transaction A: tuple rechecks cannot rescue a stale clock predicate.
+                blocker.commit();
+                var failure=assertThrows(ExecutionException.class,() -> pending.get(5,TimeUnit.SECONDS));
+                assertInstanceOf(org.springframework.security.access.AccessDeniedException.class,failure.getCause());
+                assertEquals(1,checks.get(),"Expired work must be denied before the post-lock authority callback");
+                assertNoHandoff(id);
+            } finally {
+                blocker.rollback();executor.shutdownNow();
+                assertTrue(executor.awaitTermination(10,TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    @Test
+    void handoffDeniesLeaseThatExpiresInsidePostLockRecipientCallback() {
+        UUID id=dueSchedule();
+        var claim=reminders.claimDue(100,Duration.ofSeconds(4)).stream()
+                .filter(c -> c.candidate().scheduleId().equals(id)).findFirst().orElseThrow();
+        var checks=new AtomicInteger();
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> preparation.prepare(claim,1800,UUID.randomUUID(),"EMAIL",(candidate,recipient,channel) -> {
+                    if(checks.incrementAndGet()==2) {
+                        assertTrue(databaseTime().isBefore(claim.expiresAt()),"Lease must be valid on callback entry");
+                        awaitLeaseExpiry(claim);
+                    }
+                }));
+        assertEquals(2,checks.get());
+        assertNoHandoff(id);
+    }
+
+    @Test
+    void handoffRejectsClaimOwnerChangedDuringCallbackAndRollsBackCallbackWrite() {
+        UUID id=dueSchedule();
+        var claim=reminders.claimDue(100,Duration.ofMinutes(2)).stream()
+                .filter(c -> c.candidate().scheduleId().equals(id)).findFirst().orElseThrow();
+        var checks=new AtomicInteger();
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> preparation.prepare(claim,1800,UUID.randomUUID(),"EMAIL",(candidate,recipient,channel) -> {
+                    if(checks.incrementAndGet()==2) {
+                        assertEquals(1,jdbc.update("""
+                                UPDATE schedule_reminder_candidate SET claim_token=?
+                                WHERE schedule_id=? AND schedule_version=? AND lead_seconds=1800
+                                """,UUID.randomUUID(),id,claim.candidate().scheduleVersion()));
+                    }
+                }));
+        assertEquals(claim.token(),jdbc.queryForObject("""
+                SELECT claim_token FROM schedule_reminder_candidate
+                WHERE schedule_id=? AND schedule_version=? AND lead_seconds=1800
+                """,UUID.class,id,claim.candidate().scheduleVersion()));
+        assertNoHandoff(id);
+    }
+
+    private void assertNoHandoff(UUID scheduleId) {
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM schedule_reminder_handoff WHERE schedule_id=?",
+                Integer.class,scheduleId));
+    }
+
+    private void awaitLeaseExpiry(ScheduleReminderClaim claim) {
+        awaitDatabaseCondition(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT clock_timestamp()>=?",Boolean.class,claim.expiresAt().atOffset(java.time.ZoneOffset.UTC))),
+                "Database clock must reach the original lease expiry");
+    }
+
+    private void awaitDatabaseCondition(BooleanSupplier condition,String description) {
+        long deadline=System.nanoTime()+Duration.ofSeconds(10).toNanos();
+        while(!condition.getAsBoolean()) {
+            if(System.nanoTime()>=deadline) fail(description);
+            try {Thread.sleep(10);} catch(InterruptedException failure) {
+                Thread.currentThread().interrupt();throw new AssertionError(description,failure);
+            }
         }
     }
 

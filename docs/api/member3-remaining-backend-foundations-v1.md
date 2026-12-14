@@ -132,8 +132,16 @@ eligibility and duplicate policy must be jointly ratified before any live adapte
 
 Flyway V17 and [reminder preparation](../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ReminderHandoffPreparation.java)
 retain one immutable operation identity per schedule/version/lead/recipient/channel.
-Preparation checks a current lease, exact schedule time/zone/version and explicit
-recipient authority after locking. Concurrent retries recover the same UUID, not a
+Preparation locks the schedule/claim rows by durable identity, then uses a fresh
+statement with `clock_timestamp()` to validate the exact claim token and captured
+expiry, due time, schedule start/status/version/time zone and pinned assignment/worker.
+It repeats validation after recipient callbacks. The insert itself is an
+`INSERT ... SELECT ... WHERE EXISTS` guarded by those same current predicates, so
+expiry during a lock wait or intervening callback cannot create a handoff row.
+A final in-transaction callback/recheck also rolls back a staged insertion if the
+claim is no longer valid. These are local database-clock validation boundaries,
+not approval for external delivery or a guarantee against time passing after the
+last validation. Concurrent retries recover the same UUID, not a
 claim-token-derived identity. No contact destination, Notification submission, missing
 lookup retry, background scheduling or external I/O is added. Future handoff must
 preserve these original identities through uncertain outcomes. Retention and actual

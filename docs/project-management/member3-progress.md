@@ -101,7 +101,7 @@ and immutable HTTP admission. Other services' source and authority are unchanged
 | --- | --- |
 | Payment | Build/typecheck/source+test lint, 154 unit and 54 HTTP tests; 134 real PostgreSQL tests across repository 25, outbox 8, holds 30, movements 39, PayHere 27 and financial reads 5. |
 | Notification | Build/typecheck/source+test lint, 123 unit (including loopback SMTP) and 27 HTTP tests; 43 real PostgreSQL tests and both worker/inbox restart process checks, including disabled-SMTP custody preservation. |
-| Operations | Java 21 Maven verify/package: 402 tests with real isolated PostgreSQL, including new timing, distance/incentive and concurrent reminder identity checks. |
+| Operations | Java 21 Maven verify/package: 405 tests with real isolated PostgreSQL, including timing, distance/incentive, concurrent reminder identity and the three reminder lease/claim race regressions below. |
 | Reviews | Java 21 Maven verify/package: 34 tests with isolated PostgreSQL, including saved-retry transition revocation, concurrent moderation and separate private text/summary grants. Live policy remains denied. |
 | Chat | Build/typecheck/lint; 8 unit/persistence and 13 Socket.IO/runtime checks, sequential suite groups with isolated PostgreSQL schemas and loopback Redis. Packaged readiness also verifies the new tables and database-readiness recovery while liveness and business denial remain intact. |
 
@@ -122,3 +122,34 @@ regression and now includes financial-history PostgreSQL coverage. Hosted CI,
 independent review, merge and real provider sandbox execution are separate evidence;
 none is invented here. No real email, payment, production activation or deployment
 occurred. Phase 3 boxes remain open pending their full implementation/acceptance.
+
+## Reminder lease race follow-up (PR #332)
+
+Baseline feature head: `eb2d34f8ec6d141aa9211841eeb787d43e741daa`.
+Reminder preparation now locks rows by durable identity, then freshly validates
+`clock_timestamp()` against exact claim token/expiry, due/start bounds and the
+pinned schedule/assignment/worker binding. Recipient callbacks are followed by
+fresh validation; the insert repeats the full predicate in its own guarded
+`INSERT ... SELECT`. The final in-transaction callback/check can also roll back
+an inserted row. No existing operation identity is replaced on denial.
+
+Real PostgreSQL regressions establish that:
+- Transaction A holds the schedule/claim row locks without updating either tuple;
+  Transaction B is observed waiting via `pg_blocking_pids`. A releases only after
+  the database clock reaches the original lease expiry; B denies with zero handoffs.
+- Expiry inside the post-lock recipient callback denies before handoff insertion.
+- A callback that replaces the claim token causes denial, rolls back that token
+  change and leaves zero handoff rows.
+
+All three regressions failed against the original service, demonstrating the gap.
+The fixed standalone `ScheduleReminderTests` run passed **18 tests**, and full
+Operations Maven `verify` passed **405 tests**, with zero failures/errors/skips
+and successful packaging. One earlier focused wrapper attempt timed out; the
+standalone rerun and full run passed without relaxing any assertion or test timeout.
+Other service results above retain their prior isolated verification scope and
+were not rerun for this Operations-only fix.
+
+The API foundation note and primary checklist describe these local validation
+boundaries. Live reminder recipient/delivery authority and production default-deny
+gates remain unchanged; P3-OPS-02 remains open. This is not live-integration or
+production-policy acceptance. PR #332 is updated without merging.
