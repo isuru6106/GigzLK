@@ -1,5 +1,17 @@
 ﻿# Member 1 remaining work
 
+## Landing milestone — 14 December 2026
+
+`feat/member1-landing-redesign` implements the public `/` redesign and safe
+Metadata API / sitemap / robots foundation for review; browsing stays at `/jobs`.
+Local implementation is complete. Review/merge, verified production origin,
+approved photography, genuine brand/legal/contact content and deployment remain
+pending. Historical Phase 4 landing/SEO entries below now refer to those acceptance
+tasks, not an absent implementation. Workspace/Admin redesign and Auth/PayHere/inbox
+UI are still unfinished. [Handoff](../api/member1-landing-implementation-v1.md).
+
+## Prior merged tracker snapshot
+
 Updated: 13 December 2026 (Asia/Colombo). Reviewed `origin/main` at `daf00ec`,
 including merged #324/#325 consumer wiring, #326 PayHere and #327 Auth typing fix,
 as well as PR #307 merge `cd2a06c` and contract correction `4dc4453`.

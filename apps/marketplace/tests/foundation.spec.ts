@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 test('browse, filter, empty state, details and disconnected workspace', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto('/jobs');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Find work');
   await page.screenshot({ path: testInfo.outputPath('discover.png'), fullPage: true });
   await page.getByLabel('Location', { exact: true }).selectOption('Kandy');
@@ -8,20 +8,21 @@ test('browse, filter, empty state, details and disconnected workspace', async ({
   await Promise.all([page.waitForURL('**/jobs/sample-events'), page.getByRole('link', { name: 'View sample details' }).click()]);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Event setup assistant');
   await expect(page.getByRole('button', { name: 'Applications disconnected' })).toBeDisabled();
-  await page.goto('/');
+  await page.goto('/jobs');
   await page.getByRole('searchbox').fill('no-such-sample');
   await expect(page.getByRole('status')).toContainText('No matching samples');
   await Promise.all([page.waitForURL('**/worker'), page.getByRole('link', { name: 'For workers' }).click()]);
   await expect(page.getByRole('status')).toContainText('Account services are disconnected');
-  await Promise.all([page.waitForURL('**/publisher'), page.getByRole('link', { name: 'For publishers' }).click()]);
+  await Promise.all([page.waitForURL('**/publisher'), page.getByRole('link', { name: 'Publisher workspace', exact: true }).click()]);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your publisher workspace');
 });
 test('keyboard navigation and responsive page have no horizontal overflow', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/jobs');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('link', { name: 'Sign in' }).click();
+  if (await page.getByRole('button', { name: 'Open menu' }).isVisible()) await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('not connected');
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });

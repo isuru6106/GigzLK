@@ -12,14 +12,17 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0 && node scripts/lint-upstreams.mjs",
-    "test": "npm run test:bff && npm run test:admission-ui && playwright test",
+    "test": "npm run test:bff && npm run test:admission-ui && npm run test:landing && playwright test",
+    "test:landing": "node --test tests/unit/public-site.test.mjs",
     "test:admission-ui": "tsc -p tsconfig.admission-tests.json && node scripts/run-admission-tests.mjs",
     "test:bff": "node --conditions=react-server --test --test-concurrency=1 server/auth/*.test.ts server/jobs/*.test.ts",
     "test:listings": "node scripts/run-listing-cancellation-tests.mjs",
     "test:joint": "node scripts/run-durable-tests.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
     "jsonc-parser": "3.3.1",
+    "lucide-react": "1.91.0",
     "next": "16.5.0",
     "pg": "8.23.1",
     "react": "19.3.1",
@@ -28,6 +31,7 @@
     "socket.io-client": "4.8.4"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.2",

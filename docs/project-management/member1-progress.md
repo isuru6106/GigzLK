@@ -1,5 +1,33 @@
 # Member 1 progress
 
+## Landing-page implementation — 14 December 2026
+
+- Created isolated `feat/member1-landing-redesign` from main `f5c4c75`, preserving
+  root checkout, unrelated branches/worktrees and stashes. Review only; no deployment.
+- Implemented the optimized nine-section `/` landing page, Forest/Lime tokens,
+  locally served Manrope, Lucide icons and original proposed SVG brand/work assets.
+  Approved licensed photos were absent, so the specified SVG fallback is explicit.
+- Preserved sample browsing/filter/detail and denying live discovery at `/jobs`.
+  No invented category IDs or new authentication/financial integration. Admin,
+  backend contracts, service adapters and default-deny gates remain untouched.
+- Added keyboard menu/tabs, native FAQ and CSS 3D showcase with pause/reduced-motion,
+  offscreen/hidden suspension and static mobile gallery. Scoped existing loading
+  UI to app routes after tests exposed the inherited hidden no-JavaScript stream.
+- Local checks: 190 BFF tests, 29 admission UI tests, 50 Playwright executions,
+  origin-approval unit regression, typecheck, lint and production build passed.
+  Layout/axe checks cover 1440/1024/768/390/360px; screenshots load lazy artwork.
+  Initial keyboard gallery, locator and no-JavaScript failures were corrected.
+- Lighthouse mobile 13.8.0 / local Windows production / 4x simulated CPU: after
+  disabling speculative prefetch, 92 Performance / 100 Accessibility / 66 SEO,
+  LCP 0.77s, CLS 0, TBT 341ms. SEO target remains unmet due to intentional demo
+  noindex; prior run was Performance 80 / TBT 863ms. Lab samples are not field INP/CWV.
+- Initial transfer about 196KB. Gzipped initial scripts: 190,131 bytes versus
+  prior #307 homepage 188,382 bytes (net +1,749). This includes shared framework,
+  not isolated code attribution. No indexing/benchmark bypass was introduced.
+- Remaining: review/merge, approved photography/brand/legal/contact, verified
+  public origin and deployment review; separate Auth/PayHere/inbox and workspace
+  redesign work. [Handoff/screenshots](../api/member1-landing-implementation-v1.md).
+
 ## Auth / Payment / Notification tracker sync — 13 December 2026
 
 - [x] Fetched origin, cleanly fast-forwarded local `main` to `daf00ec`, and created

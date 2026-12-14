@@ -1,5 +1,25 @@
 # Member 1 delivery checklist
 
+## Landing review candidate — 14 December 2026
+
+Branch `feat/member1-landing-redesign`, based on main `f5c4c75`.
+These checks mean local implementation, **not merge/deployment acceptance**.
+
+- [x] Nine-section landing redesign, Forest/Lime tokens, local Manrope, proposed
+  original logo/illustrations, curved desktop showcase and static mobile gallery.
+- [x] Existing sample/live-denial browser preserved at `/jobs`; existing routes,
+  service contracts, authentication and production gates unchanged.
+- [x] Responsive/menu/tabs/FAQ/motion/no-JavaScript and safe indexing checks;
+  190 BFF, 29 admission UI and 50 browser checks passed during the milestone.
+- [x] Typecheck/lint/build and local mobile Lighthouse measurements recorded.
+- [ ] Review/merge; approved photography, brand/legal/contact content, verified
+  production origin/indexing and deployment acceptance.
+- [ ] Auth login/register, PayHere checkout/return/cancel and inbox UI remain
+  separate unfinished work, alongside workspace/Admin redesign.
+
+See [landing handoff/evidence](../api/member1-landing-implementation-v1.md).
+Historical phase snapshots below do not supersede this review-candidate scope.
+
 ## Current Auth / Payment / Notification status — 13 December 2026
 
 Verified against `origin/main` at `daf00ec`, including merged #324, #325,
