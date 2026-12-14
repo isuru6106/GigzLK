@@ -4,9 +4,49 @@ Updated December 14, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## Post-PR #332 merge reconciliation
+
+Audited December 14, 2026 against fetched origin/main
+`85b3105787be89b19b416391fc7995ceb35510ff`. GitHub confirms
+[PR #332](https://github.com/isuru6106/GigzLK/pull/332) merged into main; its merge
+is an ancestor of origin/main and local main was updated using fast-forward only.
+Final PR source head: `2d1d7987b9075d111fa734ed9ad78cd755930c8d`.
+Its five service source trees are identical to the audited merge. Source, migrations,
+test cases, workflow coverage and final-head check results were inspected directly.
+All **10 hosted checks across eight workflow runs succeeded**:
+
+| Evidence | Verified successful hosted run |
+| --- | --- |
+| Payment reporting, exact parties, immutable release documents and denial regressions | [Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389263) |
+| SMTP adapter/strict configuration, loopback delivery and disabled-worker custody | [Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389124) |
+| Read watermarks, retained redaction, principal isolation and packaged readiness | [Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389165) |
+| Reminder operation custody/lease races, attendance timing and replacement arithmetic | [Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389032) |
+| Private moderation, current retry permission, separate listing/summary grants and denial | [Reviews CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389146) |
+| Candidate-only Contract consumer compatibility (three jobs) | [Candidate matrix](https://github.com/isuru6106/GigzLK/actions/runs/49213389172) |
+| Scoped non-production receiver rehearsal | [Authority rehearsal](https://github.com/isuru6106/GigzLK/actions/runs/49213389071) |
+| Container packaging/startup, not target-VPS deployment | [Container checks](https://github.com/isuru6106/GigzLK/actions/runs/49213389215) |
+
+Independent review sign-off: **Needs verification**. Formal GitHub review records
+on #332 were empty when inspected. Do not infer
+independent review sign-off, accepted business policy, real provider interoperability
+or production permission from successful CI or the merge. Synthetic authority,
+private PUBLISHED projections and sandbox records retain their documented limits.
+
+The [primary checklist](member3-remaining-tasks.md) now explicitly records the nine
+newly merged technical foundations once each; all original IDs are preserved and
+all live/deployment acceptance rows remain open. Only that checklist owns the
+service totals and denominator comparison. Financial history/statements form one
+read-reporting foundation; Reviews moderation writes and private read projections
+are distinct foundations. Tests and the lease-race fix are evidence, not extra items.
+No service source/configuration/tests or gates were edited for this docs audit,
+and no application suite was rerun. Markdown validation is separate from the linked
+implementation CI. The linked delivery plan and unsent team handoff were inspected:
+they contain no competing checkbox inventory or stale completion totals and need
+no ownership/scope changes.
+
 ## Verified repository checkpoint
 
-Audited origin/main `ee436a4fcceb22dcc4bfe5073035213a711d8b36` includes merged
+Historical pre-#332 audit: origin/main `ee436a4fcceb22dcc4bfe5073035213a711d8b36` includes merged
 [#324](https://github.com/isuru6106/GigzLK/pull/324),
 [#325](https://github.com/isuru6106/GigzLK/pull/325),
 [#326](https://github.com/isuru6106/GigzLK/pull/326) and
@@ -84,6 +124,8 @@ execution, production activation or merge is authorized by this documentation.
 Update evidence in each relevant feature PR; keep counts only in the checklist.
 ## Remaining backend foundations: local verification
 
+Historical implementation-run evidence follows; the current merged/hosted state is recorded above.
+
 Worktree: `.worktrees/m3-remaining-backend-features`; branch:
 `feat/m3-remaining-backend-features`. Baseline origin/main:
 `693d73a442a6d095bfe3ca50d3cbebdb336fb72d`. The [scope and ID mapping](../api/member3-remaining-backend-foundations-v1.md)
@@ -152,4 +194,4 @@ were not rerun for this Operations-only fix.
 The API foundation note and primary checklist describe these local validation
 boundaries. Live reminder recipient/delivery authority and production default-deny
 gates remain unchanged; P3-OPS-02 remains open. This is not live-integration or
-production-policy acceptance. PR #332 is updated without merging.
+production-policy acceptance. That implementation task pushed the follow-up without merging; PR #332 subsequently merged as verified above.

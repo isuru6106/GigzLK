@@ -4,43 +4,57 @@ Updated December 14, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
-**Summary: 24 completed / 37 unique backend deliverables.**
+**Summary: 33 completed / 46 unique backend checklist items; 13 remaining.**
 
-Each stable ID occurs once. The percentage is checked deliverables divided by all listed deliverables, equally weighted; it is not engineering effort or end-to-end production readiness. Tests, PRs, CI, documentation and external dependencies are evidence, not extra items. Checked Phase 1/2 foundations do not complete unchecked live acceptance.
+Denominator: every unique checkbox ID in this file, counted once and equally
+weighted. An item is a bounded code foundation or a separate integration/deployment
+acceptance package, not an equal amount of engineering effort. This is checklist
+completion, not end-to-end production readiness. Tests, CI, PRs and dependencies
+are supporting evidence, not extra items.
 
 | Service | Completed | Remaining | Total | Checklist completion |
 | --- | ---: | ---: | ---: | ---: |
-| Payment/PayHere/Ledger | 7 | 4 | 11 | 63.6% |
-| Notification | 4 | 3 | 7 | 57.1% |
-| Chat | 4 | 2 | 6 | 66.7% |
-| Operations | 7 | 2 | 9 | 77.8% |
-| Reviews | 2 | 2 | 4 | 50.0% |
-| **Total** | **24** | **13** | **37** | **64.9%** |
+| Payment/PayHere/Ledger | 8 | 4 | 12 | 66.7% |
+| Notification | 5 | 3 | 8 | 62.5% |
+| Chat | 6 | 2 | 8 | 75.0% |
+| Operations | 10 | 2 | 12 | 83.3% |
+| Reviews | 4 | 2 | 6 | 66.7% |
+| **Total** | **33** | **13** | **46** | **71.7%** |
+
+Pre-#332 baseline: **24/37 = 64.9%**. Updated inventory: **33/46 = 71.7%**.
+The nine additions explicitly record #332 foundations previously absent as standalone
+checkboxes: financial reporting (1), SMTP (1), Chat watermark/redaction (2),
+Operations reminder/timing/replacement calculations (3), Reviews moderation/private
+read projections (2). All original 37 IDs retain their identity; the original cohort
+is still 24/37 because none of its 13 live/deployment packages is complete. This
+denominator expansion is disclosed rather than treating nine foundations as nine
+completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current work: isolated remaining backend foundations on
-`feat/m3-remaining-backend-features`, based on fetched origin/main
-`693d73a442a6d095bfe3ca50d3cbebdb336fb72d` (merged #329, including #324-#327).
-See the [requested-ID mapping, implemented scope and open contracts](../api/member3-remaining-backend-foundations-v1.md)
-and [actual local verification](member3-progress.md#remaining-backend-foundations-local-verification).
-New code is pending PR review/CI/merge. It adds partial acceptance criteria under
-existing Phase 3 IDs, not duplicate counted milestones or completed live delivery.
-The 24/37 baseline count is therefore unchanged; this is not a claim that the new
-feature PR or its remaining integrations have been delivered.
+[PR #332](https://github.com/isuru6106/GigzLK/pull/332) is merged at
+`85b3105787be89b19b416391fc7995ceb35510ff`, verified in fetched origin/main and
+fast-forwarded local main. Its final source head is
+`2d1d7987b9075d111fa734ed9ad78cd755930c8d`; all **10 hosted checks succeeded**.
+The source trees at that head and the audited merge are identical. This docs-only
+reconciliation is on `docs/sync-member3-post-pr332`; application tests were not rerun.
 
-PR #332 follow-up: reminder preparation now revalidates database-clock expiry and
-exact claim/assignment/worker binding after the row-lock wait, after recipient
-callbacks and in the guarded insert. The regression/evidence update is recorded
-in [progress](member3-progress.md#reminder-lease-race-follow-up-pr-332).
-This isolated race fix does not complete P3-OPS-02 or enable reminder delivery.
+Nine newly explicit, non-overlapping code-foundation IDs are checked below. All
+37 original IDs are preserved. Existing Phase 3 IDs continue to cover separate
+live integration/policy/deployment acceptance, not the already counted foundation
+implementation. Tests, the reminder race fix, CI runs and merge evidence are not
+additional deliverables. See [source scope and limitations](../api/member3-remaining-backend-foundations-v1.md)
+and [merge/CI audit](member3-progress.md#post-pr-332-merge-reconciliation).
 
-Completed Phase 1/2 items mean isolated implementation or tested denial/privacy
-boundaries. They do not mean accepted live identities, production policy, enabled
-business dispatch or delivered frontend. Phase 3 remains open; frontend delivery is not counted. Existing default-deny
-controls must remain until separately reviewed implementation and acceptance.
+All 13 Phase 3 rows remain unchecked. SMTP tests are not real recipient delivery;
+release statements are not settlement/payout receipts; private projections are not
+public/ML approval; reminder preparation/calculations are not authorized dispatch
+or assignment confirmation. Independent review sign-off: **Needs verification** (no formal GitHub reviews
+were recorded on #332). Merge and CI do not establish policy ratification or
+production acceptance.
+Frontend and other members' implementation remain outside this backend denominator.
 
-## Phase 1 - completed isolated service foundations
+## Phase 1 - completed listed isolated service foundations
 
 ### Payment/PayHere/Ledger
 
@@ -50,17 +64,21 @@ controls must remain until separately reviewed implementation and acceptance.
 - [x] P1-PAY-04 - Refund reservations and balanced append-only reversal journals prevent over-refund and serialize against release; terminal recovery is persisted. [Movement implementation](../../services/payment/src/payments/money-movements.ts), [limits and tests](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
 - [x] P1-PAY-05 - Worker withdrawal reservations, bounded worker payout history and terminal restoration prevent overdraft; uncertain outcomes retain custody. Provider transfers remain disabled. [Movement contract](../../services/payment/COMPLETION-AND-MOVEMENTS.md).
 - [x] P1-PAY-06 - PayHere sandbox checkout hash, durable attempt/order custody and notify_url IPN adapter with atomic sandbox receipts/journals are implemented. Executable OnePay integration is retired; historical evidence remains preserved. [PayHere contract](../../services/payment/PAYHERE.md), [adapter](../../services/payment/src/payhere/collection-http.ts), [#326](https://github.com/isuru6106/GigzLK/pull/326).
+- [x] P1-PAY-07 - Gated financial reporting foundation: payment/assignment-scoped committed history and printable internal release statements use historical ledger amounts, bounded deterministic refund pagination, immutable document identity and current disclosure checks under synthetic authority. No collection/settlement/payout receipt or tax invoice is claimed. [Implementation](../../services/payment/src/payments/financial-history.ts), [PostgreSQL tests](../../services/payment/test/financial-history.integration-spec.ts), [HTTP denial tests](../../services/payment/test/financial-history.e2e-spec.ts), [#332 Payment CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389263).
 
 ### Notification
 
 - [x] P1-NOT-01 - Verification notification worker persists encrypted acceptance, leases, retry/uncertain-outcome recovery and retention boundaries. [Worker process regression](../../services/notification/test/worker-process-smoke.cjs), [service](../../services/notification/README.md). Real email delivery is not enabled.
 - [x] P1-NOT-02 - Durable event intake deduplication, held work and conflict quarantine survive process restart; acknowledgement follows durable acceptance. [Inbox persistence](../../services/notification/test/notification-inbox.integration-spec.ts), [restart regression](../../services/notification/test/notification-inbox-process-smoke.cjs). This is not a live Kafka offset implementation.
 - [x] P1-NOT-03 - Recipient inbox persistence and strict read/mark-read transports enforce scoped principal and operation bindings. [Persistence regression](../../services/notification/test/recipient-inbox.integration-spec.ts), [HTTP regression](../../services/notification/test/recipient-inbox.e2e-spec.ts).
+- [x] P1-NOT-04 - Configurable verification SMTP adapter foundation: strict opt-in/TLS validation, escaped HTML/plain text, bounded sends and uncertain outcomes are implemented; disabled SMTP preserves queued encrypted work without claiming it. Verified with loopback SMTP and process fixtures. Real provider/business delivery is not accepted. [Adapter](../../services/notification/src/email-verification/smtp-delivery.ts), [adapter tests](../../services/notification/src/email-verification/smtp-delivery.spec.ts), [worker custody regression](../../services/notification/test/worker-process-smoke.cjs), [#332 Notification CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389124).
 
 ### Chat
 
 - [x] P1-CHT-01 - Persistent assignment-bound conversations/messages, stable send retry identity and cursor history are implemented and verified. [Core](../../services/chat/src/chat.ts), [migration](../../services/chat/migrations/001_chat.sql), [persistence tests](../../services/chat/test/chat.cjs).
 - [x] P1-CHT-02 - Socket.IO and Redis multi-node transport, guarded join/send, authorized reference fanout and history recovery are implemented. [Socket gateway](../../services/chat/src/socket-gateway.ts), [transport tests](../../services/chat/test/socket.cjs), [successful Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436496).
+- [x] P1-CHT-03 - Authenticated participant read-watermark foundation: conversation-bound targets, monotonic PostgreSQL updates and separate receipt grants reject foreign identity/targets and authority changes during lock waits. Runtime receipt authority remains denying. [Service](../../services/chat/src/chat.ts), [PostgreSQL/admission regressions](../../services/chat/test/read-moderation.cjs), [#332 Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389165).
+- [x] P1-CHT-04 - Retained redaction foundation: scoped moderation retries and append-only audit evidence mask subsequent history/send retries/socket re-fetches without destroying original content. Readiness verifies the new migration tables. Moderation transport/client invalidation and live policy remain pending. [Migration](../../services/chat/migrations/002_read_and_moderation.sql), [service and redaction tests](../../services/chat/test/read-moderation.cjs), [packaged runtime tests](../../services/chat/test/runtime-transport.cjs), [#332 Chat CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389165).
 
 ### Operations
 
@@ -68,10 +86,15 @@ controls must remain until separately reviewed implementation and acceptance.
 - [x] P1-OPS-02 - Assignment-bound attendance check-in/out/history and isolated proof/timing/event foundations are implemented. [Attendance tests](../../services/operations/src/test/java/lk/gigzlk/operations/attendance/AttendanceServiceTests.java), [service documentation](../../services/operations/README.md).
 - [x] P1-OPS-03 - Work submission/approval evidence persistence and atomic retry/authorization foundations are implemented. [Completion tests](../../services/operations/src/test/java/lk/gigzlk/operations/completion/WorkCompletionServiceTests.java), [service documentation](../../services/operations/README.md). External financial acceptance is not supplied by this evidence alone.
 - [x] P1-OPS-04 - Isolated emergency/replacement workflow, urgent offer intent, first-winner reservation and uncertain-outcome storage are implemented. [Replacement contract](../../services/operations/OVERLAP-AND-REPLACEMENT.md), [workflow tests](../../services/operations/src/test/java/lk/gigzlk/operations/replacement/ReplacementWorkflowTests.java). Accepting live handoff remains a Phase 3 gate.
+- [x] P1-OPS-05 - Durable reminder handoff-preparation foundation: immutable per-recipient operation identity survives concurrent retries, with fresh database-clock/exact claim and worker checks after locks/callbacks and in the guarded insert. Expiry/token changes deny and roll back with zero handoffs. No Notification submit/lookup/cancel or delivery is installed. [Preparation](../../services/operations/src/main/java/lk/gigzlk/operations/scheduling/ReminderHandoffPreparation.java), [real PostgreSQL regressions](../../services/operations/src/test/java/lk/gigzlk/operations/scheduling/ScheduleReminderTests.java), [#332 Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389032).
+- [x] P1-OPS-06 - Attendance timing calculation foundation: explicit synthetic grace policies, trusted schedule revisions, injected clock and event/received-time handling evaluate late/early/missing observations without rewriting evidence or declaring penalties/no-shows. [Evaluator](../../services/operations/src/main/java/lk/gigzlk/operations/attendance/AttendanceAssessment.java), [boundary/correction tests](../../services/operations/src/test/java/lk/gigzlk/operations/attendance/AttendanceAssessmentTests.java), [#332 Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389032).
+- [x] P1-OPS-07 - Advisory replacement calculation foundation: verified incident labels, coordinate/radius validation, candidate-snapshot filters, deterministic distance ties and capped integer incentives are implemented. These do not supply live eligibility, Member 4 matching or Contract assignment authority. [Calculations](../../services/operations/src/main/java/lk/gigzlk/operations/replacement/ReplacementCalculations.java), [boundary/rounding tests](../../services/operations/src/test/java/lk/gigzlk/operations/replacement/ReplacementCalculationsTests.java), [#332 Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389032).
 
 ### Reviews
 
 - [x] P1-REV-01 - Java 21/Spring Boot, PostgreSQL/Flyway private persistence, minimal probes and strict completion projection are implemented and built. [Service](../../services/reviews/README.md), [projection](../../services/reviews/src/main/java/lk/gigzlk/reviews/CandidateCompletionProjection.java), [successful full Maven/persistence/runtime verification](https://github.com/isuru6106/GigzLK/actions/runs/49105436416): **31 tests**, including four projection tests. Test totals are evidence, not extra checklist items.
+- [x] P1-REV-02 - Gated private moderation foundation: append-only versioned transition evidence, caller-scoped retries, concurrent expected-version fencing and current exact-transition checks are implemented under synthetic policy. No live moderation permission or accepted publication policy is installed. [Service](../../services/reviews/src/main/java/lk/gigzlk/reviews/PrivateReviewProjection.java), [migration](../../services/reviews/src/main/resources/db/migration/V3__private_review_moderation.sql), [concurrency/revocation tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/PrivateReviewProjectionTests.java), [#332 Reviews CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389146).
+- [x] P1-REV-03 - Private read-projection foundation: separately granted bounded listing and rating/count summaries filter explicitly eligible PUBLISHED authoring policies; hiding removes contributions and zero reviews yield no invented average. PUBLISHED grants neither public visibility nor PRIVATE_ML_APPROVED access. [Projection](../../services/reviews/src/main/java/lk/gigzlk/reviews/PrivateReviewProjection.java), [projection tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/PrivateReviewProjectionTests.java), [runtime denial tests](../../services/reviews/src/test/java/lk/gigzlk/reviews/ReviewsRuntimeTests.java), [#332 Reviews CI](https://github.com/isuru6106/GigzLK/actions/runs/49213389146).
 
 Operations Java builds/migrations and full Maven checks are supported by
 [Operations CI](https://github.com/isuru6106/GigzLK/actions/runs/49105436587);
@@ -109,30 +132,30 @@ not counted again as separate build, migration or testing milestones.
 ### Payment/PayHere/Ledger
 
 - [ ] P3-PAY-01 - Complete approved sandbox merchant/domain registration and actual provider interoperability tests, then separately approve PayHere Live credentials and HTTPS notify_url/return/cancel activation. Verify signature, acknowledgement/retry/order constraints and safe key/config changes; never put secrets in this tracker. Local adapter tests do not establish provider acceptance.
-- [ ] P3-PAY-02 - Implement reviewed authoritative provider reconciliation and refund/payout dispatch with beneficiary ownership, limits/fees, durable lookup, original-operation custody and no-transfer failure proof. Missing lookup must not cause a new transfer. Agree post-release clawbacks, recognized commission reversals and residual-release policy before implementing those paths.
+- [ ] P3-PAY-02 - Implement reviewed authoritative provider reconciliation and refund/payout dispatch with beneficiary ownership, limits/fees, durable lookup, original-operation custody and no-transfer failure proof. Agree post-release clawbacks, recognized commission reversals and residual-release policy. Obtain the appropriate evidence/requirements for invoices and collection/settlement/payout documents; P1-PAY-07 covers only the completed internal reporting foundation. Missing lookup never permits another transfer.
 - [ ] P3-PAY-03 - Ratify exact completion/Contract bindings, current actor/service/action authority, freshness/revocation and mutation coordination; implement live adapters and joint lock-wait/denial/recovery tests before financial activation.
 - [ ] P3-PAY-04 - Verify private container/port/database isolation, resource budgets, migrations, ledger backup/restore, monitoring and disabled-by-default outbox recovery on the target VPS with Member 4.
 
 ### Notification
 
 - [ ] P3-NOT-01 - Ratify event vocabulary/envelope/topic access/retention, producer ownership, canonical fingerprint, bootstrap/version-gap and suppression accounting; implement actual Kafka custody/offset/replay integration and joint recovery tests.
-- [ ] P3-NOT-02 - Implement approved recipient/template authority and actual delivery provider integration, retry limits, uncertain-outcome reconciliation, reminder lookup/cancellation and key rotation. Durable acceptance alone is not recipient delivery.
+- [ ] P3-NOT-02 - Ratify/install recipient/template authority and jointly verify actual provider delivery using the P1-NOT-04 SMTP foundation. Complete business intake/email handoff, retry/reconciliation policy, reminder submit/lookup/cancel and key rotation. SMTP code is counted only in P1-NOT-04; durable acceptance and local SMTP tests are not recipient delivery.
 - [ ] P3-NOT-03 - Verify private port/container/database isolation, worker resource limits, secure provider configuration, monitoring and restart/backup recovery on the VPS; activate only approved inbox/consumer/worker profiles.
 
 ### Chat
 
 - [ ] P3-CHT-01 - With the platform owner, configure and verify VPS Nginx WebSocket Upgrade/Connection forwarding, proxy timeout/origin behavior, replica connectivity and private Redis/network access. Deliver deployment configuration and actual target-environment handshake/reconnect evidence.
-- [ ] P3-CHT-02 - Ratify and implement current service/session/membership/action/lifecycle/disclosure authority and joint negative/recovery tests before accepting traffic. Resolve the retained Chat capability requirements for secure attachments, read/typing behavior and moderation; do not infer them from working sockets or silently mark them delivered.
+- [ ] P3-CHT-02 - Ratify and install current service/session/membership/action/lifecycle/disclosure authority with joint negative/recovery tests. Agree live receipt/moderation semantics and implement approved socket/client-cache invalidation, secure attachments and typing behavior. P1-CHT-03/04 count the isolated watermark/redaction code only; accepting traffic and production policy remain separate.
 
 ### Operations
 
 - [ ] P3-OPS-01 - Set measured VPS JVM `-Xmx`/container memory budgets and distinct ports/container/network/database isolation; verify actual limits, probes, migrations and failure recovery on the target host. Local packaged tests do not complete this milestone.
-- [ ] P3-OPS-02 - Ratify and implement live identity/action/lifecycle, attendance evidence/timing, completion binding and replacement offer/Contract handoff with post-wait/current authority and uncertain-outcome recovery. Retain reminder/time-to-leave and secure evidence requirements in this service's acceptance scope; finish owner/recipient/storage contracts and joint tests before activation.
+- [ ] P3-OPS-02 - Ratify/install live identity/action/lifecycle, attendance evidence/grace/correction, completion binding and current replacement eligibility/offer/Contract handoff with post-wait authority and original-operation recovery. Complete Notification reminder submit/lookup/cancel, recipient/storage contracts, time-to-leave and secure evidence support. P1-OPS-05/06/07 count preparation and calculation code only; no dispatch or assignment authority is inferred.
 
 ### Reviews
 
 - [ ] P3-REV-01 - Set measured VPS JVM `-Xmx`/container memory limits and verify separate ports/container/network/database ownership, probes, migrations and outage recovery on the target host.
-- [ ] P3-REV-02 - Ratify and implement completion eligibility/reference mapping, reviewer/reviewee direction, rating/text/duplicate/edit/moderation/visibility and current authority. Resolve reputation/badge formulas and correction rules; PRIVATE_ML_APPROVED disclosure needs its own reviewed grant. Complete joint policy/privacy/recovery tests before production activation.
+- [ ] P3-REV-02 - Ratify and install completed-work eligibility/reference mapping, reviewer/reviewee direction, rating/text/duplicate/edit policy, permitted moderation transitions, current authority and disclosure audiences. Implement agreed public/reputation/badge/correction flows and live adapters; PRIVATE_ML_APPROVED needs a separate reviewed grant. P1-REV-02/03 count private technical write/read mechanisms only. Complete joint policy/privacy/recovery acceptance before activation.
 
 ## External dependencies and UI handoff - excluded from implementation totals
 
@@ -143,7 +166,7 @@ not counted again as separate build, migration or testing milestones.
 
 ## Ordered next priorities
 
-1. Review the current feature PR and its unresolved contracts; keep all Phase 3 acceptance boxes open until their full criteria and review/CI/merge evidence are satisfied.
+1. Select an unblocked Phase 3 contract/acceptance item after the merged #332 foundations. Keep deployment, credentials, policy and gate-opening criteria unchecked until their own evidence is complete.
 2. P3-PAY-01: establish provider sandbox evidence before requesting Live activation; never treat sandbox receipts as live funding.
 3. P3-OPS-02 and P3-PAY-03: ratify exact authority/completion/replacement boundaries with Member 2. Independent documentation and adapter tests may proceed without enabling dispatch.
 4. P3-NOT-01/P3-NOT-02: finish event, recipient and provider recovery contracts.
@@ -151,11 +174,13 @@ not counted again as separate build, migration or testing milestones.
 
 ## Delivery and maintenance rule
 
-For each implementation milestone, require its implementation, meaningful tests,
-service documentation, independent review/required CI, merged PR and authorized
-local-main update. Record those as evidence under that same ID, not extra counted
-checkboxes. Phase 1/2 results above are verified isolated foundations; Phase 3
-acceptance stays unchecked. An isolated implementation PR is not production acceptance.
+A checked code-foundation ID records its bounded implementation, meaningful tests,
+scoped documentation, required CI, merged PR and local-main evidence. Required
+independent review remains a delivery gate; mark it Needs verification until reviewer
+evidence is linked, and never infer it or policy acceptance from a merge. Phase 3
+IDs require their own reviewed contracts, live adapters, joint
+tests and target-environment acceptance before checking them. Keep all evidence
+under the relevant ID rather than counting testing, review or merges again.
 
 Update this checklist in every relevant feature PR, attach exact evidence and
 select the next unblocked ID after delivery. No other tracker owns a competing
