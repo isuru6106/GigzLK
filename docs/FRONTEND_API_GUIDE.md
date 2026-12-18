@@ -93,7 +93,7 @@ Sources: [HTTP dispatcher](../packages/bff/http.ts), [base request/response sche
 | GET `/api/v1/payments/:id` | UUID | Payment participant read permission | `200 Payment` |
 | POST `/api/v1/payments/:id/approve` | `{idempotencyKey:string}` | Current completion/approval authority | `200 Payment`; no bank payout claim |
 | POST `/api/v1/chat/conversations` | `{assignmentId:UUID}` | Current assignment membership | `200 {conversationId:UUID}` |
-| GET `/api/v1/chat/conversations/:id/messages` | `after?` nonnegative decimal string | Current conversation membership | `200 MessageView[]`; redaction gap below |
+| GET `/api/v1/chat/conversations/:id/messages` | `after?` nonnegative decimal string | Current conversation membership | `200 MessageView[]`; nullable tombstones preserved |
 | POST `/api/v1/chat/conversations/:id/messages` | `{requestId:UUID,text:string}` | Current membership and send permission | `200 MessageView` |
 | GET `/api/v1/operations/assignments/:id/schedules` | Required `from`, `until` ISO | Delegated assignment schedule read | `200 {schedules:Schedule[]}` |
 | GET `/api/v1/learning/courses/:id` | UUID | Course read/disclosure | `200 DomainSummary` |
@@ -157,7 +157,7 @@ This increment aligns with Member 4 proposal #338 at
 `ecf0b0bd48e676c44f634024d3448e9959e8fb44`, path
 `docs/api/auth-continuity-reset-custody-policy-v1.md` on
 `docs/member4-auth-continuity-policy`. Status remains
-**PROPOSED_FOR_TEAM_SIGNOFF**, not an implemented/approved policy guarantee.
+**APPROVED — policy-design only; no runtime activation**. Approval does not install accepting runtime authority.
 The normal handlers below return503 `AUTH_UNAVAILABLE`: no accepting provider
 is installed by an origin setting. Conditional results require independently
 admitted same-context CSRF/payload authority and a durable original mutation intent.
@@ -253,11 +253,11 @@ These are conditional safe projections, not raw database entities. Representativ
 | `JobPage` | `{items:Job[],nextCursor:UUID\|null}` |
 | `Application` | `{id:UUID,jobId:UUID,state:string,revision:int}`; the BFF omits applicant identity and message content from this mutation result. |
 | `Assignment` | `{assignmentId,contractId,state:"CONTRACT_ACCEPTED",revision:int,acceptedContractRevision:int}`; no worker/publisher IDs in BFF projection |
-| `MessageView` | `{sequence:string,senderId:string,text:string,createdAt:ISO}` |
+| `MessageView` | `{sequence:string,senderId:string,text:string|null,createdAt:ISO,deleted?:true}`; null text is a tombstone and normalizes to `deleted:true` |
 | `Schedule` | `{id,assignmentId,startsAt:ISO,endsAt:ISO,timeZone,status:"SCHEDULED"\|"CANCELLED",version:string}` |
 | `DomainSummary` | `{id:string,state:string,revision:string,title?:string,count?:int,evidence?:string}`. Native lesson bodies, answer keys, member identities and raw dispute details are not exposed by this summary. |
 
-**Known integration gap:** native Chat redaction returns `body: null`; `packages/bff/service-contracts.ts` requires a string when projecting a message. A history page containing a redacted message therefore cannot yet be promised to render through the BFF/realtime projection. Align that reviewed contract before enabling it; do not substitute leaked deleted text.
+**Chat schema status: IMPLEMENTED_AND_AVAILABLE for code/conditional composition.** Native HTTP/Socket.IO, BFF validation and the browser adapter share [one pure canonical validator](../services/chat/src/message-contract.ts). Native `body:null` maps to browser `text:null,deleted:true`; never convert it to an empty string, deleted plaintext or an error/empty history. Explicit `deleted:true` with non-null text is invalid. Normal message bodies remain nonblank strings of at most 4000 Unicode code points; null is never a send request. Unknown message fields, malformed timestamps and out-of-range sequence values are rejected. Runtime/session/handshake activation is still pending.
 
 Generic BFF errors are JSON, for example `400 {"code":"INVALID_REQUEST"}`, `401 {"code":"SESSION_INVALID"}`, `403 {"code":"FORBIDDEN"}`, `404 {"code":"NOT_FOUND"}`, `409 {"code":"CONFLICT"}`. Dependency failure or an admitted but uncertain mutation returns `503 {"code":"AUTH_UNAVAILABLE","recovery":"PENDING"}`. A raw upstream error is not forwarded verbatim. There is no universal `422` BFF response; ML validation uses `422` separately.
 
@@ -294,13 +294,41 @@ Sources: [HTTP controller](../services/user/src/user-http.module.ts), [profile v
 
 ## 6. Native Marketplace, jobs, applications and offers
 
+The merged anonymous read-only `GET /api/v1/jobs` accepts **only `q`, `after`, and `limit`**; it rejects richer selectors. The pay-range/sort contract below belongs to protected reviewed composition and does not widen anonymous admission.
+
+### Browser discovery filter contract (18 December 2026)
+
+**IMPLEMENTED_AND_AVAILABLE:** query parsing/serialization and native authenticated
+search support `q`, `after`, `limit`, `minPay`, `maxPay`, `sort` in conditional
+BFF composition. Normal BFF dependencies still deny; this change does not supply
+the merged anonymous OPEN-job endpoint (q/after/limit only) or change admission/signing.
+
+| Browser query | Exact meaning / status |
+| --- | --- |
+| `q` | Existing optional keyword (<=120); native trims and searches title/description with literal wildcard characters. |
+| `after`, `limit` | Existing UUID cursor, default20/1..100. Omission preserves UUID ascending order. |
+| `minPay`, `maxPay` | Optional positive integer **LKR minor units**, inclusive1..2147483647; min<=max. Browser names map to native `minBudgetMinor`/`maxBudgetMinor`. These filter publisher budget, not hourly wage, actual pay or net earnings. No float/decimal/leading-zero syntax. |
+| `sort` | Optional `id_asc` (default), `id_desc`, `pay_asc`, `pay_desc`, `newest`, `oldest`. Pay sorts use budget; newest/oldest use publication time. All ties use UUID in the same direction. |
+| `category`, `location`, `shiftType` | **PENDING:** selector validation/forwarding exists, but authoritative metadata/taxonomy/shift fields and population contracts do not. Bounded nonblank strings<=120, no surrounding whitespace/control characters. Native returns503 `JOB_FILTER_NOT_AVAILABLE` before SQL; BFF exposes safe503, never an unfiltered200. Do not enable these controls until Member 2 supplies the domain contract. |
+
+Duplicate/unknown selectors, malformed values, invalid sort and inverted ranges
+are400 under configured admission. Default-denied runtime may reject earlier.
+Changing any filter/order must reset `after`; subsequent pages retain the identical
+filters/order. Sorting uses the UUID to resolve a tuple anchor; a missing/closed
+anchor for non-ID sorts yields an empty page, not an invented replacement cursor.
+Pagination is not a snapshot across separate requests: edits/closure can change
+results. No totals/page numbers or category/location semantics are fabricated.
+Example: `/api/v1/jobs?q=painting&minPay=10000&maxPay=50000&sort=pay_asc&limit=20`.
+The original q/after/limit-only browser path and UUID pagination remain compatible.
+
+
 Sources: [controller](../services/marketplace/src/marketplace-http.module.ts), [jobs/applications](../services/marketplace/src/marketplace.ts), [drafts](../services/marketplace/src/job-drafts.ts), [offers](../services/marketplace/src/offers.ts). The mounted domain backend is Marketplace; separate Job/Application repository components do not create additional public routes.
 
 Prefix in every row below is the literal `/internal/v1/marketplace` (not a gateway rewrite). User credentials are verified against the current Marketplace session, profile and resource action. Publisher operations and worker operations require their respective current permissions, not caller-supplied role names.
 
 | Method/full path | Query or exact body | Authority / success |
 | --- | --- | --- |
-| GET `/internal/v1/marketplace/jobs` | `q?`, `after?` UUID, `limit?` default20/1..100; native `minBudgetMinor?`, `maxBudgetMinor?` positive integer strings | Authorized open discovery; `200 {items:Job[],nextCursor:UUID\|null}` |
+| GET `/internal/v1/marketplace/jobs` | `q?`, `after?` UUID, `limit?` default20/1..100; native `minBudgetMinor?`, `maxBudgetMinor?` positive integer strings; `sort?` enum above; metadata selectors explicitly pending | Authorized open discovery; `200 {items:Job[],nextCursor:UUID\|null}` |
 | GET `/internal/v1/marketplace/jobs/:jobId` | UUID; no query | Open discovery; `200 Job` |
 | POST `/internal/v1/marketplace/jobs` | `PublishJob` | Publisher `PUBLISH_JOB`; `201 Job` |
 | PATCH `/internal/v1/marketplace/jobs/:jobId` | `{expectedRevision:int,title,description,budgetMinor:int}` | Current owner edit; `200 Job` |
@@ -360,6 +388,17 @@ Handoff submission/lookup result = `{status:"RECORDED",requestKey,offerId,offerR
 Errors include `400 CONTRACT_REQUEST_INVALID` (assignment lookup uses `INVALID_ASSIGNMENT_ID`), `401/403` assertion/scope denial, `404 CONTRACT_CONTEXT_NOT_FOUND` or `ASSIGNMENT_NOT_FOUND`, `409 HANDOFF_BINDING_CONFLICT`, `503 CONTRACT_AUTHORITY_UNAVAILABLE`, `OWNER_AUTHORITY_UNAVAILABLE` or `CONTRACT_UNAVAILABLE` depending on path. Outbox controls remain disabled by default; recording does not imply Kafka delivery.
 
 ## 8. Payment, ledger, refunds and PayHere sandbox
+
+**BFF mapping status: PENDING for PayHere checkout, operation recovery and IPN.**
+This pass changes no Payment route or authority. Existing browser Payment read and
+approval projections remain conditional/denied by normal composition. Exact native
+DTOs below are implemented sandbox adapters, not `/api/v1/payhere` aliases.
+`notify_url` is a server-to-server form callback, never a browser JSON mutation or
+CSRF-exempt BFF passthrough. Member 4's optional local gateway #337 does not route
+Payment or the callback. An approved HTTPS provider callback route, credentials,
+callback authority and actual sandbox acceptance remain pending; return/cancel URLs
+never confirm funding. No live collection/payout or shared-secret exposure is enabled.
+
 
 Sources: [Payment controllers](../services/payment/src/payments), [PayHere controller](../services/payment/src/payhere/collection-http.ts), [provider verification](../services/payment/src/payhere/payhere.provider.ts), [collection journal](../services/payment/src/payhere/collection.service.ts), [server setup/limitations](../services/payment/PAYHERE.md).
 
@@ -443,9 +482,39 @@ Sources: [HTTP transport](../services/chat/src/chat-http.module.ts), [Chat servi
 | POST `/internal/v1/chat/conversations/:conversationId/messages` | `{requestId:UUID,text:string}` nonblank, <=4000 Unicode code points, no NUL | Current member/send; `201 NativeMessage` |
 | POST `/internal/v1/chat/conversations/:conversationId/read-receipts` | `{sequence:positive int64 decimal string}` | Independent read-receipt authority; `201 {sequence:string}` |
 
-`NativeMessage` example: `{"sequence":"1","sender_id":"11111111-1111-4111-8111-111111111111","body":"Synthetic message","created_at":"2026-12-14T00:00:00.000Z"}`. Deletion can redact `body` to `null`; a deleted send replay can additionally contain `deleted:true`. Do not infer a deletion transport from this representation: moderation/deletion operations are service-only, not mounted browser endpoints. Chat admission/membership failures deny before read/write; dependency errors remain unavailable. Never turn missing membership into empty successful history.
+**Canonical NativeMessage / redaction (IMPLEMENTED_AND_AVAILABLE in code):**
+`{sequence:positive int64 decimal string,sender_id:opaque participant reference,body:string|null,created_at:canonical UTC millisecond ISO,deleted?:true}`. Null normalizes to `deleted:true`; a flag paired with non-null content is rejected by both backend and BFF. Example: `{"sequence":"1","sender_id":"11111111-1111-4111-8111-111111111111","body":"Synthetic message","created_at":"2026-12-14T00:00:00.000Z"}`. Retained redaction returns `body:null,deleted:true` for both history and a deleted send replay. Older null-only responses remain readable and normalize to the same tombstone. Do not infer a deletion transport from this representation: moderation/deletion operations are service-only, not mounted browser endpoints. Chat admission/membership failures deny before read/write; dependency errors remain unavailable. Never turn missing membership into empty successful history.
 
 ### Socket.IO exact wire
+
+**Session handshake status: PENDING; no accepting browser handshake is installed.**
+The implemented gateway policy requires exact allowlisted Origin, healthy Redis,
+server-verified admission to an immutable account/service identity, current session
+and per-assignment/conversation action/disclosure checks. Browser clients must not
+choose an account, role, room name, service assertion, JWT query parameter or test
+`auth.proof`. Existing frontend composition uses same-origin `withCredentials`
+with no `auth` credential payload; that expresses the future custody handoff, not
+proof that a cookie verifier exists. Member 2/Member 4 must review trusted session
+resolution/proxy custody before enabling it. This change does not alter that logic.
+
+Resolve `assignmentId` using the authorized assignment flow, call BFF
+`POST /api/v1/chat/conversations` with `{assignmentId}`, and use only the returned
+`conversationId` for join/history/send. A Marketplace job UUID is neither an
+assignment UUID nor conversation authority, even if all three have UUID syntax.
+Member 4's #337 gateway currently denies Socket.IO and all Member 3 business paths;
+it needs a separately reviewed exact WebSocket Upgrade/origin/session route.
+
+On every fresh/reconnected socket, re-admit, explicitly join the same authorized
+conversation, then retrieve bounded no-store HTTP history after the last retained
+sequence; page until the authorized page is drained. Sequence values are global
+identities and gaps do not prove a missing message in that conversation. Re-fetch
+on invalidation/gap/error; deduplicate by conversation+sequence. Preserve null
+bodies as tombstones, including an old sequence redacted after it was displayed.
+The client cache permits text->null only, never restores text from a delayed ACK,
+and rejoin clears cached dedupe state. An `after=last` fetch cannot discover an
+older deletion by itself: explicit full-window refresh/invalidation needs review
+before live moderation. No new deletion/read/typing event is approved here.
+
 
 Native server origin is the explicitly configured Chat origin (`PORT` default `3012`), path **`/socket.io`**, default namespace `/`, transport **WebSocket only**. No Nginx WebSocket mapping is configured. An Engine.IO URL is generated by `socket.io-client`; it is not a raw WebSocket JSON protocol.
 
@@ -462,7 +531,51 @@ Handshake failures use `SOCKET_ACCESS_DENIED`. Negative operation acknowledgemen
 
 Redis adapter events `internal:chat:available` (`{conversationId,sequence}`) and `internal:notification:available` (`{notificationId,kind:"INBOX_CHANGED"}`) are server-side references, not browser events or content broadcasts. Server recipients re-fetch/re-authorize. Configure `CHAT_REDIS_URL` and explicit comma-separated `CHAT_SOCKET_ORIGINS` server-side; Redis uses separate adapter connections. Socket limits include 32,768-byte payloads, no per-message compression and no connection-state recovery. Reconnect requires new admission; client does not assume replay continuity.
 
+### Member 3 handoff and verification (18 December 2026)
+
+- **Member 1:** consume `MessageView.text:string|null`; render null as a removed
+  message without retaining/displaying old text. Resolve the returned conversation
+  ID from the assignment flow. Keep realtime readiness gates false. Use
+  `minPay`/`maxPay` in integer LKR minor units and the documented sort enum;
+  reset cursors on filter/order changes. Keep category/location/shift controls
+  unavailable while their native selectors explicitly fail. No visual styling is
+  changed in this pass.
+- **Member 2:** the merged anonymous jobs handler remains limited to `q`/`after`/`limit`;
+  richer selectors apply only to protected reviewed composition. Preserve `requestSpec` budget-name mapping.
+  Only the existing protected list selector parser was changed in the generic
+  dispatcher; origin/session/CSRF/assertion/JWKS logic and runtime factories were
+  untouched. Agree authoritative metadata and population before accepting those
+  selectors. The native list still uses its existing verified principal.
+- **Member 4:** #337 is optional local routing and currently allows only its listed
+  jobs/Auth paths. No new backend endpoint in this pass is public through that
+  gateway. Socket.IO needs a separately reviewed exact `/socket.io` Upgrade,
+  Origin, trusted session-custody and current-member boundary. Inbox/PayHere IPN/
+  Reviews/ML mappings require explicit grants/routes and accepted BFF projections;
+  a native controller alone does not supply one.
+
+Local verification after rebasing onto `70b13b2`: **202 BFF unit/HTTP/realtime tests**, **5 native anonymous-job regression tests**, **24 native Marketplace
+PostgreSQL/search/runtime checks**, **9 native Chat schema/persistence checks** and
+**13 Chat Socket.IO/runtime checks** passed. Frontend typecheck/lint/production
+build, native Chat build/lint and Marketplace build/typecheck passed. Database and
+Redis fixtures used dedicated loopback ports; no real email/payment or runtime
+activation occurred. Initial harness failures (missing runtime database variable,
+legacy fixture table reuse and a null-sort test failure) were corrected with
+separate test database/schema configuration and explicit null-sort rejection;
+assertions were retained. Playwright/UI visual tests, Docker/gateway end-to-end,
+real browser/session handshake, provider sandbox callbacks and other service
+regressions were not run for this pass. Marketplace has no configured lint script;
+TypeScript compile and persistence tests cover its changed read path. Hosted CI
+status belongs to the PR; these local results do not claim hosted acceptance.
+
 ### Notifications
+
+**BFF mapping status: PENDING.** No inbox list/mark-read browser alias is added in
+this pass. The native DTOs and statuses below are the exact current boundary;
+Member 1 must not send `recipientAccountId` as inbox authority. Native producer
+intake is server-only. `notification:push` remains a content-free invalidation
+and does not establish recipient/read authority. #337 routes neither inbox nor
+Socket.IO; independently reviewed BFF recipient custody and gateway routes are needed.
+
 
 Sources: [recipient inbox](../services/notification/src/recipient-inbox.ts), [email verification module](../services/notification/src/email-verification), [normal modules](../services/notification/src/app.module.ts). No BFF inbox alias, SSE feed or external push-send API is installed.
 
@@ -500,6 +613,14 @@ Attendance is based on admitted proof/issuer binding, not a client timestamp, fo
 Errors: schedule query `400 {code:"INVALID_SCHEDULE_QUERY",message:...}`; failed service/session admission `401/403` according to stage; unavailable `503 {code:"OPERATIONS_UNAVAILABLE",message:...}`. Mutation controllers use `400 INVALID_OPERATION_REQUEST`, `409 OPERATION_CONFLICT`, `503 OPS_MUTATION_UNAVAILABLE`. Do not translate a denied replacement into confirmed staffing.
 
 ## 11. Reviews: private policy gates
+
+**BFF/public mapping status: PENDING.** This pass adds no Reviews browser operation.
+Native submission and private projection DTOs below remain behind their current
+security/policy gates; do not invent a public star score, approved rating scale or
+`/api/v1/reviews` browser alias. A private PUBLISHED projection is not public or
+PRIVATE_ML_APPROVED permission. Member 1 needs accepted eligibility/direction/scale,
+moderation and audience policy plus Member 4's separately reviewed gateway route.
+
 
 Sources: [Reviews transport/service](../services/reviews/src/main/java/lk/gigzlk/reviews), [Member3 deferred transport contract](api/member3-deferred-transports-v1.md). Submission, direction, scale, completion eligibility and disclosure require reviewed policies; the default authorities deny. Do not assume a public 1..5-star reputation feed.
 
@@ -618,6 +739,17 @@ Errors from controller advice: `400 {code:"INVALID_REQUEST"}`, `403 {code:"FORBI
 
 ## 15. AI/ML matching, embeddings and offline outputs
 
+**Recommendation BFF mapping status: PENDING.** The exact native implemented
+request/response is `POST /api/v1/ml/match` below. No authenticated browser
+recommendation list/search DTO or BFF operation is installed in this pass.
+`apps/marketplace/lib/recommendation-wire.ts` is a proposed synthetic UI fixture
+using camelCase; it is not the snake_case native rules-v1 wire and must not be
+silently cast or mapped into live recommendations. Member 4 must supply reviewed
+input/source visibility, response projection, current discovery/eligibility and
+gateway authority; public Reviews visibility never supplies private ML permission.
+Do not expose the unauthenticated native matching app through the optional gateway.
+
+
 Sources: [FastAPI application](../ml-service/app/main.py), [matching models](../ml-service/app/matching_schemas.py), [matching implementation](../ml-service/app/matching_service.py), [response models](../ml-service/app/matching_response.py), [consumer contracts](../ml-service/app/event_consumers/contracts.py), [consumer runtime](../ml-service/app/event_consumers/runtime.py).
 
 Native **POST `/api/v1/ml/match`**, `200`, is the mounted **rules-v1 baseline**, not an E5 vector search/recommendation endpoint. It has no configured HTTP authentication middleware in this application; do not expose it publicly without a reviewed boundary. No gateway or BFF mapping exists.
@@ -688,7 +820,7 @@ ML purpose sets: job `embedding/job_quality/fair_pay/risk`; worker `embedding/ri
 
 - Supply reviewed BFF session custody, immutable principal/delegation, CSRF, internal client origins/assertions and current resource/disclosure authority. Normal providers stay denying until then; no new env flag alone completes this.
 - Configure an actual public gateway route/TLS/CORS plan and resolve native port collisions. The current gateway mock and shared infrastructure Compose do not mount business upstreams.
-- Agree an accepting Socket.IO session handshake and origin configuration; resolve Chat null-redaction projection before displaying history through BFF. Keep arbitrary room/principal/recipient selection rejected.
+- Chat null-redaction validation/projection is implemented; accepting Socket.IO session handshake, gateway Upgrade/origin/session review and live moderation cache invalidation remain pending. Keep arbitrary room/principal/recipient selection rejected.
 - Add reviewed browser mappings for offers/drafts, Notification inbox, Reviews, PayHere and richer Learning/Crew/Dispute views where needed. Native controller existence does not make a BFF endpoint.
 - Resolve Payment sandbox-to-business-funding, complete current completion evidence/authority, release and provider payout contracts. Do not fabricate a working initiation-to-payout frontend sequence.
 - Keep Review scale/eligibility/audience and ML source/consent/visibility contracts denied until accepted. Representative-data validation and accuracy remain independent of synthetic tests.

@@ -19,7 +19,7 @@ export function createChatRealtime(input?: RealtimeProfile) {
   const profile = input && Object.freeze({ ...input, readiness: Object.freeze({ ...input.readiness }), assertCurrent: input.assertCurrent.bind(input),
     flags: Object.freeze({ getItem: input.flags.getItem.bind(input.flags), setItem: input.flags.setItem.bind(input.flags), removeItem: input.flags.removeItem.bind(input.flags) }) });
   let socket: Socket | undefined, joined: string | undefined, busy = false, closed = false;
-  const seen = new Map<string, string>(); let last: bigint | undefined;
+  const seen = new Map<string, MessageView>(); let last: bigint | undefined;
   function current() {
     if (closed || !profile || !profile.readiness.uiEnabled || !profile.readiness.handshakeReviewed) throw Error('Unavailable');
     const url = new URL(profile.origin);
@@ -30,11 +30,22 @@ export function createChatRealtime(input?: RealtimeProfile) {
   function stop() { socket?.removeAllListeners(); socket?.disconnect(); socket = undefined; joined = undefined; }
   function message(conversationId: string, raw: unknown) {
     current(); if (conversationId !== joined) throw Error('Wrong conversation');
-    const value = project('chat.history', [raw], { id: conversationId })[0], fingerprint = JSON.stringify(value), previous = seen.get(value.sequence);
-    if (previous !== undefined) { if (previous !== fingerprint) throw Error('Sequence conflict'); return value; }
+    const value = project('chat.history', [raw], { id: conversationId })[0], previous = seen.get(value.sequence);
+    if (previous !== undefined) {
+      if (previous.senderId !== value.senderId || previous.createdAt !== value.createdAt) throw Error('Sequence conflict');
+      // A retained tombstone is monotonic: a delayed original ACK/event cannot restore text.
+      if (previous.text === null) return previous;
+      if (value.text !== null) { if (previous.text !== value.text) throw Error('Sequence conflict'); return previous; }
+      seen.set(value.sequence,value); profile?.onMessage?.(conversationId,value); return value;
+    }
     const sequence = BigInt(value.sequence); if (last === undefined || sequence !== last + BigInt(1)) profile?.onHistoryNeeded?.();
-    last = last === undefined || sequence > last ? sequence : last; seen.set(value.sequence, fingerprint);
-    if (seen.size > 100) seen.delete(seen.keys().next().value!); profile?.onMessage?.(conversationId, value); return value;
+    last = last === undefined || sequence > last ? sequence : last; seen.set(value.sequence, value);
+    if (seen.size > 100) {
+      const evict=[...seen].find(([,entry])=>entry.text !== null)?.[0];
+      if(evict !== undefined) seen.delete(evict);
+      else { profile?.onHistoryNeeded?.(); throw Error('Redaction cache requires refresh'); }
+    }
+    profile?.onMessage?.(conversationId, value); return value;
   }
   return Object.freeze({
     async join(conversationId: string): Promise<RealtimeOutcome> {

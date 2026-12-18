@@ -78,6 +78,30 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       assert.deepEqual(seen, matches);
       assert.ok(!seen.includes(fixtures[3].id));
     });
+    await t.test('sorts every filtered page deterministically using the UUID as a tuple anchor', async () => {
+      for(const sort of ['id_asc','id_desc','pay_asc','pay_desc','newest','oldest']) {
+        const all=(await jobs.list(principal,100,undefined,{q:'poster',sort})).items;
+        let after;const pages=[];
+        do{const page=await jobs.list(principal,1,after,{q:'poster',sort});pages.push(...page.items);after=page.nextCursor;}while(after);
+        assert.deepEqual(pages.map(r=>r.id),all.map(r=>r.id));
+        assert.equal(new Set(pages.map(r=>r.id)).size,3);
+        if(sort.startsWith('pay_')) assert.deepEqual(all.map(r=>r.budgetMinor),sort==='pay_asc'?[10000,20000,30000]:[30000,20000,10000]);
+        if(sort.startsWith('id_')) assert.deepEqual(all.map(r=>r.id),sort==='id_asc'?[...matches].sort():[...matches].sort().reverse());
+      }
+      // Equal sort values use UUID ordering, with the same comparison in the seek predicate.
+      await pool.query("UPDATE marketplace_job SET published_at='2026-12-18T00:00:00Z' WHERE id=ANY($1::uuid[])",[matches]);
+      const first=await jobs.list(principal,1,undefined,{q:'poster',sort:'newest'});
+      const second=await jobs.list(principal,1,first.nextCursor,{q:'poster',sort:'newest'});
+      assert.deepEqual([first.items[0].id,second.items[0].id],[...matches].sort().reverse().slice(0,2));
+    });
+    await t.test('missing metadata filters fail explicitly instead of returning unfiltered records', async () => {
+      let calls=0;const noQuery=new JobPublication({async query(){calls++;throw Error('Not expected')}});
+      for(const key of ['category','location','shiftType'])
+        await assert.rejects(()=>noQuery.list(principal,20,undefined,{[key]:'requested'}),error=>error.getStatus()===503 && error.getResponse().code==='JOB_FILTER_NOT_AVAILABLE');
+      for(const sort of ['random','pay_desc;DROP TABLE marketplace_job',null,1])
+        await assert.rejects(()=>noQuery.list(principal,20,undefined,{sort}),error=>error.getStatus()===400);
+      assert.equal(calls,0);
+    });
     await t.test('rejects invalid filters and principals before querying persistence', async () => {
       let queries = 0;
       const guarded = new JobPublication({ async query() { queries++; throw new Error('Must not query'); } });
@@ -128,6 +152,15 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       assert.equal(second.body.nextCursor, null);
       assert.deepEqual([...ids(first.body), ...ids(second.body)], fixtures.slice(0, 2).map(row => row.id).sort());
       assert.deepEqual((await get(new URLSearchParams({ q: fixtures[5].title }))).body.items.map(row => row.id), [fixtures[5].id]);
+    });
+    await t.test('HTTP sorts preserve native cursor and current admission requirements', async () => {
+      const page=await get('sort=pay_desc&q=poster&limit=1');assert.equal(page.status,200);
+      assert.equal(page.body.items[0].budgetMinor,30000);
+      const next=await get('sort=pay_desc&q=poster&limit=1&after='+page.body.nextCursor);
+      assert.equal(next.body.items[0].budgetMinor,20000);
+      for(const key of ['category','location','shiftType'])assert.equal((await get(key+'=requested')).status,503);
+      assert.equal((await get('category=requested',false)).status,401);
+      for(const query of ['sort=bad','sort=id_asc&sort=id_desc','category=a&category=b'])assert.equal((await get(query)).status,400);
     });
     await t.test('rejects invalid/repeated query parameters and still requires authentication', async () => {
       for (const query of ['q=', 'q=%20', 'q=a&q=b', 'minBudgetMinor=1&minBudgetMinor=2',
