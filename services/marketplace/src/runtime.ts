@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { AnonymousJobsModule } from './anonymous-jobs';
 import { Controller, Get, Header, HttpException, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
@@ -38,6 +39,7 @@ export type MarketplaceRuntimeComposition = Readonly<{
   };
 }>;
 export async function createMarketplaceApp(config: ReturnType<typeof runtimeConfig>, composition?: MarketplaceRuntimeComposition) {
+  if (config.anonymousJobs && process.env.NODE_ENV === 'production') throw new Error('Anonymous job composition requires non-production runtime');
   const plan = migrationPlan();
   const pool = new Pool(config.database);
   // Idle connection failures must not expose raw database errors or terminate liveness.
@@ -61,7 +63,7 @@ export async function createMarketplaceApp(config: ReturnType<typeof runtimeConf
     const requireWrite = options?.writeAuthority.requireWrite.bind(options.writeAuthority);
     app = await NestFactory.create({
       module: RuntimeModule,
-      imports: options ? [MarketplaceHttpModule.withOptions({ ...options, pool, writeAuthority: {
+      imports: [...(config.anonymousJobs ? [AnonymousJobsModule.withPool(pool)] : []), ...(options ? [MarketplaceHttpModule.withOptions({ ...options, pool, writeAuthority: {
         async requireWrite(principal, operation, token) {
           current();
           const pinned = Object.freeze({ ...principal });
@@ -70,7 +72,7 @@ export async function createMarketplaceApp(config: ReturnType<typeof runtimeConf
               principal.audience !== pinned.audience || principal.expiresAt !== pinned.expiresAt ||
               principal.authenticatedAt !== pinned.authenticatedAt) throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
         },
-      } })] : [],
+      } })] : [])],
       controllers: [HealthController],
       providers: [
         { provide: readiness, useValue: async () => {

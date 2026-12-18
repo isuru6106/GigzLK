@@ -142,6 +142,16 @@ async function main() {
       u.pathname = "/" + name;
       env[key] = u.href;
     }
+    if (process.argv.includes('--public-jobs-regression-only')) {
+      await nodeScript('marketplace','test/anonymous-jobs.cjs',['--test']);
+      return;
+    }
+    if (process.argv.includes('--anonymous-jobs-only')) {
+      await npm('marketplace',['test']);
+      await npm('marketplace',['run','test:runtime']);
+      console.log('PASS focused Marketplace PostgreSQL/HTTP including anonymous reads; other services not rerun');
+      return;
+    }
     if (process.argv.includes('--cross-service-contracts-only')) {
       if (process.argv.includes('--http-handoff-only')) {
         await nodeScript('marketplace','test/contract-http-handoff.cjs',['--test']);

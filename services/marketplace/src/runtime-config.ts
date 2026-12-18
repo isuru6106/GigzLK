@@ -21,5 +21,7 @@ export function runtimeConfig(env: NodeJS.ProcessEnv = process.env) {
   const businessProfile = env.CORE_SPINE_RUNTIME_PROFILE ?? 'DISABLED';
   if (!['DISABLED', 'REVIEWED_NON_PRODUCTION'].includes(businessProfile) ||
       (env.NODE_ENV === 'production' && businessProfile !== 'DISABLED')) throw new Error('Unapproved Core Spine profile');
-  return { database, port: Number(port), host, businessProfile };
+  const anonymous = env.MARKETPLACE_ANONYMOUS_JOBS_ENABLED ?? 'false';
+  if (!['true','false'].includes(anonymous) || (anonymous==='true' && env.NODE_ENV==='production')) throw new Error('Anonymous jobs require explicit non-production configuration');
+  return { anonymousJobs: anonymous==='true', database, port: Number(port), host, businessProfile };
 }
