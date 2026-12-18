@@ -10,7 +10,7 @@ const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8',stdio:['igno
 test('local browser gateway routing and denial boundaries',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gigzlk-gateway-'));
  const name='gigzlk-gateway-review-'+process.pid;
- let calls=0,last;
+ let calls=0,last,wsCalls=0,wsLast;
  const server=http.createServer(async(req,res)=>{
   calls++;let body='';for await(const chunk of req)body+=chunk;
   last={url:req.url,headers:req.headers,body};
@@ -19,9 +19,14 @@ test('local browser gateway routing and denial boundaries',async t=>{
   if(req.url.includes('sort=')||req.url.includes('minPay=')){res.statusCode=400;res.end('{"code":"INVALID_REQUEST"}');return;}
   res.end('{"code":"SYNTHETIC_BFF"}');
  });
+ server.on('upgrade',(req,socket)=>{
+  wsCalls++;wsLast=req.headers;
+  const accept=require('node:crypto').createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');
+ });
  await new Promise(r=>server.listen(0,'0.0.0.0',r));
  server.on('clientError',(error,socket)=>{console.error('Synthetic upstream parser:',error.code);socket.destroy();});
- const config=fs.readFileSync(path.join(__dirname,'nginx.business-local.conf'),'utf8').replace('host.docker.internal:3000','host.docker.internal:'+server.address().port);
+ const config=fs.readFileSync(path.join(__dirname,'nginx.business-local.conf'),'utf8').replace('host.docker.internal:3000','host.docker.internal:'+server.address().port).replace('host.docker.internal:3015','host.docker.internal:'+server.address().port);
  const file=path.join(dir,'nginx.conf');fs.writeFileSync(file,config);
  try{
   docker('network','create',name);
@@ -29,6 +34,23 @@ test('local browser gateway routing and denial boundaries',async t=>{
   docker('exec',name,'nginx','-t');
   const port=docker('port',name,'8080/tcp').split(':').at(-1),base='http://127.0.0.1:'+port;
   const headers={origin:'http://localhost:18081','x-csrf-token':'synthetic','content-type':'application/json'};
+  const upgrade=(url='/socket.io/?EIO=4&transport=websocket',extra={},method='GET')=>new Promise((resolve,reject)=>{
+   const req=http.request(base+url,{method,headers:{Origin:'http://localhost:18081',Upgrade:'websocket',Connection:'Upgrade','Sec-WebSocket-Key':Buffer.alloc(16,1).toString('base64'),'Sec-WebSocket-Version':'13',Cookie:'synthetic=custody',Authorization:'Bearer forged','X-User-Id':'forged',...extra}});
+   req.setTimeout(5000,()=>req.destroy(Error('Handshake deadline')));
+   req.on('upgrade',(res,socket)=>{socket.destroy();resolve(res.statusCode)});req.on('response',res=>{res.resume();resolve(res.statusCode)});req.on('error',reject);req.end();
+  });
+  await t.test('websocket upgrade preserves cookie Origin and drops forged authority',async()=>{
+   assert.equal(await upgrade(),101);assert.equal(wsCalls,1);assert.equal(wsLast.connection.toLowerCase(),'upgrade');assert.equal(wsLast.upgrade.toLowerCase(),'websocket');assert.equal(wsLast.cookie,'synthetic=custody');assert.equal(wsLast.origin,'http://localhost:18081');assert.equal(wsLast.authorization,undefined);assert.equal(wsLast['x-user-id'],undefined);
+  });
+  await t.test('socket denies foreign or missing Origin and non-websocket transport',async()=>{
+   const before=wsCalls;for(const origin of ['https://foreign.invalid','http://localhost:18081.evil','null',''])assert.equal(await upgrade(undefined,{Origin:origin}),403);
+   for(const url of ['/socket.io/?EIO=4&transport=polling','/socket.io/?EIO=4&transport=websocket&token=forged','/socket.io/?EIO=4&transport=websocket&transport=polling'])assert.equal(await upgrade(url),400);
+   assert.equal(await upgrade(undefined,{Upgrade:'h2c'}),400);assert.equal(await upgrade(undefined,{},'POST'),405);assert.equal(await upgrade('/socket.io/extra?EIO=4&transport=websocket'),404);assert.equal(wsCalls,before);
+  });
+  await t.test('ordinary socket HTTP is denied and ordinary proxy has no Upgrade',async()=>{
+   assert.equal((await fetch(base+'/socket.io/?EIO=4&transport=websocket',{headers:{Origin:'http://localhost:18081'}})).status,400);
+   await fetch(base+'/api/v1/jobs');assert.equal(last.headers.upgrade,undefined);assert.equal(last.headers.connection,undefined);
+  });
   await t.test('four exact POSTs retain body origin CSRF and drop identity headers',async()=>{
    for(const route of ['register','verify-email','password-reset/request','password-reset/confirm']){
     const r=await fetch(base+'/api/v1/auth/'+route,{method:'POST',headers:{...headers,authorization:'Bearer forged','x-user-id':'forged'},body:'{"synthetic":true}'});
