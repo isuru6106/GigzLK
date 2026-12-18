@@ -9,3 +9,11 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./nginx.business-local.conf:/etc/nginx/nginx.conf:ro
+
+  # Explicit synthetic local mail sink; never starts a Notification worker.
+  mailpit:
+    profiles: [mail-sink-local]
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"

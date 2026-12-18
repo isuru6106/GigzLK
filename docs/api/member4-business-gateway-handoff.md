@@ -59,3 +59,13 @@ Not run: full gateway integration tests and frontend typecheck. The isolated
 worktree has no installed frontend dependencies; the existing gateway integration
 suite additionally requires its separate TLS/mock stack. Syntax validation does
 not establish HTTP routing, CORS/session acceptance or end-to-end success.
+
+## Current implementation note (post-#336)
+
+The four exact register/verify-email/password-reset POST mappings have been added;
+the earlier route table describes the initial #337 subset. The anonymous OPEN-job
+contract now exists from #340, but accepting protected/public BFF coexistence and
+Auth/session/CSRF/custody remain separate owner contracts. See
+[the current local-stack integration record](member4-gateway-auth-local-stack-v1.md)
+for commands, verified configuration and evidence; previous verification above
+remains historical, not the results of this increment.
