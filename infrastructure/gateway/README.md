@@ -192,3 +192,38 @@ This is routing and denial evidence. Successful login, service assertion
 validation on private routes, and session checks remain blocked on Auth
 HTTP integration and reviewed service permissions. The test expects
 the current missing-route result and needs revision when Auth adds it.
+
+## Optional business browser gateway (local only)
+
+`compose.business-local.yaml` and `nginx.business-local.conf` are an opt-in,
+loopback-published browser gateway, separate from the private Auth mock tests.
+They forward GET `/api/v1/jobs`, GET `/api/v1/jobs/:uuid`, GET
+`/api/v1/auth/session`, GET `/api/v1/client-context`, and POST login/logout to
+Next BFF, without rewriting native backend paths or manufacturing credentials.
+Other `/api/`, `/internal/` and `/.well-known/` requests are denied.
+UI/assets share `http://localhost:18081`, avoiding cross-origin credential APIs.
+No Access-Control-Allow-Origin wildcard or cross-origin preflight is enabled.
+
+Configure the Next server's `MARKETPLACE_BFF_ORIGIN=http://localhost:18081`.
+For this explicit local composition it must listen on a Docker-reachable host
+interface at port3000 (the normal script binds loopback). Limit host access using
+your local development network boundary. This profile is not a TLS deployment.
+
+```powershell
+docker compose -f infrastructure/gateway/compose.business-local.yaml --profile business-gateway-local config --quiet
+docker compose -f infrastructure/gateway/compose.business-local.yaml --profile business-gateway-local up -d
+docker compose -f infrastructure/gateway/compose.business-local.yaml --profile business-gateway-local exec -T business-gateway nginx -t
+```
+
+Anonymous requests now have a route to the BFF, but normal BFF providers still
+return503. Member2 must supply a reviewed anonymous OPEN-job projection/read
+contract; Member1 must supply its BFF composition. Do not remove native session
+checks to create public browsing. Auth signing/JWKS verification remains internal;
+there is no browser signing endpoint. Current session, CSRF, issuer registration,
+protected restore and durable custody prerequisites remain. No Member3 API is
+exposed; PayHere, Notification and Chat integration decisions remain independent.
+
+The redesign handoff was inspected on `origin/feat/gigzlk-marketplace-ui-redesign`;
+it is not merged into the main snapshot used here. Auth has no `.env.example`
+contract to replace with guessed issuer keys. Existing service example secrets
+stay blank; this gateway adds no secret or production activation variables.
