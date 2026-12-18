@@ -13,8 +13,13 @@ All normal runtime, restore and production gates remain default-denying.
 | Browser boundary | One explicitly configured BFF origin; exact Origin and Fetch Metadata checks. No credentialed wildcard CORS. | Owner-approved HTTPS origin; same restrictions. |
 | Session cookie | Opaque server-custody selector; HttpOnly, SameSite=Lax, Path=/, no Domain. Secure may be omitted only on explicit loopback HTTP tests. | HttpOnly, SameSite=Lax, Secure, Path=/, no Domain. Session lifetime cannot exceed authoritative session/custody expiry. |
 | CSRF | GET `/api/v1/client-context` before **every** mutating browser request, including POST login, logout, register, reset and applications; present returned token in `X-CSRF-Token`. | Same; TLS does not replace CSRF. |
-| Payload authority | Strict endpoint-specific DTO/schema validation, reject unknown/extra fields and duplicate JSON keys; enforce size bounds before dispatch. | Same; no client-selected actor/role/session/grant is trusted. |
+| Payload validation and authority | Strict endpoint-specific DTO/schema validation, duplicate-key rejection and size bounds are necessary validation only. They do not replace `requirePayloadBinding` / `requireVerificationBinding` authority. | Same; exact caller/context/payload proof remains pending; no client-selected actor/role/session/grant is trusted. |
 | Credential custody | Access/refresh credentials and signing keys stay server-side; no browser JS, localStorage, sessionStorage, URL, logs or `NEXT_PUBLIC_*` exposure. | Same; secret values never enter frontend builds. |
+
+The host-only session cookie above is distinct from the separately proposed
+`__Host-gigzlk-recovery` cookie, which must retain `SameSite=Strict` (and its
+separate host-only, Secure, HttpOnly, Path=/ requirements). The Lax session rule
+does not replace or relax recovery custody. Cookie delivery remains unimplemented.
 
 CSRF tokens are bound to the independently verified session or **pre-authentication
 continuity context**, action audience and origin; they are not access tokens or
@@ -23,13 +28,30 @@ mutation. Rotate continuity and CSRF bindings on authentication/security changes
 reject fixation and old-context reuse. Logout must durably disable local access
 before success; uncertain Auth revocation remains explicitly pending.
 
-**Bootstrap prerequisite:** current normal `client-context` denies without
-accepting custody. Member 1 and Member 2 must review a non-authenticated,
-non-privileged continuity bootstrap for this existing GET before login/register/
-reset can satisfy this policy. It must allocate no authenticated session or domain
-authority. Do not bypass CSRF to resolve this dependency. No register/reset browser
-route or body schema is invented by this document; owners must publish strict
-request/result contracts before those paths can be mounted.
+**Bootstrap contract remains pending:** today's generic GET
+`/api/v1/client-context` resolves authenticated custody first; it is not a
+pre-auth bootstrap. Members 1 and 2 must freeze these requirements before wiring:
+
+- Cookie/context creation: server-created, opaque, non-privileged continuity
+  selector; exact cookie name/attributes and creation/reuse behavior need review.
+  It must allocate no authenticated session or domain authority.
+- Exact response: current authenticated response is `{csrfToken:string}`.
+  Pre-auth response keys, token bounds and error/status mappings must be specified
+  explicitly; no additional response shape is approved here.
+- Expiry/rotation: define authoritative TTL, token validity, authentication/
+  security-change rotation and stale-context denial; no numeric bootstrap TTL is
+  agreed yet. Rotation must retain unresolved original-operation evidence.
+- Cross-tab behavior: define shared-cookie and concurrent-fetch semantics so one
+  tab cannot silently invalidate another tab's outstanding operation/context.
+- Binding: login/register/reset must use the very same continuity context and
+  independently authorized caller/context/payload proof. Fetching another CSRF
+  token must never replace, clobber, clear or rebind an unresolved operation.
+
+Do not bypass CSRF to resolve this dependency. Strict DTO validation is not
+`requirePayloadBinding` / `requireVerificationBinding`: their exact proof,
+issuance, verification and lifetime contracts remain pending. No register/reset
+browser route or body schema is invented here; owners must publish strict
+request/result contracts before mounting them.
 
 Acceptance: forged actor/role fields, unknown fields, missing/foreign CSRF, foreign
 Origin, fixation and stale cookies produce zero upstream mutations; browser
@@ -55,6 +77,9 @@ Repeat requests after uncertainty retain original durable operation identity.
   Completion returns `200 {"code":"PASSWORD_RESET_COMPLETE"}` only after a
   confirmed authorized commit; invalid/expired/used tokens share one public
   invalid-reset result. Uncertain commits are not reported as rollback/success.
+  The existing generic browser client accepts only200 and cannot be reused
+  unchanged for a reset request whose accepted result is202. A reviewed adapter
+  must distinguish request acceptance from confirmed completion.
 - Proposed v1 rate policy: at most 5 requests per normalized-email identity per
   rolling hour and 20 requests per client IP per rolling hour. Count non-existent
   addresses identically; email suppression retains the generic202. IP throttling
@@ -75,8 +100,18 @@ raw reset-token persistence. Any durable email payload requires a separately
 reviewed encrypted, restricted, short-lived delivery-custody contract before use;
 Auth's digest-only rule is not permission to store plaintext in a mail queue.
 Do not activate reset while this delivery/recovery contract is missing. Browser
-reset URLs must be approved same-origin paths with token redaction/no analytics;
-exchange and clear the URL immediately; apply no-store and no-referrer policy.
+reset URLs must be approved same-origin paths with token redaction/no analytics.
+On page entry, promptly remove token-bearing URL data using history replacement;
+retain the token only transiently in the reset flow, never browser persistent
+storage. Page load, link preview or navigation must perform **no automatic token
+consumption or credential change**. Require explicit user submission before any
+reset exchange/consumption, with the reviewed CSRF/context/payload binding. Apply
+no-store and no-referrer policy; fail closed if safe handling cannot be established.
+
+Pending Member 2 contract fields: exact reset-request and completion DTOs, strict
+field/size rules, invalid/expired/used-token status and code, and uncertain-commit
+status/body/recovery lookup mapping under the original operation identity.
+The proposed202/200 distinction above does not finalize these missing mappings.
 
 Acceptance: concurrent consume has one winner; new-request/consume races serialize;
 expired-token lock wait denies; old queued email cannot reset; unknown/existing
@@ -132,12 +167,21 @@ All entries below are names only, with **no secret values**. They are server-onl
 Do not add these proposed keys to runtime templates as if implemented. No
 `NEXT_PUBLIC_*` credential/key settings are permitted. Missing approved config or
 composition must keep the relevant route unavailable, not select accepting mocks.
+PR #337's `apps/marketplace/.env.example` defines only
+`MARKETPLACE_BFF_ORIGIN`. Proposed `BFF_AUTH_*` and `BFF_CUSTODY_*` names are
+unsupported and must stay out of implemented templates until readers and reviewed
+contracts exist. This document changes neither that template nor runtime readers.
 
 ## 4. Sign-off and activation checklist
 
-- [ ] Member 1: accepts cookie/CSRF/pre-auth bootstrap, strict browser DTOs,
-  safe reset URL handling, durable BFF custody and uncertainty result mapping;
-  supplies concrete BFF implementation PR/types and negative tests.
+- [ ] Member 1 — **Policy agreement**: design alignment on distinct session/
+  recovery cookies, pending pre-auth bootstrap and payload authority, reset link
+  handling, durable custody and response distinctions. Not implementation acceptance.
+- [ ] Member 1 — **Implementation & negative-test acceptance**: after Member 2
+  supplies reviewed backend contracts, review concrete BFF PR/types and tests for
+  CSRF/bootstrap, cross-tab continuity, payload binding, reset202/200 handling,
+  explicit submission and uncertain outcomes. Neither checklist item authorizes
+  runtime activation.
 - [ ] Member 2: accepts reset lifecycle, atomic security invalidation, rate policy,
   generic responses, access-token/JWKS rotation and verification limits; supplies
   exact register/reset/session request/result contracts and PostgreSQL race evidence.
