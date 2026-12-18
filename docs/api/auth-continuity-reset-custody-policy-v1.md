@@ -1,9 +1,11 @@
 ﻿# Auth continuity, reset delivery and custody policy v1
 
-Status: **PROPOSED_FOR_TEAM_SIGNOFF**. Proposed by Member 4, 18 December 2026.
+Status: **APPROVED — policy-design agreement only**. Member 1 and Member 2
+approval recorded against revision `4abb09f976e293bd2febc2214eb965fc893e1a1b`,
+as supplied by the project owner. **No runtime activation approved.**
 Code baseline: main `374188ba83ef1cc4e57676bbc9cfb5bf10cab65e`.
-This records concrete proposed decisions for review, not completed team approval,
-implemented capabilities, permission to provision grants or activation approval.
+Design approval does not establish implementation/test acceptance, implemented
+capabilities, permission to provision grants or environment activation approval.
 All normal runtime, restore and production gates remain default-denying.
 
 ## 1. Browser continuity and payload authority
@@ -174,7 +176,8 @@ contracts exist. This document changes neither that template nor runtime readers
 
 ## 4. Sign-off and activation checklist
 
-- [ ] Member 1 — **Policy agreement**: design alignment on distinct session/
+- [x] Member 1 — **Policy agreement**: approved against revision
+  `4abb09f976e293bd2febc2214eb965fc893e1a1b`; design alignment on distinct session/
   recovery cookies, pending pre-auth bootstrap and payload authority, reset link
   handling, durable custody and response distinctions. Not implementation acceptance.
 - [ ] Member 1 — **Implementation & negative-test acceptance**: after Member 2
@@ -182,14 +185,39 @@ contracts exist. This document changes neither that template nor runtime readers
   CSRF/bootstrap, cross-tab continuity, payload binding, reset202/200 handling,
   explicit submission and uncertain outcomes. Neither checklist item authorizes
   runtime activation.
-- [ ] Member 2: accepts reset lifecycle, atomic security invalidation, rate policy,
-  generic responses, access-token/JWKS rotation and verification limits; supplies
-  exact register/reset/session request/result contracts and PostgreSQL race evidence.
+- [x] Member 2 — **Policy agreement**: approved against revision
+  `4abb09f976e293bd2febc2214eb965fc893e1a1b`; reset lifecycle, atomic security
+  invalidation, rate policy, generic responses, key custody/JWKS rotation and
+  verification limits. This is design agreement, not implementation acceptance.
+- [ ] Member 2 — **Implementation & test acceptance**: verify concrete backend
+  contracts and enforcement, PostgreSQL race evidence and reset failure/recovery
+  behavior against this policy. Neither checklist item authorizes activation.
 - [ ] Member 4: reviews named provisioning/key/restore operators, restricted roles,
   same-origin ingress/TLS, secret mounting, measured budgets and rotation/failure
   tests for the explicitly designated environment.
 - [ ] Members 1/2/4: record reviewed revision and environment-specific approval;
   Member 3 confirms delivery interface and evidence separately. No approval inferred.
+
+### Implemented but gated contracts and remaining work
+
+Per the project owner's supplied status, [PR #340](https://github.com/isuru6106/GigzLK/pull/340)
+implements registration/verification/reset DTOs and browser contracts, **but gated**.
+This records contract implementation, not independent runtime verification,
+completed policy enforcement or permission to enable browser delivery. References
+above to pending exact contracts must now be read alongside this gated PR;
+implementation/test acceptance and final mappings remain open.
+
+Remaining implementation gaps:
+
+- Pre-auth bootstrap and exact caller/context/payload proof, including CSRF
+  continuity and protection of unresolved operations across fetches/tabs.
+- Durable credential/session custody with reviewed encryption, retention,
+  uncertainty and protected restore behavior.
+- Dual-key JWKS publication/verification and tested rotation overlap.
+- Reset 30-minute TTL, supersession, atomic single use and rate-limit enforcement.
+- Final invalid/expired/used and uncertain-reset status/body/recovery mappings.
+- Enumeration-safe delivery failure handling, including uniform unavailable
+  behavior and no fabricated delivery success.
 
 Local/integration approval does not approve production. Production additionally
 requires reviewed custody and restore authority, real provider readiness, measured
