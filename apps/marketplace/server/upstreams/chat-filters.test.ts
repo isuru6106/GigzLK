@@ -61,9 +61,12 @@ test('real HTTP BFF forwards pay/sort selectors while preserving current authori
     assert.equal((await get('minPay=100&maxPay=200&sort=newest')).status,200);
     assert.equal(path,'/internal/v1/marketplace/jobs?sort=newest&minBudgetMinor=100&maxBudgetMinor=200');
     assert.equal((await get('minPay=100&minPay=200')).status,400);assert.equal(calls,1);
-    unavailable=true;assert.equal((await get('category=painting')).status,503);
-    assert.equal(path,'/internal/v1/marketplace/jobs?category=painting');
+    unavailable=true;assert.equal((await get('category=EVENTS')).status,503);
+    assert.equal(path,'/internal/v1/marketplace/jobs?category=EVENTS');
     assert.equal(calls,2);
+    assert.equal((await get('category=painting')).status,400);assert.equal(calls,2);
+    assert.equal((await get('category=EVENTS&location=LK-11&shiftType=NIGHT&sort=id_asc')).status,503);
+    assert.equal(path,'/internal/v1/marketplace/jobs?category=EVENTS&location=LK-11&shiftType=NIGHT&sort=id_asc');assert.equal(calls,3);
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });
 test('Socket.IO redaction overwrites cached text and delayed ACK cannot resurrect it',async()=>{

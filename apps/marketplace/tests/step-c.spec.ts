@@ -31,7 +31,7 @@ test("anonymous filters never dispatch; mobile safe feedback preserves the URL",
   }
   expect(calls).toBe(0);
 });
-test("protected exact sorts and budgets retain BFF names; unsupported selectors send nothing", async ({
+test("protected exact sorts and budgets retain BFF names; canonical selectors send exact catalogue values", async ({
   page,
 }) => {
   const urls: string[] = [];
@@ -67,27 +67,20 @@ test("protected exact sorts and budgets retain BFF names; unsupported selectors 
       limit: "20",
     });
   }
-  for (const label of [
-    "Category (not supported)",
-    "Location (not supported)",
-    "Shift type (not supported)",
-  ]) {
-    await form.getByLabel(label, { exact: true }).fill("test");
-    await form
-      .getByRole("button", { name: "Search protected listings", exact: true })
-      .click();
-    await expect(form.getByRole("alert")).toContainText("not supported");
-    await expect(form.getByLabel(label, { exact: true })).toHaveValue("test");
-    await form.getByLabel(label, { exact: true }).clear();
-  }
-  expect(urls).toHaveLength(6);
+  await form.getByLabel('Category', {exact:true}).selectOption('EVENTS');
+  await form.getByLabel('Location (district)', {exact:true}).selectOption('LK-11');
+  await form.getByLabel('Shift type', {exact:true}).selectOption('NIGHT');
+  await form.getByRole('button', {name:'Search protected listings',exact:true}).click();
+  await expect(form.getByText('No open listings match this protected search.')).toBeVisible();
+  expect(Object.fromEntries(new URL(urls.at(-1)!).searchParams)).toEqual({minPay:'100',maxPay:'500',sort:'oldest',category:'EVENTS',location:'LK-11',shiftType:'NIGHT',limit:'20'});
+  expect(urls).toHaveLength(7);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze()).violations).toEqual([]);
 });
 for (const [status, text] of [
   [401, "Sign in required."],
   [403, "Access not permitted."],
-  [503, "Protected search unavailable."],
+  [503, "Protected search unavailable (503)"],
 ] as const)
   test(`protected ${status} preserves authority vs outage distinction`, async ({
     page,

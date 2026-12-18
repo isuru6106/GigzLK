@@ -1,8 +1,9 @@
 // Discovery query contract only. No anonymous/session admission is supplied here.
+import { requireJobCatalogueValue, type JobCategory, type JobLocation, type JobShiftType } from './job-catalogues.ts';
 export const jobSorts = ['id_asc', 'id_desc', 'pay_asc', 'pay_desc', 'newest', 'oldest'] as const;
 export type JobSort = typeof jobSorts[number];
 export type JobListInput = { q?: string; after?: string; limit?: number;
-  category?: string; location?: string; minPay?: number; maxPay?: number; shiftType?: string; sort?: JobSort };
+  category?: JobCategory; location?: JobLocation; minPay?: number; maxPay?: number; shiftType?: JobShiftType; sort?: JobSort };
 export function validateJobFilters(value: JobListInput): void {
   if(value.q !== undefined && (typeof value.q !== 'string' || value.q.length>120 || !value.q.trim() ||
       !value.q.isWellFormed() || value.q.includes('\0'))) throw Error('Invalid keyword');
@@ -11,8 +12,7 @@ export function validateJobFilters(value: JobListInput): void {
   if(value.limit !== undefined && (!Number.isSafeInteger(value.limit) || value.limit<1 || value.limit>100)) throw Error('Invalid page size');
   for (const key of ['category','location','shiftType'] as const) {
     const v=value[key];
-    if (v !== undefined && (typeof v !== 'string' || !v.trim() || v !== v.trim() || v.length>120 ||
-        !v.isWellFormed() || [...v].some(c=>c.charCodeAt(0)<32 || c.charCodeAt(0)===127))) throw Error('Invalid job filter');
+    if (v !== undefined) requireJobCatalogueValue(key, v);
   }
   for (const v of [value.minPay,value.maxPay])
     if (v !== undefined && (!Number.isSafeInteger(v) || v<1 || v>2147483647)) throw Error('Invalid pay bound');
