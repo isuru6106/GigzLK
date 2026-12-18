@@ -49,3 +49,15 @@ audiences into this Auth template or add ignored `actions` properties to infer
 permissions. No new active JSON registrations are provided for pending consumers.
 Immutable grant evidence must check current key ID, registration/grant version,
 action, resource and delegation independently of a valid service signature.
+
+## Isolated current/retiring access verification ring
+
+AUTH_ACCESS_VERIFICATION_KEYS_FILE now has a test/development-only reader; absent
+retains current single-key behavior, production rejects this opt-in. The adjacent
+access-verification-ring.example.json is deliberately invalid until rendered with
+actual reviewed publication/last-signature metadata and a mounted retiring PUBLIC
+key. It contains no key material or credentials. Do not mount retiring private keys
+or treat timestamps as proof of replica quiescence/publication or restore safety.
+See docs/deployment/member2-auth-custody-activation-v1.md for exact format, derived
+600-second retirement/300-second publication lead, configuration matrix and gates.
+No accepting browser, reset delivery, recovery grant or production activation follows.

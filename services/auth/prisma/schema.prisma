@@ -61,6 +61,7 @@ model PasswordResetProof {
   createdAt                   DateTime  @db.Timestamptz(3)
   expiresAt                   DateTime  @db.Timestamptz(3)
   consumedAt                  DateTime? @db.Timestamptz(3)
+  supersededAt                DateTime? @db.Timestamptz(3)
   account                     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([digestVersion, digest])

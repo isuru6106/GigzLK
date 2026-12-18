@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "publishedAt": "REPLACE_WITH_ACTUAL_UTC_MILLISECOND_PUBLICATION_TIME",
+  "lastSignedAt": "REPLACE_WITH_ACTUAL_UTC_MILLISECOND_LAST_OLD_SIGNATURE_TIME",
+  "retiringKid": "REPLACE_WITH_RETIRED_SIGNER_KID",
+  "retiringPublicKeyFile": "/run/secrets/REPLACE_WITH_RETIRING_PUBLIC_KEY.pem"
+}

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-const ACCESS_LIFETIME_SECONDS = 600;
+export const MARKETPLACE_ACCESS_LIFETIME_SECONDS = 600;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,7 +51,7 @@ export function buildMarketplaceAccessClaims(
   const issuedAt = Math.floor(nowMs / 1000);
   const sessionDeadline = Math.floor(sessionExpiryMs / 1000);
   const expiresAt = Math.min(
-    issuedAt + ACCESS_LIFETIME_SECONDS,
+    issuedAt + MARKETPLACE_ACCESS_LIFETIME_SECONDS,
     sessionDeadline,
   );
 
