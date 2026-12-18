@@ -17,7 +17,7 @@ test('joined crew membership completes cleanly and version-zero payments render'
   await expect(page.getByRole('heading', { name: 'Payment status' })).toBeVisible();
 });
 test('actual unconfigured BFF routes deny live discovery without a demo fallback or cookie delivery', async ({ page, request }) => {
-  await page.goto('/'); await page.getByRole('button', { name: 'Load current listings' }).click();
+  await page.goto('/jobs/samples'); await page.getByRole('button', { name: 'Load current listings' }).click();
   await expect(page.getByText('Service unavailable. No sample data has been substituted.', { exact: true })).toBeVisible();
   for (const path of ['/api/v1/jobs', '/api/v1/contracts/assignments/' + id, '/api/v1/payments/' + id, '/api/v1/chat/conversations/' + id + '/messages', '/api/v1/learning', '/api/v1/client-context']) {
     const result = await request.get(path); expect(result.status()).toBe(503); expect(result.headers()['cache-control']).toBe('no-store'); expect(result.headers()['set-cookie']).toBeUndefined();
@@ -28,11 +28,11 @@ test('browser discovery and detail forms consume projected BFF listings', async 
   const job = { id, title: 'Verified browser fixture', description: 'A current listing fixture', budgetMinor: 25000, state: 'OPEN', revision: 1, publishedAt: '2026-12-11T00:00:00.000Z' };
   await page.route('**/api/v1/jobs?*', route => route.fulfill({ json: { items: [job], nextCursor: null } }));
   await page.route('**/api/v1/jobs/' + id, route => route.fulfill({ json: job }));
-  await page.goto('/'); await page.getByRole('button', { name: 'Load current listings' }).click();
+  await page.goto('/jobs/samples'); await page.getByRole('button', { name: 'Load current listings' }).click();
   await expect(page.getByRole('heading', { name: job.title })).toBeVisible();
   await page.getByRole('link', { name: 'View listing', exact: true }).click();
-  await page.getByRole('button', { name: 'Load listing details' }).click(); await expect(page.getByRole('heading', { name: job.title })).toBeVisible();
-  await expect(page.getByLabel('Listing ID')).toHaveValue(id);
+   await expect(page.getByRole('heading', { name: job.title })).toBeVisible();
+  await expect(page.getByLabel('Application message')).toBeVisible();
 });
 test('lost publication result keeps mutation locked across reload and changed input without a second POST', async ({ page }) => {
   let writes = 0;

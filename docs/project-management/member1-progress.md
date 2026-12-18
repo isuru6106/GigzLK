@@ -1,5 +1,59 @@
 # Member 1 progress
 
+## Step C preparation — 18 December 2026
+
+- [x] Rebased existing Draft PR #336 on verified main `512a6ad` including #337–#340,
+  preserving root edits, stashes and all other worktrees.
+- [x] Audited every Marketplace page and BFF handler against updated guide/code;
+  public q/after/limit and protected budget/six-sort contracts remain separate.
+- [x] Explicit unsupported-filter errors, cursor/stale-response safeguards and
+  accessible Chat tombstones with page-scoped non-resurrection cache.
+- [ ] Accepting protected/public coexistence, Auth continuity/CSRF/payload/custody,
+  reset delivery and Socket.IO/full-window redaction invalidation remain gated.
+- [ ] Production/backend acceptance, Admin redesign and deployment remain pending.
+
+Current [route audit, evidence and owner blockers](../api/member1-step-c-preparation-v1.md)
+supersede historical contract-gap statements below. Checkmarks mean local
+implementation/verification only, not live integration or deployment.
+
+
+## Blue Marketplace implementation — 18 December 2026
+
+- Inspected root/origin, main, worktrees/stashes and frontend PRs. Baseline
+  `374188ba83ef1cc4e57676bbc9cfb5bf10cab65e` includes #335. Root main has unrelated
+  generated edits, so it was left untouched and a new clean worktree created.
+- Read FRONTEND_API_GUIDE fully before app changes; inspected actual runtime,
+  routes/schemas and gateway. Documented disconnected integrations and Chat null
+  redaction conflict; no native URL promoted to a browser endpoint.
+- Implemented the blue design with local Space Grotesk/Plus Jakarta Sans and
+  Lucide, original CSS work artwork, accessible header/tabs and no invented figures.
+  Latest blue instruction supersedes open Forest/Lime PR #334 without modifying it.
+- Browse uses only documented q/after/limit and current no-store BFF clients.
+  Back/reload/Next URL state, cursor reset, stale abort/generation protection,
+  explicit safe retry and separate empty/denied/unavailable states are tested.
+  Synthetic browsing stays at `/jobs/samples`, never a live failure fallback.
+- Detail binds the original job ID to its application form, preserves pending
+  operations, blocks duplicate clicks and closed listings, and confirms only a
+  validated response. Money formatting uses integer strings, not floating point.
+  Unknown schedule/location/pay unit/publisher/rating fields are not invented.
+- Auth pages are honest unavailable layouts with validated local navigation and
+  no credential forms; admission lockout persists. No new socket events or live
+  handshake are wired. Normal providers and backend/financial authority are unchanged.
+- Local suites: 190 BFF, 29 admission UI, 4 UI contract/origin unit groups and
+  62 Chromium browser executions passed. Five widths (1440/1024/768/390/360), axe,
+  keyboard, reduced motion, no-JavaScript public content and 720-CSS-pixel equivalent
+  200% reflow checked. Typecheck, zero-warning lint and production build passed.
+  Initial search input semantics and ambiguous old sample-test locator were fixed;
+  obsolete failing attempts are not counted as passing evidence.
+- Screenshots, exact endpoint matrix, test boundaries and launch dependencies are
+  in [the handoff](../api/member1-marketplace-ui-redesign-v1.md). Review candidate
+  only; no merge, deployment, production grants or runtime acceptance.
+- Local mobile Lighthouse13.8/Chromium159: 100 Performance/100 Accessibility/63 SEO,
+  LCP0.768s, CLS0, TBT84ms; initial transfer221,127 bytes. One lab sample with4x CPU
+  simulation, not field INP/CWV or production SEO acceptance. Demo noindex remains
+  deliberate. The initial networkidle measurement attempt timed out; later sample
+  uses actual result/font readiness, with speculative public prefetch disabled.
+
 ## Auth / Payment / Notification tracker sync — 13 December 2026
 
 - [x] Fetched origin, cleanly fast-forwarded local `main` to `daf00ec`, and created

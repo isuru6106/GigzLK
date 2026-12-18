@@ -1,5 +1,46 @@
 # Member 1 delivery checklist
 
+## Step C preparation — 18 December 2026
+
+- [x] Rebased existing Draft PR #336 on verified main `512a6ad` including #337–#340,
+  preserving root edits, stashes and all other worktrees.
+- [x] Audited every Marketplace page and BFF handler against updated guide/code;
+  public q/after/limit and protected budget/six-sort contracts remain separate.
+- [x] Explicit unsupported-filter errors, cursor/stale-response safeguards and
+  accessible Chat tombstones with page-scoped non-resurrection cache.
+- [ ] Accepting protected/public coexistence, Auth continuity/CSRF/payload/custody,
+  reset delivery and Socket.IO/full-window redaction invalidation remain gated.
+- [ ] Production/backend acceptance, Admin redesign and deployment remain pending.
+
+Current [route audit, evidence and owner blockers](../api/member1-step-c-preparation-v1.md)
+supersede historical contract-gap statements below. Checkmarks mean local
+implementation/verification only, not live integration or deployment.
+
+
+## Blue Marketplace redesign candidate — 18 December 2026
+
+Branch `feat/gigzlk-marketplace-ui-redesign`, baseline `374188b` (#335).
+Local implementation checks below do not mark deployment/backend acceptance.
+
+- [x] Full FRONTEND_API_GUIDE review, runtime verification and classified
+  [integration matrix](../api/member1-marketplace-redesign-matrix.md) before app edits.
+- [x] Blue landing/header/footer, supported URL search/cursor browse, mobile search
+  options, safe listing cards/detail and listing-bound application form.
+- [x] Split-screen login/register/reset unavailable states; existing admission
+  lockout retained, no credentials collected or invented browser Auth endpoints.
+- [x] Money precision, missing-field/error/timeout safeguards, safe return paths,
+  aborted stale reads and persistent uncertain-mutation suppression verified.
+- [x] Five responsive widths, keyboard/reduced-motion/axe, no-JavaScript public
+  content and 200%-equivalent reflow; typecheck/lint/build and regression suites.
+- [ ] Review/merge and authorized environment deployment. Backend readiness stays
+  separate; normal/default-deny gates remain unchanged.
+- [ ] Accepting session/resource/CSRF/disclosure/worker composition, actual public
+  gateway, register/reset/verification BFF contracts, richer filters/fields,
+  PayHere/inbox/reviews/ML browser mappings and Socket.IO/redaction agreement.
+
+Blue supersedes the earlier Forest/Lime proposal; PR #334/worktree is preserved.
+See [implementation and evidence](../api/member1-marketplace-ui-redesign-v1.md).
+
 ## Current Auth / Payment / Notification status — 13 December 2026
 
 Verified against `origin/main` at `daf00ec`, including merged #324, #325,

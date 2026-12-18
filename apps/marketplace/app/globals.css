@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../../../packages/ui/theme.css";
+@import "../components/marketplace/design.css";
 
 .admission-dialog { width: min(90vw, 34rem); max-height: 85vh; overflow: auto; padding: 1.5rem; border: 1px solid #ccd3d0; border-radius: 1rem; background: white; color: #17251f; }
 .admission-dialog::backdrop { background: rgb(0 0 0 / 45%); }
