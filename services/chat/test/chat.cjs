@@ -17,6 +17,7 @@ test("Chat PostgreSQL foundation", async () => {
     pool = new Pool({ connectionString: url.toString() });
     await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
     await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
+    await pool.query(readFileSync("migrations/003_redaction_handoff.sql", "utf8"));
     let account = "worker";
     let permitted = true;
     const authority = {

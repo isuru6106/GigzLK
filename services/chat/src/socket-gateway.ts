@@ -239,6 +239,17 @@ export class ChatSocketGateway {
     )
       throw Error("Principal changed");
   }
+  // Trusted durable-redaction handoff, not a client event. Recipients receive
+  // only their freshly authorized DB projection, never a supplied message body.
+  async invalidateConversation(reference: { conversationId: string; sequence: string }): Promise<void> {
+    const { conversationId } = JoinSchema.parse({conversationId: reference.conversationId});
+    const sequence = reference.sequence;
+    if (!/^[1-9][0-9]{0,18}$/.test(sequence) || BigInt(sequence)>9223372036854775807n || !this.healthy())
+      throw Error("Redaction transport unavailable");
+    this.io.serverSideEmit("internal:chat:available", {conversationId,sequence});
+    await this.deliverConversation(conversationId,sequence);
+    if (!this.healthy()) throw Error("Redaction transport unavailable");
+  }
   // Trusted application composition only, not a client event or HTTP publish API.
   async push(notification: unknown): Promise<number> {
     const payload = NotificationPushSchema.parse(notification);

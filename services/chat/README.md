@@ -7,7 +7,7 @@ DATABASE_URL and optionally PORT before starting it.
 ## Build and verify
 
 Run npm ci and npm run build from services/chat. Apply
-migrations/001_chat.sql followed by migrations/002_read_and_moderation.sql to an empty Chat schema before startup.
+migrations/001_chat.sql, migrations/002_read_and_moderation.sql and migrations/003_redaction_handoff.sql to an empty Chat schema before startup.
 Run npm start and check GET /health/live and GET /health/ready.
 Internal HTTP transports and Socket.IO are mounted with default-denying
 authority. See [exact routes/events and live gates](../../docs/api/member3-ops-socket-transports-v1.md).
@@ -100,7 +100,7 @@ database outage/recovery and the Docker healthcheck. It cleans up only
 its generated containers, anonymous database volume and network. Chat CI runs this check too.
 
 For a persistent local instance, provision a separate Chat database and
-apply migrations/001_chat.sql followed by migrations/002_read_and_moderation.sql to an empty schema before starting Chat.
+apply migrations/001_chat.sql, migrations/002_read_and_moderation.sql and migrations/003_redaction_handoff.sql to an empty schema before starting Chat.
 The image includes the SQL but does not run migrations automatically.
 Create an untracked environment file using .env.example as a guide. Supply
 DATABASE_URL with a database hostname reachable from the container (not
@@ -186,3 +186,12 @@ handoff permission, financial authority or private Review disclosure is inferred
 Apply migrations 001 then 002. Per-participant read watermarks require a separate policy. Service-only moderation retains original content and redacts subsequent history/send retries/socket re-fetches. Live moderation and client/cache invalidation remain unapproved; production/default authority stays denying.
 
 See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).
+
+## Step C redaction custody
+
+Migration003 atomically queues reference-only invalidation for retained tombstones,
+including an upgrade backfill. The default-denying ChatRedactionHandoff port can
+retry through the existing gateway/Redis recipient-authorized message path. No
+worker timer or accepting moderation/handshake policy is installed. Publication
+is not delivery; reconnect/missed-event recovery requires full authorized history.
+See [contract, bounds and open dependencies](../../docs/api/member3-step-c-chat-recovery-v1.md).

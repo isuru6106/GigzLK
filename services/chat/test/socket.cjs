@@ -110,6 +110,7 @@ before(async () => {
   });
   await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
     await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
+    await pool.query(readFileSync("migrations/003_redaction_handoff.sql", "utf8"));
   const chat = new ChatService(
     pool,
     await authority.admit({ handshake: { auth: { proof: "worker" } } }),
@@ -196,6 +197,40 @@ test("cross-node delivery re-fetches committed messages and retries remain idemp
   worker.disconnect();
   publisher.disconnect();
 });
+test("committed redaction crosses two Redis nodes, reconnect history masks old text, and revoked recipients receive nothing", async () => {
+  const {ChatRedactionHandoff}=require('../dist/redaction-handoff');
+  const {ChatHttpModule}=require('../dist/chat-http.module');
+  const {NestFactory}=require('@nestjs/core');
+  const a=await authority.admit({handshake:{auth:{proof:'worker'}}});
+  const chat=new ChatService(pool,{...a,async requireModeration(){}});
+  const room=await chat.open('redaction-fixture');
+  const sent=await chat.send(room,randomUUID(),'Retained private fixture');
+  const worker=await connected(nodes[0],'worker'),publisher=await connected(nodes[1],'publisher');
+  for(const s of [worker,publisher])assert.equal((await ack(s,'chat:join',{conversationId:room})).ok,true);
+  const target=once(publisher,'chat:message');
+  const op=randomUUID();await chat.softDelete(room,sent.sequence,op,'POLICY');
+  // A fresh service process/HTTP request sees durable state, not mounted cache.
+  const app=await NestFactory.create(ChatHttpModule.withOptions(pool,{forRequest(){return a}}),{logger:false});
+  await app.listen(0,'127.0.0.1');
+  try{
+    const read=async()=>{const r=await fetch((await app.getUrl())+'/internal/v1/chat/conversations/'+room+'/messages?after=0');assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');return r.json()};
+    const fresh=(await read())[0];assert.equal(fresh.body,null);assert.equal(fresh.deleted,true);assert.equal(fresh.sequence,sent.sequence);
+    const relay=new ChatRedactionHandoff(pool,{assertReady(){assert.equal(healthy,true)},publish:ref=>nodes[0].gateway.invalidateConversation(ref)});
+    assert.equal(await relay.runOnce(),1);
+    const [event]=await target;assert.equal(event.message.body,null);assert.equal(event.message.deleted,true);
+    assert.equal(JSON.stringify(event).includes('Retained private fixture'),false);
+    publisher.disconnect();
+    const replacement=await connected(nodes[1],'publisher');assert.equal((await ack(replacement,'chat:join',{conversationId:room})).ok,true);
+    assert.equal((await read())[0].body,null);replacement.disconnect();
+    // A revoked member cannot receive even the redacted identity/metadata.
+    const revoked=await connected(nodes[1],'publisher');await ack(revoked,'chat:join',{conversationId:room});
+    let leaked=false;revoked.on('chat:message',()=>{leaked=true});permitted.set('publisher',false);
+    const disconnected=once(revoked,'disconnect');await nodes[0].gateway.invalidateConversation({conversationId:room,sequence:sent.sequence});
+    await disconnected;assert.equal(leaked,false);
+    await once(client(nodes[1],'publisher'),'connect_error');
+  }finally{permitted.set('publisher',true);worker.disconnect();publisher.disconnect();await app.close()}
+});
+
 test("recipient revocation after joining prevents cross-node disclosure", async () => {
   const publisher = await connected(nodes[1], "publisher"),
     worker = await connected(nodes[0], "worker");

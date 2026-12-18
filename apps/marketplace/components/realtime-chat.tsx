@@ -3,18 +3,43 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createChatRealtime, type RealtimeProfile } from '../lib/realtime/chat';
 import type { MessageView } from '../../../packages/bff/service-contracts';
 import { useChatCache } from './chat-cache';
+import { createBrowserServices } from '../../../packages/bff/browser';
+import { recoverChatHistory } from '../lib/chat-history';
 export function useChatRealtime(profile: Omit<RealtimeProfile, 'onMessage' | 'onInboxChanged' | 'onHistoryNeeded'> | undefined, conversationId: string) {
   const scope = useMemo(() => Object.freeze({ profile, conversationId }), [profile, conversationId]);
   const cache = useChatCache();
   const [view, setView] = useState({ scope, messages: [] as MessageView[], inboxChanged: false, historyNeeded: false });
   const controller = useMemo(() => {
+    const client = createBrowserServices();
+    const lifecycle = new AbortController();
+    let recovering = false, dirty = false;
     const update = (patch: Partial<Omit<typeof view, 'scope'>>) => setView(previous => ({ ...(previous.scope === scope ? previous : { scope, messages: [], inboxChanged: false, historyNeeded: false }), ...patch }));
-    return createChatRealtime(profile && { ...profile,
+    const realtime = createChatRealtime(profile && { ...profile,
       onMessage(id, value) { if (id === conversationId) {
         const message = cache.merge(id, [value])[0];
         setView(previous => ({ scope, messages: [...new Map([...(previous.scope === scope ? previous.messages : []), message].map(item => [item.sequence, item])).values()].slice(-50), inboxChanged: previous.scope === scope && previous.inboxChanged, historyNeeded: previous.scope === scope && previous.historyNeeded }));
       } },
-      onInboxChanged() { update({ inboxChanged: true }); }, onHistoryNeeded() { update({ historyNeeded: true }); } });
+      onInboxChanged() { update({ inboxChanged: true }); }, onHistoryNeeded() {
+        update({ historyNeeded: true }); dirty = true;
+        if (recovering || !profile || lifecycle.signal.aborted) return;
+        recovering = true;
+        void (async () => {
+          try {
+            while (dirty && !lifecycle.signal.aborted) {
+              dirty = false;
+              const rows = await recoverChatHistory(async after => {
+                const result = await client.call('chat.history', { id: conversationId, after });
+                if (result.kind !== 'success') throw Error('History unavailable');
+                return result.value;
+              }, () => { if (lifecycle.signal.aborted) throw Error('Scope changed'); profile.assertCurrent(); });
+              const messages = cache.merge(conversationId, rows).slice(-50);
+              update({ messages, historyNeeded: dirty });
+            }
+          } catch { if (!lifecycle.signal.aborted) update({ messages: [], historyNeeded: true }); }
+          finally { recovering = false; }
+        })();
+      } });
+    return Object.freeze({ ...realtime, close() { lifecycle.abort(); realtime.close(); } });
   }, [profile, scope, conversationId, cache]);
   useEffect(() => () => controller.close(), [controller]);
   return { controller, ...(view.scope === scope ? view : { messages: [], inboxChanged: false, historyNeeded: false }) };
