@@ -84,9 +84,9 @@ Sources: [HTTP dispatcher](../packages/bff/http.ts), [base request/response sche
 
 | Method and browser path | Query / exact request body | Required current authority | Conditional success |
 | --- | --- | --- | --- |
-| GET `/api/v1/client-context` | No query | Verified session/audience | `200 {"csrfToken":"..."}`; opaque token, not session proof |
-| GET `/api/v1/jobs` | `q?` <=120, `after?` UUID, `limit?` 1..100; no budget filters in BFF | Authorized discovery | `200 JobPage` |
-| GET `/api/v1/jobs/:id` | UUID | Authorized open-job discovery | `200 Job` |
+| GET `/api/v1/client-context` | No query | Independently verified session/pre-auth continuity and audience; normal pre-auth bootstrap remains unavailable | `200 {"csrfToken":"..."}`; opaque token, not session proof |
+| GET `/api/v1/jobs` | `q?` <=120, `after?` canonical lowercase UUID, `limit?` 1..100; no budget filters in BFF | Optional anonymous OPEN-job read composition (below) | `200 JobPage` |
+| GET `/api/v1/jobs/:id` | Canonical lowercase UUID; no query | Optional anonymous OPEN-job read composition (below) | `200 Job` |
 | POST `/api/v1/jobs` | `{requestId:UUID,title,description,budgetMinor:int}` | Current publisher publish permission | `200 Job` |
 | POST `/api/v1/jobs/:id/applications` | `{message:string}` | Current worker/application permission | `200 Application` |
 | GET `/api/v1/contracts/assignments/:id` | UUID | Assignment lookup permission | `200 Assignment` |
@@ -112,6 +112,35 @@ Sources: [HTTP dispatcher](../packages/bff/http.ts), [base request/response sche
 
 The BFF maps `operationId` to domain `Idempotency-Key`, Dispute `correlationId` to `X-Correlation-ID`, and command bodies to native action discriminators. Payment approval moves `idempotencyKey` to the native header and sends `{}`; do not send browser `idempotencyKey` as a native approval field. Do not call native command URLs through the BFF catch-all and expect passthrough.
 
+### Anonymous Jobs ? Member 2 implementation, 18 December 2026
+
+**IMPLEMENTED_AND_AVAILABLE in explicitly configured non-production composition.**
+Normal/unconfigured and production profiles stay unavailable. This is code and
+isolated verification availability, not a claim that the shared gateway is running.
+Only GET list/detail are anonymous; client-context, applications and other mutations
+retain independent session, CSRF and durable authority. No session is manufactured.
+
+- Backend: set server-only `MARKETPLACE_ANONYMOUS_JOBS_ENABLED=true` for the explicit
+  non-production Marketplace process. Native GET `/public/v1/marketplace/jobs` and
+  GET `/public/v1/marketplace/jobs/:id` select only OPEN rows and public columns.
+- BFF: set server-only `MARKETPLACE_PUBLIC_JOBS_ORIGIN` to the fixed trusted native
+  Marketplace origin (HTTPS, or loopback HTTP for local use). Browser uses the
+  existing relative `/api/v1/jobs` paths. No browser service URL/token is needed.
+- List accepts only `q` (nonblank <=120), `after` (canonical lowercase UUID),
+  `limit` (decimal1..100, default20). Duplicate/unknown query fields deny400.
+  Keyword matching treats %, _ and ! literally. Cursor is exclusive ascending UUID.
+- Exact Job DTO: `{id,title,description,budgetMinor,state:"OPEN",revision,publishedAt}`;
+  page: `{items:Job[],nextCursor:UUID|null}`. No publisher/account ID, request ID,
+  applications, internal evidence or credentials. Dates use UTC ISO serialization.
+- Browser results: 200; 400 `INVALID_REQUEST`; 404 `NOT_FOUND` for absent/CLOSED
+  detail; 503 `JOBS_UNAVAILABLE` for disabled/malformed/dependency failure. No-store;
+  no credential/cookie/service-header forwarding, redirects or automatic retries.
+  BFF total fetch/body bound5seconds and response limit1MiB. HEAD/POST are not a
+  grant to anonymous access. Gateway receipt/ingress limits are separate.
+- Member 4's #337 optional gateway already selects GET jobs list/detail to BFF.
+  Member 1 can retain the exact existing browser client/DTOs. Configure the BFF
+  origin consistently with that gateway; no gateway, TLS or UI styling changes here.
+
 ### Explicit Auth, status and listing cancellation BFF handlers
 
 | Method/path | Request / authorization | Actual or conditional result |
@@ -122,7 +151,70 @@ The BFF maps `operationId` to domain `Idempotency-Key`, Dispute `correlationId` 
 | POST `/api/v1/auth/logout` | Verified custody; no business body fields | Conditional `200 {"code":"LOGOUT_COMPLETE"}`; `202 {"code":"BFF_ACCESS_DISABLED_AUTH_REVOCATION_PENDING"}`; `503 LOGOUT_UNCONFIRMED` or `AUTH_UNAVAILABLE` |
 | POST `/api/v1/jobs/:jobId/cancel` | Listing-specific custody/ticket/authority and CSRF; exact `{expectedRevision:int[1..2147483646]}`, <=512 bytes, no query; original identity derived server-side | Conditional `200 {code:"JOB_CLOSED",job:{id,state:"CLOSED",revision:int}}`; normal `503 AUTH_UNAVAILABLE`. Unconfirmed intent retains `recovery:"PENDING",session:"UNCONFIRMED"\|"QUARANTINED"`; `401 SESSION_INVALID`, `403 ORIGIN_DENIED`/`FORBIDDEN`, `409 REVISION_CONFLICT`. Confirmed closure is never silently rolled back. Not an Auth `CANCEL_LOGIN` grant. |
 
-Wrong methods can return `405 METHOD_NOT_ALLOWED`; explicit Auth origin rejection is `403 ORIGIN_DENIED`. No register, refresh, logout-all, MFA, PayHere, Notification inbox, Reviews, offers/drafts or ML browser mapping is installed merely because a backend controller exists.
+### Auth browser account contracts ? implemented, accepting runtime gated
+
+This increment aligns with Member 4 proposal #338 at
+`ecf0b0bd48e676c44f634024d3448e9959e8fb44`, path
+`docs/api/auth-continuity-reset-custody-policy-v1.md` on
+`docs/member4-auth-continuity-policy`. Status remains
+**PROPOSED_FOR_TEAM_SIGNOFF**, not an implemented/approved policy guarantee.
+The normal handlers below return503 `AUTH_UNAVAILABLE`: no accepting provider
+is installed by an origin setting. Conditional results require independently
+admitted same-context CSRF/payload authority and a durable original mutation intent.
+
+| Browser method/path | Exact JSON DTO (<=4096 bytes; unknown/duplicate keys deny) | Conditional safe result |
+|---|---|---|
+| POST `/api/v1/auth/register` | `{email,password}`; native email normalization/validation, <=254; password15..128 | 201 `{code:"REGISTERED"}`; pending verification only, no account/session/token |
+| POST `/api/v1/auth/verify-email` | `{token}`;64 lowercase hex | 200 `{code:"VERIFIED"}`; no login/session grant |
+| POST `/api/v1/auth/password-reset/request` | `{email}`; trimmed ASCII email<=254 | 202 `{code:"RESET_REQUEST_ACCEPTED"}`; policy-processing acknowledgement only, never email-delivery evidence |
+| POST `/api/v1/auth/password-reset/confirm` | `{token,newPassword}`; canonical `gpr1.` +43 unpadded base64url chars encoding32bytes; new password15..128 codepoints, <=256 UTF-16 units | 200 `{code:"PASSWORD_RESET_COMPLETE"}` only after confirmed native reset and durable result |
+
+Member 4's current #337 gateway allowlist does not yet forward register, verify-email
+or password-reset paths; it must add reviewed exact routes separately. Direct BFF
+route availability does not imply gateway availability.
+
+All require POST JSON, exact configured Origin/Fetch Metadata, independently
+verified X-CSRF-Token for that original context/action, and current durable intent.
+Missing providers return503; pre-dispatch invalid DTO400 `INVALID_REQUEST`,
+foreign origin403 `ORIGIN_DENIED`, rejected CSRF403 `FORBIDDEN`. Uncertain
+native commits/results return503 `AUTH_UNAVAILABLE` while preserving the
+original intent; no replacement request, implicit issue retry or token replay.
+Native errors/IDs/passwords/reset tokens are never echoed. Confirmed registration
+is not email delivery. The controllerless Auth bridge reuses RegistrationService,
+EmailVerificationService and MarketplacePasswordResetService; it does not expose
+internal proof-issuance endpoints or install a mail provider.
+
+**Still gated:** pre-auth CSRF bootstrap, cookie continuity/rotation, credential
+payload proof, accepting session/custody/mutation wiring, reset email owner delivery/
+recovery, abuse policy, new-request invalidation races and the proposed30-minute
+DB TTL policy. Member 3 owns delivery; request/account-enumeration and uniform
+outage handling need joint tests before attachment. The bridge skips proof issue
+for a retained request; no raw reset token enters a browser response or durable
+plaintext mail queue. Rate policy5/email/hour and20/IP/hour is proposed, not enforced
+or adopted by this code. Approved reset URL handling/no-referrer remains Member 1
+and email-owner integration work; no UI or production delivery is enabled.
+
+**Session/signing status:** existing session-check, Auth-only RS256 signing and
+public-only JWKS remain implemented. The current signer/JWKS publishes one key.
+Dual-key overlap, proposed cache/rotation configuration and deployment provisioning
+remain fail-closed/unimplemented; no proposed key-ring variables are accepted here.
+Access-token private keys remain exclusively in Auth's ignored mounted files, not
+BFF/browser/gateway. Normal login still cannot deliver a cookie and returns
+`AUTH_DELIVERY_NOT_ENABLED` after isolated custody; session and logout require
+real custody. GET client-context cannot currently bootstrap anonymous continuity.
+RecoveryRestoreAuthority and normal production gates remain default-denying.
+
+Verification for this Member 2 increment: Auth889 unit/86 HTTP, Marketplace69
+PostgreSQL/HTTP plus9 runtime, BFF198, frontend typecheck/lint, Core source lint,
+scoped Auth lint and production typing passed. The anonymous regression has5 real
+HTTP/PostgreSQL cases; the8 new browser cases and4 native account-bridge cases use
+labelled authority/transport/service doubles. Earlier owned fixture setup failures
+were corrected; resource-contended broader runs did not complete, followed by a
+successful clean fixture run (gigzlk-member2-core-gUBFkt). No SMTP delivery, browser
+continuity, dual-key rotation, combined #337 gateway deployment, full JNP or UI
+browser/build acceptance was run or claimed. These are separate remaining gates.
+
+Wrong methods can return `405 METHOD_NOT_ALLOWED`; explicit Auth origin rejection is `403 ORIGIN_DENIED`. The new register/verify/reset contracts above remain normally unavailable. No refresh, logout-all, MFA, PayHere, Notification inbox, Reviews, offers/drafts or ML browser mapping is installed merely because a backend controller exists.
 
 Sources: [Auth handlers and orchestration](../apps/marketplace/server/auth), [listing handler](../apps/marketplace/server/jobs/cancel-listing.ts), [listing route](../apps/marketplace/app/api/v1/jobs/[jobId]/cancel/route.ts), [status](../apps/marketplace/app/api/v1/status/route.ts).
 
