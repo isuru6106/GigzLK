@@ -197,7 +197,7 @@ export class MarketplacePasswordResetService {
             JOIN "Account" a ON a."id"=p."accountId" CROSS JOIN stamp
             WHERE p."id"=${target.proofId}::uuid AND a."id"=${target.accountId}::uuid
               AND p."callerIssuer"=${caller.callerIssuer} AND p."digestVersion"=${digest.version} AND p."digest"=${digest.digest}
-              AND p."consumedAt" IS NULL AND p."expiresAt">stamp."now" AND p."createdAt"<=stamp."now"
+              AND p."consumedAt" IS NULL AND p."supersededAt" IS NULL AND p."expiresAt">stamp."now" AND p."createdAt"<=stamp."now"
               AND a."status"='ACTIVE' AND a."emailVerifiedAt" IS NOT NULL AND a."emailNormalized"=p."emailNormalized"
               AND a."credentialVersion"=p."issuedCredentialVersion" AND a."marketplaceAuthGeneration"=p."issuedMarketplaceGeneration"
               AND a."credentialVersion"<2147483647 AND a."marketplaceAuthGeneration"<2147483647

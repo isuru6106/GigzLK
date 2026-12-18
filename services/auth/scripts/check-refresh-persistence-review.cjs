@@ -805,7 +805,7 @@ async function main() {
       assert.match(row.digest,/^[a-f0-9]{64}$/);assert.equal(JSON.stringify(row).includes(issued.token),false);
       await transaction(async c=>{
         await rejected(c,'23505',()=>c.query(`INSERT INTO "PasswordResetProof" SELECT $1::uuid,"accountId","callerIssuer","emailNormalized",
-          "digestVersion","digest","issuedCredentialVersion","issuedMarketplaceGeneration","createdAt","expiresAt","consumedAt"
+          "digestVersion","digest","issuedCredentialVersion","issuedMarketplaceGeneration","createdAt","expiresAt","consumedAt","supersededAt"
           FROM "PasswordResetProof" WHERE id=$2`,[randomUUID(),issued.proofId]));
         await rejected(c,'23514',()=>c.query('UPDATE "PasswordResetProof" SET "expiresAt"="createdAt" WHERE id=$1',[issued.proofId]));
         await rejected(c,'23503',()=>c.query('DELETE FROM "Account" WHERE id=$1',[f.account]));
@@ -867,6 +867,66 @@ async function main() {
         await assert.rejects(()=>service.consume(Symbol('isolated'),issued.token,'a reset synthetic password'),e=>e.getResponse().code==='PASSWORD_RESET_PROOF_INVALID');
         assert.equal((await pool.query('SELECT "consumedAt" FROM "PasswordResetProof" WHERE id=$1',[issued.proofId])).rows[0].consumedAt,null);
       }
+    });
+    const {PasswordResetV1Service}=require('../dist/credentials/password-reset-v1.service.js');
+    const resetV1Authority=accountId=>({async resolve(){return {accountId,callerIssuer:resetIssuer};},async requireCurrent(binding){assert.ok(Object.isFrozen(binding));}});
+    await check('v1 reset expiry is exactly 30 database minutes and supersession preserves digest-only evidence',async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));const issuer=new PasswordResetV1Service(database,resetV1Authority(f.account));
+      const first=await issuer.issue(Symbol('isolated')),second=await issuer.issue(Symbol('isolated'));
+      const rows=(await pool.query('SELECT * FROM "PasswordResetProof" WHERE "accountId"=$1 ORDER BY "createdAt",id',[f.account])).rows;
+      assert.equal(rows.length,2);assert.ok(rows.find(r=>r.id===first.proofId).supersededAt);
+      for(const row of rows){assert.equal(row.expiresAt-row.createdAt,1800000);assert.ok(!JSON.stringify(row).includes(first.token)&&!JSON.stringify(row).includes(second.token));}
+      const consumer=new MarketplacePasswordResetService(database,resetAuthority(f.account));
+      await assert.rejects(()=>consumer.consume(Symbol('isolated'),first.token,'a reset synthetic password'),e=>e.getResponse().code==='PASSWORD_RESET_PROOF_INVALID');
+      const winners=await Promise.allSettled([consumer.consume(Symbol('isolated'),second.token,'first v1 synthetic password'),consumer.consume(Symbol('isolated'),second.token,'second v1 synthetic password')]);
+      assert.equal(winners.filter(r=>r.status==='fulfilled').length,1);
+      const a=(await pool.query('SELECT "credentialVersion","marketplaceAuthGeneration" FROM "Account" WHERE id=$1',[f.account])).rows[0];assert.equal(a.credentialVersion,2);assert.equal(a.marketplaceAuthGeneration,2);
+      assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[f.session])).rows[0].revokedAt);
+    });
+    async function observeResetWait(pid,count=1){
+      const deadline=Date.now()+4000;
+      for(;;){const n=(await pool.query("SELECT count(*)::int n FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::int=ANY(pg_blocking_pids(pid))",[pid])).rows[0].n;
+        if(n>=count)return;assert.ok(Date.now()<deadline,'must observe real reset writer wait');await new Promise(setImmediate);}
+    }
+    await check('v1 reset grant revoked during a real control wait denies before proof insertion',async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));let allowed=true;const a=resetV1Authority(f.account);a.requireCurrent=async()=>{if(!allowed)throw Error('revoked');};
+      const held=await pool.connect();let work;
+      try{await held.query('BEGIN');await held.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);
+        work=new PasswordResetV1Service(database,a).issue(Symbol('isolated')).then(value=>({value}),error=>({error}));
+        await observeResetWait(held.processID);allowed=false;await held.query('COMMIT');assert.ok((await work).error);
+        assert.equal((await pool.query('SELECT count(*)::int n FROM "PasswordResetProof" WHERE "accountId"=$1',[f.account])).rows[0].n,0);
+      }finally{await held.query('ROLLBACK').catch(()=>{});held.release();if(work)await work;}
+    });
+    await check('reset expiry during an observed control wait denies without credential changes',async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));const issued=await new PasswordResetV1Service(database,resetV1Authority(f.account)).issue(Symbol('isolated'));
+      const consumer=new MarketplacePasswordResetService(database,resetAuthority(f.account));const held=await pool.connect();let work;
+      try{await held.query('BEGIN');await held.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);
+       work=consumer.consume(Symbol('isolated'),issued.token,'expiry synthetic reset password').then(value=>({value}),error=>({error}));await observeResetWait(held.processID);
+       await held.query("UPDATE \"PasswordResetProof\" SET \"createdAt\"=clock_timestamp()-interval '2 hours',\"expiresAt\"=clock_timestamp()-interval '1 hour' WHERE id=$1",[issued.proofId]);await held.query('COMMIT');
+       assert.equal((await work).error.getResponse().code,'PASSWORD_RESET_PROOF_INVALID');
+       assert.equal((await pool.query('SELECT "credentialVersion" v FROM "Account" WHERE id=$1',[f.account])).rows[0].v,1);
+       assert.equal((await pool.query('SELECT "consumedAt" FROM "PasswordResetProof" WHERE id=$1',[issued.proofId])).rows[0].consumedAt,null);
+      }finally{await held.query('ROLLBACK').catch(()=>{});held.release();if(work)await work;}
+    });
+    for(const order of ['issue-first','consume-first'])await check('v1 request/consume serialize with '+order,async()=>{
+      const f=await transaction(c=>fixture(c,{withoutFamily:true}));
+      let ready,release;const acquired=new Promise(r=>{ready=r;}),resume=new Promise(r=>{release=r;});
+      const issuingAuthority=resetV1Authority(f.account),consumingAuthority=resetAuthority(f.account);
+      const issuer=new PasswordResetV1Service(database,issuingAuthority);
+      const old=await issuer.issue(Symbol('isolated'));
+      const pause=async(_binding,tx)=>{const row=await tx.$queryRawUnsafe('SELECT pg_backend_pid()::int AS pid');ready(row[0].pid);await resume;};
+      if(order==='issue-first')issuingAuthority.requireCurrent=pause;else consumingAuthority.requireConsumptionPermission=async(_caller,_target,tx)=>pause(null,tx);
+      const consumer=new MarketplacePasswordResetService(database,consumingAuthority);
+      const issue=()=>issuer.issue(Symbol('isolated')).then(value=>({value}),error=>({error}));
+      const consume=()=>consumer.consume(Symbol('isolated'),old.token,'concurrent reset synthetic password').then(value=>({value}),error=>({error}));
+      let one,two;
+      try{
+       one=order==='issue-first'?issue():consume();const pid=await Promise.race([acquired,one.then(()=>{throw Error('first writer did not acquire locks');})]);
+       two=order==='issue-first'?consume():issue();await observeResetWait(pid);release();
+       const first=await one,second=await two;assert.ok(first.value,'first operation must commit');
+       if(order==='issue-first')assert.equal(second.error.getResponse().code,'PASSWORD_RESET_PROOF_INVALID');
+       else {assert.ok(second.value);const row=(await pool.query('SELECT "issuedCredentialVersion" v FROM "PasswordResetProof" WHERE id=$1',[second.value.proofId])).rows[0];assert.equal(row.v,2);}
+      }finally{release();if(one)await one;if(two)await two;}
     });
     const {MarketplaceLoginReferenceService,MarketplaceLoginReferenceAuthority}=require('../dist/sessions/marketplace-login-reference.service.js');
     const {AuthSessionRecoveryService}=require('../dist/sessions/auth-session-recovery.service.js');
