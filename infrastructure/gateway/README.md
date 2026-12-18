@@ -227,3 +227,25 @@ The redesign handoff was inspected on `origin/feat/gigzlk-marketplace-ui-redesig
 it is not merged into the main snapshot used here. Auth has no `.env.example`
 contract to replace with guessed issuer keys. Existing service example secrets
 stay blank; this gateway adds no secret or production activation variables.
+
+## Post-#336 integration increment
+
+Four additional exact POSTs now forward unchanged to the same BFF:
+`/api/v1/auth/register`, `/api/v1/auth/verify-email`,
+`/api/v1/auth/password-reset/request`, `/api/v1/auth/password-reset/confirm`.
+Only methods on the map are accepted (other methods/near matches return404).
+Origin, Cookie, CSRF and Fetch Metadata are preserved; arbitrary Authorization,
+principal and role headers are not forwarded. No broad Auth upstream is exposed.
+Docker embedded DNS resolves only IPv4 for the host BFF, avoiding Docker Desktop
+unreachable IPv6 records. POST body framing is explicitly forwarded.
+
+Run the dedicated disposable synthetic-BFF routing tests from repository root:
+`node --test infrastructure/gateway/business-local.test.cjs`.
+They create/remove only a process-owned container/network and temporary files;
+no shared stack, database, or actual Auth acceptance is exercised.
+
+Optional mail sink: use the same Compose file with `--profile mail-sink-local up -d mailpit`.
+Host SMTP is127.0.0.1:11025, UI127.0.0.1:18025; container addresses are mailpit:1025/8025.
+It starts no application worker. Keep email delivery disabled. See the current
+[integration record](../../docs/api/member4-gateway-auth-local-stack-v1.md) for
+SMTP compatibility and remaining protected-search/custody blockers.
