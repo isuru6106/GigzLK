@@ -1,3 +1,5 @@
+import { recoverChatHistory } from '../../lib/chat-history.ts';
+import { createChatTombstones } from '../../lib/chat-tombstones.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -90,4 +92,32 @@ test('Socket.IO redaction overwrites cached text and delayed ACK cannot resurrec
     assert.equal(messages.filter(text=>text==='Hello').length,1);
     assert.equal(messages.length,106);assert.equal(flags.size,0);
   }finally{client.close();await io.close();if(http.listening)await new Promise<void>(resolve=>http.close(()=>resolve()));}
+});
+
+
+test('full history recovery starts at zero, paginates old redactions and rejects partial/stale scopes',async()=>{
+  const requests:string[]=[];const cache=createChatTombstones();
+  const row=(sequence:number,text:string|null='Fixture')=>({sequence:String(sequence),senderId:'worker',text,createdAt:'2026-12-18T00:00:00.000Z'});
+  cache.merge(id,[row(1,'Old text')]);
+  const rows=await recoverChatHistory(async after=>{requests.push(after);return after==='0'?Array.from({length:50},(_,i)=>row(i+1,i===0?null:'Fixture')):[]},()=>{});
+  assert.deepEqual(requests,['0','50']);cache.merge(id,rows);cache.merge(id,[row(1,'Old text')]);assert.equal(cache.read(id,'1')?.text,null);
+  // A fresh page scope/reload uses the authoritative snapshot, not old cache state.
+  const reloaded=createChatTombstones();reloaded.merge(id,rows);assert.equal(reloaded.read(id,'1')?.text,null);
+  await assert.rejects(recoverChatHistory(async()=>Array.from({length:50},(_,i)=>row(i+1)),()=>{}));
+  await assert.rejects(recoverChatHistory(async()=>{throw Error('Authority unavailable')},()=>{}));
+  let current=true;await assert.rejects(recoverChatHistory(async()=>{current=false;return []},()=>{if(!current)throw Error('Revoked')}));
+});
+
+test('rejoining requests full recovery and retains tombstones against stale ACKs',async()=>{
+  const http=createServer(),io=new Server(http,{transports:['websocket']});let joins=0,refreshes=0;const seen:(string|null)[]=[];
+  io.on('connection',socket=>{socket.on('chat:join',(data,ack)=>{joins++;ack({ok:true,data})});
+    socket.on('chat:message',(_data,ack)=>ack({ok:true,data:{...native,body:joins===1?null:native.body}}));});
+  await new Promise<void>(resolve=>http.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+(http.address() as {port:number}).port;
+  const flags=new Map<string,string>();const client=createChatRealtime({origin,browserOrigin:origin,ackMs:1000,allowDisposableLoopback:true,
+    readiness:{uiEnabled:true,handshakeReviewed:true},assertCurrent(){},flags:{getItem:k=>flags.get(k)??null,setItem:(k,v)=>{flags.set(k,v)},removeItem:k=>{flags.delete(k)}},
+    onMessage:(_id,m)=>{seen.push(m.text)},onHistoryNeeded(){refreshes++}});
+  try{assert.equal((await client.join(id)).kind,'joined');assert.equal((await client.send(id,randomUUID(),'Fixture')).kind,'sent');
+    assert.equal((await client.join(id)).kind,'joined');assert.equal((await client.send(id,randomUUID(),'Fixture')).kind,'sent');
+    assert.deepEqual(seen,[null]);assert.ok(refreshes>=2);
+  }finally{client.close();await io.close();if(http.listening)await new Promise<void>(resolve=>http.close(()=>resolve()))}
 });

@@ -30,16 +30,16 @@ export function createChatRealtime(input?: RealtimeProfile) {
   function stop() { socket?.removeAllListeners(); socket?.disconnect(); socket = undefined; joined = undefined; }
   function message(conversationId: string, raw: unknown) {
     current(); if (conversationId !== joined) throw Error('Wrong conversation');
-    const value = project('chat.history', [raw], { id: conversationId })[0], previous = seen.get(value.sequence);
+    const value = project('chat.history', [raw], { id: conversationId })[0], key = conversationId + ':' + value.sequence, previous = seen.get(key);
     if (previous !== undefined) {
       if (previous.senderId !== value.senderId || previous.createdAt !== value.createdAt) throw Error('Sequence conflict');
       // A retained tombstone is monotonic: a delayed original ACK/event cannot restore text.
       if (previous.text === null) return previous;
       if (value.text !== null) { if (previous.text !== value.text) throw Error('Sequence conflict'); return previous; }
-      seen.set(value.sequence,value); profile?.onMessage?.(conversationId,value); return value;
+      seen.set(key,value); profile?.onMessage?.(conversationId,value); return value;
     }
     const sequence = BigInt(value.sequence); if (last === undefined || sequence !== last + BigInt(1)) profile?.onHistoryNeeded?.();
-    last = last === undefined || sequence > last ? sequence : last; seen.set(value.sequence, value);
+    last = last === undefined || sequence > last ? sequence : last; seen.set(key, value);
     if (seen.size > 100) {
       const evict=[...seen].find(([,entry])=>entry.text !== null)?.[0];
       if(evict !== undefined) seen.delete(evict);
@@ -51,7 +51,7 @@ export function createChatRealtime(input?: RealtimeProfile) {
     async join(conversationId: string): Promise<RealtimeOutcome> {
       if (busy) return { kind: 'unavailable' }; busy = true;
       try {
-        current(); if (!uuid(conversationId)) throw Error('Invalid conversation'); stop(); seen.clear(); last = undefined;
+        current(); if (!uuid(conversationId)) throw Error('Invalid conversation'); stop(); last = undefined;
         socket = io(profile!.origin, { path: '/socket.io', transports: ['websocket'], withCredentials: true, autoConnect: false, reconnection: false, retries: 0, forceNew: true, timeout: profile!.ackMs });
         const owned = socket;
         owned.on('chat:message', (event: unknown) => { try { if (!exact(event, ['conversationId', 'message']) || event.conversationId !== joined) throw Error('Invalid event'); message(event.conversationId as string, event.message); } catch { stop(); } });
@@ -62,7 +62,10 @@ export function createChatRealtime(input?: RealtimeProfile) {
         });
         current(); const ack: unknown = await owned.timeout(profile!.ackMs).emitWithAck('chat:join', { conversationId });
         current(); if (!exact(ack, ['ok', 'data']) || ack.ok !== true || !exact(ack.data, ['conversationId']) || ack.data.conversationId !== conversationId || socket !== owned) throw Error('Unconfirmed join');
-        joined = conversationId; return { kind: 'joined' };
+        joined = conversationId;
+        owned.on('disconnect', () => { if (socket === owned) { joined = undefined; profile!.onHistoryNeeded?.(); } });
+        // A new admission/join never proves that old moderation events were seen.
+        profile!.onHistoryNeeded?.(); return { kind: 'joined' };
       } catch { stop(); return { kind: 'unavailable' }; } finally { busy = false; }
     },
     async send(conversationId: string, requestId: string, text: string): Promise<RealtimeOutcome> {

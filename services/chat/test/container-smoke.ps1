@@ -40,6 +40,8 @@ try {
     Get-Content -Raw "$PSScriptRoot/../migrations/001_chat.sql" | docker exec -i $db psql -U ci -d chat -v ON_ERROR_STOP=1 | Out-Null
     Get-Content -Raw "$PSScriptRoot/../migrations/002_read_and_moderation.sql" | docker exec -i $db psql -U ci -d chat -v ON_ERROR_STOP=1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
+    Get-Content -Raw "$PSScriptRoot/../migrations/003_redaction_handoff.sql" | docker exec -i $db psql -U ci -d chat -v ON_ERROR_STOP=1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
     Docker-Ok run -d --name $app --network $tag -p 127.0.0.1::3012 -e "DATABASE_URL=postgresql://ci:ci@${db}:5432/chat" $Image | Out-Null
     $script:url = 'http://' + (Docker-Ok port $app 3012/tcp).Trim()
     Wait-Ready

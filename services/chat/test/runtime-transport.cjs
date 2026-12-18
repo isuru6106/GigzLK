@@ -25,6 +25,7 @@ test(
       });
       await pool.query(readFileSync("migrations/001_chat.sql", "utf8"));
     await pool.query(readFileSync("migrations/002_read_and_moderation.sql", "utf8"));
+    await pool.query(readFileSync("migrations/003_redaction_handoff.sql", "utf8"));
       const probe = createServer();
       probe.listen(0, "127.0.0.1");
       await once(probe, "listening");

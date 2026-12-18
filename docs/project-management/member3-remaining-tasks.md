@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 14, 2026. Exact backend ownership:
+Updated December 18, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -31,6 +31,23 @@ denominator expansion is disclosed rather than treating nine foundations as nine
 completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
+
+## Step C worktree checkpoint - 18 December 2026
+
+Current review candidate: baseline `dea9b5b729cd2972f461ffcb99a7dbca0559476a`
+(merged #336/#337/#338/#339/#340), branch
+`feat/marketplace-filters-and-chat-realtime`. No commit/PR/delivery is claimed.
+[Step C implementation and exact owner decisions](../api/member3-step-c-chat-recovery-v1.md)
+extends P1-CHT-04 evidence with atomic reference-only redaction custody,
+default-denying retry handoff, per-recipient Redis invalidation and bounded
+full-history reconnect/gap recovery. The source below keeps its stable IDs and
+counts: no live/policy/deployment checkbox is newly completed. Live handshake,
+moderation grants, runtime relay attachment and gateway remain pending.
+Marketplace category/location/shift taxonomy/population and public/protected
+attachment remain Member 2/4 decisions; no Marketplace source/schema is changed.
+Current verification evidence is recorded in [progress](member3-progress.md).
+
+### Historical post-#332 audit
 
 [PR #332](https://github.com/isuru6106/GigzLK/pull/332) is merged at
 `85b3105787be89b19b416391fc7995ceb35510ff`, verified in fetched origin/main and

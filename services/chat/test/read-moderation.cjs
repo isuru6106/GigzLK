@@ -17,7 +17,7 @@ test('PostgreSQL participant receipts and retained moderation', async () => {
     url.searchParams.set('options','-c search_path='+schema);
     url.searchParams.set('application_name',schema);
     pool = new Pool({connectionString:url.toString()});
-    for(const file of ['001_chat.sql','002_read_and_moderation.sql'])
+    for(const file of ['001_chat.sql','002_read_and_moderation.sql','003_redaction_handoff.sql'])
       await pool.query(readFileSync('migrations/'+file,'utf8'));
     let actor='worker', allowed=true, moderation=false;
     const authority={async verify(){return {serviceId:'synthetic',accountId:actor}},
@@ -59,6 +59,33 @@ test('PostgreSQL participant receipts and retained moderation', async () => {
     await chat.softDelete(id,a.sequence,removal,'POLICY');
     await chat.softDelete(id,a.sequence,removal,'POLICY');
     await assert.rejects(chat.softDelete(id,b.sequence,removal,'POLICY'));
+    const {ChatRedactionHandoff}=require('../dist/redaction-handoff');
+    assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n,1);
+    await assert.rejects(new ChatRedactionHandoff(pool).runOnce());
+    const attempts=[];
+    const relay=new ChatRedactionHandoff(pool,{assertReady(){},async publish(ref){
+      attempts.push(ref);
+      assert.equal((await pool.query('SELECT count(*)::int n FROM chat_message_deletion WHERE conversation_id=$1 AND sequence=$2',[ref.conversationId,ref.sequence])).rows[0].n,1);
+      assert.equal(Object.keys(ref).sort().join(','),'conversationId,sequence');
+      throw Error('Synthetic disconnected publisher');
+    }});
+    await assert.rejects(relay.runOnce());
+    assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n,1);
+    let ready=true;
+    await assert.rejects(new ChatRedactionHandoff(pool,{assertReady(){if(!ready)throw Error('Revoked publisher')},async publish(){ready=false}}).runOnce());
+    assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n,1);
+    const success=new ChatRedactionHandoff(pool,{assertReady(){},async publish(ref){attempts.push(ref)}});
+    assert.deepEqual((await Promise.all([success.runOnce(),success.runOnce()])).sort(),[0,1]);
+    assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);
+    await assert.rejects(pool.query('DELETE FROM chat_redaction_handoff'));
+    await assert.rejects(pool.query('UPDATE chat_redaction_handoff SET published_at=NULL'));
+    // Rollback must remove moderation AND its queue row together.
+    const tx=await pool.connect();try{await tx.query('BEGIN');
+      await tx.query('INSERT INTO chat_message_deletion(conversation_id,sequence,service_id,actor_id,request_id,reason) VALUES($1,$2,$3,$4,$5,$6)',[id,b.sequence,'synthetic','worker',randomUUID(),'POLICY']);
+      assert.equal((await tx.query('SELECT count(*)::int n FROM chat_redaction_handoff')).rows[0].n,2);
+      await tx.query('ROLLBACK');
+    }finally{tx.release()}
+    assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff')).rows[0].n,1);
     assert.equal((await chat.history(id))[0].body,null);
     assert.equal((await chat.history(id))[0].deleted,true);
     assert.equal((await chat.send(id,key,'Retained content')).body,null);
@@ -86,4 +113,21 @@ test('HTTP admission identity cannot change before domain execution', async () =
       method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({assignmentId:'fixture'})});
     assert.equal(response.status,403);assert.equal(sql,0);
   }finally{await app.close()}
+});
+
+
+test('additive redaction migration backfills previously retained moderation without changing audit content',async()=>{
+  const url=new URL(process.env.CHAT_TEST_DATABASE_URL);assert.equal(url.pathname,'/gigzlk_chat');assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+  const admin=new Pool({connectionString:url.href}),schema='upgrade_'+randomUUID().replaceAll('-','');let pool;
+  try{await admin.query('CREATE SCHEMA '+schema);url.searchParams.set('options','-c search_path='+schema);pool=new Pool({connectionString:url.href});
+    for(const f of ['001_chat.sql','002_read_and_moderation.sql'])await pool.query(readFileSync('migrations/'+f,'utf8'));
+    const authority={async verify(){return {serviceId:'fixture',accountId:'worker'}},async requireConversation(_p,assignmentId){return {assignmentId,workerId:'worker',publisherId:'publisher'}},async requireModeration(){}};
+    const chat=new ChatService(pool,authority),id=await chat.open('upgrade-fixture'),message=await chat.send(id,randomUUID(),'Retained fixture');
+    await chat.softDelete(id,message.sequence,randomUUID(),'POLICY');
+    await pool.query(readFileSync('migrations/003_redaction_handoff.sql','utf8'));
+    const row=(await pool.query('SELECT conversation_id,sequence::text,published_at FROM chat_redaction_handoff')).rows[0];
+    assert.deepEqual(row,{conversation_id:id,sequence:message.sequence,published_at:null});
+    assert.equal((await new ChatService(pool,authority).history(id))[0].body,null);
+    assert.equal((await pool.query('SELECT body FROM chat_message')).rows[0].body,'Retained fixture');
+  }finally{if(pool)await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });

@@ -1,8 +1,48 @@
 # Member 3 progress and evidence record
 
-Updated December 14, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
+Updated December 18, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
+
+## Step C filters and Chat recovery - review candidate
+
+Baseline `dea9b5b729cd2972f461ffcb99a7dbca0559476a` includes merged #336.
+Worktree `.worktrees/marketplace-filters-and-chat-realtime`, branch
+`feat/marketplace-filters-and-chat-realtime`. Root dirty main, stashes and existing
+worktrees preserved. Nothing committed, pushed, opened as a PR, merged or deployed.
+
+[Contract, implementation and owner dependencies](../api/member3-step-c-chat-recovery-v1.md):
+Chat migration003 queues references atomically with retained tombstones and backfills
+older evidence. The internal default-denying relay preserves custody on failure,
+rechecks readiness after publication, and serializes competing batches. The existing
+gateway reuses per-recipient authorized history and its Redis reference event.
+Browser joins/rejoins/gaps request full bounded history through the existing BFF;
+shared tombstones reject stale plaintext and pending-send identities are preserved.
+No visual redesign, accepting Auth/socket adapter, automatic worker or policy grant.
+
+Marketplace code/schema is unchanged. Existing protected pay/sort/cursor paths and
+anonymous q/after/limit rejection remain; authoritative metadata and public/protected
+composition are blocked by Member 2/4 decisions. The checklist denominator and live
+acceptance status are unchanged; this is additional evidence for P1-CHT-04.
+
+Local executed results (18 December 2026): **205 BFF/client**, **13 UI-contract**,
+**29 admission UI**, **72 Marketplace PostgreSQL/HTTP**, **9 Marketplace runtime**,
+**10 Chat PostgreSQL/domain/schema** and **14 Socket.IO/runtime** tests passed.
+**12 Step C Chromium executions (desktop/mobile)** passed against an isolated
+production frontend server; browser successes use labelled intercepted responses,
+not live Auth. Frontend typecheck/lint/build and Chat build/typecheck/lint passed;
+Marketplace build passed. Documentation links, stable checklist IDs and diff
+whitespace checks passed. New PostgreSQL/Redis fixtures used loopback15493/16393.
+
+Initial harness initdb argument/root npm working-directory errors were corrected.
+An existing client assertion was updated from one to two required recovery signals
+(join plus first sequence); no denial/tombstone assertion was removed. Frontend
+BigInt target syntax and React lifecycle lint errors were fixed before the green
+reruns. Docker/container execution, live Auth/Contract/cookie admission, real gateway,
+real users/provider delivery and hosted CI were not run or accepted. Migration003
+is included in the container fixture script but Docker execution is not claimed.
+No commit/push/PR/merge/deploy occurred.
+
 
 ## Post-PR #332 merge reconciliation
 

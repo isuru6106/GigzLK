@@ -28,7 +28,7 @@ async function fixture(mode = 'success') {
 test('real Socket.IO client uses acknowledged canonical events, deduplicates delivery and treats notification as invalidation only', async () => {
   const f = await fixture();
   try { assert.equal((await f.client.join(id)).kind, 'joined'); assert.equal((await f.client.send(id, randomUUID(), 'Hello')).kind, 'sent');
-    await new Promise(resolve => setTimeout(resolve, 10)); assert.deepEqual(f.messages, ['Hello']); assert.equal(f.invalidations(), 1); assert.equal(f.gaps(), 1); assert.equal(f.flags.size, 0); assert.equal(f.sends(), 1);
+    await new Promise(resolve => setTimeout(resolve, 10)); assert.deepEqual(f.messages, ['Hello']); assert.equal(f.invalidations(), 1); assert.equal(f.gaps(), 2) /* join refresh plus first sequence */; assert.equal(f.flags.size, 0); assert.equal(f.sends(), 1);
   } finally { await f.close(); }
 });
 test('lost Socket.IO ACK persists pending lock across a new controller and changed request ID without retry', async () => {
