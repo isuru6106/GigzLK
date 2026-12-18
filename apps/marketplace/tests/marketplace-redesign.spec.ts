@@ -345,7 +345,7 @@ test("auth unavailable routes never collect credentials or send false confirmati
         data: { email: "fixture@example.test", password: "fixture" },
       })
     ).status(),
-  ).toBe(404);
+  ).toBe(503); // #340 mounts the strict handler; normal authority still denies.
 });
 
 test("server content and navigation survive no JavaScript; 200 percent equivalent reflow stays usable", async ({

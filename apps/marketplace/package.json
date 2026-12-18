@@ -13,7 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0 && node scripts/lint-upstreams.mjs",
     "test": "npm run test:bff && npm run test:admission-ui && npm run test:ui-contracts && playwright test",
-    "test:ui-contracts": "node --test tests/unit/discovery.test.mjs tests/unit/public-site.test.mjs",
+    "test:ui-contracts": "node --test tests/unit/discovery.test.mjs tests/unit/public-site.test.mjs tests/unit/step-c.test.mjs",
     "test:admission-ui": "tsc -p tsconfig.admission-tests.json && node scripts/run-admission-tests.mjs",
     "test:bff": "node --conditions=react-server --test --test-concurrency=1 server/auth/*.test.ts server/jobs/*.test.ts server/upstreams/*.test.ts",
     "test:listings": "node scripts/run-listing-cancellation-tests.mjs",

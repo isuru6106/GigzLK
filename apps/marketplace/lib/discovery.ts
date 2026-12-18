@@ -2,6 +2,14 @@
 export type DiscoveryQuery = { q?: string; after?: string; limit: number };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 export function parseDiscovery(params: URLSearchParams): DiscoveryQuery {
+  if (["category", "location", "shiftType"].some((key) => params.has(key)))
+    throw Error(
+      "Category, location and shift filters are not supported yet. No search was sent.",
+    );
+  if (["minPay", "maxPay", "sort"].some((key) => params.has(key)))
+    throw Error(
+      "Pay and sort filters require protected search in the service workspace. No anonymous search was sent.",
+    );
   for (const key of params.keys())
     if (
       !["q", "after", "limit"].includes(key) ||
@@ -13,8 +21,9 @@ export function parseDiscovery(params: URLSearchParams): DiscoveryQuery {
   const raw = params.get("limit") ?? "20";
   if (
     q.length > 120 ||
+    !q.isWellFormed() ||
     q.includes("\0") ||
-    (after && !uuid.test(after)) ||
+    (params.has("after") && !uuid.test(after!)) ||
     !/^[1-9][0-9]{0,2}$/.test(raw) ||
     Number(raw) > 100
   )

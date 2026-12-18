@@ -56,7 +56,7 @@ export function ListingCard({ job }: { job: JobView }) {
     </article>
   );
 }
-function ReadState({ kind }: { kind: string }) {
+function ReadState({ kind, detail }: { kind: string; detail?: string }) {
   return (
     <div className="read-state" role="status">
       <AlertCircle size={25} />
@@ -70,13 +70,14 @@ function ReadState({ kind }: { kind: string }) {
               : "Current listings unavailable"}
       </h3>
       <p>
-        {kind === "unauthorized"
-          ? "An authorized session is required. Existing recovery restrictions still apply."
-          : kind === "forbidden"
-            ? "Your current permissions do not allow this read. Signing in again is not a substitute for permission."
-            : kind === "invalid"
-              ? "Use a keyword of up to 120 characters and a valid result cursor."
-              : "Service unavailable. No sample data has been substituted."}
+        {detail ??
+          (kind === "unauthorized"
+            ? "An authorized session is required. Existing recovery restrictions still apply."
+            : kind === "forbidden"
+              ? "Your current permissions do not allow this read. Signing in again is not a substitute for permission."
+              : kind === "invalid"
+                ? "Use a keyword of up to 120 characters and a valid result cursor."
+                : "Service unavailable. No sample data has been substituted.")}
       </p>
       {kind === "unauthorized" && (
         <Link
@@ -100,6 +101,7 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
     [result, setResult] = useState<BrowserResult<Outputs["jobs.list"]>>(),
     [loading, setLoading] = useState(true),
     [drawer, setDrawer] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const load = useCallback(async (input: DiscoveryQuery) => {
@@ -131,12 +133,14 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
           : parseDiscovery(new URLSearchParams(search));
         setQuery(input);
         setDraft(input.q ?? "");
+        setProblem(undefined);
         void load(input);
-      } catch {
+      } catch (error) {
         abort.current?.abort();
         serial.current++;
         setLoading(false);
         setResult({ kind: "invalid" });
+        setProblem(error instanceof Error ? error.message : "Invalid search");
       }
     }
     restore();
@@ -220,9 +224,16 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
                 </button>
               </div>
               <p>
-                Search by keyword. Location, category, pay and sort filters are
-                not available in the current browser API.
+                Public search supports keyword and cursor pagination only.
+                Category, location and shift filters are not supported yet.
               </p>
+              <Link
+                prefetch={false}
+                href="/services#protected-search"
+                className="text-link"
+              >
+                Protected budget and sort search
+              </Link>
               <label htmlFor="page-size">Results per page</label>
               <select
                 id="page-size"
@@ -265,7 +276,7 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
                   </button>
                 </div>
               )}
-              <Results result={result} loading={loading} />
+              <Results result={result} loading={loading} detail={problem} />
               <div className="pagination">
                 {query.after && (
                   <button
@@ -284,15 +295,17 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
                     Next page <ArrowRight size={16} />
                   </button>
                 )}
-                {result && result.kind !== "success" && (
-                  <button
-                    className="market-button secondary"
-                    onClick={() => void load(query)}
-                    disabled={loading}
-                  >
-                    Retry safe read
-                  </button>
-                )}
+                {result &&
+                  result.kind !== "success" &&
+                  result.kind !== "invalid" && (
+                    <button
+                      className="market-button secondary"
+                      onClick={() => void load(query)}
+                      disabled={loading}
+                    >
+                      Retry safe read
+                    </button>
+                  )}
               </div>
             </div>
           </div>
@@ -317,9 +330,11 @@ export function Discovery({ featured = false }: { featured?: boolean }) {
 function Results({
   result,
   loading,
+  detail,
 }: {
   result?: BrowserResult<Outputs["jobs.list"]>;
   loading: boolean;
+  detail?: string;
 }) {
   if (loading)
     return (
@@ -341,7 +356,8 @@ function Results({
       </div>
     );
   if (!result) return null;
-  if (result.kind !== "success") return <ReadState kind={result.kind} />;
+  if (result.kind !== "success")
+    return <ReadState kind={result.kind} detail={detail} />;
   return result.value.items.length ? (
     <div className="listing-grid">
       {result.value.items.map((job) => (

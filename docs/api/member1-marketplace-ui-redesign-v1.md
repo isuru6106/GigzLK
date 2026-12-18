@@ -3,6 +3,12 @@
 18 December 2026. Baseline `374188ba83ef1cc4e57676bbc9cfb5bf10cab65e` (#335).
 Branch: `feat/gigzlk-marketplace-ui-redesign`. Review candidate, not deployment.
 
+> Step C update: rebased onto `512a6ad` (#337–#340). Current contracts, full route
+> inventory, search composition limitation, Chat tombstones and fresh verification
+> are in [the Step C report](member1-step-c-preparation-v1.md). The implementation
+> narrative below is the historical pre-rebase snapshot; its missing-contract
+> statements are superseded by that report. No activation is implied.
+
 ## Contract and workspace review
 
 Read all 675 lines of `docs/FRONTEND_API_GUIDE.md` before editing Marketplace.

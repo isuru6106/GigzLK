@@ -1,5 +1,22 @@
 # Member 1 delivery checklist
 
+## Step C preparation — 18 December 2026
+
+- [x] Rebased existing Draft PR #336 on verified main `512a6ad` including #337–#340,
+  preserving root edits, stashes and all other worktrees.
+- [x] Audited every Marketplace page and BFF handler against updated guide/code;
+  public q/after/limit and protected budget/six-sort contracts remain separate.
+- [x] Explicit unsupported-filter errors, cursor/stale-response safeguards and
+  accessible Chat tombstones with page-scoped non-resurrection cache.
+- [ ] Accepting protected/public coexistence, Auth continuity/CSRF/payload/custody,
+  reset delivery and Socket.IO/full-window redaction invalidation remain gated.
+- [ ] Production/backend acceptance, Admin redesign and deployment remain pending.
+
+Current [route audit, evidence and owner blockers](../api/member1-step-c-preparation-v1.md)
+supersede historical contract-gap statements below. Checkmarks mean local
+implementation/verification only, not live integration or deployment.
+
+
 ## Blue Marketplace redesign candidate — 18 December 2026
 
 Branch `feat/gigzlk-marketplace-ui-redesign`, baseline `374188b` (#335).

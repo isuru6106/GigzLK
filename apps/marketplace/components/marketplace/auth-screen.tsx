@@ -59,8 +59,8 @@ export function AuthScreen({
             {login
               ? "Browser session delivery and recovery require reviewed custody. This preview cannot create or access an account."
               : kind === "register"
-                ? "The native registration service has no reviewed browser mapping. We are not collecting credentials until that boundary is ready."
-                : "There is no documented, enabled browser password-reset endpoint. Please do not share your password or verification token."}
+                ? "A strict BFF registration contract exists, but pre-auth continuity, CSRF and payload authority remain unavailable. No credentials are collected here."
+                : "Password-reset BFF contracts exist but accepting custody and email delivery remain unavailable. Please do not share your password or verification token."}
           </p>
         </div>
         <p>No credentials are collected or stored on this screen.</p>
