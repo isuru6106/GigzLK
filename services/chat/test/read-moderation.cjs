@@ -60,6 +60,7 @@ test('PostgreSQL participant receipts and retained moderation', async () => {
     await chat.softDelete(id,a.sequence,removal,'POLICY');
     await assert.rejects(chat.softDelete(id,b.sequence,removal,'POLICY'));
     assert.equal((await chat.history(id))[0].body,null);
+    assert.equal((await chat.history(id))[0].deleted,true);
     assert.equal((await chat.send(id,key,'Retained content')).body,null);
     assert.equal((await pool.query('SELECT body FROM chat_message WHERE conversation_id=$1 AND sequence=$2',[id,a.sequence])).rows[0].body,'Retained content');
     await assert.rejects(pool.query('UPDATE chat_message SET body=$1 WHERE conversation_id=$2',['changed',id]));

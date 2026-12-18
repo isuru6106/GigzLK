@@ -7,7 +7,7 @@ import { createChatRealtime, type RealtimeProfile } from '../../lib/realtime/cha
 const id = randomUUID(), sender = 'owner-opaque-account';
 async function fixture(mode = 'success') {
   const http = createServer(), io = new Server(http, { transports: ['websocket'] });
-  let sends = 0, connections = 0, valid = true; const flags = new Map<string, string>(), messages: string[] = []; let invalidations = 0, gaps = 0;
+  let sends = 0, connections = 0, valid = true; const flags = new Map<string, string>(), messages: (string | null)[] = []; let invalidations = 0, gaps = 0;
   io.on('connection', socket => {
     connections++;
     socket.on('chat:join', (input, ack) => { assert.deepEqual(input, { conversationId: id }); ack(mode === 'denied' ? { ok: false, code: 'SOCKET_ACCESS_DENIED' } : { ok: true, data: input }); });

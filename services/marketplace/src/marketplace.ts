@@ -44,6 +44,10 @@ export type JobSearchFilters = Readonly<{
   q?: string;
   minBudgetMinor?: number;
   maxBudgetMinor?: number;
+  category?: string;
+  location?: string;
+  shiftType?: string;
+  sort?: 'id_asc' | 'id_desc' | 'pay_asc' | 'pay_desc' | 'newest' | 'oldest';
 }>;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -122,7 +126,7 @@ export class JobPublication {
       throw new BadRequestException('Invalid pagination');
     }
     if (!filters || typeof filters !== 'object' || Array.isArray(filters) ||
-        Object.keys(filters).some(key => !['q', 'minBudgetMinor', 'maxBudgetMinor'].includes(key))) {
+        Object.keys(filters).some(key => !['q', 'minBudgetMinor', 'maxBudgetMinor', 'category', 'location', 'shiftType', 'sort'].includes(key))) {
       throw new BadRequestException('Invalid job filters');
     }
     const q = filters.q === undefined ? undefined : requiredText(filters.q, 120, 'search query');
@@ -135,15 +139,30 @@ export class JobPublication {
     if (minBudgetMinor !== undefined && maxBudgetMinor !== undefined && minBudgetMinor > maxBudgetMinor) {
       throw new BadRequestException('Invalid budget range');
     }
+    if(filters.sort !== undefined && typeof filters.sort !== 'string') throw new BadRequestException('Invalid job sort');
+    const sort=filters.sort ?? 'id_asc';
+    const sorts={id_asc:['id','ASC','>'],id_desc:['id','DESC','<'],pay_asc:['budget_minor','ASC','>'],
+      pay_desc:['budget_minor','DESC','<'],newest:['published_at','DESC','<'],oldest:['published_at','ASC','>']} as const;
+    if(!Object.hasOwn(sorts,sort)) throw new BadRequestException('Invalid job sort');
+    for(const key of ['category','location','shiftType'] as const){
+      if(filters[key] !== undefined) requiredText(filters[key],120,key);
+    }
+    // The current schema has no authoritative taxonomy/location/shift fields. Never
+    // silently ignore a selected filter or infer it from free-text descriptions.
+    if(['category','location','shiftType'].some(key=>filters[key as keyof JobSearchFilters] !== undefined))
+      throw new ServiceUnavailableException({code:'JOB_FILTER_NOT_AVAILABLE',message:'Requested metadata filter is pending'});
+    const [column,direction,comparison]=sorts[sort];
+    const cursor=column==='id' ? `id ${comparison} $1::uuid` :
+      `(${column},id) ${comparison} (SELECT ${column},id FROM marketplace_job WHERE id=$1::uuid AND state='OPEN')`;
     // An explicit escape character makes %, _ and ! literal user input.
     const pattern = q === undefined ? null : '%' + q.replace(/[!%_]/g, '!$&') + '%';
     const result = await this.pool.query<PublishedJob>(
       `SELECT ${jobColumns} FROM marketplace_job
-       WHERE state = 'OPEN' AND ($1::uuid IS NULL OR id > $1::uuid)
+       WHERE state = 'OPEN' AND ($1::uuid IS NULL OR ${cursor})
          AND ($3::text IS NULL OR title ILIKE $3 ESCAPE '!' OR description ILIKE $3 ESCAPE '!')
          AND ($4::integer IS NULL OR budget_minor >= $4)
          AND ($5::integer IS NULL OR budget_minor <= $5)
-       ORDER BY id LIMIT $2`,
+       ORDER BY ${column} ${direction}${column==='id'?'':`, id ${direction}`} LIMIT $2`,
       [after ?? null, limit + 1, pattern, minBudgetMinor ?? null, maxBudgetMinor ?? null],
     );
     const items = result.rows.slice(0, limit);

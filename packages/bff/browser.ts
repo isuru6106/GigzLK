@@ -5,6 +5,11 @@ export type BrowserResult<T> = Readonly<{ kind: 'success'; value: T }> | Readonl
 function browserRoute(operation: Operation, input: Inputs[Operation]) {
   if (isOwnerAction(operation)) return actionBrowserPath(operation, input as OwnerActionInputs[keyof OwnerActionInputs]);
   const spec = requestSpec(operation, input as Inputs[typeof operation]);
+  if(operation === 'jobs.list') {
+    const params=new URLSearchParams();
+    for(const [key,value] of Object.entries(input)) if(value !== undefined) params.set(key,String(value));
+    return '/api/v1/jobs'+(params.size?'?'+params:'');
+  }
   return spec.path.replace('/internal/v1/marketplace', '/api/v1').replace('/internal/v1/contracts', '/api/v1/contracts').replace('/internal/v1/chat', '/api/v1/chat').replace('/internal/v1/operations', '/api/v1/operations');
 }
 // No retry, redirects, stale/demo fallback, credential storage or implicit login.
@@ -52,7 +57,13 @@ export function createBrowserServices(fetcher: typeof fetch = fetch, timeoutMs =
         controller.signal.throwIfAborted();
         if (response.status !== 200 || response.redirected) return { kind: mutation ? 'pending' : response.status === 401 ? 'unauthorized' : response.status === 403 ? 'forbidden' : response.status === 400 ? 'invalid' : 'unavailable' };
         let wire = await readJson(response, 131072);
-        const messageWire = (v: unknown) => { const m = v as Record<string, unknown>; return { sequence: m.sequence, sender_id: m.senderId, body: m.text, created_at: m.createdAt }; };
+        const messageWire = (v: unknown) => {
+          if (!v || typeof v !== 'object' || Array.isArray(v)) throw Error('Invalid Chat projection');
+          const m = v as Record<string, unknown>;
+          if (Object.keys(m).some(k => !['sequence','senderId','text','createdAt','deleted'].includes(k))) throw Error('Invalid Chat projection');
+          return { sequence: m.sequence, sender_id: m.senderId, body: m.text, created_at: m.createdAt,
+            ...(Object.hasOwn(m,'deleted') ? {deleted:m.deleted} : {}) };
+        };
         if (operation === 'chat.history') { if (!Array.isArray(wire)) throw Error(); wire = wire.map(messageWire); }
         else if (operation === 'chat.send') wire = messageWire(wire);
         const value = isOwnerAction(operation) ? actionBrowserProject(wire) as Outputs[O] : isDomain(operation) ? domainBrowserProject(operation, wire, snapshot as DomainInputs[keyof DomainInputs]) as Outputs[O] : project(operation, wire, snapshot);

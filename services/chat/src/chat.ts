@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
+import { parseNativeChatMessage, validChatText } from "./message-contract";
 
 export interface ChatPrincipal {
   serviceId: string;
@@ -58,6 +59,10 @@ export interface Message {
   body: string | null;
   created_at: Date;
   deleted?: true;
+}
+function canonicalMessage(message: Message): Message {
+  const wire=parseNativeChatMessage({...message,created_at:message.created_at.toISOString()});
+  return {...wire,created_at:message.created_at};
 }
 
 @Injectable()
@@ -151,12 +156,7 @@ export class ChatService {
   async send(id: string, requestId: string, body: string): Promise<Message> {
     identifier(id);
     identifier(requestId);
-    if (
-      typeof body !== "string" ||
-      !body.trim() ||
-      [...body].length > 4000 ||
-      body.includes("\u0000")
-    )
+    if (!validChatText(body))
       throw new Error("Invalid message");
     const principal = Object.freeze({ ...await this.authority.verify() });
     const assignmentId = await this.conversation(id, principal);
@@ -199,7 +199,7 @@ export class ChatService {
       [id,message.sequence],
     );
     await this.authorize(principal, assignmentId);
-    return deletion.rowCount ? { ...message, body: null, deleted: true } : message;
+    return canonicalMessage(deletion.rowCount ? { ...message, body: null, deleted: true } : message);
   }
   async history(id: string, after = "0"): Promise<readonly Message[]> {
     identifier(id);
@@ -215,7 +215,7 @@ export class ChatService {
       [id, after],
     );
     await this.authorize(principal, assignmentId);
-    return Object.freeze(result.rows);
+    return Object.freeze(result.rows.map(canonicalMessage));
   }
 
   /** Records only this authenticated participant's watermark, not comprehension. */

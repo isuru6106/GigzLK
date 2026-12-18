@@ -8,7 +8,7 @@ import {
   MarketplaceAccessVerifier, type MarketplaceAccessKeys, type MarketplaceWriteAuthority,
 } from './marketplace-access';
 import { MarketplaceModule } from './marketplace.module';
-import { ApplicationManagement, ApplicationSubmission, JobPublication } from './marketplace';
+import { ApplicationManagement, ApplicationSubmission, JobPublication, type JobSearchFilters } from './marketplace';
 
 import { Offers } from './offers';
 import { JobDrafts } from './job-drafts';
@@ -49,10 +49,11 @@ class MarketplaceWriteController {
   @Header('Cache-Control', 'no-store')
   async list(@Req() request: IncomingMessage, @Query() query: Record<string, unknown>) {
     const principal = await this.access.verifyAuthorization(request.headersDistinct.authorization ?? []);
-    if (Object.keys(query).some(key => !['limit', 'after', 'q', 'minBudgetMinor', 'maxBudgetMinor'].includes(key)) ||
+    if (Object.keys(query).some(key => !['limit', 'after', 'q', 'minBudgetMinor', 'maxBudgetMinor', 'category', 'location', 'shiftType', 'sort'].includes(key)) ||
         (query.limit !== undefined && (typeof query.limit !== 'string' || !/^[1-9][0-9]{0,2}$/.test(query.limit))) ||
         (query.after !== undefined && typeof query.after !== 'string') ||
-        (query.q !== undefined && typeof query.q !== 'string')) {
+        (query.q !== undefined && typeof query.q !== 'string') ||
+        ['category','location','shiftType','sort'].some(key=>query[key] !== undefined && typeof query[key] !== 'string')) {
       throw new BadRequestException('Invalid pagination');
     }
     return this.jobs.list(principal, query.limit === undefined ? 20 : Number(query.limit),
@@ -60,6 +61,10 @@ class MarketplaceWriteController {
         q: query.q as string | undefined,
         minBudgetMinor: budgetFilter(query.minBudgetMinor),
         maxBudgetMinor: budgetFilter(query.maxBudgetMinor),
+        ...(query.category === undefined ? {} : {category:query.category as string}),
+        ...(query.location === undefined ? {} : {location:query.location as string}),
+        ...(query.shiftType === undefined ? {} : {shiftType:query.shiftType as string}),
+        ...(query.sort === undefined ? {} : {sort:query.sort as JobSearchFilters['sort']}),
       });
   }
 

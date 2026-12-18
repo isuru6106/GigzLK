@@ -2,6 +2,7 @@ import { requestSpec, strictJson, WireError, type Inputs, type Operation } from 
 import type { Budget, InternalClients, ServiceCredentials } from './internal-http.ts';
 import { domainRoute } from './owner-contracts.ts';
 import { actionRoute } from './owner-actions.ts';
+import { parseJobQuery } from './job-filters.ts';
 export type ClientContext = Readonly<{ contextId: string; audience: 'MARKETPLACE' | 'ADMIN' }>;
 export interface MutationIntent {
   assertCurrent(): void;
@@ -42,9 +43,8 @@ function route(method: string, path: string[], query: URLSearchParams, payload: 
   if (query.size && !(method === 'GET' && (joined === 'jobs' || root === 'chat' && path[3] === 'messages'))) throw new WireError(400);
   const withId = () => { if (Object.hasOwn(payload, 'id')) throw new WireError(400); return { ...payload, id }; };
   if (method === 'GET' && joined === 'jobs') {
-    const input: Inputs['jobs.list'] = {}; const seen = new Set<string>();
-    for (const [key, value] of query) { if (seen.has(key) || !['q', 'after', 'limit'].includes(key)) throw new WireError(400); seen.add(key); if (key === 'limit') { if (!/^[1-9][0-9]{0,2}$/.test(value)) throw new WireError(400); input.limit = Number(value); } else input[key as 'q' | 'after'] = value; }
-    return { operation: 'jobs.list', input };
+    try { return { operation: 'jobs.list', input: parseJobQuery(query) }; }
+    catch { throw new WireError(400); }
   }
   if (root === 'jobs' && path.length === 2 && method === 'GET') return { operation: 'jobs.read', input: { id } };
   if (joined === 'jobs' && method === 'POST') return { operation: 'jobs.publish', input: payload as Inputs['jobs.publish'] };

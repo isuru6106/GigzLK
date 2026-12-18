@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseNativeChatMessage, validChatText } from "./message-contract";
 
 // Versioned transport proposal; installing schemas grants no business authority.
 export const JoinSchema = z.strictObject({ conversationId: z.uuid() });
@@ -7,10 +8,7 @@ export const SendSchema = JoinSchema.extend({
   text: z
     .string()
     .refine(
-      (value) =>
-        value.trim().length > 0 &&
-        [...value].length <= 4000 &&
-        !value.includes("\0"),
+      validChatText,
     ),
 });
 export const NotificationPushSchema = z.strictObject({
@@ -40,7 +38,10 @@ export const MessageSchema = z.strictObject({
   body: SendSchema.shape.text.nullable(),
   deleted: z.literal(true).optional(),
   created_at: z.iso.datetime({ offset: true }),
-});
+}).superRefine((value, context) => {
+  try { parseNativeChatMessage(value); }
+  catch { context.addIssue({code:"custom",message:"Invalid canonical Chat message"}); }
+}).transform(parseNativeChatMessage);
 export const MessageEventSchema = JoinSchema.extend({ message: MessageSchema });
 export type JoinRequest = z.infer<typeof JoinSchema>;
 export type SendRequest = z.infer<typeof SendSchema>;
