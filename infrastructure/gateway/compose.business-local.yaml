@@ -1,0 +1,11 @@
+name: gigzlk-business-gateway-local
+services:
+  business-gateway:
+    profiles: [business-gateway-local]
+    image: nginx:1.29-alpine
+    ports:
+      - "127.0.0.1:18081:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./nginx.business-local.conf:/etc/nginx/nginx.conf:ro
