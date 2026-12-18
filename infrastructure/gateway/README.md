@@ -249,3 +249,12 @@ Host SMTP is127.0.0.1:11025, UI127.0.0.1:18025; container addresses are mailpit:
 It starts no application worker. Keep email delivery disabled. See the current
 [integration record](../../docs/api/member4-gateway-auth-local-stack-v1.md) for
 SMTP compatibility and remaining protected-search/custody blockers.
+
+## Local WebSocket infrastructure readiness
+
+The optional gateway now forwards only reviewed-shape WebSocket Upgrade requests
+on `/socket.io[/]` to host Chat3015, with exact local Origin and cookie forwarding.
+Ordinary connections/polling and untrusted identity headers are not accepted.
+Chat's server admission still denies by default. See
+[restricted roles and socket readiness](../../docs/deployment/member4-socket-db-readiness-v1.md)
+for protocol limits, the3015/3012 split, operator-run SQL and isolated tests.

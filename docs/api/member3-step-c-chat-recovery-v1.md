@@ -34,12 +34,12 @@ DTOs, bounded validation and public/private projections as explicitly agreed.
 Add parameterized predicates/indexes after those semantics are reviewed. No UUID,
 enum vocabulary, null meaning, or backfill value is invented in this change.
 
-**Separate composition blocker (Members 2/4):** `/api/v1/jobs` is intercepted by
-the optional public adapter whenever configured. Anonymous list still accepts
-only `q`, `after`, `limit`; rich selectors return 400 with no protected fallback.
-Protected rich search requires an agreed attachment/route decision, not a browser
-flag or automatic promotion of anonymous traffic. Normal business composition
-remains denying. Existing protected BFF/native tests are isolated composition.
+**Current composition (merged #342):** GET `/api/v1/jobs` with an explicit `sort`
+selects the authenticated BFF path; protected selectors without `sort` deny400.
+Anonymous reads accept only `q`, `after`, `limit`. Protected denial/unavailability
+never retries anonymously. This selector dispatch is implemented, but accepting
+session/CSRF/payload/custody and disclosure composition remains blocked. Native
+unsupported metadata filters still deny; query selection is not authority.
 
 ## Durable moderation-to-socket handoff
 
