@@ -1,3 +1,19 @@
-import { StatusMessage } from '../../components/ui';
-import { AuthAdmissionUnavailable } from '../../components/auth-admission';
-export default function Login() { return <div className="stack"><div className="page-head"><p className="eyebrow">Account access</p><h1>Sign-in is not connected yet.</h1></div><StatusMessage title="Live authentication unavailable"><p>Browser session delivery and recovery contracts are still under review. This preview cannot create or access an account.</p></StatusMessage><p>Registration and email verification will be connected through the reviewed BFF mapping. No credentials are collected in this preview.</p><AuthAdmissionUnavailable /></div>; }
+﻿import type { Metadata } from "next";
+import { AuthScreen } from "../../components/marketplace/auth-screen";
+export const metadata: Metadata = {
+  title: "Sign In",
+  robots: { index: false, follow: false },
+};
+export default async function Login({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string | string[] }>;
+}) {
+  const input = await searchParams;
+  return (
+    <AuthScreen
+      kind="login"
+      returnTo={typeof input.returnTo === "string" ? input.returnTo : undefined}
+    />
+  );
+}

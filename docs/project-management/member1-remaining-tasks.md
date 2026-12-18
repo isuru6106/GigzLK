@@ -1,5 +1,23 @@
 ﻿# Member 1 remaining work
 
+## Blue UI review milestone — 18 December 2026
+
+The blue Marketplace redesign is implemented locally on
+`feat/gigzlk-marketplace-ui-redesign` from main `374188b`; review/merge and actual
+deployment remain pending. Landing, browse, detail/apply and unavailable Auth
+layouts are complete for the documented browser surface. This supersedes the
+earlier visual direction, without claiming accepting backend integration.
+
+Remaining: live Auth/custody and gateway review; browser registration/reset/
+verification contracts; richer filters/listing fields; inbox/PayHere/reviews/ML
+BFF mappings; current role navigation and accepted Socket.IO/redaction boundary.
+Admin redesign and production approval remain separate. No frontend can close
+these gaps by exposing service credentials or bypassing default-deny gates.
+See [matrix](../api/member1-marketplace-redesign-matrix.md) and
+[implementation/evidence](../api/member1-marketplace-ui-redesign-v1.md).
+
+## Prior merged tracker snapshot
+
 Updated: 13 December 2026 (Asia/Colombo). Reviewed `origin/main` at `daf00ec`,
 including merged #324/#325 consumer wiring, #326 PayHere and #327 Auth typing fix,
 as well as PR #307 merge `cd2a06c` and contract correction `4dc4453`.
