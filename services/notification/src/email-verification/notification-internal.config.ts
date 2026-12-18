@@ -2,6 +2,7 @@ import type { VerificationUrlPolicy } from './verification-request';
 
 export interface NotificationInternalConfig {
   urlPolicy: VerificationUrlPolicy;
+  resetUrlPolicy?: VerificationUrlPolicy;
   encryptionKeyId: string;
   encryptionKey: Buffer;
   fingerprintKeyId: string;
@@ -52,7 +53,31 @@ export function readNotificationInternalConfig(
     throw new Error('Notification encryption and fingerprint keys must differ');
   }
 
+  const resetOrigin = env.NOTIFICATION_RESET_ORIGIN,
+    resetPath = env.NOTIFICATION_RESET_PATH;
+  let resetUrlPolicy: VerificationUrlPolicy | undefined;
+  if (resetOrigin !== undefined || resetPath !== undefined) {
+    try {
+      if (!resetOrigin || !resetPath) throw Error();
+      const url = new URL(resetOrigin);
+      if (
+        url.protocol !== 'https:' ||
+        url.origin !== resetOrigin ||
+        url.username ||
+        url.password ||
+        !resetPath.startsWith('/') ||
+        resetPath.startsWith('//') ||
+        /[\s\\?#]/.test(resetPath) ||
+        new URL(resetPath, resetOrigin).pathname !== resetPath
+      )
+        throw Error();
+      resetUrlPolicy = { origin: resetOrigin, pathname: resetPath };
+    } catch {
+      throw Error('Invalid notification reset URL configuration');
+    }
+  }
   return {
+    ...(resetUrlPolicy ? { resetUrlPolicy } : {}),
     urlPolicy: { origin, pathname },
     encryptionKeyId,
     encryptionKey,

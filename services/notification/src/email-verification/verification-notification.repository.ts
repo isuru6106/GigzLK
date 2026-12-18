@@ -1,4 +1,6 @@
+import { validatePasswordResetRequest } from './password-reset-request';
 import { randomUUID } from 'node:crypto';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
 import { VerificationPayloadCrypto } from './verification-payload.crypto';
@@ -27,14 +29,31 @@ export class VerificationNotificationRepository {
     private readonly encryption: VerificationPayloadCrypto,
     private readonly fingerprints: VerificationRequestFingerprint,
     private readonly urlPolicy: VerificationUrlPolicy,
+    private readonly resetUrlPolicy?: VerificationUrlPolicy,
   ) {}
 
-  async accept(callerId: string, input: unknown, idempotencyKey: unknown) {
-    const request = validateVerificationRequest(
-      input,
-      idempotencyKey,
-      this.urlPolicy,
-    );
+  acceptReset(callerId: string, input: unknown, idempotencyKey: unknown) {
+    if (!this.resetUrlPolicy)
+      throw new ServiceUnavailableException(
+        'Reset delivery policy unavailable',
+      );
+    return this.accept(callerId, input, idempotencyKey, 'password-reset-v1');
+  }
+  async accept(
+    callerId: string,
+    input: unknown,
+    idempotencyKey: unknown,
+    purpose:
+      'email-verification-v1' | 'password-reset-v1' = 'email-verification-v1',
+  ) {
+    const request =
+      purpose === 'password-reset-v1'
+        ? validatePasswordResetRequest(
+            input,
+            idempotencyKey,
+            this.resetUrlPolicy,
+          )
+        : validateVerificationRequest(input, idempotencyKey, this.urlPolicy);
 
     // Also validates the caller before querying storage.
     const fingerprint = this.fingerprints.calculate(callerId, request);
@@ -82,7 +101,9 @@ export class VerificationNotificationRepository {
             const encrypted = this.encryption.encrypt(
               JSON.stringify({
                 recipientEmail: request.recipientEmail,
-                verificationUrl: request.verificationUrl,
+                ...(request.templateId === 'password-reset-v1'
+                  ? { resetUrl: request.resetUrl }
+                  : { verificationUrl: request.verificationUrl }),
               }),
               { notificationId, callerId },
             );

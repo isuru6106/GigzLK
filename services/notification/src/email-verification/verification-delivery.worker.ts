@@ -32,7 +32,7 @@ export class VerificationDeliveryWorker {
     let payload:
       | {
           recipientEmail: string;
-          verificationUrl: string;
+          link: string;
         }
       | undefined;
 
@@ -53,15 +53,23 @@ export class VerificationDeliveryWorker {
         decoded === null ||
         !('recipientEmail' in decoded) ||
         typeof decoded.recipientEmail !== 'string' ||
-        !('verificationUrl' in decoded) ||
-        typeof decoded.verificationUrl !== 'string'
+        !['email-verification-v1', 'password-reset-v1'].includes(
+          notification.templateId,
+        ) ||
+        Object.keys(decoded).length !== 2 ||
+        typeof (notification.templateId === 'password-reset-v1'
+          ? (decoded as Record<string, unknown>).resetUrl
+          : (decoded as Record<string, unknown>).verificationUrl) !== 'string'
       ) {
         throw new Error('Invalid stored verification payload');
       }
 
       payload = {
         recipientEmail: decoded.recipientEmail,
-        verificationUrl: decoded.verificationUrl,
+        link:
+          notification.templateId === 'password-reset-v1'
+            ? (decoded as Record<string, string>).resetUrl
+            : (decoded as Record<string, string>).verificationUrl,
       };
     } catch {
       // No provider call occurred. Retry within the existing attempt limit.
@@ -104,7 +112,12 @@ export class VerificationDeliveryWorker {
         result = await this.delivery.send({
           notificationId: notification.id,
           recipientEmail: payload.recipientEmail,
-          verificationUrl: payload.verificationUrl,
+          ...(notification.templateId === 'password-reset-v1'
+            ? {
+                templateId: 'password-reset-v1' as const,
+                resetUrl: payload.link,
+              }
+            : { verificationUrl: payload.link }),
           expiresAt: notification.expiresAt,
         });
       } catch {

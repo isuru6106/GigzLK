@@ -131,3 +131,10 @@ test('additive redaction migration backfills previously retained moderation with
     assert.equal((await pool.query('SELECT body FROM chat_message')).rows[0].body,'Retained fixture');
   }finally{if(pool)await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+
+
+test('redaction relay default authority denies before any database acquisition or publish',async()=>{
+  const {ChatRedactionHandoff}=require('../dist/redaction-handoff');let connections=0;
+  const pool={async connect(){connections++;throw Error('No DB should be touched')}};
+  await assert.rejects(new ChatRedactionHandoff(pool).runOnce(),/authority unavailable/);assert.equal(connections,0);
+});

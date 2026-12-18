@@ -5,8 +5,9 @@ import type { NotificationOperation } from './notification-service-auth';
 describe('NotificationServiceAuth default denial', () => {
   it.each<NotificationOperation>([
     'SUBMIT_VERIFICATION',
-    'READ_VERIFICATION',
-    'CANCEL_VERIFICATION',
+    'SUBMIT_PASSWORD_RESET',
+    'READ_NOTIFICATION',
+    'CANCEL_NOTIFICATION',
   ])('denies %s without executing its action', async (operation) => {
     const auth = new NotificationServiceAuth();
     const action = jest.fn(() => 'must-not-run');
@@ -29,7 +30,7 @@ describe('NotificationServiceAuth default denial', () => {
     const action = jest.fn(() => 'must-not-run');
 
     await expect(
-      auth.execute(undefined, 'READ_VERIFICATION', action),
+      auth.execute(undefined, 'READ_NOTIFICATION', action),
     ).rejects.toMatchObject({ status: 503 });
 
     expect(action).not.toHaveBeenCalled();

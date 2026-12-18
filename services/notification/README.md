@@ -151,3 +151,14 @@ handoff permission, financial authority or private Review disclosure is inferred
 Explicit opt-in SMTP delivery is now available through the verification port, with strict TLS/config validation, no silent simulation fallback and loopback-only transport tests. Normal worker/consumer defaults remain disabled; business lifecycle event and recipient grants are still unratified.
 
 See [scope, proposed transports, policy gaps and evidence](../../docs/api/member3-remaining-backend-foundations-v1.md).
+
+## Password-reset delivery readiness
+
+An isolated reset-specific internal endpoint/template now reuses encrypted delivery
+custody, caller-scoped recovery, cancellation and uncertain-outcome handling. Apply
+the additive20261218220000_password_reset_delivery migration; do not edit earlier
+migrations. Native service authentication remains default-denying.
+See the [exact reset contract](../../docs/api/notification-password-reset-v1.md) and
+[separate Mailpit development runner](../../docs/deployment/notification-worker-local.md).
+The runner accepts synthetic recipients only and never relaxes normal SMTP TLS,
+credential or HTTPS email-link requirements. It is not started by the application.

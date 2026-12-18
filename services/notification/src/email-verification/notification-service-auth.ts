@@ -1,7 +1,10 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 export type NotificationOperation =
-  'SUBMIT_VERIFICATION' | 'READ_VERIFICATION' | 'CANCEL_VERIFICATION';
+  | 'SUBMIT_VERIFICATION'
+  | 'SUBMIT_PASSWORD_RESET'
+  | 'READ_NOTIFICATION'
+  | 'CANCEL_NOTIFICATION';
 
 @Injectable()
 export class NotificationServiceAuth {

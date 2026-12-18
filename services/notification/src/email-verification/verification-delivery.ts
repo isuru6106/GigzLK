@@ -1,9 +1,19 @@
-export interface VerificationDeliveryInput {
+export type VerificationDeliveryInput = {
   notificationId: string;
   recipientEmail: string;
-  verificationUrl: string;
   expiresAt: Date;
-}
+} & (
+  | {
+      templateId?: 'email-verification-v1';
+      verificationUrl: string;
+      resetUrl?: never;
+    }
+  | {
+      templateId: 'password-reset-v1';
+      resetUrl: string;
+      verificationUrl?: never;
+    }
+);
 
 export type VerificationDeliveryResult =
   | {

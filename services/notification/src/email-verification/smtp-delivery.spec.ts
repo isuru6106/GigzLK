@@ -4,6 +4,7 @@ import {
   SmtpVerificationDelivery,
   escapeHtml,
   smtpDelivery,
+  type SmtpSender,
 } from './smtp-delivery';
 
 describe('explicit SMTP delivery', () => {
@@ -96,6 +97,45 @@ describe('explicit SMTP delivery', () => {
       outcome: 'MAY_HAVE_BEEN_SENT',
     });
   });
+  it('renders reset text and escaped HTML without attachments and preserves SMTP uncertainty', async () => {
+    const sendMail = jest
+      .fn<
+        ReturnType<SmtpSender['sendMail']>,
+        Parameters<SmtpSender['sendMail']>
+      >()
+      .mockResolvedValue({
+        accepted: [input.recipientEmail],
+        rejected: [],
+        messageId: 'smtp-reset-fixture',
+      });
+    const delivery = new SmtpVerificationDelivery(
+      { sendMail },
+      'sender@example.test',
+    );
+    const reset = {
+      notificationId: input.notificationId,
+      recipientEmail: input.recipientEmail,
+      expiresAt: input.expiresAt,
+      templateId: 'password-reset-v1' as const,
+      resetUrl: 'https://example.test/reset#fixture&quoted="value"',
+    };
+    expect((await delivery.send(reset)).outcome).toBe('ACCEPTED');
+    const message = sendMail.mock.calls[0][0];
+    expect(message.subject).toBe('Reset your GigZLK password');
+    expect(message.text).toContain('Reset your password');
+    expect(message.html).toContain('&amp;');
+    expect(message).not.toHaveProperty('attachments');
+    sendMail.mockRejectedValue(new Error('Synthetic timeout'));
+    expect(await delivery.send(reset)).toEqual({
+      outcome: 'MAY_HAVE_BEEN_SENT',
+    });
+    expect(
+      await delivery.send({
+        ...reset,
+        resetUrl: 'http://example.test/reset#fixture',
+      }),
+    ).toEqual({ outcome: 'NOT_SENT', retryable: false });
+  });
   it('delivers only to an explicitly selected loopback SMTP fixture', async () => {
     let wire = '';
     const sockets = new Set<Socket>();
@@ -149,6 +189,18 @@ describe('explicit SMTP delivery', () => {
         SMTP_FROM: 'sender@example.test',
       });
       expect((await adapter.send(input)).outcome).toBe('ACCEPTED');
+      expect(
+        (
+          await adapter.send({
+            notificationId: 'reset-test',
+            recipientEmail: input.recipientEmail,
+            expiresAt: input.expiresAt,
+            templateId: 'password-reset-v1',
+            resetUrl: 'https://example.test/reset#fixture',
+          })
+        ).outcome,
+      ).toBe('ACCEPTED');
+      expect(wire).toContain('Subject: Reset your GigZLK password');
       expect(wire).toContain('multipart/alternative');
       expect(wire).toContain('text/plain');
       expect(wire).toContain('text/html');

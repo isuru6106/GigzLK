@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { InvalidVerificationRequestError } from './verification-request';
+import { InvalidPasswordResetRequestError } from './password-reset-request';
 import {
   VerificationDeliveryWindowError,
   VerificationRequestConflictError,
@@ -28,7 +29,11 @@ export class NotificationExceptionFilter implements ExceptionFilter {
     } else if (exception instanceof VerificationDeliveryWindowError) {
       status = 422;
       code = 'DELIVERY_WINDOW_CLOSED';
-      message = 'Verification delivery window has closed';
+      message = 'Notification delivery window has closed';
+    } else if (exception instanceof InvalidPasswordResetRequestError) {
+      status = 422;
+      code = 'INVALID_PASSWORD_RESET_REQUEST';
+      message = 'Invalid password reset notification request';
     } else if (exception instanceof InvalidVerificationRequestError) {
       status = 422;
       code = 'INVALID_VERIFICATION_REQUEST';

@@ -29,7 +29,7 @@ class TestServiceAuth extends NotificationServiceAuth {
     action: (callerId: string) => T | Promise<T>,
   ): Promise<T> {
     if (authorization === 'Bearer synthetic-reader') {
-      if (operation !== 'READ_VERIFICATION') {
+      if (operation !== 'READ_NOTIFICATION') {
         return Promise.reject(new ForbiddenException());
       }
 
