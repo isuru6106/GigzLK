@@ -32,6 +32,15 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
+Latest uncommitted review candidate: Notification reset/Mailpit readiness on
+`feat/member3-reset-mailpit-readiness`, baseline `2df6e1a`. Reset-specific encrypted
+delivery, strict template/DTO and isolated runner are implemented/tested; the
+[contract](../api/notification-password-reset-v1.md) records exact gates and
+[progress](member3-progress.md) records results. No live/policy/deployment item
+is newly checked, and no totals/IDs are added. Auth registration/browser handoff,
+Mailpit environment acceptance and production delivery remain pending.
+
+
 ## Step C worktree checkpoint - 18 December 2026
 
 Current review candidate: baseline `dea9b5b729cd2972f461ffcb99a7dbca0559476a`

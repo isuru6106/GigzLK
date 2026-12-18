@@ -30,6 +30,39 @@ describe('readNotificationInternalConfig', () => {
     expect(config.fingerprintKey).toEqual(Buffer.alloc(32, 2));
   });
 
+  it('requires a separate complete HTTPS reset policy while leaving verification configuration compatible', () => {
+    expect(
+      readNotificationInternalConfig(validEnv()).resetUrlPolicy,
+    ).toBeUndefined();
+    const env = {
+      ...validEnv(),
+      NOTIFICATION_RESET_ORIGIN: 'https://marketplace.example.test',
+      NOTIFICATION_RESET_PATH: '/reset-password',
+    };
+    expect(readNotificationInternalConfig(env).resetUrlPolicy).toEqual({
+      origin: env.NOTIFICATION_RESET_ORIGIN,
+      pathname: env.NOTIFICATION_RESET_PATH,
+    });
+    expect(() =>
+      readNotificationInternalConfig({
+        ...env,
+        NOTIFICATION_RESET_ORIGIN: 'http://marketplace.example.test',
+      }),
+    ).toThrow();
+    expect(() =>
+      readNotificationInternalConfig({
+        ...env,
+        NOTIFICATION_RESET_PATH: undefined,
+      }),
+    ).toThrow();
+    expect(() =>
+      readNotificationInternalConfig({
+        ...env,
+        NOTIFICATION_RESET_PATH: '/reset?token=x',
+      }),
+    ).toThrow();
+  });
+
   it.each([
     'NOTIFICATION_VERIFICATION_ORIGIN',
     'NOTIFICATION_VERIFICATION_PATH',

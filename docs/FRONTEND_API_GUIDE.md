@@ -586,6 +586,12 @@ status belongs to the PR; these local results do not claim hosted acceptance.
 
 ### Notifications
 
+Password-reset delivery now has an [internal isolated contract](api/notification-password-reset-v1.md)
+and an opt-in development Mailpit runner. This adds no browser reset/inbox alias,
+service registration or production worker activation. Existing frontend/SMTP gates
+remain denying; Auth owns enumeration-safe request responses and token issuance.
+
+
 **BFF mapping status: PENDING.** No inbox list/mark-read browser alias is added in
 this pass. The native DTOs and statuses below are the exact current boundary;
 Member 1 must not send `recipientAccountId` as inbox authority. Native producer

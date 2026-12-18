@@ -40,6 +40,24 @@ export class NotificationInternalController {
     return result.notification;
   }
 
+  @Post('password-reset')
+  @Header('Cache-Control', 'no-store')
+  async submitReset(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    this.requireBearer(authorization);
+    const result = await this.notifications.submitReset(
+      authorization,
+      input,
+      this.requireUuid(idempotencyKey),
+    );
+    response.status(result.created ? 202 : 200);
+    return result.notification;
+  }
+
   @Get('by-request/:requestId')
   @Header('Cache-Control', 'no-store')
   readByRequest(

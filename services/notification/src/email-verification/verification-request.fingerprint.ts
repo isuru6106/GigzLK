@@ -1,3 +1,4 @@
+import type { PasswordResetRequest } from './password-reset-request';
 import { createHmac } from 'node:crypto';
 import type { VerificationRequest } from './verification-request';
 
@@ -23,7 +24,7 @@ export class VerificationRequestFingerprint {
 
   calculate(
     callerId: string,
-    request: VerificationRequest,
+    request: VerificationRequest | PasswordResetRequest,
     keyId: string = this.activeKeyId,
   ): string {
     const key = this.keys.get(keyId);
@@ -43,11 +44,13 @@ export class VerificationRequestFingerprint {
     // Fixed field order avoids dependence on object property ordering.
     // Pass only a request returned by validateVerificationRequest().
     const canonical = JSON.stringify([
-      'email-verification-v1',
+      request.templateId,
       callerId,
       request.requestId,
       request.recipientEmail,
-      request.verificationUrl,
+      request.templateId === 'password-reset-v1'
+        ? request.resetUrl
+        : request.verificationUrl,
       request.expiresAt,
       request.templateId,
     ]);

@@ -111,18 +111,32 @@ export class SmtpVerificationDelivery implements VerificationDelivery {
   async send(
     input: VerificationDeliveryInput,
   ): Promise<VerificationDeliveryResult> {
+    const reset = input.templateId === 'password-reset-v1';
+    const link = reset ? input.resetUrl : input.verificationUrl;
+    const label = reset ? 'Reset your password' : 'Verify your email';
+    if (
+      (input.templateId !== undefined &&
+        !['email-verification-v1', 'password-reset-v1'].includes(
+          input.templateId,
+        )) ||
+      typeof link !== 'string' ||
+      (reset
+        ? input.verificationUrl !== undefined
+        : input.resetUrl !== undefined)
+    )
+      return { outcome: 'NOT_SENT', retryable: false };
     let target: URL;
     try {
-      target = new URL(input.verificationUrl);
+      target = new URL(link);
       if (
         !email.test(input.recipientEmail) ||
         !email.test(this.from) ||
         !/^[a-zA-Z0-9-]{1,100}$/.test(input.notificationId) ||
-        input.verificationUrl.length > 2048 ||
+        link.length > 2048 ||
         target.protocol !== 'https:' ||
         target.username ||
         target.password ||
-        ['\r', '\n', '\0'].some((c) => input.verificationUrl.includes(c)) ||
+        ['\r', '\n', '\0'].some((c) => link.includes(c)) ||
         !Number.isFinite(input.expiresAt.getTime()) ||
         input.expiresAt.getTime() <= Date.now()
       )
@@ -134,10 +148,12 @@ export class SmtpVerificationDelivery implements VerificationDelivery {
       const result = await this.sender.sendMail({
         from: this.from,
         to: input.recipientEmail,
-        subject: 'Verify your GigZLK email',
-        text: `Verify your email: ${target.href}\nExpires: ${input.expiresAt.toISOString()}`,
-        html: `<p>Verify your email: <a href="${escapeHtml(target.href)}">Verify email</a></p><p>Expires: ${escapeHtml(input.expiresAt.toISOString())}</p>`,
-        messageId: `<verification-${createHash('sha256').update(input.notificationId).digest('hex')}@notification.invalid>`,
+        subject: reset
+          ? 'Reset your GigZLK password'
+          : 'Verify your GigZLK email',
+        text: `${label}: ${target.href}\nExpires: ${input.expiresAt.toISOString()}`,
+        html: `<p>${label}: <a href="${escapeHtml(target.href)}">${reset ? 'Reset password' : 'Verify email'}</a></p><p>Expires: ${escapeHtml(input.expiresAt.toISOString())}</p>`,
+        messageId: `<${reset ? 'password-reset' : 'verification'}-${createHash('sha256').update(input.notificationId).digest('hex')}@notification.invalid>`,
         signal: AbortSignal.timeout(10000),
         disableFileAccess: true,
         disableUrlAccess: true,

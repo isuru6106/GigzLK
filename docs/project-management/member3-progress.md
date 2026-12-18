@@ -4,6 +4,40 @@ Updated December 18, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## Notification reset and Mailpit readiness - published PR #345
+
+Historical validation baseline: main `2df6e1a`, isolated branch/worktree
+`feat/member3-reset-mailpit-readiness` / `.worktrees/member3-reset-mailpit-readiness`.
+Committed and pushed as [PR #345](https://github.com/isuru6106/GigzLK/pull/345),
+original published commit `e0b51e7830a01d118e937da674772f80851e9f89`.
+Now rebased onto main `04f17aa` (merged #344); no runtime activation. [Reset contract](../api/notification-password-reset-v1.md) and
+[Mailpit runner/configuration](../deployment/notification-worker-local.md).
+
+Implemented reset-specific strict internal DTO/template, purpose-bound encrypted
+custody/fingerprints, caller-scoped recovery/cancel, and an additive template-CHECK
+migration. Generic recovery requires new explicit READ_NOTIFICATION and
+CANCEL_NOTIFICATION grants; the existing service-auth port still denies. A separate
+development-only Mailpit runner pins sink endpoints and requires synthetic
+recipients plus a dedicated test schema. Normal SMTP TLS/credentials and all email
+HTTPS-link checks remain. Chat example uses3015 alongside Marketplace3012; a new
+relay-denial regression confirms no database access before default authority denial.
+
+Historical validation run (before this rebase): Notification131 unit,27 HTTP,31 PostgreSQL tests and legacy
+worker-process smoke passed. Chat11 core/persistence and14 Socket.IO/runtime tests
+passed. Notification build/typecheck/full non-fixing lint and Chat build/typecheck/
+lint passed. A real loopback SMTP fixture accepted the synthetic reset subject and
+multipart bodies; factory tests cover pinned Mailpit host/port and production denial.
+Prisma generation and all four Notification migrations passed on a new task-owned
+PostgreSQL cluster; Redis and schemas were also isolated. Initial Prisma-cache
+sandbox access, ES2023 typing, test lint and the old template-CHECK constraint were
+corrected before green reruns; no applied migration or assertion was weakened.
+
+Shared Mailpit, Docker, live Auth/browser issuance, actual registered service
+assertions, target-environment restricted-role deployment and hosted CI were not
+exercised. Production and automatic worker gates remain closed. All46 checklist
+IDs/states and completion counts remain unchanged; this is isolated foundation
+readiness, not accepted live delivery. Root edits/stashes/other worktrees preserved.
+
 ## Step C filters and Chat recovery - review candidate
 
 Baseline `dea9b5b729cd2972f461ffcb99a7dbca0559476a` includes merged #336.

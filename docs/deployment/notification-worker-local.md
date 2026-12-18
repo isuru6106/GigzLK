@@ -1,6 +1,7 @@
 # Local Notification Delivery Worker
 
-Status: local simulation only. No real email is sent.
+Status: opt-in legacy simulation or separately isolated Mailpit SMTP delivery.
+Normal application/worker gates remain disabled. No production activation.
 
 ## Prerequisites
 
@@ -22,6 +23,7 @@ Run from `services/notification`:
 
     $env:NODE_ENV = 'development'
     $env:NOTIFICATION_WORKER_ENABLED = 'true'
+    $env:NOTIFICATION_DELIVERY_ADAPTER = 'LOCAL_SIMULATION'
 
     npm.cmd run start:notification:test
 
@@ -85,3 +87,55 @@ checks simulated acceptance and duplicate recovery, payload removal and graceful
 shutdown, then removes only its own schema. GitHub discards the job-local database
 afterward. The normal API/worker flags remain disabled; this opt-in subprocess
 uses the local delivery simulator and does not establish email delivery.
+
+## Isolated Mailpit runner (reset and verification templates)
+
+New command, after Prisma generation, migrations and build, from services/notification:
+
+    npm.cmd run start:notification:mailpit
+
+Environment is supplied explicitly; this command does not load a real .env file.
+Keep normal API/worker deployments stopped/disabled and use only synthetic data.
+Do not change shared application roles, keys or gates to exercise this runner.
+
+| Configuration | Exact local requirement |
+| --- | --- |
+| NODE_ENV | development; production and test runner startup deny |
+| CORE_SPINE_RUNTIME_PROFILE | REVIEWED_NON_PRODUCTION |
+| NOTIFICATION_WORKER_ENABLED / EMAIL_DELIVERY_ENABLED | both explicitly true for this dedicated process only |
+| NOTIFICATION_DELIVERY_ADAPTER / SMTP_ADAPTER | both MAILPIT_LOCAL |
+| SMTP_HOST / SMTP_PORT | host127.0.0.1 /11025 OR private Compose mailpit /1025; no other pair |
+| SMTP_TLS_MODE | LOCAL_PLAINTEXT, accepted only by the separate sink adapter |
+| SMTP_USER / SMTP_PASS | absent/empty; normal SMTP still requires credentials |
+| SMTP_FROM | synthetic .test or .invalid address; recipients restricted to the same synthetic suffixes |
+| DATABASE_URL | gigzlk_notification_test, host127.0.0.1/localhost or private Compose postgres, separate restricted role |
+| schema and options query parameters | schema=mailpit_<32 lowercase hex>; options must be exactly -c search_path=<same schema>; neither may be duplicated |
+| NOTIFICATION_ENCRYPTION_KEY_ID / NOTIFICATION_ENCRYPTION_KEY_BASE64 | matching producer key ID and32-byte canonical Base64 key; provision privately, no defaults |
+
+Mailpit UI is host127.0.0.1:18025; SMTP is host127.0.0.1:11025 or
+mailpit:1025 on the existing private Compose network. The runner does not start
+Mailpit, change its settings, enable relay or modify gateway routing. Never use
+real recipient addresses/tokens: Mailpit stores inspectable content. The normal
+SMTP adapter does not accept MAILPIT_LOCAL or LOCAL_PLAINTEXT and never falls back.
+All reset/verification links still require HTTPS, even for this plaintext local
+SMTP hop; http://localhost:18081 is not implicitly an approved email-link origin.
+
+Provision a separate randomly named mailpit_ schema with a migration owner; apply
+all Prisma migrations including20261218220000_password_reset_delivery. Use a
+restricted runtime login, not that owner/superuser, with only the delivery tables
+and schema operations it needs. Do not run migrations automatically in the worker.
+Prisma schema and PostgreSQL search_path must agree so raw claim SQL cannot read
+another schema. Do not run tests and this worker against the same schema.
+
+Internal submission is separately gated by NOTIFICATION_INTERNAL_API_ENABLED,
+NOTIFICATION_VERIFICATION_ORIGIN/PATH, optional NOTIFICATION_RESET_ORIGIN/PATH,
+and separate NOTIFICATION_FINGERPRINT_KEY_ID/BASE64 plus encryption keys.
+Omit both reset-policy variables until an exact HTTPS reset origin/path is approved.
+The internal service-auth adapter still denies; selecting SMTP never authorizes
+submission, lookup or cancellation. No live Auth-to-Notification wiring is installed.
+
+[Reset DTO/status/recovery contract](../api/notification-password-reset-v1.md).
+New reset read/cancel grants are explicitly READ_NOTIFICATION/CANCEL_NOTIFICATION;
+verification-only grant names do not inherit broader access. Keep original issuance
+and delivery IDs on uncertainty; a timeout or missing lookup never permits a new
+reset token or blind resend. Local sink acceptance is not recipient delivery.

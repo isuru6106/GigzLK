@@ -21,10 +21,22 @@ export class NotificationInternalService {
     );
   }
 
+  submitReset(
+    authorization: string | undefined,
+    input: unknown,
+    idempotencyKey: string | undefined,
+  ) {
+    return this.auth.execute(
+      authorization,
+      'SUBMIT_PASSWORD_RESET',
+      (callerId) =>
+        this.notifications.acceptReset(callerId, input, idempotencyKey),
+    );
+  }
   read(authorization: string | undefined, notificationId: string) {
     return this.auth.execute(
       authorization,
-      'READ_VERIFICATION',
+      'READ_NOTIFICATION',
       async (callerId) => {
         const notification = await this.notifications.findById(
           callerId,
@@ -43,7 +55,7 @@ export class NotificationInternalService {
   readByRequest(authorization: string | undefined, requestId: string) {
     return this.auth.execute(
       authorization,
-      'READ_VERIFICATION',
+      'READ_NOTIFICATION',
       async (callerId) => {
         const notification = await this.notifications.findByRequestId(
           callerId,
@@ -62,7 +74,7 @@ export class NotificationInternalService {
   cancel(authorization: string | undefined, notificationId: string) {
     return this.auth.execute(
       authorization,
-      'CANCEL_VERIFICATION',
+      'CANCEL_NOTIFICATION',
       async (callerId) => {
         const found = await this.delivery.cancel(callerId, notificationId);
 

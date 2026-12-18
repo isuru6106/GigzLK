@@ -195,3 +195,7 @@ retry through the existing gateway/Redis recipient-authorized message path. No
 worker timer or accepting moderation/handshake policy is installed. Publication
 is not delivery; reconnect/missed-event recovery requires full authorized history.
 See [contract, bounds and open dependencies](../../docs/api/member3-step-c-chat-recovery-v1.md).
+
+When running beside Marketplace on3012, explicitly set Chat PORT=3015 (the
+example uses3015). The executable default remains3012 for compatibility. This
+port selection neither installs socket admission nor enables the redaction relay.

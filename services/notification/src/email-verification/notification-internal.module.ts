@@ -55,6 +55,7 @@ export class NotificationInternalModule {
                 new Map([[config.fingerprintKeyId, config.fingerprintKey]]),
               ),
               config.urlPolicy,
+              config.resetUrlPolicy,
             ),
         },
       ],
