@@ -1,3 +1,15 @@
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { validate } from 'class-validator';
+import { assertNewPassword } from '../credentials/new-password';
+import { RegisterDto } from '../registration/register.dto';
+import { RegistrationService } from '../registration/registration.service';
+import {
+  MarketplacePasswordResetService,
+  MarketplacePasswordResetAuthority,
+} from '../credentials/marketplace-password-reset.service';
 import type { createPhase3ResetRecord } from './phase3-reset-record';
 import { canonicalPayloadBytes } from './payload-proof-v1';
 import type { AssertionAdmissionService } from '../service-auth/assertion-admission.service';
@@ -64,6 +76,74 @@ export function createPhase3AuthPorts(options: Phase3AuthComposition) {
     }
   };
   return Object.freeze({
+    register(
+      serviceAssertion: string,
+      envelope: unknown,
+      input: Readonly<{ email: string; password: string }>,
+    ) {
+      return enter(serviceAssertion, async (issuer) => {
+        canonicalPayloadBytes('REGISTER', input);
+        const payload = Object.freeze({
+          email: input.email,
+          password: input.password,
+        });
+        const dto = Object.assign(new RegisterDto(), payload);
+        if ((await validate(dto)).length)
+          throw new BadRequestException({ code: 'INVALID_REQUEST' });
+        const e = await o.payloadAuthority.admit(envelope, payload, issuer);
+        if (e.proof.action !== 'REGISTER' || e.proof.stage !== 'PAYLOAD')
+          throw admissionUnavailable();
+        const result = await new RegistrationService(o.database).register(
+          dto,
+          (tx) => current(e, tx),
+        );
+        await o.payloadAuthority.revalidate(e);
+        // Account creation is NOT verification delivery or browser/session custody.
+        return result;
+      });
+    },
+    confirmReset(
+      serviceAssertion: string,
+      envelope: unknown,
+      input: Readonly<{ token: string; newPassword: string }>,
+    ) {
+      return enter(serviceAssertion, async (issuer) => {
+        canonicalPayloadBytes('CONFIRM_PASSWORD_RESET', input);
+        assertNewPassword(input.newPassword);
+        const payload = Object.freeze({
+          token: input.token,
+          newPassword: input.newPassword,
+        });
+        const e = await o.payloadAuthority.admit(envelope, payload, issuer);
+        if (
+          e.proof.action !== 'CONFIRM_PASSWORD_RESET' ||
+          e.proof.stage !== 'PAYLOAD'
+        )
+          throw admissionUnavailable();
+        const authority = new MarketplacePasswordResetAuthority();
+        authority.resolveConsumption = () =>
+          Promise.resolve({ callerIssuer: issuer });
+        authority.requireConsumptionPermission = (_caller, _target, tx) =>
+          current(e, tx);
+        try {
+          const result = await new MarketplacePasswordResetService(
+            o.database,
+            authority,
+          ).consume(e, payload.token, payload.newPassword);
+          await o.payloadAuthority.revalidate(e);
+          return {
+            status: 'PASSWORD_RESET_COMPLETE' as const,
+            resetAt: result.resetAt,
+          };
+        } catch (error) {
+          if (error instanceof BadRequestException)
+            throw new BadRequestException({ code: 'INVALID_RESET_TOKEN' });
+          throw new ServiceUnavailableException({
+            code: 'PASSWORD_RESET_UNCONFIRMED',
+          });
+        }
+      });
+    },
     requestReset(
       serviceAssertion: string,
       envelope: unknown,

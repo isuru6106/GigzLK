@@ -7,12 +7,16 @@ import * as argon2 from 'argon2';
 import { DatabaseService } from '../database.service';
 import { Prisma } from '../generated/prisma/client';
 import { RegisterDto } from './register.dto';
+import { lockAdmissionControl } from '../sessions/auth-admission-lock';
 
 @Injectable()
 export class RegistrationService {
   constructor(private readonly database: DatabaseService) {}
 
-  async register(input: RegisterDto) {
+  async register(
+    input: RegisterDto,
+    requireCurrent?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ) {
     const email = input.email.trim();
     const emailNormalized = email.toLowerCase();
 
@@ -24,16 +28,25 @@ export class RegistrationService {
     });
 
     try {
-      return await this.database.client.account.create({
-        data: {
-          email,
-          emailNormalized,
-          passwordHash,
-        },
-        select: {
-          id: true,
-          status: true,
-        },
+      const create = (client: Pick<Prisma.TransactionClient, 'account'>) =>
+        client.account.create({
+          data: {
+            email,
+            emailNormalized,
+            passwordHash,
+          },
+          select: {
+            id: true,
+            status: true,
+          },
+        });
+      if (!requireCurrent) return await create(this.database.client);
+      return await this.database.client.$transaction(async (tx) => {
+        await lockAdmissionControl(tx);
+        await requireCurrent(tx);
+        const result = await create(tx);
+        await requireCurrent(tx);
+        return result;
       });
     } catch (error) {
       if (

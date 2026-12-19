@@ -1344,6 +1344,87 @@ async function main() {
          assert.equal((await worker.lookup({callerIssuer:b.callerIssuer,operationId:b.operationId})).requestId,b.operationId);await worker.cancel({callerIssuer:b.callerIssuer,operationId:b.operationId},notification.notificationId);assert.equal(notification.cancellationRequested,true);await worker.onModuleDestroy();
         }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
        });
+
+       await check('Local Phase3 register receiver enforces exact payload and current authority before pending-account commit',async()=>{
+        const payload={email:randomUUID()+'@example.test',password:'Synthetic registration password 123!'};
+        const f=await proofFixture({action:'REGISTER',payload}),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');
+        const ports=createPhase3AuthPorts({config:phase3Cfg,database,admission:{execute:(_t,allowed,run)=>{assert.ok(allowed(f.issuer));return run(f.issuer);}},callerIssuer:f.issuer,payloadAuthority:f.authority,credentials:{},keys:{},emailVerification:{}});
+        const result=await ports.register('fixture-service-admission',f.signed,payload);
+        assert.equal(result.status,'PENDING_VERIFICATION');const row=await database.client.account.findUnique({where:{id:result.id}});assert.ok(await require('argon2').verify(row.passwordHash,payload.password));
+        assert.equal((await pool.query('SELECT count(*) FROM "AuthSession" WHERE "accountId"=$1',[result.id])).rows[0].count,'0');
+        await assert.rejects(()=>ports.register('fixture-service-admission',f.signed,payload));
+       });
+       await check('Local Phase3 reset-confirm receiver consumes v1 once, denies superseded tokens and invalidates old sessions',async()=>{
+        const target=await transaction(c=>fixture(c,{withoutFamily:true})),email=target.account+'@example.test';
+        const {PasswordResetV1Service}=require('../dist/credentials/password-reset-v1.service.js'),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');
+        // Issuance authority is an explicit fixture here; local worker grants are
+        // exercised separately below with the real concrete adapter.
+        let caller;const issuer=new PasswordResetV1Service(database,{resolve:()=>Promise.resolve({accountId:target.account,callerIssuer:caller}),requireCurrent:()=>Promise.resolve()});
+        const first=await proofFixture({action:'CONFIRM_PASSWORD_RESET',payload:{token:'gpr1.'+randomBytes(32).toString('base64url'),newPassword:'Synthetic new password 123!'}});caller=first.issuer;
+        const old=await issuer.issue({}),issued=await issuer.issue({});
+        const build=async(token)=>{const payload={token,newPassword:'Synthetic new password 123!'},f=await proofFixture({action:'CONFIRM_PASSWORD_RESET',payload});
+         // Fixture uses the same registered BFF caller for issuance + consumption.
+         // Recreate its registration/grant with exact caller rather than identifiers-as-authority.
+         await pool.query('UPDATE "AuthPhase3PayloadGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1',[f.id]);
+         const now=Date.now(),reg={...f.registration,issuer:caller,subject:caller},proof=codec.createPayloadProof({...f.proof,callerIssuer:caller,deadline:now+25000},reg.commitmentKeyId,commitmentKey,payload);
+         const signed=codec.signPayloadProof({issuer:caller,subject:caller,audience:reg.audience,keyId:reg.keyId,issuedAt:now-5,expiresAt:now+24000,nonce:randomBytes(16).toString('hex'),proof},phase3Keys.privateKey);
+         await pool.query('INSERT INTO "AuthPhase3PayloadGrant"(id,version,issuer,subject,audience,"keyId","restoreEpoch",proof,"expiresAt") VALUES($1,1,$2,$2,$3,$4,$5,$6::jsonb,$7)',[randomUUID(),caller,reg.audience,reg.keyId,phase3Epoch,JSON.stringify(proof),new Date(now+30000)]);
+         const authority=new PayloadAuthorityService(database,phase3Cfg,[reg],phase3Epoch,epoch=>assert.equal(epoch,phase3Epoch));
+         return {payload,signed,ports:createPhase3AuthPorts({config:phase3Cfg,database,admission:{execute:(_t,_a,run)=>run(caller)},callerIssuer:caller,payloadAuthority:authority,credentials:{},keys:{},emailVerification:{}})};
+        };
+        const superseded=await build(old.token);await assert.rejects(()=>superseded.ports.confirmReset('fixture',superseded.signed,superseded.payload),e=>e.getResponse().code==='INVALID_RESET_TOKEN');
+        const accepted=await build(issued.token);assert.equal((await accepted.ports.confirmReset('fixture',accepted.signed,accepted.payload)).status,'PASSWORD_RESET_COMPLETE');
+        assert.ok((await pool.query('SELECT "revokedAt" FROM "AuthSession" WHERE id=$1',[target.session])).rows[0].revokedAt);
+        assert.equal((await database.client.account.findUnique({where:{id:target.account}})).credentialVersion,2);
+        const used=await build(issued.token);await assert.rejects(()=>used.ports.confirmReset('fixture',used.signed,used.payload),e=>e.getResponse().code==='INVALID_RESET_TOKEN');
+       });
+       const localFs=require('node:fs'),localPath=require('node:path'),localOs=require('node:os'),localDir=localFs.mkdtempSync(localPath.join(localOs.tmpdir(),'auth-local-host-pg-'));
+       try{
+        const {LocalRestoreControl}=require('../dist/phase3/local-control.js'),{createLocalResetWorker}=require('../dist/phase3/local-reset-worker.js');
+        const workerIssuer='urn:test:independent-local-worker',controlPath=localPath.join(localDir,'control.json');
+        let protectedRecord;
+        function publishControl(changes={}){const now=Date.now();protectedRecord={version:'GIGZLK_LOCAL_AUTH_CONTROL_V1',issuer:'urn:test:external-operator',audience:'urn:test:local-auth',epoch:phase3Epoch,revision:1,enabled:true,issuedAt:now-5,expiresAt:now+29000,grants:[],...changes};const bytes=Buffer.from(JSON.stringify(protectedRecord));localFs.writeFileSync(controlPath,JSON.stringify({payload:bytes.toString('base64url'),signature:require('node:crypto').sign('RSA-SHA256',bytes,phase3Keys.privateKey).toString('base64url')}));}
+        publishControl();const control=new LocalRestoreControl({path:controlPath,publicKey:phase3Keys.publicKey,issuer:protectedRecord.issuer,audience:protectedRecord.audience,epoch:phase3Epoch,revision:1});
+        const workerCfg={...phase3Cfg,workerEnabled:true,resetPath:'/password-reset',verificationPath:'/verify-email',pollMs:1000};
+        async function workerFixture(){const work=rateBinding('192.0.2.'+(90+Math.floor(Math.random()*50))),target=await transaction(c=>fixture(c,{withoutFamily:true})),email=target.account+'@example.test';await rate.admit(work,email);await queue.record(work,{operationId:work.operationId,email},new AbortController().signal);
+         const expiry=Date.now()+28000,grants=['DISCOVER','CLAIM','SETTLE','LOOKUP_ACCOUNT','ISSUE'].map(action=>({id:randomUUID(),version:1,workerIssuer,action,callerIssuer:work.callerIssuer,operationId:work.operationId,accountId:action==='ISSUE'?target.account:null,expiresAt:expiry,revoked:false}));publishControl({grants});return {work,target,email,grants};}
+        function localWorker(notifications,db=database){return createLocalResetWorker({database:db,config:workerCfg,control,workerIssuer,requestKeyId,requestKey,notifications,assertNotificationReady(){}});}
+        const forbiddenNotification={submit:()=>{throw Error('No notification expected');},lookup:()=>{throw Error();},cancel:()=>{throw Error();}};
+        await check('Local Phase3 concrete DISCOVER CLAIM ISSUE SETTLE adapters retain one operation and raw token fragment',async()=>{
+         const f=await workerFixture();let sent,submitCount=0;const notifications={...forbiddenNotification,submit:async input=>{sent=input;submitCount++;return {requestId:input.requestId};}};
+         const {worker}=localWorker(notifications);await worker.tick();assert.equal(worker.state().quarantined,false);assert.equal(submitCount,1);assert.equal(sent.requestId,f.work.operationId);assert.ok(sent.resetUrl.startsWith('https://localhost:18444/password-reset#gpr1.'));
+         assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "callerIssuer"=$1 AND "operationId"=$2',[f.work.callerIssuer,f.work.operationId])).rows[0].state,'DONE');
+         assert.equal((await pool.query('SELECT count(*) FROM "AuthPhase3ResetIssue" WHERE "operationId"=$1',[f.work.operationId])).rows[0].count,'1');await worker.tick();assert.equal(submitCount,1);await worker.onModuleDestroy();
+        });
+        await check('Local Phase3 CLAIM grant revoked during a real control-row wait denies transition and issuance',async()=>{
+         const f=await workerFixture(),blocker=await pool.connect();let n=0,entered;const ready=new Promise(r=>entered=r);
+         const db={client:{$transaction:async run=>{if(++n===2){await blocker.query('BEGIN');await blocker.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);entered();}return database.client.$transaction(run);}}};
+         const {worker}=localWorker(forbiddenNotification,db),pending=worker.tick();
+         try{
+          await ready;let waiter;const until=Date.now()+1800;
+          while(Date.now()<until){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[blocker.processID])).rows[0];if(waiter)break;await delay(10);}
+          assert.ok(waiter,'real CLAIM control wait observed before revocation');
+          publishControl({grants:f.grants.map(g=>g.action==='CLAIM'?{...g,revoked:true}:g)});await blocker.query('COMMIT');await pending;
+         }finally{await blocker.query('ROLLBACK');blocker.release();await pending;}
+         assert.equal(worker.state().quarantined,true);assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "operationId"=$1',[f.work.operationId])).rows[0].state,'PENDING');
+         assert.equal((await pool.query('SELECT count(*) FROM "AuthPhase3ResetIssue" WHERE "operationId"=$1',[f.work.operationId])).rows[0].count,'0');await worker.onModuleDestroy();
+        });
+        await check('Local Phase3 uncertain delivery preserves issue reservation and never retries issuance after adapter restart',async()=>{
+         const f=await workerFixture(),{worker}=localWorker({...forbiddenNotification,submit:async()=>{throw Error('lost notification acknowledgement');}});
+         await worker.tick();assert.equal(worker.state().quarantined,true);assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "operationId"=$1',[f.work.operationId])).rows[0].state,'UNCERTAIN');
+         const restarted=localWorker(forbiddenNotification);await restarted.worker.tick();await assert.rejects(()=>restarted.bindings.issueProof(f.work,f.target.account));
+         assert.equal((await pool.query('SELECT count(*) FROM "PasswordResetProof" WHERE "accountId"=$1',[f.target.account])).rows[0].count,'1');
+         await assert.rejects(()=>pool.query('DELETE FROM "AuthPhase3ResetIssue" WHERE "operationId"=$1',[f.work.operationId]));await worker.onModuleDestroy();await restarted.worker.onModuleDestroy();
+        });
+        await check('Local Phase3 restored application control cannot approve stale or revoked independent restore authority',async()=>{
+         publishControl({epoch:randomUUID()});await assert.rejects(()=>database.client.$transaction(tx=>control.requireApplicationControl(tx)));
+         publishControl({enabled:false});await assert.rejects(()=>database.client.$transaction(tx=>control.requireApplicationControl(tx)));
+         publishControl();
+         await pool.query('UPDATE "AuthPhase3Control" SET "restoreEpoch"=$1',[randomUUID()]);
+         try{await assert.rejects(()=>database.client.$transaction(tx=>control.requireApplicationControl(tx)));}finally{await pool.query('UPDATE "AuthPhase3Control" SET "restoreEpoch"=$1',[phase3Epoch]);}
+         await database.client.$transaction(tx=>control.requireApplicationControl(tx));
+        });
+       }finally{localFs.rmSync(localDir,{recursive:true,force:true});}
       }finally{if(phase3PreviousNodeEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=phase3PreviousNodeEnv;}
     }finally{if(previousIssuer===undefined)delete process.env.AUTH_ACCESS_TOKEN_ISSUER;else process.env.AUTH_ACCESS_TOKEN_ISSUER=previousIssuer;}
     const {AuthAdmissionFenceService,AuthAdmissionFenceAuthority}=require('../dist/sessions/auth-admission-fence.service.js');
