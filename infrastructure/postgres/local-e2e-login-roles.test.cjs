@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
 test('local LOGIN templates: actual migrations, idempotency and effective privilege denial',async t=>{
  const name='gigzlk-local-role-packet-'+process.pid;
  const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
- const sql=(db,text,user='postgres',vars=[])=>{const r=spawnSync('docker',['exec','-i',name,'psql','-X','-v','ON_ERROR_STOP=1','-U',user,'-d',db,'-At',...vars.flatMap(([k,v])=>['-v',k+'='+v])],{input:text,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);return r.stdout.trim()};
+ const sql=(db,text,user='postgres',vars=[])=>{const r=spawnSync('docker',['exec','-i',name,'psql','-X','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose','-U',user,'-d',db,'-At',...vars.flatMap(([k,v])=>['-v',k+'='+v])],{input:text,encoding:'utf8'});if(r.status!==0)throw Object.assign(Error(r.stderr),{code:r.stderr.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1]});return r.stdout.trim()};
  const schema='mailpit_'+'a'.repeat(32),databases=['gigzlk_chat','gigzlk_auth_local','gigzlk_notification_test','gigzlk_bff_local'];
  const file=p=>fs.readFileSync(path.join(root,p),'utf8');
  const packet=file('infrastructure/postgres/local-e2e-login-roles.sql');
@@ -50,12 +50,40 @@ test('local LOGIN templates: actual migrations, idempotency and effective privil
    assert.throws(()=>sql(databases[3],"UPDATE bff_preauth_context SET epoch=repeat('A',43)",'local_e2e_bff_preauth'));
    assert.throws(()=>sql(databases[3],'TRUNCATE bff_preauth_context','local_e2e_bff_preauth'));
   });
-  await t.test('Notification API cannot claim; worker cannot issue new notifications or read foreign schema',()=>{
-   assert.throws(()=>sql(databases[2],`UPDATE "VerificationNotification" SET attempts=1`,'local_e2e_notification_api'));
-   assert.throws(()=>sql(databases[2],`INSERT INTO "VerificationNotification" DEFAULT VALUES`,'local_e2e_notification_worker'));
+  await t.test('valid Notification rows enforce API initial-insert/cancel-request vs worker claim privileges with SQLSTATE42501',()=>{
+   const api='local_e2e_notification_api',worker='local_e2e_notification_worker';
+   const denied=run=>assert.throws(run,error=>error.code==='42501');
+   const id='11111111-1111-4111-8111-111111111111';
+   const columns='"id","callerId","requestId","fingerprint","fingerprintKeyId","templateId","expiresAt","sendBefore","metadataDeleteAfter","updatedAt"';
+   const values=`'${id}','fixture','22222222-2222-4222-8222-222222222222',repeat('a',64),'fixture','password-reset-v1','2030-01-01T00:30:00Z','2030-01-01T00:28:00Z','2030-01-08T00:30:00Z',now()`;
+   // Identical otherwise-valid data is rejected for protected INSERT fields,
+   // before proving that the safe-column INSERT actually succeeds.
+   for(const [column,value] of [['status',"'SENDING'"],['claimId',"'33333333-3333-4333-8333-333333333333'"],['claimExpiresAt',"'2030-01-01T00:01:00Z'"],['attempts','1'],['deliveryOutcome',"'ACCEPTED'"],['providerReference',"'forged'"]])
+    denied(()=>sql(databases[2],`INSERT INTO "VerificationNotification"(${columns},"${column}") VALUES(${values},${value})`,api));
+   sql(databases[2],`INSERT INTO "VerificationNotification"(${columns}) VALUES(${values})`,api);
+   assert.equal(sql(databases[2],`SELECT status||'|'||attempts||'|'||("claimId" IS NULL)||'|'||("claimExpiresAt" IS NULL) FROM "VerificationNotification" WHERE id='${id}'`,api),'QUEUED|0|true|true');
+   const claim=`status='SENDING',"claimId"='33333333-3333-4333-8333-333333333333',"claimExpiresAt"='2030-01-01T00:01:00Z'`;
+   for(const assignment of [claim,"status='CANCELLED'",'"claimId"=NULL,"claimExpiresAt"=NULL','attempts=1'])
+    denied(()=>sql(databases[2],`UPDATE "VerificationNotification" SET ${assignment} WHERE id='${id}'`,api));
+   sql(databases[2],`UPDATE "VerificationNotification" SET ${claim},attempts=1 WHERE id='${id}'`,worker);
+   denied(()=>sql(databases[2],`UPDATE "VerificationNotification" SET "claimId"=NULL,"claimExpiresAt"=NULL WHERE id='${id}'`,api));
+   sql(databases[2],`BEGIN; SELECT id FROM "VerificationNotification" WHERE id='${id}' FOR UPDATE; UPDATE "VerificationNotification" SET "cancellationRequested"=true,"updatedAt"=now() WHERE id='${id}'; COMMIT;`,api);
+   assert.equal(sql(databases[2],`SELECT status||'|'||attempts||'|'||"cancellationRequested"||'|'||("claimId" IS NOT NULL) FROM "VerificationNotification" WHERE id='${id}'`,worker),'SENDING|1|true|true');
+   const other=values.replace(id,'44444444-4444-4444-8444-444444444444').replace('22222222-2222-4222-8222-222222222222','55555555-5555-4555-8555-555555555555');
+   denied(()=>sql(databases[2],`INSERT INTO "VerificationNotification"(${columns}) VALUES(${other})`,worker));
    sql(databases[2],'CREATE SCHEMA foreign_service; CREATE TABLE foreign_service.secret(id int)');
-   for(const k of ['notification_api','notification_worker'])assert.throws(()=>sql(databases[2],'SELECT * FROM foreign_service.secret','local_e2e_'+k));
-   sql(databases[2],'REVOKE ALL ON SCHEMA foreign_service FROM PUBLIC');
+   for(const r of [api,worker])denied(()=>sql(databases[2],'SELECT * FROM foreign_service.secret',r));
+  });
+  await t.test('ordinary default SELECT is rejected before a future object exists',()=>{
+   const query="SELECT to_regclass('public.future_leak') IS NULL";
+   assert.equal(sql(databases[1],query),'t');
+   sql(databases[1],'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO local_e2e_auth_runtime');
+   assert.throws(()=>provision('auth_runtime'),error=>error.code==='P0001' && /Unapproved effective default privileges/.test(error.message));
+   assert.equal(sql(databases[1],query),'t');
+   sql(databases[1],'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE SELECT ON TABLES FROM local_e2e_auth_runtime');
+   provision('auth_runtime');
+   sql(databases[1],'CREATE TABLE public.future_leak(id int)');
+   assert.throws(()=>sql(databases[1],'SELECT * FROM public.future_leak','local_e2e_auth_runtime'),error=>error.code==='42501');
   });
   await t.test('rerun rejects excess column grants, unsafe memberships and ownership without sanitizing them',()=>{
    sql(databases[1],`GRANT UPDATE("revokedAt") ON "AuthPhase3PayloadGrant" TO local_e2e_auth_runtime`);assert.throws(()=>provision('auth_runtime'));

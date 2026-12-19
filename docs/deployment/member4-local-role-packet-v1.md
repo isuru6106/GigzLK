@@ -39,7 +39,7 @@ psql '<PROVISIONER_CONNECTION_URL>' -X -v ON_ERROR_STOP=1 `
 | chat_moderator | local_e2e_chat_moderator | gigzlk_chat/public | member gigzlk_chat_moderator only |
 | auth_runtime | local_e2e_auth_runtime | gigzlk_auth_local/public | C/control/grant locks and replay SELECT/INSERT ONLY |
 | auth_revoker | local_e2e_auth_revoker | gigzlk_auth_local/public | C/control locks, grant SELECT and UPDATE(revokedAt) ONLY |
-| notification_api | local_e2e_notification_api | gigzlk_notification_test/mailpit_<32hex> | notification/payload acceptance, metadata lookup and cancellation; no claims/attempt increments |
+| notification_api | local_e2e_notification_api | gigzlk_notification_test/mailpit_<32hex> | safe-column initial notification/payload inserts, metadata lookup and cancellation-request updates only; no state/claim writes |
 | notification_worker | local_e2e_notification_worker | same isolated schema | delivery state/claims, encrypted payload reads/deletion and metadata retention; no new issuance |
 | bff_preauth | local_e2e_bff_preauth | gigzlk_bff_local/bff_phase3 | shared opaque context/CSRF SELECT/INSERT, confirmation and locking columns only |
 
@@ -117,3 +117,40 @@ Notification4 and Chat3 migrations plus the current BFF schema in the owned
 PostgreSQL fixture. Node syntax and staged whitespace checks passed. All owned
 containers were removed. No existing host networking/firewall, shared credentials,
 production roles, accepting endpoints or E2E activation were changed or verified.
+
+## Audit corrections: Notification separation and future ACLs
+
+Notification API INSERT is column-scoped: id,callerId,requestId,fingerprint,
+fingerprintKeyId,templateId,expiresAt,sendBefore,metadataDeleteAfter,nextAttemptAt,
+createdAt,updatedAt. status/attempts/deliveryOutcome/claimId/claimExpiresAt and
+providerReference cannot be supplied; database defaults produce QUEUED/zero/
+NOT_SENT/no claim. API UPDATE allows only cancellationRequested and updatedAt,
+not identity, state, claim or attempt fields. Existing rows cannot be claimed,
+unclaimed or arbitrarily transitioned by this role. The delivery worker retains
+its independent state/claim writes and cannot INSERT new notifications.
+
+This is **cancellation request**, not a full inline cancellation transition.
+Member3's existing accept repository explicitly supplies protected initial state
+fields, and its cancel repository changes status/clears claim fields. Those calls
+will intentionally fail under this tighter template until Member3 reviews a safe
+insert and worker-owned cancellation path. No Member3 runtime code or migration is
+changed here. Do not restore broad ACLs to make an accepting test pass.
+
+Existing installations of the old template retain their ACLs until independently
+reviewed remediation. This packet does not silently revoke them: rerun fails the
+excess effective-privilege audit and rolls back. Operators must inspect/revoke only
+the now-unapproved grants under separate approval, then rerun provisioning.
+
+Explicit effective default ACL entries for the role, its inherited groups or
+PUBLIC now fail provisioning whether or not WITH GRANT OPTION is present. This
+conservative rule rejects future table/sequence/function/type grants before object
+creation, including ordinary SELECT. It does not rewrite owner default privileges.
+The regression installs ordinary default SELECT, verifies failure while the future
+table is absent, revokes the fixture grant, reprovisions, then verifies denied read
+on the newly created table. Notification tests use valid seeded records, successful
+safe INSERT/worker claim/API cancellation-request operations, and SQLSTATE42501
+assertions for denied INSERT/claim/unclaim/state/attempt and worker issuance.
+Correction verification: node --test infrastructure/postgres/local-e2e-login-roles.test.cjs
+passed8/8 (parent plus7 subtests), zero failures/skips. Node --check and
+working/staged git diff --check passed. Owned PostgreSQL fixture removed; no shared
+roles, root files, production defaults or metadata-filter implementation changed.

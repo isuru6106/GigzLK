@@ -41,7 +41,9 @@ BEGIN
  ELSIF k='auth_revoker' THEN
    INSERT INTO local_role_plan VALUES ('AuthAdmissionControl','SELECT',NULL),('AuthAdmissionControl','UPDATE','id'),('AuthPhase3Control','SELECT',NULL),('AuthPhase3Control','UPDATE','id'),('AuthPhase3PayloadGrant','SELECT',NULL),('AuthPhase3PayloadGrant','UPDATE','revokedAt');
  ELSIF k='notification_api' THEN
-   INSERT INTO local_role_plan VALUES ('VerificationNotification','SELECT',NULL),('VerificationNotification','INSERT',NULL),('VerificationNotification','UPDATE','id'),('VerificationNotification','UPDATE','cancellationRequested'),('VerificationNotification','UPDATE','updatedAt'),('VerificationPayload','INSERT',NULL),('VerificationPayload','SELECT',NULL),('VerificationPayload','DELETE',NULL),('VerificationNotification','UPDATE','status'),('VerificationNotification','UPDATE','claimId'),('VerificationNotification','UPDATE','claimExpiresAt');
+   -- Only initial safe columns. State/claim/provider/attempt fields use DB defaults.
+   INSERT INTO local_role_plan VALUES ('VerificationNotification','SELECT',NULL),('VerificationNotification','UPDATE','cancellationRequested'),('VerificationNotification','UPDATE','updatedAt'),('VerificationPayload','INSERT',NULL),('VerificationPayload','SELECT',NULL),('VerificationPayload','DELETE',NULL);
+   INSERT INTO local_role_plan SELECT 'VerificationNotification','INSERT',x FROM unnest(ARRAY['id','callerId','requestId','fingerprint','fingerprintKeyId','templateId','expiresAt','sendBefore','metadataDeleteAfter','nextAttemptAt','createdAt','updatedAt']) x;
  ELSIF k='notification_worker' THEN
    INSERT INTO local_role_plan VALUES ('VerificationNotification','SELECT',NULL),('VerificationNotification','DELETE',NULL),('VerificationPayload','SELECT',NULL),('VerificationPayload','DELETE',NULL);
    INSERT INTO local_role_plan SELECT 'VerificationNotification','UPDATE',x FROM unnest(ARRAY['status','deliveryOutcome','attempts','nextAttemptAt','cancellationRequested','claimId','claimExpiresAt','providerReference','updatedAt']) x;
@@ -80,6 +82,11 @@ BEGIN
  IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='S' AND n.nspname !~ '^pg_' AND (
    has_sequence_privilege(r,c.oid,'SELECT') OR has_sequence_privilege(r,c.oid,'UPDATE') OR
    (has_sequence_privilege(r,c.oid,'USAGE') AND NOT(k='chat_runtime' AND n.nspname='public' AND c.relname='chat_message_sequence_seq')))) THEN RAISE EXCEPTION 'Unexpected sequence authority'; END IF;
+ -- Future objects are not covered by today's table ACL scan. Reject every
+ -- explicit effective default privilege, including ordinary non-delegable grants.
+ IF EXISTS(SELECT 1 FROM pg_default_acl d CROSS JOIN LATERAL aclexplode(d.defaclacl) x
+   WHERE CASE WHEN x.grantee=0 THEN true ELSE pg_has_role(r,x.grantee,'USAGE') END)
+ THEN RAISE EXCEPTION 'Unapproved effective default privileges'; END IF;
  IF EXISTS(SELECT 1 FROM (
    SELECT datacl acl FROM pg_database UNION ALL SELECT nspacl FROM pg_namespace
    UNION ALL SELECT relacl FROM pg_class UNION ALL SELECT attacl FROM pg_attribute
