@@ -226,3 +226,22 @@ for joint sign-off, not accepting runtime or production approval.
 
 Exact paths/exports and evidence boundaries:
 [contract handoff](../api/member1-catalogues-preauth-contracts-v1.md).
+
+## Phase 3 BFF opt-in candidate — 19 December 2026
+
+Baseline `85f16ba`, after #348/#349/#350. Isolated branch
+`feat/member1-phase3-bff-wiring`; no root/stash/worktree changes.
+
+- [x] Shared PostgreSQL pre-auth bootstrap mounted behind explicit dev/test opt-in;
+  existing cookie confirmation, cross-tab Web Locks and persistent UI uncertainty.
+- [x] Shared canonical proof generator/signer consumed directly, with byte-for-byte
+  parity against all six unchanged owner golden vectors.
+- [x] Per-invocation Auth/account/business composition and pending session-cookie
+  receipt boundary; explicit register/verify/login/reset/protected-search navigation.
+- [x] Missing receiver, role, current restore and durable custody/delivery host
+  stays unavailable. Production/default gates remain disabled; metadata503 unchanged.
+- [ ] Reviewed accepting encrypted custody/delivery, receiver/grant provisioning,
+  restricted LOGIN roles and independent restore authority; joint local HTTPS E2E.
+
+See [Phase 3 BFF wiring/evidence](../deployment/member1-phase3-bff-wiring-v1.md).
+These checkmarks describe reviewable code, not live account or deployment acceptance.

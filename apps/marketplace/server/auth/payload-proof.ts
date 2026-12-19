@@ -3,7 +3,7 @@ import type { PreAdmissionBinding, Binding } from './ports.ts';
 // Server-only unsigned contract. Parsing is NOT proof verification or permission.
 import type { PayloadProofV1 } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
 export type { PayloadProofV1 } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
-export { canonicalPayloadBytes, canonicalProofBytes, createPayloadProof, signPayloadProof } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
+export { canonicalPayloadBytes, canonicalProofBytes, createPayloadProof, signPayloadProof, proofPaths } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
 const paths = Object.freeze({ LOGIN:'/api/v1/auth/login', REGISTER:'/api/v1/auth/register', VERIFY_EMAIL:'/api/v1/auth/verify-email', REQUEST_PASSWORD_RESET:'/api/v1/auth/password-reset/request', CONFIRM_PASSWORD_RESET:'/api/v1/auth/password-reset/confirm' });
 function exact(value: unknown, fields: string[]): value is Record<string,unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value,key));

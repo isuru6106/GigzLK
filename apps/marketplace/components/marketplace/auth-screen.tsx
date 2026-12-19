@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LockKeyhole, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { AuthAdmissionUnavailable } from "../auth-admission";
 import { safeReturn } from "../../lib/discovery";
+import { Phase3AccountFlow } from '../phase3-account-flow';
 export function AuthScreen({
   kind,
   returnTo,
@@ -64,6 +65,7 @@ export function AuthScreen({
           </p>
         </div>
         <p>No credentials are collected or stored on this screen.</p>
+        <Phase3AccountFlow action={kind==='login'?'LOGIN':kind==='register'?'REGISTER':'REQUEST_PASSWORD_RESET'}/>
         <Link
           prefetch={false}
           className="market-button"
