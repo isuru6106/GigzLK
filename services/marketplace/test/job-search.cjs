@@ -6,6 +6,7 @@ const { NestFactory } = require('@nestjs/core');
 const { JobPublication } = require('../dist/marketplace');
 const { MarketplaceHttpModule } = require('../dist/marketplace-http.module');
 const { applyMigrations } = require('../dist/migrations');
+const catalogue=require('../../../packages/bff/job-catalogues.ts');
 
 test('job keyword/budget search through PostgreSQL and authenticated HTTP', async t => {
   const url = new URL(process.env.MARKETPLACE_TEST_DATABASE_URL);
@@ -16,7 +17,7 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
   url.searchParams.set('options', '-c search_path=' + schema);
   const pool = new Pool({ connectionString: url.toString() });
   const principal = { accountId: randomUUID(), audience: 'MARKETPLACE' };
-  const jobs = new JobPublication(pool);
+  const jobs = new JobPublication(pool,catalogue);
   let app;
   try {
     await applyMigrations({ connectionString: url.toString() });
@@ -95,9 +96,18 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       assert.deepEqual([first.items[0].id,second.items[0].id],[...matches].sort().reverse().slice(0,2));
     });
     await t.test('missing metadata filters fail explicitly instead of returning unfiltered records', async () => {
-      let calls=0;const noQuery=new JobPublication({async query(){calls++;throw Error('Not expected')}});
-      for(const key of ['category','location','shiftType'])
-        await assert.rejects(()=>noQuery.list(principal,20,undefined,{[key]:'requested'}),error=>error.getStatus()===503 && error.getResponse().code==='JOB_FILTER_NOT_AVAILABLE');
+      let calls=0;const noQuery=new JobPublication({async query(){calls++;throw Error('Not expected')}},catalogue);
+      for(const key of ['category','location','shiftType']) {
+        for(const entry of catalogue.jobCatalogues[key])await assert.rejects(()=>noQuery.list(principal,20,undefined,{[key]:entry.value}),error=>error.getStatus()===503 && error.getResponse().code==='JOB_FILTER_NOT_AVAILABLE');
+        for(const value of ['requested',catalogue.jobCatalogues[key][0].value.toLowerCase(),' '+catalogue.jobCatalogues[key][0].value,catalogue.jobCatalogues[key][0].label,[],null,0,'EVENTS,HOSPITALITY'])
+          await assert.rejects(()=>noQuery.list(principal,20,undefined,{[key]:value}),error=>error.getStatus()===400 && error.getResponse().code==='INVALID_REQUEST');
+      }
+      await assert.rejects(()=>noQuery.list(principal,20,undefined,{category:'EVENTS',location:'LK-11',shiftType:'NIGHT'}),error=>error.getStatus()===503);
+      await assert.rejects(()=>noQuery.list(principal,20,undefined,{category:'EVENTS',location:'bad',shiftType:'NIGHT'}),error=>error.getStatus()===400);
+      for(const candidate of [undefined,{...catalogue,jobCatalogueVersion:'UNREVIEWED_V2'},{...catalogue,isJobCatalogueValue:()=>Promise.resolve(true)}]){
+        const denied=new JobPublication({async query(){calls++;throw Error('Not expected')}},candidate);
+        await assert.rejects(()=>denied.list(principal,20,undefined,{category:'EVENTS'}),error=>error.getStatus()===503 && error.getResponse().code==='JOB_FILTER_NOT_AVAILABLE');
+      }
       for(const sort of ['random','pay_desc;DROP TABLE marketplace_job',null,1])
         await assert.rejects(()=>noQuery.list(principal,20,undefined,{sort}),error=>error.getStatus()===400);
       assert.equal(calls,0);
@@ -118,7 +128,7 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
 
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const issuer = 'urn:gigzlk:test:search:auth';
-    app = await NestFactory.create(MarketplaceHttpModule.withOptions({ pool, issuer,
+    app = await NestFactory.create(MarketplaceHttpModule.withOptions({ pool, issuer, jobCatalogue:catalogue,
       keys: { async get(kid) { return kid === 'search-test' ? publicKey : null; } },
       // Search retains existing read authentication. A write grant is never used.
       writeAuthority: { async requireWrite() { assert.fail('Search must not invoke write authority'); } },
@@ -158,7 +168,7 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       assert.equal(page.body.items[0].budgetMinor,30000);
       const next=await get('sort=pay_desc&q=poster&limit=1&after='+page.body.nextCursor);
       assert.equal(next.body.items[0].budgetMinor,20000);
-      for(const key of ['category','location','shiftType'])assert.equal((await get(key+'=requested')).status,503);
+      for(const key of ['category','location','shiftType']){assert.equal((await get(key+'='+catalogue.jobCatalogues[key][0].value)).status,503);const unknown=await get(key+'=requested');assert.equal(unknown.status,400);assert.equal(unknown.body.code,'INVALID_REQUEST');}
       assert.equal((await get('category=requested',false)).status,401);
       for(const query of ['sort=bad','sort=id_asc&sort=id_desc','category=a&category=b'])assert.equal((await get(query)).status,400);
     });

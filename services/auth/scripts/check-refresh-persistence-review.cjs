@@ -928,6 +928,110 @@ async function main() {
        else {assert.ok(second.value);const row=(await pool.query('SELECT "issuedCredentialVersion" v FROM "PasswordResetProof" WHERE id=$1',[second.value.proofId])).rows[0];assert.equal(row.v,2);}
       }finally{release();if(one)await one;if(two)await two;}
     });
+    const {PasswordResetRateService}=require('../dist/credentials/password-reset-rate.service.js');
+    const previousRateNodeEnv=process.env.NODE_ENV;process.env.NODE_ENV='test';
+    const rateKey=randomBytes(32),rateKeyId='isolated-rate-v1';
+    const rateAuthority={async resolve(proof){return Object.freeze({...proof});},async requireCurrent(){}};
+    const rate=new PasswordResetRateService(database,rateAuthority,rateKeyId,rateKey);
+    const rateBinding=ip=>({callerIssuer:'urn:test:reset-rate',operationId:randomUUID(),trustedClientIp:ip});
+    await check('reset rates deny disabled control then retain keyed metadata only',async()=>{
+      await assert.rejects(()=>rate.admit(rateBinding('192.0.2.1'),'synthetic@example.test'),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+      await pool.query('UPDATE "PasswordResetRateControl" SET enabled=true,"keyId"=$1,"keyFingerprint"=$2,"retainedLimit"=10000 WHERE id=$3',[rateKeyId,createHash('sha256').update(rateKey).digest('hex'),'reset-v1']);
+      const binding=rateBinding('192.0.2.1');const first=await rate.admit(binding,'Synthetic@Example.Test');
+      assert.equal(first.decision,'ISSUE_ALLOWED');assert.deepEqual(await rate.admit({...binding,trustedClientIp:'::ffff:192.0.2.1'},'synthetic@example.test'),first);
+      const row=(await pool.query('SELECT * FROM "PasswordResetRateAttempt" WHERE "operationId"=$1',[binding.operationId])).rows[0];
+      assert.ok(!JSON.stringify(row).includes('example.test')&&!JSON.stringify(row).includes('192.0.2.1'));
+      await assert.rejects(()=>rate.admit(binding,'different@example.test'),e=>e.getResponse().code==='RESET_OPERATION_CONFLICT');
+      await assert.rejects(()=>new PasswordResetRateService(database,rateAuthority,rateKeyId,randomBytes(32)).admit(rateBinding('192.0.2.1'),'synthetic@example.test'));
+    });
+    await check('five-per-email limit serializes concurrent attempts including absent account addresses',async()=>{
+      const email='never-an-account-'+randomUUID()+'@example.test';
+      const results=await Promise.all(Array.from({length:9},()=>rate.admit(rateBinding('192.0.2.2'),email)));
+      assert.equal(results.filter(r=>r.decision==='ISSUE_ALLOWED').length,5);assert.equal(results.filter(r=>r.decision==='EMAIL_SUPPRESSED').length,4);
+    });
+    await check('twenty-per-trusted-IP limit includes email suppression and never trusts a request header',async()=>{
+      const results=[];for(let i=0;i<22;i++)results.push(await rate.admit(rateBinding('192.0.2.3'),(i<7?'same':'other'+i)+'@example.test'));
+      assert.equal(results.filter(r=>r.decision==='IP_THROTTLED').length,2);assert.equal(results.filter(r=>r.decision==='EMAIL_SUPPRESSED').length,2);
+      await assert.rejects(()=>new PasswordResetRateService(database,undefined,rateKeyId,rateKey).admit({headers:{'x-forwarded-for':'192.0.2.4'}},'a@example.test'));
+    });
+    await check('retained exact rate outcomes recover at capacity while new work denies',async()=>{
+      const b=rateBinding('192.0.2.5'),saved=await rate.admit(b,'capacity@example.test');
+      await pool.query('UPDATE "PasswordResetRateControl" SET "retainedLimit"=(SELECT count(*)::int FROM "PasswordResetRateAttempt") WHERE id=$1',['reset-v1']);
+      assert.deepEqual(await rate.admit(b,'capacity@example.test'),saved);
+      await assert.rejects(()=>rate.admit(rateBinding('192.0.2.5'),'new@example.test'));
+      await pool.query('UPDATE "PasswordResetRateControl" SET "retainedLimit"=10000 WHERE id=$1',['reset-v1']);
+    });
+    await check('rate authority revoked during an observed C lock wait leaves no admission',async()=>{
+      const blocker=await pool.connect();let work,allowed=true;const b=rateBinding('192.0.2.9');
+      try{
+        await blocker.query('BEGIN');await blocker.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);
+        const scoped=new PasswordResetRateService(database,{...rateAuthority,async requireCurrent(){assert.ok(allowed);}},rateKeyId,rateKey);
+        work=scoped.admit(b,'lockwait@example.test').then(value=>({value}),error=>({error}));
+        let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[blocker.processID])).rows[0];if(waiter)break;await delay(10);}
+        assert.ok(waiter);allowed=false;await blocker.query('COMMIT');const result=await work;assert.equal(result.error.getResponse().code,'AUTH_UNAVAILABLE');
+        assert.equal((await pool.query('SELECT count(*) FROM "PasswordResetRateAttempt" WHERE "operationId"=$1',[b.operationId])).rows[0].count,'0');
+      }finally{await blocker.query('ROLLBACK');blocker.release();if(work)await work;}
+    });
+    const {PasswordResetRequestService}=require('../dist/credentials/password-reset-request.service.js');
+    const requestKey=randomBytes(32),requestKeyId='isolated-reset-request-v1';
+    let requestGrantCurrent=true;
+    const requestAuthority={async resolve(proof,action,input){assert.equal(proof.operationId,input.operationId);return {callerIssuer:proof.callerIssuer,operationId:proof.operationId,grantId:'isolated-'+action,grantVersion:1};},async requireCurrent(){assert.ok(requestGrantCurrent);}};
+    const queue=new PasswordResetRequestService(database,requestAuthority,requestKeyId,requestKey);
+    const requestSignal=()=>new AbortController().signal;
+    let retainedRequest;
+    await check('durable reset admission is account-independent and encrypted before acknowledgement',async()=>{
+      const known=await transaction(c=>fixture(c,{withoutFamily:true}));
+      const knownEmail=(await pool.query('SELECT email FROM "Account" WHERE id=$1',[known.account])).rows[0].email;
+      const first=rateBinding('192.0.2.20');await rate.admit(first,knownEmail);
+      await assert.rejects(()=>queue.record(first,{operationId:first.operationId,email:knownEmail},requestSignal()));
+      await pool.query('UPDATE "PasswordResetRequestControl" SET enabled=true,"keyId"=$1,"keyFingerprint"=$2,"retainedLimit"=10000 WHERE id=$3',[requestKeyId,createHash('sha256').update(requestKey).digest('hex'),'reset-requests-v1']);
+      for(const email of [knownEmail,'absent-'+randomUUID()+'@example.test']){
+        const b=email===knownEmail?first:rateBinding('192.0.2.21');if(b!==first)await rate.admit(b,email);
+        assert.deepEqual(await queue.record(b,{operationId:b.operationId,email},requestSignal()),{operationId:b.operationId,status:'REQUEST_RECORDED'});
+        const row=(await pool.query('SELECT * FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId])).rows[0];assert.equal(row.state,'PENDING');assert.ok(!JSON.stringify(row).includes(email));assert.ok(!JSON.stringify(row).includes('gpr1.'));
+        retainedRequest={b,email};
+      }
+    });
+    await check('durable reset requests have one claim and never automatically reissue uncertain work',async()=>{
+      const {b,email}=retainedRequest;
+      const claims=await Promise.all([queue.claim(b,b.operationId),queue.claim(b,b.operationId)]);assert.equal(claims.filter(Boolean).length,1);assert.deepEqual(claims.find(Boolean),{operationId:b.operationId,email});
+      await queue.settle(b,b.operationId,'UNCERTAIN');await queue.settle(b,b.operationId,'UNCERTAIN');assert.equal(await queue.claim(b,b.operationId),null);
+      await queue.record(b,{operationId:b.operationId,email},requestSignal());assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId])).rows[0].state,'UNCERTAIN');
+      await assert.rejects(()=>queue.record(b,{operationId:b.operationId,email:'changed@example.test'},requestSignal()),e=>e.getResponse().code==='RESET_OPERATION_CONFLICT');
+      await assert.rejects(()=>pool.query('DELETE FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId]));
+      await assert.rejects(()=>pool.query('UPDATE "PasswordResetRequest" SET "encryptedEmail"=$1 WHERE "operationId"=$2',['changed',b.operationId]));
+    });
+    await check('lost reset request COMMIT acknowledgement preserves one reconcilable original request',async()=>{
+      const b=rateBinding('192.0.2.22'),email='lost-request-ack@example.test';await rate.admit(b,email);
+      const uncertainDatabase={client:{$transaction:async run=>{await database.client.$transaction(run);throw Error('synthetic lost queue commit ACK');}}};
+      const lost=new PasswordResetRequestService(uncertainDatabase,requestAuthority,requestKeyId,requestKey);
+      await assert.rejects(()=>lost.record(b,{operationId:b.operationId,email},requestSignal()));
+      assert.equal((await pool.query('SELECT count(*) FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId])).rows[0].count,'1');
+      assert.deepEqual(await queue.record(b,{operationId:b.operationId,email},requestSignal()),{operationId:b.operationId,status:'REQUEST_RECORDED'});
+      const lostClaim=new PasswordResetRequestService(uncertainDatabase,requestAuthority,requestKeyId,requestKey);await assert.rejects(()=>lostClaim.claim(b,b.operationId));assert.equal(await queue.claim(b,b.operationId),null);
+    });
+    await check('suppressed reset requests are durable and capacity denial preserves existing identities',async()=>{
+      const email='request-suppression@example.test';let suppressed;
+      for(let i=0;i<6;i++){const b=rateBinding('192.0.2.23');const admission=await rate.admit(b,email);if(admission.decision==='EMAIL_SUPPRESSED')suppressed=b;}
+      assert.ok(suppressed);await queue.record(suppressed,{operationId:suppressed.operationId,email},requestSignal());assert.equal(await queue.claim(suppressed,suppressed.operationId),null);
+      assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "operationId"=$1',[suppressed.operationId])).rows[0].state,'SUPPRESSED');
+      await pool.query('UPDATE "PasswordResetRequestControl" SET "retainedLimit"=(SELECT count(*)::int FROM "PasswordResetRequest")');
+      await queue.record(suppressed,{operationId:suppressed.operationId,email},requestSignal());
+      const b=rateBinding('192.0.2.24');await rate.admit(b,'capacity-request@example.test');await assert.rejects(()=>queue.record(b,{operationId:b.operationId,email:'capacity-request@example.test'},requestSignal()));
+      await pool.query('UPDATE "PasswordResetRequestControl" SET "retainedLimit"=10000');
+    });
+    await check('reset queue rechecks grant revocation after a real control lock wait',async()=>{
+      const b=rateBinding('192.0.2.25'),email='request-revocation@example.test';await rate.admit(b,email);
+      const blocker=await pool.connect();let pending;
+      try{
+        await blocker.query('BEGIN');await blocker.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);
+        pending=queue.record(b,{operationId:b.operationId,email},requestSignal()).then(value=>({value}),error=>({error}));
+        let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[blocker.processID])).rows[0];if(waiter)break;await delay(10);}
+        assert.ok(waiter);requestGrantCurrent=false;await blocker.query('COMMIT');assert.equal((await pending).error.getResponse().code,'AUTH_UNAVAILABLE');
+        assert.equal((await pool.query('SELECT count(*) FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId])).rows[0].count,'0');
+      }finally{await blocker.query('ROLLBACK');blocker.release();if(pending)await pending;requestGrantCurrent=true;}
+    });
+    if(previousRateNodeEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previousRateNodeEnv;
     const {MarketplaceLoginReferenceService,MarketplaceLoginReferenceAuthority}=require('../dist/sessions/marketplace-login-reference.service.js');
     const {AuthSessionRecoveryService}=require('../dist/sessions/auth-session-recovery.service.js');
     const referenceAuthority=f=>({async resolve(){return {callerIssuer:caller,audience:'MARKETPLACE',contextBinding:f.context,attemptId:f.attempt};},async requireCurrentPermission(){}});

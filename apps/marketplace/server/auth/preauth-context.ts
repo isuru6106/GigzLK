@@ -70,7 +70,7 @@ export function createPreauthBootstrap(ports?: PreauthBootstrapPorts) {
       const after = ports.now(); current(context,after); if(after >= expiresAt) throw Error(); local(ports.assertReady);
       const response = json(200,{csrfToken:token});
       // Never reissue/rejuvenate an existing shared cookie on another tab's GET.
-      if (resolved.created) response.headers.set('Set-Cookie',`${preauthPolicy.cookie}=${context.selector}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.max(0,Math.floor((context.expiresAt-after)/1000))}; Expires=${new Date(context.expiresAt).toUTCString()}${origin.protocol === 'https:' ? '; Secure' : ''}`);
+      if (resolved.created) response.headers.set('Set-Cookie',`${preauthPolicy.cookie}=${context.selector}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(context.expiresAt).toUTCString()}${origin.protocol === 'https:' ? '; Secure' : ''}`);
       return response;
     } catch { return json(503,{code:'AUTH_UNAVAILABLE'}); }
   };

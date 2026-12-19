@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
+import type {JobCatalogueContract} from './job-catalogue-validation';
 import {
   MarketplaceAccessVerifier, type MarketplaceAccessKeys, type MarketplaceWriteAuthority,
 } from './marketplace-access';
@@ -355,6 +356,7 @@ class OffersController {
 @Module({})
 export class MarketplaceHttpModule {
   static withOptions(options: {
+    jobCatalogue?:JobCatalogueContract;
     pool: Pool;
     issuer: string;
     keys: MarketplaceAccessKeys;
@@ -367,7 +369,7 @@ export class MarketplaceHttpModule {
     }
     return {
       module: MarketplaceHttpModule,
-      imports: [MarketplaceModule.withPool(options.pool, options.offerAuthority)],
+      imports: [MarketplaceModule.withPool(options.pool, options.offerAuthority, options.jobCatalogue)],
       controllers: [MarketplaceWriteController, PublisherJobsController, ApplicationManagementController, OffersController, JobDraftController],
       providers: [
         { provide: MarketplaceAccessVerifier, useValue: new MarketplaceAccessVerifier(options.issuer, options.keys) },

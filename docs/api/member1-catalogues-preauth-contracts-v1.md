@@ -94,8 +94,8 @@ Context records additionally bind exact configured origin and MARKETPLACE audien
 
 Context expiry is **absolute900000ms** from issuance, never sliding. CSRF validity
 is **300000ms**, capped by remaining context lifetime; mutation checks use store
-time and reject at equality. Cookie Max-Age/Expires never extend past context
-expiry. Server-created selector/context/epoch values are independent random IDs.
+time and reject at equality. Cookie delivery uses Expires only; database absolute expiry remains authoritative.
+Max-Age is omitted because receipt-relative lifetime can extend a delayed cookie. Server-created selector/context/epoch values are independent random IDs.
 
 `resolveOrCreate` is an atomic port: only cookie absence may create a candidate;
 known valid selectors return the same context/epoch, unknown/expired/revoked

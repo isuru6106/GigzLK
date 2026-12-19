@@ -240,3 +240,42 @@ model AuthSession {
   @@index([accountId, audience])
   @@index([expiresAt])
 }
+
+model PasswordResetRateControl {
+ id String @id
+ enabled Boolean @default(false)
+ keyId String? @db.VarChar(32)
+ keyFingerprint String? @db.Char(64)
+ retainedLimit Int?
+}
+model PasswordResetRateAttempt {
+ callerIssuer String @db.VarChar(255)
+ operationId String @db.Uuid
+ keyId String @db.VarChar(32)
+ emailDigest String @db.Char(64)
+ ipDigest String @db.Char(64)
+ decision String
+ createdAt DateTime @db.Timestamptz(3)
+ @@id([callerIssuer,operationId])
+ @@index([keyId,emailDigest,createdAt],map:"reset_rate_email_window")
+ @@index([keyId,ipDigest,createdAt],map:"reset_rate_ip_window")
+}
+
+model PasswordResetRequestControl {
+ id String @id
+ enabled Boolean @default(false)
+ keyId String? @db.VarChar(32)
+ keyFingerprint String? @db.Char(64)
+ retainedLimit Int?
+}
+model PasswordResetRequest {
+ callerIssuer String @db.VarChar(255)
+ operationId String @db.Uuid
+ keyId String @db.VarChar(32)
+ requestDigest String @db.Char(64)
+ encryptedEmail String
+ state String
+ createdAt DateTime @db.Timestamptz(3)
+ updatedAt DateTime @db.Timestamptz(3)
+ @@id([callerIssuer,operationId])
+}
