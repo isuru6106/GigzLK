@@ -1,123 +1,100 @@
 import "server-only";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import {
+  createPreauthBootstrap,
+  preauthPolicy,
+  type PreauthContext,
+  type PreauthContextStore,
+} from "./preauth-context.ts";
 export class PreauthError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string) {
+  constructor(status = 503, code = "AUTH_UNAVAILABLE") {
     super("Pre-auth context unavailable");
     this.status = status;
     this.code = code;
   }
 }
-const digest = (value: string) =>
-  createHash("sha256").update(value, "ascii").digest("hex");
-const canonical = (v: unknown): v is string =>
-  typeof v === "string" &&
-  /^[A-Za-z0-9_-]{43}$/.test(v) &&
-  Buffer.from(v, "base64url").length === 32 &&
-  Buffer.from(v, "base64url").toString("base64url") === v;
-export type PreauthContext = Readonly<{
-  contextId: string;
-  epoch: string;
-  audience: "MARKETPLACE";
-  origin: string;
-  expiresAt: number;
-  csrfExpiresAt: number;
-  checkedAt: number;
-}>;
-export type BoundPreauthProof = Readonly<{
-  version: string;
-  caller: string;
-  serviceAudience: string;
-  applicationAudience: "MARKETPLACE";
-  contextId: string;
-  epoch: string;
-  operationId: string;
-  action: string;
-  method: "POST";
-  path: string;
-  payloadCommitment: string;
-  deadline: number;
-}>;
-export interface ReviewedPreauthProofVerifier {
-  verify(proof: unknown): Promise<BoundPreauthProof>;
-}
+export const isOpaqueContextId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^[A-Za-z0-9_-]{43}$/.test(value) &&
+  Buffer.from(value, "base64url").length === 32 &&
+  Buffer.from(value, "base64url").toString("base64url") === value;
+const digest = (v: string) =>
+  createHash("sha256").update(v, "ascii").digest("hex");
 export type PreauthOptions = Readonly<{
   profile: "REVIEWED_NON_PRODUCTION";
   origin: string;
-  epoch: string;
-  assertCurrent(epoch: string): void;
-  allowLoopbackHttp?: boolean;
-  proofProtocolVersion?: string;
-  proofVerifier?: ReviewedPreauthProofVerifier;
+  restoreEpoch: string;
+  assertCurrent(restoreEpoch: string): void;
 }>;
-function cookie(request: Request) {
-  const raw = request.headers.get("cookie") ?? "";
-  const values = raw
-    .split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.startsWith("gigzlk-preauth="))
-    .map((s) => s.slice("gigzlk-preauth=".length));
-  if (values.length > 1 || (values.length === 1 && !canonical(values[0])))
-    throw new PreauthError(401, "PREAUTH_CONTEXT_INVALID");
-  return values[0];
-}
-export class PostgresPreauthContext {
-  private readonly options: PreauthOptions;
+type Row = {
+  id: string;
+  epoch: string;
+  restore_epoch: string;
+  origin: string;
+  application: "MARKETPLACE";
+  selector_digest: string;
+  created_at: Date;
+  expires_at: Date;
+  disabled_at: Date | null;
+  confirmed_at: Date | null;
+};
+// The ONLY PostgreSQL store contract; browser factory and database time are shared.
+// Independent restore scope is never substituted for a per-context opaque epoch.
+export class PostgresPreauthContext implements PreauthContextStore {
   private readonly pool: Pool;
+  private readonly options: PreauthOptions;
+  private allocationUncertain = false;
   constructor(pool: Pool, options: PreauthOptions) {
     this.pool = pool;
     const u = new URL(options.origin);
     if (
       u.origin !== options.origin ||
+      u.protocol !== "https:" ||
       options.profile !== "REVIEWED_NON_PRODUCTION" ||
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(options.epoch) ||
-      typeof options.assertCurrent !== "function" ||
-      (u.protocol !== "https:" &&
-        !(
-          options.allowLoopbackHttp &&
-          u.protocol === "http:" &&
-          ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)
-        ))
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
+        options.restoreEpoch,
+      ) ||
+      typeof options.assertCurrent !== "function"
     )
-      throw new PreauthError(503, "AUTH_UNAVAILABLE");
+      throw new PreauthError();
     this.options = Object.freeze({
       ...options,
       assertCurrent: options.assertCurrent.bind(options),
-      proofVerifier:
-        options.proofVerifier &&
-        Object.freeze({
-          verify: options.proofVerifier.verify.bind(options.proofVerifier),
-        }),
     });
-    this.current();
+    this.assertReady();
   }
-  private current() {
+  get origin() {
+    return this.options.origin;
+  }
+  assertReady() {
     if (!["test", "development"].includes(process.env.NODE_ENV ?? ""))
-      throw new PreauthError(503, "AUTH_UNAVAILABLE");
-    const value: unknown = this.options.assertCurrent(this.options.epoch);
-    if (value !== undefined) {
-      if (typeof (value as { then?: unknown })?.then === "function")
-        void Promise.resolve(value).catch(() => {});
-      throw new PreauthError(503, "AUTH_UNAVAILABLE");
+      throw new PreauthError();
+    const v: unknown = this.options.assertCurrent(this.options.restoreEpoch);
+    if (v !== undefined) {
+      if (typeof (v as { then?: unknown })?.then === "function")
+        void Promise.resolve(v).catch(() => {});
+      throw new PreauthError();
     }
   }
-  private origin(request: Request, mutation: boolean) {
-    const supplied = request.headers.get("origin"),
-      site = request.headers.get("sec-fetch-site");
-    if (
-      (supplied && supplied !== this.options.origin) ||
-      (mutation && supplied !== this.options.origin) ||
-      (site && site !== "same-origin") ||
-      (!supplied && site !== "same-origin")
-    )
-      throw new PreauthError(403, "ORIGIN_DENIED");
+  private async clock(c: Pick<PoolClient, "query">) {
+    const now = (
+      await c.query("SELECT clock_timestamp()::timestamptz(3) AS now")
+    ).rows[0]?.now;
+    if (!(now instanceof Date) || !Number.isSafeInteger(now.getTime()))
+      throw new PreauthError();
+    return now.getTime();
+  }
+  async now() {
+    return this.tx((c) => this.clock(c));
   }
   private async tx<T>(
     run: (c: PoolClient, limit: number) => Promise<T>,
+    allocation = false,
   ): Promise<T> {
-    this.current();
+    this.assertReady();
     const c = await this.pool.connect();
     let submitted = false,
       settled = false;
@@ -125,221 +102,228 @@ export class PostgresPreauthContext {
       await c.query("BEGIN");
       await c.query("SET LOCAL lock_timeout='250ms'");
       await c.query("SET LOCAL statement_timeout='1500ms'");
-      const controls = await c.query(
-        "SELECT epoch,retained_limit FROM bff_preauth_control WHERE id=1 AND enabled FOR UPDATE",
-      );
-      this.current();
+      const r = (
+        await c.query(
+          "SELECT restore_epoch,retained_limit,protocol FROM bff_preauth_control WHERE id=1 AND enabled FOR UPDATE",
+        )
+      ).rows[0];
+      this.assertReady();
       if (
-        controls.rows.length !== 1 ||
-        controls.rows[0].epoch !== this.options.epoch
+        !r ||
+        r.restore_epoch !== this.options.restoreEpoch ||
+        r.protocol !== "OPAQUE_PREAUTH_V1"
       )
-        throw new PreauthError(503, "AUTH_UNAVAILABLE");
-      const result = await run(c, controls.rows[0].retained_limit);
-      this.current();
+        throw new PreauthError();
+      const result = await run(c, r.retained_limit);
+      this.assertReady();
       submitted = true;
       const ack = await c.query("COMMIT");
-      if (ack.command !== "COMMIT")
-        throw new PreauthError(503, "AUTH_UNAVAILABLE");
+      if (ack.command !== "COMMIT") throw new PreauthError();
       settled = true;
-      this.current();
+      this.assertReady();
       return result;
-    } catch (e) {
+    } catch (error) {
+      if (allocation && submitted && !settled) this.allocationUncertain = true;
       if (!submitted) {
         try {
-          const r = await c.query("ROLLBACK");
-          settled = r.command === "ROLLBACK";
-        } catch {
-          /* Unknown remains unavailable. */
-        }
+          settled = (await c.query("ROLLBACK")).command === "ROLLBACK";
+        } catch {}
       }
-      if (e instanceof PreauthError) throw e;
-      throw new PreauthError(503, "AUTH_UNAVAILABLE");
+      if (error instanceof PreauthError) throw error;
+      throw new PreauthError();
     } finally {
       c.release(!settled);
     }
   }
-  async bootstrap(request: Request): Promise<Response> {
-    if (request.method !== "GET")
-      throw new PreauthError(405, "METHOD_NOT_ALLOWED");
-    if (new URL(request.url).search || request.body)
-      throw new PreauthError(400, "INVALID_REQUEST");
-    this.origin(request, false);
-    const selector = cookie(request),
-      fresh = selector ?? randomBytes(32).toString("base64url"),
-      csrf = randomBytes(32).toString("base64url");
-    const result = await this.tx(async (c, limit) => {
-      const total = await c.query(
-        "SELECT (SELECT count(*) FROM bff_preauth_context)+(SELECT count(*) FROM bff_preauth_csrf) AS n",
-      );
-      if (BigInt(total.rows[0].n) + BigInt(selector ? 1 : 2) > BigInt(limit))
-        throw new PreauthError(503, "AUTH_UNAVAILABLE");
-      let context;
-      if (selector) {
-        context = (
+  private candidate(context: PreauthContext) {
+    if (
+      !isOpaqueContextId(context.selector) ||
+      !isOpaqueContextId(context.contextId) ||
+      !isOpaqueContextId(context.epoch) ||
+      context.origin !== this.options.origin ||
+      context.application !== "MARKETPLACE" ||
+      !Number.isSafeInteger(context.issuedAt) ||
+      !Number.isSafeInteger(context.expiresAt) ||
+      context.expiresAt - context.issuedAt !== preauthPolicy.contextTtlMs
+    )
+      throw new PreauthError();
+  }
+  private checkRow(
+    row: Row | undefined,
+    now: number,
+    context?: PreauthContext,
+  ): Row {
+    if (
+      !row ||
+      row.restore_epoch !== this.options.restoreEpoch ||
+      row.origin !== this.options.origin ||
+      row.application !== "MARKETPLACE" ||
+      row.disabled_at ||
+      row.created_at.getTime() > now ||
+      row.expires_at.getTime() <= now
+    )
+      throw new PreauthError();
+    if (
+      context &&
+      (row.id !== context.contextId ||
+        row.epoch !== context.epoch ||
+        row.selector_digest !== digest(context.selector) ||
+        row.created_at.getTime() !== context.issuedAt ||
+        row.expires_at.getTime() !== context.expiresAt)
+    )
+      throw new PreauthError();
+    return row;
+  }
+  async resolveOrCreate(
+    selector: string | undefined,
+    candidate: PreauthContext,
+    _now: number,
+  ) {
+    void _now;
+    this.candidate(candidate);
+    if (selector !== undefined && !isOpaqueContextId(selector))
+      throw new PreauthError();
+    if (selector === undefined && this.allocationUncertain)
+      throw new PreauthError();
+    return this.tx(async (c, limit) => {
+      let row: Row;
+      if (selector !== undefined) {
+        row = this.checkRow(
+          (
+            await c.query<Row>(
+              "SELECT * FROM bff_preauth_context WHERE selector_digest=$1 FOR UPDATE",
+              [digest(selector)],
+            )
+          ).rows[0],
+          await this.clock(c),
+        );
+        if (!row.confirmed_at)
           await c.query(
-            "SELECT id,epoch,expires_at FROM bff_preauth_context WHERE selector_digest=$1 AND epoch=$2::uuid AND origin=$3 AND audience='MARKETPLACE' AND disabled_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE",
-            [digest(selector), this.options.epoch, this.options.origin],
+            "UPDATE bff_preauth_context SET confirmed_at=clock_timestamp()::timestamptz(3) WHERE id=$1",
+            [row.id],
+          );
+      } else {
+        // Cross-replica fence: until a first cookie is confirmed, no second first
+        // allocation is allowed. Lost SQL/browser acknowledgement retains this row.
+        if (
+          (
+            await c.query(
+              "SELECT id FROM bff_preauth_context WHERE confirmed_at IS NULL AND disabled_at IS NULL LIMIT 1",
+            )
+          ).rowCount
+        )
+          throw new PreauthError();
+        const total = (
+          await c.query(
+            "SELECT (SELECT count(*) FROM bff_preauth_context)+(SELECT count(*) FROM bff_preauth_csrf) AS n",
           )
-        ).rows[0];
-        if (!context) throw new PreauthError(401, "PREAUTH_CONTEXT_INVALID");
-      } else
-        context = (
-          await c.query(
-            "WITH stamp AS(SELECT clock_timestamp()::timestamptz(3) t) INSERT INTO bff_preauth_context(id,selector_digest,epoch,origin,audience,created_at,expires_at) SELECT $1::uuid,$2,$3::uuid,$4,'MARKETPLACE',t,t+interval '15 minutes' FROM stamp RETURNING id,epoch,expires_at",
+        ).rows[0].n;
+        if (BigInt(total) >= BigInt(limit)) throw new PreauthError();
+        const now = await this.clock(c);
+        row = (
+          await c.query<Row>(
+            "INSERT INTO bff_preauth_context(id,selector_digest,epoch,restore_epoch,origin,application,created_at,expires_at) VALUES($1,$2,$3,$4::uuid,$5,'MARKETPLACE',$6,$7) RETURNING *",
             [
-              randomUUID(),
-              digest(fresh),
-              this.options.epoch,
+              candidate.contextId,
+              digest(candidate.selector),
+              candidate.epoch,
+              this.options.restoreEpoch,
               this.options.origin,
+              new Date(now),
+              new Date(now + preauthPolicy.contextTtlMs),
             ],
           )
         ).rows[0];
-      const inserted = await c.query(
-        "WITH stamp AS(SELECT clock_timestamp()::timestamptz(3) t) INSERT INTO bff_preauth_csrf(digest,context_id,epoch,created_at,expires_at) SELECT $1,$2::uuid,$3::uuid,t,LEAST($4::timestamptz,t+interval '5 minutes') FROM stamp WHERE t<$4::timestamptz",
-        [digest(csrf), context.id, context.epoch, context.expires_at],
-      );
-      if (inserted.rowCount !== 1)
-        throw new PreauthError(401, "PREAUTH_CONTEXT_INVALID");
-      return { expiresAt: context.expires_at as Date };
-    });
-    this.current();
-    const headers = new Headers({
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
-    if (!selector)
-      headers.set(
-        "Set-Cookie",
-        "gigzlk-preauth=" +
-          fresh +
-          "; Path=/; HttpOnly; SameSite=Lax; Expires=" +
-          result.expiresAt.toUTCString() +
-          (this.options.origin.startsWith("https:") ? "; Secure" : ""),
-      );
-    return Response.json({ csrfToken: csrf }, { status: 200, headers });
+      }
+      const context = Object.freeze({
+        selector: selector ?? candidate.selector,
+        contextId: row.id,
+        epoch: row.epoch,
+        origin: row.origin,
+        application: row.application,
+        issuedAt: row.created_at.getTime(),
+        expiresAt: row.expires_at.getTime(),
+      });
+      return Object.freeze({ context, created: selector === undefined });
+    }, selector === undefined);
   }
-  async requireCsrf(request: Request): Promise<PreauthContext> {
-    if (request.method !== "POST")
-      throw new PreauthError(405, "METHOD_NOT_ALLOWED");
-    this.origin(request, true);
-    const selector = cookie(request),
-      csrf = request.headers.get("x-csrf-token");
-    if (!selector || !canonical(csrf))
-      throw new PreauthError(403, "CSRF_INVALID");
-    return this.tx(async (c) => {
-      const r = (
-        await c.query(
-          "SELECT c.id,c.epoch,c.origin,c.expires_at,t.expires_at AS csrf_expires_at,clock_timestamp() AS checked_at FROM bff_preauth_context c JOIN bff_preauth_csrf t ON t.context_id=c.id AND t.epoch=c.epoch WHERE c.selector_digest=$1 AND t.digest=$2 AND c.epoch=$3::uuid AND c.origin=$4 AND c.audience='MARKETPLACE' AND c.disabled_at IS NULL AND c.expires_at>clock_timestamp() AND t.expires_at>clock_timestamp() FOR UPDATE OF c,t",
-          [
-            digest(selector),
-            digest(csrf),
-            this.options.epoch,
-            this.options.origin,
-          ],
+  async issueCsrf(
+    context: PreauthContext,
+    token: string,
+    _now: number,
+    expiresAt: number,
+  ) {
+    void _now;
+    this.candidate(context);
+    if (!isOpaqueContextId(token) || !Number.isSafeInteger(expiresAt))
+      throw new PreauthError();
+    await this.tx(async (c, limit) => {
+      const row = (
+        await c.query<Row>(
+          "SELECT * FROM bff_preauth_context WHERE id=$1 FOR UPDATE",
+          [context.contextId],
         )
       ).rows[0];
-      if (!r) throw new PreauthError(403, "CSRF_INVALID");
-      // SQL expressions may have been evaluated before a row-lock wait.
-      const checkedAt = (
-        await c.query("SELECT clock_timestamp() AS now")
-      ).rows[0].now.getTime();
-      if (
-        r.expires_at.getTime() <= checkedAt ||
-        r.csrf_expires_at.getTime() <= checkedAt
-      )
-        throw new PreauthError(403, "CSRF_INVALID");
-      return Object.freeze({
-        contextId: r.id,
-        epoch: r.epoch,
-        origin: r.origin,
-        audience: "MARKETPLACE" as const,
-        expiresAt: r.expires_at.getTime(),
-        csrfExpiresAt: r.csrf_expires_at.getTime(),
-        checkedAt,
-      });
+      const now = await this.clock(c);
+      this.checkRow(row, now, context);
+      const total = (
+        await c.query(
+          "SELECT (SELECT count(*) FROM bff_preauth_context)+(SELECT count(*) FROM bff_preauth_csrf) AS n",
+        )
+      ).rows[0].n;
+      if (BigInt(total) >= BigInt(limit)) throw new PreauthError();
+      const end = Math.min(
+        context.expiresAt,
+        now + preauthPolicy.csrfTtlMs,
+        expiresAt,
+      );
+      if (end <= now) throw new PreauthError();
+      await c.query(
+        "INSERT INTO bff_preauth_csrf(digest,context_id,epoch,created_at,expires_at) VALUES($1,$2,$3,$4,$5)",
+        [
+          digest(token),
+          context.contextId,
+          context.epoch,
+          new Date(now),
+          new Date(end),
+        ],
+      );
     });
   }
-  async requireOperationProof(
-    request: Request,
-    proof: unknown,
-    expected: BoundPreauthProof,
-  ): Promise<PreauthContext> {
-    if (!this.options.proofVerifier || !this.options.proofProtocolVersion)
-      throw new PreauthError(503, "PAYLOAD_PROOF_UNAVAILABLE");
-    const frozen = Object.freeze({ ...expected });
-    const paths: Record<string, string> = {
-      LOGIN: "/api/v1/auth/login",
-      REGISTER: "/api/v1/auth/register",
-      VERIFY_EMAIL: "/api/v1/auth/verify-email",
-      REQUEST_PASSWORD_RESET: "/api/v1/auth/password-reset/request",
-      CONFIRM_PASSWORD_RESET: "/api/v1/auth/password-reset/confirm",
-    };
-    if (
-      frozen.version !== this.options.proofProtocolVersion ||
-      !frozen.caller ||
-      !frozen.serviceAudience ||
-      ["marketplace", "MARKETPLACE"].includes(frozen.serviceAudience) ||
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
-        frozen.operationId,
-      ) ||
-      !frozen.payloadCommitment ||
-      frozen.payloadCommitment.length > 512 ||
-      !Number.isSafeInteger(frozen.deadline) ||
-      paths[frozen.action] !== frozen.path
-    )
-      throw new PreauthError(403, "PAYLOAD_PROOF_INVALID");
-    await this.requireCsrf(request);
-    const verified = Object.freeze({
-      ...(await this.options.proofVerifier.verify(proof)),
+  async requireCsrf(context: PreauthContext, token: string, _now: number) {
+    void _now;
+    this.candidate(context);
+    if (!isOpaqueContextId(token)) throw new PreauthError(403, "CSRF_INVALID");
+    await this.tx(async (c) => {
+      const row = (
+        await c.query<Row>(
+          "SELECT * FROM bff_preauth_context WHERE id=$1 FOR UPDATE",
+          [context.contextId],
+        )
+      ).rows[0];
+      const csrf = (
+        await c.query(
+          "SELECT expires_at FROM bff_preauth_csrf WHERE digest=$1 AND context_id=$2 AND epoch=$3 FOR UPDATE",
+          [digest(token), context.contextId, context.epoch],
+        )
+      ).rows[0];
+      const now = await this.clock(c);
+      this.checkRow(row, now, context);
+      if (!row.confirmed_at) throw new PreauthError(403, "CSRF_INVALID");
+      if (!csrf || csrf.expires_at.getTime() <= now)
+        throw new PreauthError(403, "CSRF_INVALID");
     });
-    const context = await this.requireCsrf(request);
-    const keys = [
-      "version",
-      "caller",
-      "serviceAudience",
-      "applicationAudience",
-      "contextId",
-      "epoch",
-      "operationId",
-      "action",
-      "method",
-      "path",
-      "payloadCommitment",
-      "deadline",
-    ];
-    if (
-      Object.keys(verified).sort().join() !== keys.sort().join() ||
-      keys.some(
-        (k) =>
-          verified[k as keyof BoundPreauthProof] !==
-          frozen[k as keyof BoundPreauthProof],
-      ) ||
-      verified.contextId !== context.contextId ||
-      verified.epoch !== context.epoch ||
-      verified.applicationAudience !== "MARKETPLACE" ||
-      verified.method !== "POST" ||
-      verified.deadline <= context.checkedAt ||
-      verified.deadline > Math.min(context.expiresAt, context.csrfExpiresAt) ||
-      new URL(request.url).pathname !== verified.path
-    )
-      throw new PreauthError(403, "PAYLOAD_PROOF_INVALID");
-    return context;
   }
 }
 export function createPreauthContextHandler(store?: PostgresPreauthContext) {
-  return async (request: Request) => {
-    try {
-      if (!store) throw new PreauthError(503, "AUTH_UNAVAILABLE");
-      return await store.bootstrap(request);
-    } catch (e) {
-      const err =
-        e instanceof PreauthError
-          ? e
-          : new PreauthError(503, "AUTH_UNAVAILABLE");
-      return Response.json(
-        { code: err.code },
-        { status: err.status, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-  };
+  return createPreauthBootstrap(
+    store
+      ? {
+          origin: store.origin,
+          store,
+          now: () => store.now(),
+          assertReady: () => store.assertReady(),
+        }
+      : undefined,
+  );
 }
