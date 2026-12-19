@@ -506,6 +506,12 @@ Server-only settings: `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE
 
 ### Chat HTTP
 
+Phase3 adds [opt-in host composition](deployment/member3-phase3-accepting-composition-v1.md)
+for independently verified cookie/session and exact action ports. Missing ports
+remain denied; no real browser/Auth attachment is installed by flags. Cookie HTTP
+composition is recovery GET-only, with mutations still behind separate authority.
+
+
 Sources: [HTTP transport](../services/chat/src/chat-http.module.ts), [Chat service](../services/chat/src/chat.ts), [Socket gateway](../services/chat/src/socket-gateway.ts), [normal startup](../services/chat/src/main.ts). Current request-bound authorities deny; Redis readiness is not authorization. Chat HTTP errors use Nest's `{statusCode,message,error}` envelope (400 validation, 403 denied, 503 unavailable); they are not socket acknowledgement payloads.
 
 | Method/full native path | Body/query | Current authority / conditional response |
@@ -616,6 +622,12 @@ TypeScript compile and persistence tests cover its changed read path. Hosted CI
 status belongs to the PR; these local results do not claim hosted acceptance.
 
 ### Notifications
+
+Phase3 [host composition](deployment/member3-phase3-accepting-composition-v1.md)
+accepts separately provided service-admission/replay/current-grant ports for existing
+verification/reset and caller-scoped recovery. Normal runtime remains denying;
+Mailpit runner selection neither installs Auth signing nor opens production routes.
+
 
 Password-reset delivery now has an [internal isolated contract](api/notification-password-reset-v1.md)
 and an opt-in development Mailpit runner. This adds no browser reset/inbox alias,

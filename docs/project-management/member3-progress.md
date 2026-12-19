@@ -1,8 +1,47 @@
 # Member 3 progress and evidence record
 
-Updated December 18, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
+Updated December 19, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
+
+## Phase 3 Notification and Chat host composition - review candidate
+
+Baseline main `0b4f8a2f60ae1844d9fba5ae8e576d192cdceb25`, branch
+`feat/member3-phase3-accepting`, isolated worktree
+`.worktrees/member3-phase3-accepting`. User confirmed no additional live cookie/
+Chat registration contracts; missing authority remains denied. This implements
+opt-in accepting host composition, not activation of real browser/Auth adapters.
+[Exact configuration, ports, dependencies and limitations](../deployment/member3-phase3-accepting-composition-v1.md).
+
+Notification accepts separately installed service-proof/replay/current-operation
+ports through the existing internal module. A bounded admission snapshot scopes
+caller recovery; saved-action uncertainty retains original identity. Existing
+verification/reset endpoints and isolated Mailpit runner remain reusable; no worker
+or grant is enabled by the API flag. Chat cookie/session composition pins immutable
+identity, rechecks current session/parties/exact action and preserves action checks
+through socket/HTTP wrappers and row-lock revalidation. Recovery cookie authority
+is HTTP GET-only; POST delegation/CSRF remains denied. Relay additionally requires
+its own publication port/flag. Normal executables deny opt-in without installed ports;
+production always denies. No new browser token/signing/custody protocol is invented.
+
+All46 stable checklist IDs/states remain unchanged: live policy, registered identity,
+credential custody, gateway/environment joint acceptance and deployment are not
+complete. Root checkout, existing worktrees and stashes are preserved. Verification
+results below distinguish real HTTP/PostgreSQL/Redis from synthetic authority.
+
+Executed local verification,19 December2026: Notification136 unit,27 HTTP,
+32 PostgreSQL tests and existing standalone simulation worker-process smoke passed.
+Chat17 core/domain/composition and15 Socket.IO/runtime tests passed with real
+PostgreSQL/Redis fixtures. Both services build/typecheck/lint passed. Accepting
+identity adapters are explicitly synthetic test ports; no registered cryptographic
+proof, live cookie custody or shared Mailpit delivery is claimed. The existing SMTP
+unit suite still checks real loopback protocol delivery and production TLS gates.
+
+Initial regressions exposed domain-error masking by the deadline wrapper and a
+self-delivery/revocation test race; typed domain errors were preserved and the test
+now synchronizes on actual self-delivery before revocation. Test lint/format findings
+were corrected. Assertions, response classifications and deadlines were retained.
+No shared database,grant,key,worker,gateway or production setting was changed.
 
 ## Notification reset and Mailpit readiness - published PR #345
 

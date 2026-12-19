@@ -82,6 +82,7 @@ export class ChatSocketGateway {
         // verifier: a gateway-only post-check can be too late after a commit.
         const verify = bound.verify.bind(bound);
         const requireConversation = bound.requireConversation.bind(bound);
+        const requireAction=bound.requireAction?.bind(bound);
         const same = (value: ChatPrincipal) => {
           if (
             !value ||
@@ -91,6 +92,9 @@ export class ChatSocketGateway {
             throw Error("Principal changed");
         };
         const pinned: ChatAuthority = Object.freeze({
+          ...(requireAction ? {async requireAction(supplied:ChatPrincipal,assignmentId:string,action:'OPEN'|'HISTORY'|'SEND'){
+            same(supplied);same(await verify());await requireAction!(principal,assignmentId,action);same(await verify());
+          }} : {}),
           async verify() {
             same(await verify());
             return principal;

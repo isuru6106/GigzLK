@@ -22,6 +22,7 @@ export interface ChatAuthority {
     principal: ChatPrincipal,
     assignmentId: string,
   ): Promise<ConversationContext>;
+  requireAction?(principal:ChatPrincipal, assignmentId:string, action:'OPEN'|'HISTORY'|'SEND'):Promise<void>;
   // A room lookup never grants moderation. Runtime adapters omit this grant.
   requireModeration?(principal: ChatPrincipal, conversationId: string, sequence: string): Promise<void>;
   requireReadReceipt?(principal: ChatPrincipal, conversationId: string, sequence: string): Promise<void>;
@@ -74,6 +75,7 @@ export class ChatService {
   private async authorize(
     principal: ChatPrincipal,
     assignmentId: string,
+    action: 'OPEN'|'HISTORY'|'SEND'='HISTORY',
   ): Promise<ConversationContext> {
     same(principal, await this.authority.verify());
     reference(principal.accountId);
@@ -92,12 +94,14 @@ export class ChatService {
     reference(context.publisherId);
     if (context.workerId === context.publisherId)
       throw new ForbiddenException("Invalid participant binding");
+    await this.authority.requireAction?.(principal,assignmentId,action);
+    same(principal,await this.authority.verify());
     return context;
   }
   async open(assignmentId: string): Promise<string> {
     reference(assignmentId);
     const principal = Object.freeze({ ...await this.authority.verify() });
-    const context = await this.authorize(principal, assignmentId);
+    const context = await this.authorize(principal, assignmentId, 'OPEN');
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -105,7 +109,7 @@ export class ChatService {
         "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
         ["chat:" + assignmentId],
       );
-      const current = await this.authorize(principal, assignmentId);
+      const current = await this.authorize(principal, assignmentId, 'OPEN');
       if (
         current.workerId !== context.workerId ||
         current.publisherId !== context.publisherId
@@ -126,7 +130,7 @@ export class ChatService {
       )
         throw new ConflictException("Conversation binding changed");
       await client.query("COMMIT");
-      await this.authorize(principal, assignmentId);
+      await this.authorize(principal, assignmentId, 'OPEN');
       return row.id as string;
     } catch (error) {
       await client.query("ROLLBACK");
@@ -135,7 +139,7 @@ export class ChatService {
       client.release();
     }
   }
-  private async conversation(id: string, principal: ChatPrincipal) {
+  private async conversation(id: string, principal: ChatPrincipal, action:'OPEN'|'HISTORY'|'SEND'='HISTORY') {
     const found = await this.pool.query(
       "SELECT * FROM chat_conversation WHERE id=$1",
       [id],
@@ -145,6 +149,7 @@ export class ChatService {
     const context = await this.authorize(
       principal,
       row.assignment_id as string,
+      action,
     );
     if (
       row.worker_id !== context.workerId ||
@@ -159,7 +164,7 @@ export class ChatService {
     if (!validChatText(body))
       throw new Error("Invalid message");
     const principal = Object.freeze({ ...await this.authority.verify() });
-    const assignmentId = await this.conversation(id, principal);
+    const assignmentId = await this.conversation(id, principal,'SEND');
     const client = await this.pool.connect();
     let message: Message;
     try {
@@ -168,7 +173,7 @@ export class ChatService {
         "SELECT id FROM chat_conversation WHERE id=$1 FOR UPDATE",
         [id],
       );
-      await this.conversation(id, principal);
+      await this.conversation(id, principal,'SEND');
       const existing = await client.query<Message>(
         "SELECT sequence::text,sender_id,body,created_at FROM chat_message WHERE conversation_id=$1 AND sender_id=$2 AND request_id=$3",
         [id, principal.accountId, requestId],
@@ -193,12 +198,12 @@ export class ChatService {
     } finally {
       client.release();
     }
-    await this.authorize(principal, assignmentId);
+    await this.authorize(principal, assignmentId, 'SEND');
     const deletion = await this.pool.query(
       "SELECT 1 FROM chat_message_deletion WHERE conversation_id=$1 AND sequence=$2::bigint",
       [id,message.sequence],
     );
-    await this.authorize(principal, assignmentId);
+    await this.authorize(principal, assignmentId, 'SEND');
     return canonicalMessage(deletion.rowCount ? { ...message, body: null, deleted: true } : message);
   }
   async history(id: string, after = "0"): Promise<readonly Message[]> {
@@ -214,7 +219,7 @@ export class ChatService {
       "SELECT m.sequence::text,m.sender_id,CASE WHEN d.sequence IS NULL THEN m.body ELSE NULL END AS body,m.created_at FROM chat_message m LEFT JOIN chat_message_deletion d USING(conversation_id,sequence) WHERE m.conversation_id=$1 AND m.sequence>$2::bigint ORDER BY m.sequence LIMIT 50",
       [id, after],
     );
-    await this.authorize(principal, assignmentId);
+    await this.authorize(principal, assignmentId, 'HISTORY');
     return Object.freeze(result.rows.map(canonicalMessage));
   }
 

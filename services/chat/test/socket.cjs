@@ -231,6 +231,25 @@ test("committed redaction crosses two Redis nodes, reconnect history masks old t
   }finally{permitted.set('publisher',true);worker.disconnect();publisher.disconnect();await app.close()}
 });
 
+
+test('Phase3 cookie/session composition joins, sends and revokes against real PostgreSQL/Redis with synthetic identity ports',async()=>{
+  const {phase3ChatComposition}=require('../dist/phase3-composition');
+  let allowed=true,admitted=0;const actions=[];
+  const ports={async admitCookie(selector){assert.equal(selector,'a'.repeat(64));admitted++;return {accountId:'worker',serviceId:'phase3-fixture',sessionId:'session-fixture',expiresAt:Date.now()+60000}},
+    async current(s){if(!allowed)throw Error('Revoked');return s},
+    async conversation(s,assignmentId,action){actions.push(action);return {assignmentId,workerId:'worker',publisherId:'publisher'}}};
+  const c=phase3ChatComposition({NODE_ENV:'test',CHAT_ACCEPTING_COMPOSITION:'true',CHAT_RUNTIME_PROFILE:'REVIEWED_NON_PRODUCTION',PORT:'3015',CHAT_SESSION_COOKIE_NAME:'fixture_session',CHAT_BROWSER_ORIGIN:origin,CHAT_SOCKET_ORIGINS:origin},ports);
+  const host=await node(c.socketAuthority,a=>c.service(pool,a));
+  const connect=()=>{const s=io(host.url,{transports:['websocket'],forceNew:true,reconnection:false,timeout:2000,extraHeaders:{Origin:origin,Cookie:'fixture_session='+'a'.repeat(64)}});sockets.push(s);return s};
+  const s=connect();await once(s,'connect');assert.equal((await ack(s,'chat:join',{conversationId:conversation})).ok,true);
+  const selfDelivery=once(s,'chat:message');
+  const sent=await ack(s,'chat:message',{conversationId:conversation,requestId:randomUUID(),text:'Synthetic cookie composition message'});assert.equal(sent.ok,true);assert.ok(actions.includes('SEND'));assert.equal(admitted,1);await selfDelivery;
+  allowed=false;const count=(await pool.query('SELECT count(*) FROM chat_message')).rows[0].count;
+  assert.equal((await ack(s,'chat:message',{conversationId:conversation,requestId:randomUUID(),text:'Must deny'})).ok,false);
+  assert.equal((await pool.query('SELECT count(*) FROM chat_message')).rows[0].count,count);
+  const retry=connect();await once(retry,'connect_error');s.disconnect();retry.disconnect();
+});
+
 test("recipient revocation after joining prevents cross-node disclosure", async () => {
   const publisher = await connected(nodes[1], "publisher"),
     worker = await connected(nodes[0], "worker");

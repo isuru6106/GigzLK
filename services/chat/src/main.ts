@@ -1,3 +1,4 @@
+import {phase3ChatComposition} from './phase3-composition';
 import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
 import {
@@ -69,6 +70,9 @@ class Health {
 class App {}
 async function main() {
   runtimeBoundary();
+  // Normal executable has no installed custody/session adapters. Opt-in without
+  // registered ports must fail startup rather than expose synthetic acceptance.
+  phase3ChatComposition(process.env);
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL required");
   const port = Number(process.env.PORT ?? 3012);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
