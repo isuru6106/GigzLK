@@ -1118,7 +1118,7 @@ async function main() {
     const signingKey={kid:'isolated-login-test',...require('node:crypto').generateKeyPairSync('rsa',{modulusLength:2048})};
     const localSigner={sign:input=>signMarketplaceAccessToken(input,signingKey)};
     const previousIssuer=process.env.AUTH_ACCESS_TOKEN_ISSUER;process.env.AUTH_ACCESS_TOKEN_ISSUER='urn:test:isolated-login';
-    async function loginFixture({deferVerification=false}={}){
+    async function loginFixture({deferVerification=false,opaqueContext=false}={}){
       const f=await transaction(c=>fixture(c,{withoutFamily:true}));
       const {AuthAdmissionNamespaceService}=require('../dist/sessions/auth-admission-namespace.service.js');
       const {AuthAdmissionReservationService}=require('../dist/sessions/auth-admission-reservation.service.js');
@@ -1128,7 +1128,7 @@ async function main() {
       const argon=require('argon2'),password='synthetic isolated login password';
       await pool.query('UPDATE "Account" SET "passwordHash"=$2 WHERE id=$1',[f.account,await argon.hash(password,{type:argon.argon2id,memoryCost:19456,timeCost:2,parallelism:1})]);
       const current=await new AuthAdmissionNamespaceService(database).current();
-      const request={callerIssuer:caller+':issuance:'+randomUUID(),audience:'MARKETPLACE',contextBinding:f.context,namespaceId:current.namespaceId,attemptComponent:randomUUID()};
+      const request={callerIssuer:caller+':issuance:'+randomUUID(),audience:'MARKETPLACE',contextBinding:opaqueContext?randomBytes(32).toString('base64url'):f.context,namespaceId:current.namespaceId,attemptComponent:randomUUID()};
       const reserved=await new AuthAdmissionReservationService(database).reserve(request);
       const admitted=await new AuthAdmissionConsumptionService(database).consume({...request,authorization:reserved.authorization});
       assert.equal(admitted.status,'ADMITTED');
@@ -1252,6 +1252,99 @@ async function main() {
         assert.equal(one.checks()+two.checks(),1);
         assert.equal((await pool.query('SELECT count(*)::integer AS n FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].n,1);
       });
+
+      const phase3PreviousNodeEnv=process.env.NODE_ENV;process.env.NODE_ENV='test';
+      try{
+       const codec=require('../dist/phase3/payload-proof-v1.js'),{PayloadAuthorityService}=require('../dist/phase3/payload-authority.service.js'),{phase3Config}=require('../dist/phase3/phase3-config.js');
+       const phase3Epoch=randomUUID(),phase3Keys=require('node:crypto').generateKeyPairSync('rsa',{modulusLength:2048}),commitmentKey=randomBytes(32);
+       const phase3Cfg=phase3Config({NODE_ENV:'test',AUTH_PHASE3_ENABLED:'true',AUTH_PHASE3_PROFILE:'LOCAL_REVIEWED_V1',AUTH_PHASE3_PUBLIC_ORIGIN:'https://localhost:18444'});
+       await pool.query('UPDATE "AuthPhase3Control" SET enabled=true,"restoreEpoch"=$1,origin=$2,"retainedLimit"=10000',[phase3Epoch,phase3Cfg.origin]);
+       async function proofFixture({action='REQUEST_PASSWORD_RESET',stage='PAYLOAD',payload={email:'synthetic@example.test'},binding,proofChanges={}}={}){
+        const now=Date.now(),issuer=binding?.callerIssuer??'urn:test:phase3-bff:'+randomUUID(),registration={issuer,subject:issuer,audience:'urn:test:phase3-auth',keyId:'payload-rsa-v1',publicKey:phase3Keys.publicKey,commitmentKeyId:'commitment-v1',commitmentKey};
+        const admission=binding?{namespaceId:binding.namespaceId,epoch:(await pool.query('SELECT epoch FROM "AuthAdmissionNamespace" WHERE id=$1',[binding.namespaceId])).rows[0].epoch,attemptComponent:binding.attemptComponent,attemptId:binding.attemptId}:null;
+        const proof=codec.createPayloadProof({version:codec.payloadProofVersion,stage,callerIssuer:issuer,serviceAudience:registration.audience,application:'MARKETPLACE',contextBinding:binding?.contextBinding??randomBytes(32).toString('base64url'),bffEpoch:randomBytes(32).toString('base64url'),operationId:randomUUID(),action,method:'POST',path:codec.proofPaths[action],deadline:now+25000,admission,...proofChanges},registration.commitmentKeyId,commitmentKey,payload);
+        const signed=codec.signPayloadProof({issuer,subject:issuer,audience:registration.audience,keyId:registration.keyId,issuedAt:now-10,expiresAt:now+24000,nonce:randomBytes(16).toString('hex'),proof},phase3Keys.privateKey),id=randomUUID();
+        await pool.query('INSERT INTO "AuthPhase3PayloadGrant"(id,version,issuer,subject,audience,"keyId","restoreEpoch",proof,"expiresAt") VALUES($1,1,$2,$2,$3,$4,$5,$6::jsonb,$7)',[id,issuer,registration.audience,registration.keyId,phase3Epoch,JSON.stringify(proof),new Date(now+30000)]);
+        const authority=new PayloadAuthorityService(database,phase3Cfg,[registration],phase3Epoch,epoch=>assert.equal(epoch,phase3Epoch));return {id,issuer,registration,proof,signed,authority,payload};
+       }
+       await check('Phase3 registered proof admits exact payload once; unsigned equality and wrong issuer/key deny',async()=>{
+        const f=await proofFixture();const evidence=await f.authority.admit(f.signed,f.payload,f.issuer);await f.authority.revalidate(evidence);
+        await assert.rejects(()=>f.authority.admit(f.signed,f.payload,f.issuer));await assert.rejects(()=>f.authority.admit(f.proof,f.payload,f.issuer),e=>e.getStatus()===401);
+        await assert.rejects(()=>f.authority.admit(f.signed,{email:'other@example.test'},f.issuer),e=>e.getStatus()===401);await assert.rejects(()=>f.authority.admit(f.signed,f.payload,'other-service'),e=>e.getStatus()===401);
+        await assert.rejects(()=>f.authority.revalidate({...evidence}));
+        assert.equal((await pool.query('SELECT count(*) FROM "AuthPhase3ProofReplay" WHERE "grantId"=$1',[f.id])).rows[0].count,'1');
+       });
+       await check('Phase3 grant revocation during actual C-lock wait denies proof admission without replay insertion',async()=>{
+        const f=await proofFixture(),blocker=await pool.connect();let pending;
+        try{
+         await blocker.query('BEGIN');await blocker.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);pending=f.authority.admit(f.signed,f.payload,f.issuer).then(value=>({value}),error=>({error}));
+         let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[blocker.processID])).rows[0];if(waiter)break;await delay(10);}assert.ok(waiter);
+         await blocker.query('UPDATE "AuthPhase3PayloadGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1',[f.id]);await blocker.query('COMMIT');assert.ok((await pending).error);
+         assert.equal((await pool.query('SELECT count(*) FROM "AuthPhase3ProofReplay" WHERE "grantId"=$1',[f.id])).rows[0].count,'0');
+        }finally{await blocker.query('ROLLBACK');blocker.release();if(pending)await pending;}
+       });
+       await check('Phase3 current evidence rejects later revocation and retains uncertain admission history',async()=>{
+        const f=await proofFixture(),evidence=await f.authority.admit(f.signed,f.payload,f.issuer);
+        await transaction(c=>c.query('UPDATE "AuthPhase3PayloadGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1',[f.id]));await assert.rejects(()=>f.authority.revalidate(evidence));
+        const g=await proofFixture(),lostDb={client:{$transaction:async run=>{await database.client.$transaction(run);throw Error('synthetic lost proof-admission ACK');}}};
+        const lost=new PayloadAuthorityService(lostDb,phase3Cfg,[g.registration],phase3Epoch,()=>{});await assert.rejects(()=>lost.admit(g.signed,g.payload,g.issuer));await assert.rejects(()=>g.authority.admit(g.signed,g.payload,g.issuer));
+        assert.equal((await pool.query('SELECT count(*) FROM "AuthPhase3ProofReplay" WHERE "grantId"=$1',[g.id])).rows[0].count,'1');await assert.rejects(()=>pool.query('DELETE FROM "AuthPhase3PayloadGrant" WHERE id=$1',[g.id]));
+       });
+       await check('Phase3 accepting Auth ports use real service signatures, one verification claim, credentials and session persistence',async()=>{
+        const item=await loginFixture({deferVerification:true,opaqueContext:true}),payload={email:item.f.account+'@example.test',password:item.password};
+        const f=await proofFixture({action:'LOGIN',stage:'VERIFICATION',payload,binding:item.binding});
+        const {AssertionAdmissionService}=require('../dist/service-auth/assertion-admission.service.js'),{AssertionReplayService}=require('../dist/service-auth/assertion-replay.service.js'),{validateServiceAssertion}=require('../dist/service-auth/assertion-validator.js'),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');
+        const trusted=new Map([[f.issuer,{issuer:f.issuer,subject:f.issuer,audience:'urn:test:auth:service',keys:new Map([['svc-v1',phase3Keys.publicKey]])}]]);
+        const admission=new AssertionAdmissionService({validate:token=>validateServiceAssertion(token,trusted)},new AssertionReplayService(database));
+        const serviceToken=()=>{const now=Math.floor(Date.now()/1000),enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url'),input=enc({alg:'RS256',typ:'gigzlk-service-assertion+jwt',kid:'svc-v1'})+'.'+enc({iss:f.issuer,sub:f.issuer,aud:'urn:test:auth:service',iat:now,exp:now+30,jti:randomBytes(16).toString('hex')});return input+'.'+require('node:crypto').sign('sha256',Buffer.from(input),phase3Keys.privateKey).toString('base64url');};
+        const validator=new CredentialsService(database);await validator.onModuleInit();let checks=0;const original=validator.validate.bind(validator);validator.validate=async input=>{checks++;return original(input);};
+        const keys={...localSigner,verifyMarketplaceToken:token=>verifyMarketplaceAccessToken(token,process.env.AUTH_ACCESS_TOKEN_ISSUER,signingKey)};
+        const ports=createPhase3AuthPorts({config:phase3Cfg,database,admission,callerIssuer:f.issuer,payloadAuthority:f.authority,credentials:validator,keys,emailVerification:{}});
+        const serviceProof=serviceToken(),result=await ports.login(serviceProof,f.signed,item.binding,payload);assert.equal(checks,1);assert.ok(result.accessToken);
+        assert.equal((await ports.session(serviceToken(),result.accessToken)).sessionId,result.sessionId);await assert.rejects(()=>ports.login(serviceProof,f.signed,item.binding,payload));assert.equal(checks,1);
+        await assert.rejects(()=>ports.login(serviceToken(),f.signed,item.binding,payload));assert.equal(checks,1);
+        assert.equal((await pool.query('SELECT count(*) FROM "AuthSession" WHERE "loginAttemptId"=$1',[item.binding.attemptId])).rows[0].count,'1');
+       });
+       await check('Phase3 email verification rechecks local authority and consumes the exact token atomically',async()=>{
+        const token=randomBytes(32).toString('hex'),account=randomUUID(),email=account+'@example.test';
+        await pool.query('INSERT INTO "Account"(id,email,"emailNormalized","passwordHash",status,"updatedAt") VALUES($1,$2,$2,$3,$4,now())',[account,email,'synthetic-unused-hash','PENDING_VERIFICATION']);
+        await pool.query('INSERT INTO "EmailVerificationToken"(id,"accountId","emailNormalized","tokenHash","expiresAt") VALUES($1,$2,$3,$4,now()+make_interval(mins=>30))',[randomUUID(),account,email,createHash('sha256').update(token).digest('hex')]);
+        const f=await proofFixture({action:'VERIFY_EMAIL',payload:{token}}),{EmailVerificationService}=require('../dist/email-verification/email-verification.service.js'),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');
+        // Service admission here is a labelled per-test boundary; the preceding
+        // login/session group exercises actual service signatures and replay.
+        const ports=createPhase3AuthPorts({config:phase3Cfg,database,admission:{execute:(_token,allowed,run)=>{assert.ok(allowed(f.issuer));return run(f.issuer);}},callerIssuer:f.issuer,payloadAuthority:f.authority,credentials:{},keys:{},emailVerification:new EmailVerificationService(database)});
+        assert.equal((await ports.verifyEmail('fixture-admission',f.signed,{token})).status,'VERIFIED');assert.equal((await pool.query('SELECT status FROM "Account" WHERE id=$1',[account])).rows[0].status,'ACTIVE');
+        await assert.rejects(()=>ports.verifyEmail('fixture-admission',f.signed,{token}));
+       });
+       await check('Phase3 RECORD uses the exact proof per invocation without account lookup or worker-grant reuse',async()=>{
+        const {createPhase3ResetRecord}=require('../dist/phase3/phase3-reset-record.js');
+        for(const email of ['known-record-fixture@example.test','absent-record-fixture@example.test']){
+         if(email.startsWith('known'))await pool.query('INSERT INTO "Account"(id,email,"emailNormalized","passwordHash",status,"updatedAt") VALUES($1,$2,$2,$3,$4,now())',[randomUUID(),email,'synthetic-not-used','ACTIVE']);
+         const f=await proofFixture({payload:{email}}),e=await f.authority.admit(f.signed,f.payload,f.issuer);
+         const record=createPhase3ResetRecord({database,authority:f.authority,rateKeyId,rateKey,requestKeyId,requestKey,assertReady(){},trustedClientIp:()=>Promise.resolve('192.0.2.78')});
+         assert.deepEqual(await record(e,email,{trustedFixture:true},new AbortController().signal),{status:'RESET_REQUEST_ACCEPTED'});
+         const row=(await pool.query('SELECT * FROM "PasswordResetRequest" WHERE "callerIssuer"=$1 AND "operationId"=$2',[f.issuer,f.proof.operationId])).rows[0];assert.equal(row.state,'PENDING');assert.ok(!JSON.stringify(row).includes(email));
+         await assert.rejects(()=>queue.claim(e,f.proof.operationId));
+        }
+       });
+       await check('Phase3 reset worker uses real queue/issuance and scoped Notification HTTP fixture without reissuing',async()=>{
+        const {Phase3ResetWorker}=require('../dist/phase3/reset-worker.js'),{ResetNotificationClient}=require('../dist/credentials/reset-notification.client.js'),{PasswordResetV1Service}=require('../dist/credentials/password-reset-v1.service.js');
+        const b=rateBinding('192.0.2.77'),account=await transaction(c=>fixture(c,{withoutFamily:true})),email=account.account+'@example.test';await rate.admit(b,email);await queue.record(b,{operationId:b.operationId,email},new AbortController().signal);
+        let requestBody,notification,assertions=0;const server=require('node:http').createServer((req,res)=>{const parts=[];req.on('data',p=>parts.push(p));req.on('end',()=>{res.setHeader('content-type','application/json');if(req.method==='POST'&&req.url==='/internal/v1/notifications/password-reset'){requestBody=JSON.parse(Buffer.concat(parts).toString());notification={notificationId:randomUUID(),requestId:b.operationId,status:'QUEUED',deliveryOutcome:'NOT_SENT',expiresAt:requestBody.expiresAt,attempts:0,cancellationRequested:false};res.statusCode=202;}else if(req.method==='POST'){notification={...notification,status:'CANCELLED',cancellationRequested:true};}res.end(JSON.stringify(notification));});});
+        await new Promise(r=>server.listen(0,'127.0.0.1',r));
+        try{
+         const cfg={...phase3Cfg,workerEnabled:true,resetPath:'/explicit-reset-fixture',verificationPath:'/explicit-verify-fixture',pollMs:100};
+         const notifications=new ResetNotificationClient('http://127.0.0.1:'+server.address().port,{assertCurrent(binding){assert.ok(['SUBMIT_PASSWORD_RESET','READ_NOTIFICATION','CANCEL_NOTIFICATION'].includes(binding.action));assert.equal(binding.requestId,b.operationId);},assertion:()=>Promise.resolve('fixture.'+(++assertions)+'.signature')},cfg.origin,cfg.resetPath,true);
+         const issuer=new PasswordResetV1Service(database,{resolve:proof=>{assert.equal(proof.accountId,account.account);return Promise.resolve({accountId:account.account,callerIssuer:b.callerIssuer});},requireCurrent:()=>Promise.resolve()});
+         const worker=new Phase3ResetWorker(cfg,queue,issuer,notifications,{assertReady(){},discover:()=>Promise.resolve([{callerIssuer:b.callerIssuer,operationId:b.operationId}]),proof:()=>Promise.resolve(b),issueProof:(_w,accountId)=>Promise.resolve({accountId}),eligibleAccount:async(_w,recipient)=>{const row=await database.client.account.findUnique({where:{emailNormalized:recipient}});return row?.status==='ACTIVE'?row.id:null;}});
+         const before=(await pool.query('SELECT count(*) FROM "PasswordResetProof" WHERE "accountId"=$1',[account.account])).rows[0].count;
+         await worker.tick();assert.equal(requestBody.requestId,b.operationId);assert.equal(new URL(requestBody.resetUrl).origin,'https://localhost:18444');assert.ok(new URL(requestBody.resetUrl).hash.startsWith('#gpr1.'));
+         assert.equal((await pool.query('SELECT state FROM "PasswordResetRequest" WHERE "operationId"=$1',[b.operationId])).rows[0].state,'DONE');await worker.tick();
+         assert.equal(Number((await pool.query('SELECT count(*) FROM "PasswordResetProof" WHERE "accountId"=$1',[account.account])).rows[0].count),Number(before)+1);
+         assert.equal((await worker.lookup({callerIssuer:b.callerIssuer,operationId:b.operationId})).requestId,b.operationId);await worker.cancel({callerIssuer:b.callerIssuer,operationId:b.operationId},notification.notificationId);assert.equal(notification.cancellationRequested,true);await worker.onModuleDestroy();
+        }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+       });
+      }finally{if(phase3PreviousNodeEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=phase3PreviousNodeEnv;}
     }finally{if(previousIssuer===undefined)delete process.env.AUTH_ACCESS_TOKEN_ISSUER;else process.env.AUTH_ACCESS_TOKEN_ISSUER=previousIssuer;}
     const {AuthAdmissionFenceService,AuthAdmissionFenceAuthority}=require('../dist/sessions/auth-admission-fence.service.js');
     const {AuthAdmissionCancellationService}=require('../dist/sessions/auth-admission-cancellation.service.js');

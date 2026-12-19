@@ -19,7 +19,7 @@ export interface PreauthContextStore {
 export interface PreauthBootstrapPorts {
   assertReady(): void; // Independent reviewed restore/custody gate; synchronous.
   store: PreauthContextStore;
-  now(): number; // Authoritative store time must additionally be checked under lock.
+  now(): number | Promise<number>; // Authoritative store time must additionally be checked under lock.
   origin: string;
   allowLoopbackHttp?: boolean;
 }
@@ -57,17 +57,17 @@ export function createPreauthBootstrap(ports?: PreauthBootstrapPorts) {
       if (origin.origin !== ports.origin || origin.protocol !== 'https:' && !(ports.allowLoopbackHttp && loopback && origin.protocol === 'http:')) throw Error();
       if (url.origin !== ports.origin || url.pathname !== '/api/v1/client-context' || url.search || request.body) return json(400,{code:'INVALID_REQUEST'});
       if (request.headers.get('origin') && request.headers.get('origin') !== ports.origin || request.headers.get('sec-fetch-site') && request.headers.get('sec-fetch-site') !== 'same-origin') return json(403,{code:'ORIGIN_DENIED'});
-      const selector = cookie(request), now = ports.now();
+      const selector = cookie(request), now = await ports.now();
       const candidate = Object.freeze({selector:fresh(),contextId:fresh(),epoch:fresh(),origin:ports.origin,application:'MARKETPLACE' as const,issuedAt:now,expiresAt:now+preauthPolicy.contextTtlMs});
       const resolved = await ports.store.resolveOrCreate(selector,candidate,now);
       const context = Object.freeze({...resolved.context});
       if (context.origin !== ports.origin || context.application !== 'MARKETPLACE' || resolved.created !== (selector === undefined) || selector !== undefined && context.selector !== selector ||
-          resolved.created && (Object.keys(context).length !== Object.keys(candidate).length || !Object.keys(candidate).every(key => context[key as keyof PreauthContext] === candidate[key as keyof PreauthContext]))) throw Error();
-      current(context,ports.now()); local(ports.assertReady);
-      const token = fresh(), issued = ports.now(), expiresAt = Math.min(context.expiresAt,issued+preauthPolicy.csrfTtlMs);
+          resolved.created && (Object.keys(context).length !== Object.keys(candidate).length || !(['selector','contextId','epoch','origin','application'] as const).every(key => context[key] === candidate[key]))) throw Error();
+      current(context,await ports.now()); local(ports.assertReady);
+      const token = fresh(), issued = await ports.now(), expiresAt = Math.min(context.expiresAt,issued+preauthPolicy.csrfTtlMs);
       current(context,issued);
       await ports.store.issueCsrf(context,token,issued,expiresAt);
-      const after = ports.now(); current(context,after); if(after >= expiresAt) throw Error(); local(ports.assertReady);
+      const after = await ports.now(); current(context,after); if(after >= expiresAt) throw Error(); local(ports.assertReady);
       const response = json(200,{csrfToken:token});
       // Never reissue/rejuvenate an existing shared cookie on another tab's GET.
       if (resolved.created) response.headers.set('Set-Cookie',`${preauthPolicy.cookie}=${context.selector}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(context.expiresAt).toUTCString()}${origin.protocol === 'https:' ? '; Secure' : ''}`);
