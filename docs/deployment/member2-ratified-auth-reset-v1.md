@@ -108,3 +108,75 @@ for opaque ID/store-port, proof, first-cookie and cookie-expiry gaps. The rename
 postgres-preauth-context.ts/sql are isolated implementation files; Member1 retains
 preauth-context.ts as the proposed contract/factory location. No accepting Auth
 adapter or production activation is claimed.
+
+## Re-audit: uniform durable reset acceptance
+
+Browser requestReset now awaits only global readiness, account-independent rate
+admission and PasswordResetRequestService.record acknowledgement. Neither account
+reservation, v1 issuance, mail delivery nor uncertain worker settlement is invoked
+or awaited on the browser path. Suppressed addresses are durably recorded too.
+The generic202 acknowledges processing custody only, not account existence, reset
+issuance or email delivery. Missing/unconfirmed durable ACK remains uniformly
+unavailable; it cannot fabricate202 or create a replacement identity.
+
+The additive20261219_reset_request_queue migration creates a disabled control and
+retained request table. A separately supplied request-custody key derives distinct
+AES-256-GCM and HMAC-SHA256 subkeys using HKDF domain labels. Email is encrypted
+with caller/operation/key-version AAD; no raw reset token, password or account ID
+is persisted. The request references its exact rate admission, not Account.
+Changes to immutable binding/ciphertext and DELETE/TRUNCATE are denied. The table
+has a configured retained limit; unresolved and terminal identities have no auto
+cleanup. Production key custody, rotation/retention/deletion and restricted new
+worker grants remain unconfigured/default-denying and require review.
+
+CLAIM is an independent local permission and moves PENDING to PROCESSING once.
+Suppressed requests cannot be claimed. PROCESSING, UNCERTAIN and DONE are never
+automatically reclaimed. A lost claim acknowledgement retains PROCESSING, not
+permission to issue again. Explicit worker processing uses its own signal/current
+authority and the same operation ID. Existing issuance requires reconciliation,
+never another issue. SETTLE requires independent authorization; UNCERTAIN remains
+retained, and DONE means worker processing ended, not browser/provider receipt.
+No worker loop, production module binding, accepting proof or mail sender is started.
+
+BrowserResetRequestAuthority.record must bind the already verified original
+payload/operation to the queue. PasswordResetRequestService takes independent
+RECORD/CLAIM/SETTLE proofs and rechecks current local grant evidence under C/control
+locks. Browser-grant reuse does not grant worker authority. The current-authority
+ports remain abstract/default-denying in runtime; test bindings are synthetic.
+
+Cross-layer regressions load the real BFF handler and built Auth adapter using
+virtual timers. Known and absent addresses return the same202 before advancing
+the five-second deadline while independent reservation, issue, delivery or
+uncertain settlement is withheld; the original request remains retained beyond
+six seconds. That bridge uses a labelled request-store model. The five new real
+PostgreSQL groups separately verify actual encrypted custody, one claim, changed
+binding rejection, lost COMMIT ACK, suppression/capacity and lock-wait revocation.
+
+Build Auth before running the bridge explicitly:
+
+    node --conditions=react-server --test apps/marketplace/server/auth/reset-acceptance.integration.ts
+
+The ratified four alignment decisions and exact deferred diffs are in
+[the post-346 re-audit](../api/member2-pr346-alignment-review-v1.md). No inferred
+UUID conversion, unreviewed payload encoder or unsafely accepted first cookie is
+introduced to finish this timeout fix.
+
+## Re-audit verification on rebased main a6a94aa
+
+- Auth unit912 tests/65 suites; HTTP86/9 suites: passed.
+- Auth PostgreSQL105 groups: passed, including5 new actual durable-request groups.
+- Marketplace72 PostgreSQL/HTTP tests plus9 runtime tests: passed.
+- BFF221 tests, pre-auth PostgreSQL11 tests, and real BFF/native reset-acceptance
+  bridge8 deterministic cases: passed. The bridge's store/authority are synthetic;
+  the real encrypted queue and PostgreSQL transaction evidence are separate.
+- Auth build, Auth/BFF typecheck, Auth authored-source lint (generated Prisma code
+  excluded), BFF lint and whitespace checks: passed. Marketplace build is part of
+  its test runner and passed. No environment activation or real mail was exercised.
+- The real BFF/native bridge covers both account classes with withheld reservation,
+  issuance, delivery and uncertain settlement, without advancing the browser timer
+  before202. It also verifies retained original work after6seconds.
+
+New request RECORD/CLAIM/SETTLE capabilities are internal isolated ports, not new
+registered production service grants. Production module/worker wiring, key custody,
+restricted-role grants and independent restore protection for this retained queue
+remain unconfigured/default-denying.

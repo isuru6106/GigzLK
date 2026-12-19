@@ -87,3 +87,35 @@ runtime and valid-but-unpopulated filters remain unavailable. Full Auth attachme
 is not aligned yet: opaque IDs/store ports, PayloadProofV1 stage/admission fields,
 canonical commitment/issuer authority, expiry wording/error mappings and first-cookie
 coordination need the listed changes/agreement. No gate unlock is approved.
+
+## Ratified alignment decisions ? post-346 re-audit
+
+These four directions are ratified by the project owner for implementation; they
+supersede the earlier pending design choices above. They authorize no activation.
+
+1. Use346's43-character random base64url per-context IDs. Keep the independent
+   restore/control epoch distinct; never implicitly convert UUIDs. Follow-up:
+   change isolated PostgreSQL context/CSRF ID/epoch columns and composite bindings
+   to these opaque values, retaining a separate restore/control epoch column.
+2. Use one PreauthContextStore behind createPreauthBootstrap. DB time is
+   authoritative; uncertain allocations remain retained. Follow-up: replace the
+   request-oriented Member2 bootstrap with resolveOrCreate/issueCsrf/requireCsrf
+   store methods, preserving candidate identity and under-lock time/security checks.
+   The older isolated store remains unmounted and cannot substitute for this port.
+3. Adopt PayloadProofV1 with stage, structured commitment, exact original admission
+   association, deterministic UTF-8 encoding and registered issuer/key/audience
+   authority. Follow-up: replace BoundPreauthProof, install the reviewed deterministic
+   encoder with golden byte vectors for each exact DTO, then bind verification to
+   original durable context/operation and current local registered authority. No
+   byte-frame/normalization convention or accepting verifier is invented here.
+4. Use Expires-only cookies with DB absolute expiry authoritative. Implemented by this PR in
+   the factory merged by346 with a regression forbidding Max-Age; the Member2 store already
+   used Expires-only. Serialized cross-tab first-contact bootstrap and a pending
+   fence after uncertainty are required. Follow-up: Member1's browser coordination
+   and durable pending/fencing composition must precede first credential submission;
+   merely serializing server transactions cannot identify simultaneous cookie-less
+   tabs. The isolated two-allocation regression demonstrates the current gap.
+
+The reset-timeout correction is independent of these remaining store/proof/browser
+changes. No runtime provider, accepting custody, restore authority or live sender
+is enabled by this branch. Full accepting integration remains blocked.

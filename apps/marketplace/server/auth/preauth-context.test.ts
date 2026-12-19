@@ -26,7 +26,7 @@ test('pre-auth factory default-denies; configured fixture returns only opaque to
   const f=fixture(),response=await f.get(),body=await response.json();
   assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.deepEqual(Object.keys(body),['csrfToken']);assert.match(body.csrfToken,/^[A-Za-z0-9_-]{43}$/);
   const cookie=response.headers.get('set-cookie')!;
-  assert.match(cookie,/^gigzlk-preauth=/);for(const part of ['Path=/','HttpOnly','SameSite=Lax','Secure','Max-Age=900'])assert.ok(cookie.includes(part));assert.ok(!cookie.includes('Domain='));
+  assert.match(cookie,/^gigzlk-preauth=/);for(const part of ['Path=/','HttpOnly','SameSite=Lax','Secure'])assert.ok(cookie.includes(part));assert.ok(!cookie.includes('Domain='));assert.ok(!cookie.includes('Max-Age='));assert.ok(cookie.includes('Expires='));
   assert.ok(!JSON.stringify([...f.tokens]).includes(body.csrfToken));
 });
 test('concurrent tabs reuse context and independently valid tokens without cookie renewal or operation rebinding',async()=>{

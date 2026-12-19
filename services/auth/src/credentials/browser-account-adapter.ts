@@ -14,10 +14,17 @@ import type { MarketplacePasswordResetService } from './marketplace-password-res
 // payload-bound authority. No browser ID/account lookup grants are manufactured.
 export interface BrowserResetRequestAuthority {
   requireAvailable(signal: AbortSignal): Promise<void>;
-  uncertain(operationId: string): Promise<void>;
-  // Must durably bind original operation, account/email and expiry before issue.
-  // null is an authoritatively absent/ineligible address, never an unavailable DB.
+  // Confirm an account-independent durable request for this original operation.
+  // Never look up an account, issue a proof, send mail or await worker settlement.
+  record(
+    input: Readonly<{ operationId: string; email: string }>,
+    signal: AbortSignal,
+  ): Promise<Readonly<{ operationId: string; status: 'REQUEST_RECORDED' }>>;
+}
+export interface BackgroundResetRequestAuthority {
+  requireCurrent(operationId: string): Promise<void>;
   reserve(
+    operationId: string,
     email: string,
     signal: AbortSignal,
   ): Promise<Readonly<{
@@ -25,13 +32,63 @@ export interface BrowserResetRequestAuthority {
     operationId: string;
     status: 'NEW' | 'EXISTING';
   }> | null>;
-  // Must check current original authority. Delivery is one-shot, never automatic
-  // token replacement on failure; no raw token in durable outbox or logs.
   deliver(
     reservation: Readonly<{ proof: unknown }>,
     issued: Readonly<{ proofId: string; token: string; expiresAt: Date }>,
     signal: AbortSignal,
   ): Promise<void>;
+  complete(operationId: string): Promise<void>;
+  uncertain(operationId: string): Promise<void>;
+}
+// Called only by an independently authorized durable worker after its one-time
+// claim. No browser signal, detached in-memory task, requeue or replacement issue.
+export async function processBrowserResetRequest(
+  request: Readonly<{ operationId: string; email: string }>,
+  ports: Readonly<{
+    authority: BackgroundResetRequestAuthority;
+    issuer: Pick<PasswordResetV1Service, 'issue' | 'policy'>;
+  }>,
+  signal: AbortSignal,
+) {
+  const original = Object.freeze({ ...request });
+  const authority = Object.freeze({
+    requireCurrent: ports.authority.requireCurrent.bind(ports.authority),
+    reserve: ports.authority.reserve.bind(ports.authority),
+    deliver: ports.authority.deliver.bind(ports.authority),
+    complete: ports.authority.complete.bind(ports.authority),
+    uncertain: ports.authority.uncertain.bind(ports.authority),
+  });
+  const issuer = Object.freeze({
+    policy: ports.issuer.policy,
+    issue: ports.issuer.issue.bind(ports.issuer),
+  });
+  try {
+    if (issuer.policy !== 'PASSWORD_RESET_V1')
+      throw Error('V1 reset issuer required');
+    signal.throwIfAborted();
+    await authority.requireCurrent(original.operationId);
+    const reservation = await authority.reserve(
+      original.operationId,
+      original.email,
+      signal,
+    );
+    if (reservation && reservation.operationId !== original.operationId)
+      throw Error('Original reset binding mismatch');
+    if (reservation?.status === 'EXISTING')
+      throw Error('Original issuance requires reconciliation');
+    if (reservation) {
+      signal.throwIfAborted();
+      await authority.requireCurrent(original.operationId);
+      const issued = await issuer.issue(reservation.proof);
+      signal.throwIfAborted();
+      await authority.requireCurrent(original.operationId);
+      await authority.deliver(reservation, issued, signal);
+    }
+    await authority.requireCurrent(original.operationId);
+    await authority.complete(original.operationId);
+  } catch {
+    await authority.uncertain(original.operationId);
+  }
 }
 export function createNativeBrowserAccounts(
   ports: Readonly<{
@@ -87,32 +144,19 @@ export function createNativeBrowserAccounts(
       );
       if (rate.decision === 'IP_THROTTLED')
         return { status: 'IP_RATE_LIMITED' as const };
-      if (rate.decision === 'EMAIL_SUPPRESSED')
-        return { status: 'RESET_REQUEST_ACCEPTED' as const };
-      // The original BFF intent and rate admission are durable before account lookup.
-      // Account-specific issue/delivery errors must never become existence signals.
-      try {
-        const reservation = await ports.resetRequest.reserve(
-          input.email,
-          signal,
-        );
-        if (reservation && reservation.operationId !== rate.operationId)
-          throw Error('Original reset operation binding mismatch');
-        if (reservation?.status === 'NEW') {
-          signal.throwIfAborted();
-          const issued = await ports.browserResetIssuer.issue(
-            reservation.proof,
-          );
-          signal.throwIfAborted();
-          await ports.resetRequest.deliver(reservation, issued, signal);
-        }
-      } catch {
-        try {
-          await ports.resetRequest.uncertain(rate.operationId);
-        } catch {
-          /* Original admission/intent remains retained; never create replacement work. */
-        }
-      }
+      // Both known and absent addresses take exactly this path. The queue stores
+      // suppressed requests too; only independently authorized workers inspect accounts.
+      signal.throwIfAborted();
+      const recorded = await ports.resetRequest.record(
+        Object.freeze({ operationId: rate.operationId, email: input.email }),
+        signal,
+      );
+      signal.throwIfAborted();
+      if (
+        recorded.status !== 'REQUEST_RECORDED' ||
+        recorded.operationId !== rate.operationId
+      )
+        throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
       return { status: 'RESET_REQUEST_ACCEPTED' as const };
     },
 

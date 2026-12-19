@@ -15,6 +15,8 @@ export class InvalidResetTokenError extends WireError {
 }
 export type AccountInput = Readonly<Record<string, string>>;
 export type AccountIntent = Readonly<{
+  // For reset requests this settles only durable account-independent admission,
+  // never worker reservation, issuance, delivery or reconciliation.
   confirmed(): Promise<void>;
   uncertain(): Promise<void>;
   assertCurrent(): void;

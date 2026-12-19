@@ -205,8 +205,11 @@ must be supplied independently; raw forwarded headers do not qualify. Exact orig
 operation decisions are retained; no automatic deletion or key rotation is enabled.
 The new rate control is disabled by default and runtime composition remains absent.
 
-Account-specific delivery failures retain the original operation and return only
-202 processing acceptance, never email-delivery evidence. Global dependency
+Durable account-independent request recording precedes generic202 acceptance.
+Account reservation, proof issuance, delivery and uncertain settlement run only
+in a separate explicitly authorized worker; the browser never awaits them.
+Worker failures retain the original request and never change202 into an
+account-dependent timeout or claim email-delivery success. Global dependency
 readiness is checked before lookup. Reset confirmation uncertainty remains503
 PASSWORD_RESET_UNCONFIRMED/PENDING. The new server-only Notification v1 client
 supports exact submission, original-request lookup and cancellation, with separate
