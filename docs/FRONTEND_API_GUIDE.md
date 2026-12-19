@@ -986,3 +986,24 @@ unmounted; the normal client-context route/custody gates remain unchanged.
 Absolute15m context/5m CSRF validity and established-cookie cross-tab reuse have
 synthetic port tests. Durable store, first-contact races and proof issuer/
 canonicalization need joint sign-off before attachment; parsing is not authority.
+### Member 1 Phase 3 BFF opt-in candidate — 19 December 2026
+
+[Exact composition and browser protocol](deployment/member1-phase3-bff-wiring-v1.md).
+Explicit GET `/api/v1/client-context` now routes to the shared PostgreSQL/bootstrap
+factory ONLY under reviewed dev/test opt-in with installed role/restore/pool host
+bindings. Default/production still deny503. Conditional response remains exactly
+`{csrfToken}`/no-store; first cookie is Expires-only and must be confirmed by a
+second existing-cookie request before credential submission. BFF-local
+`X-Gigzlk-Context-Mode` is bootstrap/confirm/reconcile, not proof authority.
+
+Conditional login delivery adds202 SIGN_IN_COOKIE_PENDING, never login success:
+a separate GET auth/session must confirm the exact durable cookie association and
+current session before200 AUTHENTICATED. Other exact account201/202/200 mappings
+are unchanged. Uncertain/nonconforming results retain original ownership; no
+replacement/automatic retry. `/verify-email` and `/password-reset` use fragment-only
+transient tokens, no-referrer and explicit submission. Native metadata population
+still returns JOB_FILTER_NOT_AVAILABLE503; no anonymous filter widening.
+
+Flags do not install accepting custody, receivers, roles or protected restore.
+The project owner confirmed those host bindings remain pending; no activation or
+end-to-end accepting account/SMTP/HTTPS claim is made by this increment.
