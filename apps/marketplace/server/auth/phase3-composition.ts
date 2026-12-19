@@ -7,6 +7,9 @@ import type {Binding,Dependencies} from './ports.ts';
 import type {BffDependencies} from '../../../../packages/bff/http.ts';
 import {readBffPhase3Config,type BffPhase3Config} from './phase3-config.ts';
 import type {Phase3ProofIssuer} from './phase3-proof.ts';
+// Explicit host entry point; importing it never installs bindings or provisions
+// keys, roles, grants or restore authority. Flags alone still cannot activate.
+export {installLocalAcceptingBffHost} from './local-host.ts';
 const json=(status:number,code:string)=>Response.json({code},{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export const phase3Cookies=Object.freeze({session:'gigzlk-session',recovery:'__Host-gigzlk-recovery'});
 export interface Phase3Delivery {
