@@ -76,7 +76,7 @@ test("protected unsupported selectors reject explicitly; safe errors stay distin
   for (const key of ["category", "location", "shiftType"])
     assert.throws(
       () => protectedSearch(new URLSearchParams(`${key}=test`)),
-      /not supported/,
+      /Unknown/,
     );
   for (const query of [
     "minPay=0",

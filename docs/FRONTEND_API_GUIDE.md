@@ -920,3 +920,18 @@ Request examples can be constructed directly from the exact schemas without addi
 This document was assembled from controllers, DTOs/Zod/Pydantic models, response projections, runtime factories, gateway and example environment/Compose files at the source snapshot above. No services, migrations, Docker stack, credentials or runtime flags were activated to write it. No runtime test execution or hosted-CI result is claimed by this documentation change.
 
 When changing an endpoint, update both its native and BFF entries, input/output schema, authority boundary and mounted/gated state. Treat controller return types and safe response projections as authoritative over historical proposals. Keep examples synthetic and credentials out of this guide.
+
+### Member 1 catalogue/pre-auth contract candidate — 19 December 2026
+
+See [versioned catalogue and pre-auth exports](api/member1-catalogues-preauth-contracts-v1.md).
+`GIGZLK_JOB_FILTERS_V1` now supplies exact BFF/UI category, district and shift IDs;
+unknown values reject400 in configured BFF admission. Native metadata/schema
+population remains unavailable503 until Member2 adopts the catalogue. No filters
+are ignored. Anonymous discovery remains q/after/limit only; metadata stays protected.
+
+`GIGZLK_PREAUTH_CONTEXT_V1` and `GIGZLK_BFF_PAYLOAD_PROOF_V1` are server-only
+review contracts, not accepting runtime providers. The bootstrap factory is
+unmounted; the normal client-context route/custody gates remain unchanged.
+Absolute15m context/5m CSRF validity and established-cookie cross-tab reuse have
+synthetic port tests. Durable store, first-contact races and proof issuer/
+canonicalization need joint sign-off before attachment; parsing is not authority.

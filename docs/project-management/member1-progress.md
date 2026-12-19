@@ -685,3 +685,25 @@ real durable local-fencing/worker implementation, then disposable persistence
 tests. Do not interpret hosted Auth race evidence as BFF persistence proof.
 
 Published implementation b6ed558 on feat/member1-admission-fence-recovery: https://github.com/isuru6106/GigzLK/pull/283 (created for draft joint review; all production ports deny). Hosted checks are visible on that PR; local model results are not durability or live-integration evidence.
+
+## Catalogue and pre-auth contract candidate — 19 December 2026
+
+Baseline main `81f0011` (#344/#345 merged), isolated branch
+`feat/member1-catalogues-preauth-contracts`. This is contract implementation
+for joint sign-off, not accepting runtime or production approval.
+
+- [x] Versioned exact single-value category/district/shift catalogues shared by
+  BFF validation and frontend selects; multi-field selectors retained together.
+- [x] Explicit unknown400 / unavailable503 feedback without dropping selections
+  or retrying anonymously. Native metadata population still denies.
+- [x] Unmounted pre-auth factory/ports: host-only HttpOnly Lax cookie, absolute15m
+  context/5m CSRF policy, established-context cross-tab reuse and independent tokens.
+- [x] Server-only versioned proof snapshot binds caller, separate audiences,
+  context/epoch, original operation, action/path, commitment/deadline and exact
+  verification association. Parsing alone grants no payload authority.
+- [ ] Member2 native catalogue adoption/population and durable accepting custody.
+- [ ] Joint issuer/canonicalization, first-cookie races, durable token retention,
+  current authority/restore and environment-specific activation sign-off.
+
+Exact paths/exports and evidence boundaries:
+[contract handoff](../api/member1-catalogues-preauth-contracts-v1.md).

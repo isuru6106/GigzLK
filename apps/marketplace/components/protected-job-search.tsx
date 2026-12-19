@@ -7,6 +7,7 @@ import {
 import type { Outputs } from "../../../packages/bff/service-contracts";
 import { protectedSearch } from "../lib/protected-search";
 import { ListingCard } from "./marketplace/discovery";
+import { jobCatalogues, jobCatalogueVersion } from '../../../packages/bff/job-catalogues';
 const sorts = [
   ["id_asc", "Listing ID ascending (default)"],
   ["id_desc", "Listing ID descending"],
@@ -108,21 +109,12 @@ export function ProtectedJobSearch() {
           </select>
         </label>
         <fieldset className="stack" style={{ minWidth: 0 }}>
-          <legend>
-            Unsupported selectors — submitting a value returns an explicit error
-          </legend>
-          <label className="field">
-            Category (not supported)
-            <input name="category" maxLength={120} />
-          </label>
-          <label className="field">
-            Location (not supported)
-            <input name="location" maxLength={120} />
-          </label>
-          <label className="field">
-            Shift type (not supported)
-            <input name="shiftType" maxLength={120} />
-          </label>
+          <legend>Canonical filters — {jobCatalogueVersion}</legend>
+          <p>All selected fields must match. Population is not yet available in the normal service; unavailable filters return an error, never unfiltered results.</p>
+          {(['category','location','shiftType'] as const).map(field => <div className="field" key={field}>
+            <label htmlFor={'catalogue-'+field}>{field === 'category' ? 'Category' : field === 'location' ? 'Location (district)' : 'Shift type'}</label>
+            <select id={'catalogue-'+field} name={field}><option value="">Any {field === 'shiftType' ? 'shift type' : field}</option>{jobCatalogues[field].map(entry => <option key={entry.value} value={entry.value}>{entry.label}</option>)}</select>
+          </div>)}
         </fieldset>
         <button className="button" disabled={loading}>
           Search protected listings
@@ -141,8 +133,8 @@ export function ProtectedJobSearch() {
             : result.kind === "forbidden"
               ? "Access not permitted. Signing in again does not grant permission."
               : result.kind === "invalid"
-                ? "Protected selectors were rejected. The anonymous composition does not support these filters."
-                : "Protected search unavailable. No anonymous request or sample fallback was made."}
+                ? "Search rejected (400 INVALID_REQUEST). Check the selected catalogue values. Your filters have not been removed."
+                : "Protected search unavailable (503). Catalogue population, schema or authority may be unavailable. Your filters have not been ignored; no unfiltered or sample fallback was made."}
         </p>
       )}
       {result?.kind === "success" && (

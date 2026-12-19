@@ -1,4 +1,8 @@
 import 'server-only';
+// Shared server-only proof schema for joint issuer/verifier review. This export
+// installs no accepting Authority implementation or browser proof field.
+export type { PayloadProofV1 } from './payload-proof.ts';
+export type { PreauthContext, PreauthContextStore, PreauthBootstrapPorts } from './preauth-context.ts';
 
 // PROPOSED joint-review sequence only. All production ports still deny.
 // BFF coordination fields never stand in for Auth admission identifiers.
