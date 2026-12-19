@@ -1,6 +1,6 @@
 # Local restricted LOGIN and private E2E networking packet
 
-Base main63ee27f. Review packet only; no default profiles, receiver registrations,
+Base main87f94b139a17dd76638f6c51e966e227ac840721. Review packet only; no default profiles, receiver registrations,
 control rows, outboxes or metadata-filter behavior are enabled. Never apply this
 packet to a shared/production PostgreSQL cluster. Named operator approval and all
 accepting BFF/Auth/Notification/Chat bindings remain prerequisites.
@@ -17,11 +17,11 @@ so the effective schema audit can prove isolation. Do not do this on the shared
 local stack. No migration-owner role may be inherited by a runtime role.
 
 Apply all Auth Prisma migrations in order to gigzlk_auth_local (through
-20261220_phase3_payload_authority). Apply all Notification migrations to
+20261221_phase3_local_reset_issue). Apply all Notification migrations to
 ONLY gigzlk_notification_test/mailpit_<32 lowercase hex>, with the matching
 search_path. Apply Chat001_chat.sql,002_read_and_moderation.sql,
 003_redaction_handoff.sql to gigzlk_chat, then chat-runtime-roles.sql once.
-Apply the current opaque postgres-preauth-context.sql to a fresh
+Apply the current opaque postgres-preauth-context.sql, then local-custody.sql, to a fresh
 bff_phase3 schema in gigzlk_bff_local. Never cast or discard old UUID history.
 
 Run the packet once per kind; repeat safely to check/grant the same narrow plan:
@@ -37,17 +37,19 @@ psql '<PROVISIONER_CONNECTION_URL>' -X -v ON_ERROR_STOP=1 `
 | chat_runtime | local_e2e_chat_runtime | gigzlk_chat/public | member gigzlk_chat_runtime only |
 | chat_relay | local_e2e_chat_relay | gigzlk_chat/public | member gigzlk_chat_relay only |
 | chat_moderator | local_e2e_chat_moderator | gigzlk_chat/public | member gigzlk_chat_moderator only |
-| auth_runtime | local_e2e_auth_runtime | gigzlk_auth_local/public | C/control/grant locks and replay SELECT/INSERT ONLY |
+| auth_runtime | local_e2e_auth_runtime | gigzlk_auth_local/public | authority/replay plus scoped account, admission, session and reset writers (see matrix below) |
 | auth_revoker | local_e2e_auth_revoker | gigzlk_auth_local/public | C/control locks, grant SELECT and UPDATE(revokedAt) ONLY |
 | notification_api | local_e2e_notification_api | gigzlk_notification_test/mailpit_<32hex> | safe-column initial notification/payload inserts, metadata lookup and cancellation-request updates only; no state/claim writes |
 | notification_worker | local_e2e_notification_worker | same isolated schema | delivery state/claims, encrypted payload reads/deletion and metadata retention; no new issuance |
-| bff_preauth | local_e2e_bff_preauth | gigzlk_bff_local/bff_phase3 | shared opaque context/CSRF SELECT/INSERT, confirmation and locking columns only |
+| bff_preauth | local_e2e_bff_preauth | gigzlk_bff_local/bff_phase3 | shared opaque context/CSRF only; unchanged |
+| bff_runtime | local_e2e_bff_runtime | gigzlk_bff_local/bff_phase3 | exact #355 pre-auth/custody/receipt/CSRF column plan; search_path=pg_catalog,bff_phase3 |
 
-Auth rows are **bounded Phase3 authority templates, NOT full login/session/reset
-runtime grants**. Account/session/reset/registration privileges must be separately
-reviewed against Member2's full writer inventory. Notification templates cover only
-VerificationNotification/VerificationPayload, not recipient inbox/business events.
-BFF template covers only pre-auth, NOT encrypted authenticated custody/delivery.
+Auth runtime now includes scoped native registration/verification, login admission,
+session issuance/current-state reads and v1 reset/rate/queue/issue writer columns.
+Refresh persistence, cancellation/recovery dispatch, retention release, cleanup and
+grant provisioning remain excluded. Auth revoker is separate and unchanged.
+Notification grants remain limited to VerificationNotification/VerificationPayload.
+BFF pre-auth remains separate; bff_runtime adds the exact #355 custody contract.
 Passing this packet is not sufficient for accepting E2E activation.
 
 All new LOGINs have PASSWORD NULL: no TCP password authentication until the operator
@@ -130,11 +132,11 @@ unclaimed or arbitrarily transitioned by this role. The delivery worker retains
 its independent state/claim writes and cannot INSERT new notifications.
 
 This is **cancellation request**, not a full inline cancellation transition.
-Member3's existing accept repository explicitly supplies protected initial state
-fields, and its cancel repository changes status/clears claim fields. Those calls
-will intentionally fail under this tighter template until Member3 reviews a safe
-insert and worker-owned cancellation path. No Member3 runtime code or migration is
-changed here. Do not restore broad ACLs to make an accepting test pass.
+The original #352 receiver mismatch was subsequently addressed by merged #353:
+the accept repository uses safe initial INSERT columns, and cancellation records
+only the request while the worker owns settlement. Those Member3 runtime files
+remain unchanged by this grant expansion. Do not restore broad ACLs to make an
+accepting test pass.
 
 Existing installations of the old template retain their ACLs until independently
 reviewed remediation. This packet does not silently revoke them: rerun fails the
@@ -154,3 +156,68 @@ Correction verification: node --test infrastructure/postgres/local-e2e-login-rol
 passed8/8 (parent plus7 subtests), zero failures/skips. Node --check and
 working/staged git diff --check passed. Owned PostgreSQL fixture removed; no shared
 roles, root files, production defaults or metadata-filter implementation changed.
+
+## Expanded local Auth/BFF writer boundary (main87f94b1)
+
+All entries below are explicit table or column grants, never ALL TABLES/default
+privileges. The SQL is the normative column list. No role owns functions/sequences
+or may execute application SECURITY DEFINER helpers; existing audit protections,
+Notification API claim separation and production profiles remain unchanged.
+
+| Auth objects | Scoped runtime rights / reason |
+|---|---|
+| Account | SELECT; INSERT identity/email/password hash/creation timestamps; UPDATE passwordHash,credentialVersion,marketplaceAuthGeneration,status,emailVerifiedAt,updatedAt for registration, verification and reset |
+| EmailVerificationToken | SELECT; INSERT issuance fields excluding consumedAt; UPDATE consumedAt only |
+| ServiceAssertionReplay | SELECT; INSERT issuer/jti/expiry/consumption timestamp; no replay deletion/update |
+| AuthAdmissionControl | Existing SELECT/UPDATE(id) lock plus UPDATE(activeHour,closedThroughHour,updatedAt) for hourly advancement; no enabled/epoch/pause writes |
+| AuthAdmissionNamespace | SELECT; INSERT id/epoch/hour/openedAt; UPDATE closedAt |
+| AuthAdmissionCallerQuota | SELECT; INSERT callerIssuer/tokens/refilledAt; UPDATE tokens/refilledAt |
+| AuthAdmissionReservation | SELECT; INSERT reservation identity/authorization/state/times/reconciliation flag; UPDATE state/consumedAt only; no activation acknowledgements, cancellation or retention-release writes |
+| AuthLoginAttempt | SELECT; INSERT admission identity/state/deadlines/verification claim; UPDATE state/verificationStartedAt only |
+| AuthSession | SELECT; INSERT bound session identity/audience/attempt/authentication/creation/expiry; UPDATE revokedAt only |
+| AuthAdmissionCancellationFence | SELECT only; no runtime cancellation-fence creation |
+| PasswordResetProof | SELECT; INSERT bound proof/digest/version/creation/expiry fields; UPDATE consumedAt/supersededAt only |
+| PasswordResetRateControl / PasswordResetRequestControl | SELECT/UPDATE(id) solely for locks, never enable/config/key/budget writes |
+| PasswordResetRateAttempt | SELECT; INSERT exact original admission fields |
+| PasswordResetRequest | SELECT; INSERT original encrypted request fields; UPDATE state/updatedAt only |
+| AuthPhase3ResetIssue | SELECT; INSERT once-only issuance binding fields; no UPDATE/DELETE |
+| AuthPhase3Control / PayloadGrant / ProofReplay | Previous bounded authority/replay plan retained: no new grant/control provisioning |
+
+BFF bff_runtime grants exactly match localBffPrivileges exported by
+apps/marketplace/server/auth/local-roles.ts: SELECT on its seven named tables,
+explicit initial INSERT columns and exact UPDATE columns only. Existing bff_preauth
+uses its old narrower plan and cannot read the new custody tables. New runtime
+search_path is explicitly pg_catalog,bff_phase3 for #355 requireRoles compatibility.
+Its expected pool bounds and external restore/receiver checks remain host requirements.
+
+Provision the new template with kind=bff_runtime, schema_name=bff_phase3, against
+gigzlk_bff_local after both BFF schemas. Auth's same auth_runtime kind gains these
+explicitly reviewed writer columns on rerun. Previously excessive ACLs still cause
+transactional rejection; no password reset or blanket grant/revoke is performed.
+
+These ACLs permit native statement shapes; application session/action/payload/grant
+and restore checks remain mandatory. SQL fixtures do not authorize live business
+operations. Existing control rows remain disabled. No migrations or production
+runtime settings are modified. Owning/provisioning identities stay separate.
+
+The new tests apply real migrations and both BFF schemas, provision all nine LOGINs
+twice, and run valid SQL registration/verification, admission/session, rate/request/
+issue and atomic reset/revocation transitions. BFF SQL tests compare every effective
+INSERT/UPDATE column against the unchanged #355 export before exercising operation
+and paired-receipt confirmation/disable transitions. It also executes the unchanged
+#355 requireLocalBffRoles implementation: only its server-only import marker is
+removed, and a psql-backed test adapter runs its catalog queries as the direct
+restricted LOGIN. No privilege answers are stubbed. This proves ACL compatibility,
+not deployment pool/connection lifecycle acceptance. Ciphertext/password strings
+in these permission fixtures are labelled synthetic; they are not actual login,
+encryption, receiver, restore or end-to-end performance evidence.
+
+Observed verification for this expansion: PostgreSQL role-packet10/10 passed
+(parent plus9 subtests), zero failures/skips. All nine LOGIN templates provisioned
+twice. The actual #355 checker accepted the new BFF runtime via real catalog SQL;
+Node emitted its standard experimental stripTypeScriptTypes warning. Node syntax
+and working/staged whitespace checks passed. Initial Auth fixture runs correctly
+hit the admission trigger until the fixture owner explicitly seeded/enabled its
+local control; final cleanup disables it and removes the disposable cluster.
+No failed attempt is counted as passing. No native receiver/browser live E2E or
+production/shared role provisioning was performed.

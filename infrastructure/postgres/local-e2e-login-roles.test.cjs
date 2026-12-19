@@ -10,9 +10,9 @@ test('local LOGIN templates: actual migrations, idempotency and effective privil
  const schema='mailpit_'+'a'.repeat(32),databases=['gigzlk_chat','gigzlk_auth_local','gigzlk_notification_test','gigzlk_bff_local'];
  const file=p=>fs.readFileSync(path.join(root,p),'utf8');
  const packet=file('infrastructure/postgres/local-e2e-login-roles.sql');
- const kinds=['chat_runtime','chat_relay','chat_moderator','auth_runtime','auth_revoker','notification_api','notification_worker','bff_preauth'];
+ const kinds=['chat_runtime','chat_relay','chat_moderator','auth_runtime','auth_revoker','notification_api','notification_worker','bff_preauth','bff_runtime'];
  const db=k=>k.startsWith('chat_')?databases[0]:k.startsWith('auth_')?databases[1]:k.startsWith('notification_')?databases[2]:databases[3];
- const ns=k=>k.startsWith('notification_')?schema:k==='bff_preauth'?'bff_phase3':'public';
+ const ns=k=>k.startsWith('notification_')?schema:k.startsWith('bff_')?'bff_phase3':'public';
  const provision=k=>sql(db(k),packet,'postgres',[['local_only','YES_ISOLATED_CLUSTER'],['kind',k],['schema_name',ns(k)]]);
  try{
   docker('run','-d','--rm','--network','none','--tmpfs','/var/lib/postgresql/data','--name',name,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:17-bookworm');
@@ -31,13 +31,14 @@ test('local LOGIN templates: actual migrations, idempotency and effective privil
   for(const m of ['001_chat.sql','002_read_and_moderation.sql','003_redaction_handoff.sql'])sql(databases[0],file('services/chat/migrations/'+m));
   sql(databases[0],file('infrastructure/postgres/chat-runtime-roles.sql'));
   sql(databases[3],'SET search_path=bff_phase3;\n'+file('apps/marketplace/server/auth/postgres-preauth-context.sql'));
-  await t.test('all eight LOGIN templates provision twice without altering credentials or gates',()=>{
+  sql(databases[3],'SET search_path=bff_phase3;'+file('apps/marketplace/server/auth/local-custody.sql'));
+  await t.test('all nine LOGIN templates provision twice without altering credentials or gates',()=>{
    for(const k of kinds){provision(k);provision(k);assert.equal(sql(db(k),'SELECT current_user','local_e2e_'+k),'local_e2e_'+k)}
    assert.equal(sql(databases[1],`SELECT enabled FROM "AuthPhase3Control"`),'f');
    assert.equal(sql(databases[3],'SELECT enabled FROM bff_phase3.bff_preauth_control'),'f');
   });
   await t.test('all identities deny DDL, escalation, database creation and cross-database access',()=>{
-   for(const k of kinds){const r='local_e2e_'+k;for(const q of ['CREATE TABLE forbidden(id int)','CREATE ROLE forbidden','CREATE DATABASE forbidden','SET ROLE postgres'])assert.throws(()=>sql(db(k),q,r));for(const d of databases.filter(d=>d!==db(k)))assert.equal(sql(db(k),`SELECT has_database_privilege(current_user,'${d}','CONNECT')`,r),'f');}
+   for(const k of kinds){const r='local_e2e_'+k;for(const q of ['CREATE TABLE forbidden(id int)','CREATE ROLE forbidden','CREATE DATABASE forbidden','SET ROLE postgres'])assert.throws(()=>sql(db(k),q,r),error=>error.code==='42501');for(const d of databases.filter(d=>d!==db(k)))assert.equal(sql(db(k),`SELECT has_database_privilege(current_user,'${d}','CONNECT')`,r),'f');}
   });
   await t.test('Auth runtime cannot provision/revoke grants; revoker cannot insert replay',()=>{
    assert.throws(()=>sql(databases[1],`UPDATE "AuthPhase3Control" SET enabled=true`,'local_e2e_auth_runtime'));
@@ -49,6 +50,88 @@ test('local LOGIN templates: actual migrations, idempotency and effective privil
    sql(databases[3],'BEGIN; SELECT id FROM bff_preauth_control FOR UPDATE; SELECT digest FROM bff_preauth_csrf FOR UPDATE; ROLLBACK;','local_e2e_bff_preauth');
    assert.throws(()=>sql(databases[3],"UPDATE bff_preauth_context SET epoch=repeat('A',43)",'local_e2e_bff_preauth'));
    assert.throws(()=>sql(databases[3],'TRUNCATE bff_preauth_context','local_e2e_bff_preauth'));
+  });
+  await t.test('Auth runtime performs valid register, verify, admission, session, rate/queue/issue and atomic reset writes',()=>{
+   const r='local_e2e_auth_runtime',d=databases[1];
+   // Owner-only enablement belongs to this disposable fixture, never the packet.
+   sql(d,`INSERT INTO "AuthAdmissionControl"(id,epoch,enabled,"activeHour","closedThroughHour","updatedAt") VALUES('admission','10000000-0000-4000-8000-000000000010',true,floor(extract(epoch from clock_timestamp())/3600)::bigint,floor(extract(epoch from clock_timestamp())/3600)::bigint-1,now()) ON CONFLICT(id) DO UPDATE SET enabled=true,"activeHour"=EXCLUDED."activeHour","closedThroughHour"=EXCLUDED."closedThroughHour","updatedAt"=now()`);
+   try {
+   sql(d,`
+    BEGIN;
+    SELECT id FROM "AuthAdmissionControl" FOR UPDATE;
+    INSERT INTO "Account"(id,email,"emailNormalized","passwordHash","createdAt","updatedAt") VALUES('10000000-0000-4000-8000-000000000001','writer@example.test','writer@example.test','synthetic SQL fixture, not a credential',now(),now());
+    INSERT INTO "EmailVerificationToken"(id,"accountId","emailNormalized","tokenHash","expiresAt","createdAt") VALUES('10000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','writer@example.test',repeat('a',64),now()+interval '30 minutes',now());
+    UPDATE "Account" SET status='ACTIVE',"emailVerifiedAt"=now(),"updatedAt"=now() WHERE id='10000000-0000-4000-8000-000000000001';
+    UPDATE "EmailVerificationToken" SET "consumedAt"=now() WHERE id='10000000-0000-4000-8000-000000000002';
+    INSERT INTO "ServiceAssertionReplay"(issuer,jti,"expiresAt") VALUES('writer-fixture',repeat('b',32),now()+interval '30 seconds');
+    INSERT INTO "AuthAdmissionNamespace"(id,epoch,hour,"openedAt") SELECT '10000000-0000-4000-8000-000000000003',epoch,"activeHour",now() FROM "AuthAdmissionControl";
+    INSERT INTO "AuthAdmissionCallerQuota"("callerIssuer",tokens,"refilledAt") VALUES('writer-fixture',4,now());
+    UPDATE "AuthAdmissionCallerQuota" SET tokens=3,"refilledAt"=now() WHERE "callerIssuer"='writer-fixture';
+    INSERT INTO "AuthAdmissionReservation"(id,"namespaceId","attemptComponent","callerIssuer",audience,operation,"contextBinding","authorizationHash",state,"createdAt","authorizationExpiresAt","issuanceExpiresAt","recoveryExpiresAt","reconciliationPending") VALUES('10000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000005','writer-fixture','MARKETPLACE','/internal/v1/auth/login','fixture-context',repeat('c',64),'RESERVED',now(),now()+interval '5 minutes',now()+interval '5 minutes',now()+interval '24 hours',true);
+    INSERT INTO "AuthLoginAttempt"(id,"reservationId","callerIssuer",audience,"contextBinding",state,"admittedAt","issuanceExpiresAt","recoveryExpiresAt","verificationClaimHash","verificationClaimedAt") VALUES('10000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000004','writer-fixture','MARKETPLACE','fixture-context','ADMITTED',now(),now()+interval '5 minutes',now()+interval '24 hours',repeat('d',64),now());
+    UPDATE "AuthAdmissionReservation" SET state='CONSUMED',"consumedAt"=now() WHERE id='10000000-0000-4000-8000-000000000004';
+    UPDATE "AuthLoginAttempt" SET "verificationStartedAt"=now() WHERE id='10000000-0000-4000-8000-000000000006';
+    INSERT INTO "AuthSession"(id,"accountId",audience,"loginAttemptId","authenticatedAt","createdAt","expiresAt") VALUES('10000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000001','MARKETPLACE','10000000-0000-4000-8000-000000000006',now(),now(),now()+interval '7 days');
+    UPDATE "AuthLoginAttempt" SET state='COMMITTED' WHERE id='10000000-0000-4000-8000-000000000006';
+    INSERT INTO "PasswordResetRateAttempt"("callerIssuer","operationId","keyId","emailDigest","ipDigest",decision,"createdAt") VALUES('writer-fixture','10000000-0000-4000-8000-000000000008','fixture',repeat('e',64),repeat('f',64),'ISSUE_ALLOWED',now());
+    INSERT INTO "PasswordResetRequest"("callerIssuer","operationId","keyId","requestDigest","encryptedEmail",state,"createdAt","updatedAt") VALUES('writer-fixture','10000000-0000-4000-8000-000000000008','fixture',repeat('a',64),'synthetic SQL fixture only','PENDING',now(),now());
+    UPDATE "PasswordResetRequest" SET state='PROCESSING',"updatedAt"=now() WHERE "callerIssuer"='writer-fixture';
+    INSERT INTO "AuthPhase3ResetIssue"("callerIssuer","operationId","accountId","grantId","grantVersion","workerIssuer","restoreEpoch") SELECT 'writer-fixture','10000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000001','fixture-grant',1,'worker-fixture',epoch FROM "AuthAdmissionControl";
+    INSERT INTO "PasswordResetProof"(id,"accountId","callerIssuer","emailNormalized","digestVersion",digest,"issuedCredentialVersion","issuedMarketplaceGeneration","createdAt","expiresAt") VALUES('10000000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000001','writer-fixture','writer@example.test','gpr1-sha256-v1',repeat('b',64),1,1,now(),now()+interval '30 minutes');
+    COMMIT;
+    BEGIN;
+    SELECT id FROM "Account" FOR UPDATE; SELECT id FROM "AuthSession" FOR UPDATE; SELECT id FROM "PasswordResetProof" FOR UPDATE;
+    UPDATE "PasswordResetProof" SET "consumedAt"=now() WHERE id='10000000-0000-4000-8000-000000000009';
+    UPDATE "Account" SET "passwordHash"='new synthetic SQL fixture',"credentialVersion"="credentialVersion"+1,"marketplaceAuthGeneration"="marketplaceAuthGeneration"+1,"updatedAt"=now() WHERE id='10000000-0000-4000-8000-000000000001';
+    UPDATE "AuthSession" SET "revokedAt"=now() WHERE "accountId"='10000000-0000-4000-8000-000000000001';
+    UPDATE "PasswordResetRequest" SET state='DONE',"updatedAt"=now() WHERE "callerIssuer"='writer-fixture';
+    COMMIT;`,r);
+   assert.equal(sql(d,`SELECT "credentialVersion"||'|'||"marketplaceAuthGeneration" FROM "Account" WHERE id='10000000-0000-4000-8000-000000000001'`,r),'2|2');
+   assert.equal(sql(d,`SELECT "revokedAt" IS NOT NULL FROM "AuthSession" WHERE id='10000000-0000-4000-8000-000000000007'`,r),'t');
+   assert.equal(sql(d,`SELECT state FROM "PasswordResetRequest" WHERE "callerIssuer"='writer-fixture'`,r),'DONE');
+   for(const q of [`UPDATE "AuthAdmissionControl" SET enabled=true`,`UPDATE "AuthPhase3Control" SET "restoreEpoch"=gen_random_uuid()`,`INSERT INTO "AuthPhase3PayloadGrant"(id) VALUES(gen_random_uuid())`,`INSERT INTO "AuthRecoveryWorkerGrant"(id) VALUES(gen_random_uuid())`,`UPDATE "AuthAdmissionReservation" SET "retentionReleaseId"=repeat('a',64)`,`DELETE FROM "Account"`,`ALTER TABLE "Account" OWNER TO ${r}`])assert.throws(()=>sql(d,q,r),error=>error.code==='42501');
+   } finally { sql(d,`UPDATE "AuthAdmissionControl" SET enabled=false`); }
+  });
+  await t.test('BFF runtime passes actual #355 role audit and valid custody/paired-receipt state transitions',async()=>{
+   const r='local_e2e_bff_runtime',d=databases[3];
+   const source=file('apps/marketplace/server/auth/local-roles.ts');
+   // Run the unchanged checker (only its server-only import marker is removed).
+   // This test adapter executes its catalog SQL using direct restricted LOGINs;
+   // it supplies no fabricated privilege answers or native business authority.
+   const js=require('node:module').stripTypeScriptTypes(source.replace('import "server-only";','')).replace(/\bexport /g,'');
+   const audit=Function(js+'; return {localBffPrivileges,requireLocalBffRoles};')();
+   const plan=audit.localBffPrivileges;
+   const catalogClient={async query(text,params=[]){
+    const query=text.replace(/\$(\d+)/g,(_match,index)=>"'"+String(params[Number(index)-1]).replace(/'/g,"''")+"'");
+    const rows=JSON.parse(sql(d,"SELECT COALESCE(json_agg(q),'[]'::json) FROM ("+query+") q",r));
+    return {rows,rowCount:rows.length};
+   },release(){}};
+   await audit.requireLocalBffRoles({options:{max:3,connectionTimeoutMillis:1500,query_timeout:1500},async connect(){return catalogClient}},r,'bff_phase3');
+   assert.equal(sql(d,'SELECT current_schemas(false)::text',r),'{pg_catalog,bff_phase3}');
+   for(const [table,p] of Object.entries(plan)){
+    assert.equal(sql(d,`SELECT has_table_privilege(current_user,'bff_phase3.${table}','SELECT')`,r),'t');
+    const columns=JSON.parse(sql(d,`SELECT json_agg(json_build_object('name',a.attname,'ins',has_column_privilege(current_user,c.oid,a.attnum,'INSERT'),'upd',has_column_privilege(current_user,c.oid,a.attnum,'UPDATE'))) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='bff_phase3' AND c.relname='${table}' AND a.attnum>0 AND NOT a.attisdropped`,r));
+    for(const col of columns){assert.equal(col.ins,p.insert.includes(col.name),table+'.'+col.name+' INSERT');assert.equal(col.upd,p.update.includes(col.name),table+'.'+col.name+' UPDATE')}
+   }
+   const id='20000000-0000-4000-8000-000000000001',epoch='20000000-0000-4000-8000-000000000002',ctx='A'.repeat(43),ce='B'.repeat(42)+'A';
+   const binding=JSON.stringify({operationId:id,contextBinding:ctx,bffEpoch:ce,application:'MARKETPLACE',callerIssuer:'fixture',serviceAudience:'fixture-auth',selectionGeneration:0,operationFence:1});
+   const admission=JSON.stringify({namespaceId:epoch,epoch,attemptComponent:epoch});
+   const admitted=JSON.stringify({...JSON.parse(admission),attemptId:epoch});
+   sql(d,`BEGIN;
+    SELECT id FROM bff_local_control FOR UPDATE;
+    INSERT INTO bff_local_operation(operation_id,context_id,context_epoch,action,restore_epoch,binding) VALUES('${id}','${ctx}','${ce}','LOGIN','${epoch}','${binding}');
+    UPDATE bff_local_operation SET commitment=repeat('a',64),proof_deadline=now()+interval '5 minutes' WHERE operation_id='${id}';
+    UPDATE bff_local_operation SET state='PREPARED',admission='${admission}' WHERE operation_id='${id}';
+    UPDATE bff_local_operation SET state='ASSOCIATED',admission='${admitted}' WHERE operation_id='${id}';
+    UPDATE bff_local_operation SET state='ACTIVE',auth_context_id=repeat('C',42)||'A',auth_epoch=repeat('D',42)||'A',key_id='fixture',ciphertext=decode(repeat('11',32),'hex'),expires_at=now()+interval '10 minutes' WHERE operation_id='${id}';
+    INSERT INTO bff_local_receipt(operation_id,session_digest,recovery_digest,expires_at) VALUES('${id}',repeat('b',64),repeat('c',64),now()+interval '10 minutes');
+    UPDATE bff_local_receipt SET confirmed_at=now() WHERE operation_id='${id}';
+    INSERT INTO bff_local_csrf(digest,operation_id,context_id,context_epoch,expires_at) VALUES(repeat('d',64),'${id}',repeat('C',42)||'A',repeat('D',42)||'A',now()+interval '4 minutes');
+    UPDATE bff_local_operation SET state='DISABLED',ciphertext=NULL WHERE operation_id='${id}';
+    UPDATE bff_local_receipt SET disabled_at=now() WHERE operation_id='${id}'; COMMIT;`,r);
+   assert.equal(sql(d,`SELECT state||'|'||(ciphertext IS NULL) FROM bff_local_operation WHERE operation_id='${id}'`,r),'DISABLED|true');
+   for(const q of ['UPDATE bff_local_control SET enabled=true','DELETE FROM bff_local_operation','TRUNCATE bff_local_receipt','CREATE SEQUENCE bff_phase3.forbidden','ALTER TABLE bff_local_operation OWNER TO '+r])assert.throws(()=>sql(d,q,r),error=>error.code==='42501');
+   assert.throws(()=>sql(d,'SELECT * FROM bff_local_operation','local_e2e_bff_preauth'),error=>error.code==='42501');
   });
   await t.test('valid Notification rows enforce API initial-insert/cancel-request vs worker claim privileges with SQLSTATE42501',()=>{
    const api='local_e2e_notification_api',worker='local_e2e_notification_worker';

@@ -13,13 +13,13 @@ DECLARE
  r text; expected_db text; g text; item record;
 BEGIN
  IF current_setting('gigzlk.packet.local')<>'YES_ISOLATED_CLUSTER' THEN RAISE EXCEPTION 'Explicit isolated local acknowledgement required'; END IF;
- IF k NOT IN ('chat_runtime','chat_relay','chat_moderator','auth_runtime','auth_revoker','notification_api','notification_worker','bff_preauth') THEN RAISE EXCEPTION 'Unknown role kind'; END IF;
+ IF k NOT IN ('chat_runtime','chat_relay','chat_moderator','auth_runtime','auth_revoker','notification_api','notification_worker','bff_preauth','bff_runtime') THEN RAISE EXCEPTION 'Unknown role kind'; END IF;
  r:='local_e2e_'||k;
  expected_db:=CASE WHEN k LIKE 'chat_%' THEN 'gigzlk_chat' WHEN k LIKE 'auth_%' THEN 'gigzlk_auth_local' WHEN k LIKE 'notification_%' THEN 'gigzlk_notification_test' ELSE 'gigzlk_bff_local' END;
  IF current_database()<>expected_db THEN RAISE EXCEPTION 'Wrong dedicated local database'; END IF;
  IF (k LIKE 'notification_%' AND s !~ '^mailpit_[0-9a-f]{32}$') OR
-    (k='bff_preauth' AND s<>'bff_phase3') OR
-    (k NOT LIKE 'notification_%' AND k<>'bff_preauth' AND s<>'public') THEN RAISE EXCEPTION 'Wrong isolated schema'; END IF;
+    (k IN ('bff_preauth','bff_runtime') AND s<>'bff_phase3') OR
+    (k NOT LIKE 'notification_%' AND k NOT IN ('bff_preauth','bff_runtime') AND s<>'public') THEN RAISE EXCEPTION 'Wrong isolated schema'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname=s) THEN RAISE EXCEPTION 'Apply migrations before provisioning'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=r) THEN
    EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL',r);
@@ -35,9 +35,37 @@ BEGIN
  END IF;
  EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I',current_database(),r);
  EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I',s,r);
- EXECUTE format('ALTER ROLE %I IN DATABASE %I SET search_path TO %I',r,current_database(),s);
+ IF k='bff_runtime' THEN
+   EXECUTE format('ALTER ROLE %I IN DATABASE %I SET search_path TO pg_catalog,%I',r,current_database(),s);
+ ELSE EXECUTE format('ALTER ROLE %I IN DATABASE %I SET search_path TO %I',r,current_database(),s); END IF;
  IF k='auth_runtime' THEN
    INSERT INTO local_role_plan VALUES ('AuthAdmissionControl','SELECT',NULL),('AuthAdmissionControl','UPDATE','id'),('AuthPhase3Control','SELECT',NULL),('AuthPhase3Control','UPDATE','id'),('AuthPhase3PayloadGrant','SELECT',NULL),('AuthPhase3PayloadGrant','UPDATE','id'),('AuthPhase3ProofReplay','SELECT',NULL),('AuthPhase3ProofReplay','INSERT',NULL);
+   -- Native registration/verification, admission issuance, session validation,
+   -- v1 reset/rate/queue and once-only worker issuance; no cleanup/provisioning.
+   INSERT INTO local_role_plan SELECT x,'SELECT',NULL FROM unnest(ARRAY['Account','EmailVerificationToken','ServiceAssertionReplay','AuthAdmissionNamespace','AuthAdmissionCallerQuota','AuthAdmissionReservation','AuthLoginAttempt','AuthSession','AuthAdmissionCancellationFence','PasswordResetProof','PasswordResetRateControl','PasswordResetRateAttempt','PasswordResetRequestControl','PasswordResetRequest','AuthPhase3ResetIssue']) x;
+   INSERT INTO local_role_plan SELECT 'Account','INSERT',x FROM unnest(ARRAY['id','email','emailNormalized','passwordHash','createdAt','updatedAt']) x;
+   INSERT INTO local_role_plan SELECT 'Account','UPDATE',x FROM unnest(ARRAY['passwordHash','credentialVersion','marketplaceAuthGeneration','status','emailVerifiedAt','updatedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionControl','UPDATE',x FROM unnest(ARRAY['activeHour','closedThroughHour','updatedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionNamespace','INSERT',x FROM unnest(ARRAY['id','epoch','hour','openedAt']) x;
+   INSERT INTO local_role_plan VALUES ('AuthAdmissionNamespace','UPDATE','closedAt');
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionCallerQuota','INSERT',x FROM unnest(ARRAY['callerIssuer','tokens','refilledAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionCallerQuota','UPDATE',x FROM unnest(ARRAY['tokens','refilledAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionReservation','INSERT',x FROM unnest(ARRAY['id','namespaceId','attemptComponent','callerIssuer','audience','operation','contextBinding','authorizationHash','state','createdAt','authorizationExpiresAt','issuanceExpiresAt','recoveryExpiresAt','reconciliationPending']) x;
+   INSERT INTO local_role_plan SELECT 'AuthAdmissionReservation','UPDATE',x FROM unnest(ARRAY['state','consumedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthLoginAttempt','INSERT',x FROM unnest(ARRAY['id','reservationId','callerIssuer','audience','contextBinding','state','admittedAt','issuanceExpiresAt','recoveryExpiresAt','verificationClaimHash','verificationClaimedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthLoginAttempt','UPDATE',x FROM unnest(ARRAY['state','verificationStartedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthSession','INSERT',x FROM unnest(ARRAY['id','accountId','audience','loginAttemptId','authenticatedAt','createdAt','expiresAt']) x;
+   INSERT INTO local_role_plan VALUES ('AuthSession','UPDATE','revokedAt');
+   INSERT INTO local_role_plan SELECT 'EmailVerificationToken','INSERT',x FROM unnest(ARRAY['id','accountId','emailNormalized','tokenHash','expiresAt','createdAt']) x;
+   INSERT INTO local_role_plan VALUES ('EmailVerificationToken','UPDATE','consumedAt');
+   INSERT INTO local_role_plan SELECT 'ServiceAssertionReplay','INSERT',x FROM unnest(ARRAY['issuer','jti','expiresAt','consumedAt']) x;
+   INSERT INTO local_role_plan SELECT 'PasswordResetProof','INSERT',x FROM unnest(ARRAY['id','accountId','callerIssuer','emailNormalized','digestVersion','digest','issuedCredentialVersion','issuedMarketplaceGeneration','createdAt','expiresAt']) x;
+   INSERT INTO local_role_plan SELECT 'PasswordResetProof','UPDATE',x FROM unnest(ARRAY['consumedAt','supersededAt']) x;
+   INSERT INTO local_role_plan VALUES ('PasswordResetRateControl','UPDATE','id'),('PasswordResetRequestControl','UPDATE','id');
+   INSERT INTO local_role_plan SELECT 'PasswordResetRateAttempt','INSERT',x FROM unnest(ARRAY['callerIssuer','operationId','keyId','emailDigest','ipDigest','decision','createdAt']) x;
+   INSERT INTO local_role_plan SELECT 'PasswordResetRequest','INSERT',x FROM unnest(ARRAY['callerIssuer','operationId','keyId','requestDigest','encryptedEmail','state','createdAt','updatedAt']) x;
+   INSERT INTO local_role_plan SELECT 'PasswordResetRequest','UPDATE',x FROM unnest(ARRAY['state','updatedAt']) x;
+   INSERT INTO local_role_plan SELECT 'AuthPhase3ResetIssue','INSERT',x FROM unnest(ARRAY['callerIssuer','operationId','accountId','grantId','grantVersion','workerIssuer','restoreEpoch']) x;
  ELSIF k='auth_revoker' THEN
    INSERT INTO local_role_plan VALUES ('AuthAdmissionControl','SELECT',NULL),('AuthAdmissionControl','UPDATE','id'),('AuthPhase3Control','SELECT',NULL),('AuthPhase3Control','UPDATE','id'),('AuthPhase3PayloadGrant','SELECT',NULL),('AuthPhase3PayloadGrant','UPDATE','revokedAt');
  ELSIF k='notification_api' THEN
@@ -47,6 +75,16 @@ BEGIN
  ELSIF k='notification_worker' THEN
    INSERT INTO local_role_plan VALUES ('VerificationNotification','SELECT',NULL),('VerificationNotification','DELETE',NULL),('VerificationPayload','SELECT',NULL),('VerificationPayload','DELETE',NULL);
    INSERT INTO local_role_plan SELECT 'VerificationNotification','UPDATE',x FROM unnest(ARRAY['status','deliveryOutcome','attempts','nextAttemptAt','cancellationRequested','claimId','claimExpiresAt','providerReference','updatedAt']) x;
+ ELSIF k='bff_runtime' THEN
+   -- Exact #355 localBffPrivileges contract; test compares every effective column.
+   INSERT INTO local_role_plan SELECT x,'SELECT',NULL FROM unnest(ARRAY['bff_preauth_control','bff_preauth_context','bff_preauth_csrf','bff_local_control','bff_local_operation','bff_local_receipt','bff_local_csrf']) x;
+   INSERT INTO local_role_plan VALUES ('bff_preauth_control','UPDATE','id'),('bff_preauth_context','UPDATE','confirmed_at'),('bff_preauth_csrf','UPDATE','digest'),('bff_local_control','UPDATE','id'),('bff_local_receipt','UPDATE','confirmed_at'),('bff_local_receipt','UPDATE','disabled_at'),('bff_local_csrf','UPDATE','digest');
+   INSERT INTO local_role_plan SELECT 'bff_preauth_context','INSERT',x FROM unnest(ARRAY['id','selector_digest','epoch','restore_epoch','origin','application','created_at','expires_at']) x;
+   INSERT INTO local_role_plan SELECT 'bff_preauth_csrf','INSERT',x FROM unnest(ARRAY['digest','context_id','epoch','created_at','expires_at']) x;
+   INSERT INTO local_role_plan SELECT 'bff_local_operation','INSERT',x FROM unnest(ARRAY['operation_id','context_id','context_epoch','action','parent_operation_id','restore_epoch','binding']) x;
+   INSERT INTO local_role_plan SELECT 'bff_local_operation','UPDATE',x FROM unnest(ARRAY['state','admission','commitment','proof_deadline','auth_context_id','auth_epoch','key_id','ciphertext','expires_at']) x;
+   INSERT INTO local_role_plan SELECT 'bff_local_receipt','INSERT',x FROM unnest(ARRAY['operation_id','session_digest','recovery_digest','expires_at']) x;
+   INSERT INTO local_role_plan SELECT 'bff_local_csrf','INSERT',x FROM unnest(ARRAY['digest','operation_id','context_id','context_epoch','expires_at']) x;
  ELSIF k='bff_preauth' THEN
    INSERT INTO local_role_plan VALUES ('bff_preauth_control','SELECT',NULL),('bff_preauth_control','UPDATE','id'),('bff_preauth_context','SELECT',NULL),('bff_preauth_context','INSERT',NULL),('bff_preauth_context','UPDATE','confirmed_at'),('bff_preauth_csrf','SELECT',NULL),('bff_preauth_csrf','INSERT',NULL),('bff_preauth_csrf','UPDATE','digest');
  ELSE
