@@ -57,6 +57,10 @@ jobs:
       # ephemeral test keys/CA and cleans up. No accepting runtime env is set.
       - run: npm run test:joint
         working-directory: apps/marketplace
+      # Own disposable PG17 cluster and direct restricted BFF LOGIN only; native
+      # receiver doubles are explicitly labeled, with no runtime installation.
+      - run: node scripts/run-local-host-tests.mjs
+        working-directory: apps/marketplace
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
