@@ -9,7 +9,7 @@ export function Phase3AccountFlow({action}:{action:Action}){
   useEffect(()=>{
     if(action==='VERIFY_EMAIL'||action==='CONFIRM_PASSWORD_RESET'){
       if(captured.current===action)return;captured.current=action;
-      const url=new URL(location.href);token.current=new URLSearchParams(url.hash.slice(1)).get('token')??'';
+      const url=new URL(location.href);token.current=action==='CONFIRM_PASSWORD_RESET'?url.hash.slice(1):new URLSearchParams(url.hash.slice(1)).get('token')??'';
       history.replaceState(null,'',url.pathname); // Before any explicit exchange, no persistent token storage.
     }
   },[action]);

@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {resetWorkerLink} from './fixtures/reset-worker-link';
 const fence='gigzlk.phase3.browser.v1';
 test('two pages serialize context confirmation and stale prepared tab cannot submit a replacement login',async({page,context})=>{
   const modes:string[]=[],posts:string[]=[];let active=0,maximum=0;
@@ -19,12 +20,14 @@ test('lost result retains cross-tab quarantine through reload without second cre
   await page.goto('/register');await page.getByRole('button',{name:'Prepare secure context'}).click();await page.getByLabel('Email',{exact:true}).fill('fixture@example.test');await page.getByLabel('Password',{exact:true}).fill('synthetic-password');await page.getByRole('button',{name:'Submit account action'}).click();
   await expect(page.getByText('Original operation recovery pending. Do not replace or resubmit.',{exact:true})).toBeVisible();await page.reload();await page.getByRole('button',{name:'Prepare secure context'}).click();await expect(page.getByLabel('Password',{exact:true})).toHaveCount(0);expect(posts).toBe(1);
 });
-test('reset fragment is removed before explicit submission; accepted request is not email delivery',async({page})=>{
+test('actual reset-worker link captures raw fragment, removes it, and submits only explicitly',async({page})=>{
   const token='gpr1.'+'A'.repeat(43);let posts=0;
   await page.route('**/api/v1/client-context',route=>route.fulfill({json:{csrfToken:'a'.repeat(43)}}));
   await page.route('**/api/v1/auth/password-reset/confirm',route=>{posts++;expect(route.request().postDataJSON()).toEqual({token,newPassword:'synthetic-new-password'});return route.fulfill({json:{code:'PASSWORD_RESET_COMPLETE'}});});
-  await page.goto('/password-reset#token='+token);await expect(page).toHaveURL(/\/password-reset$/);expect(posts).toBe(0);await expect(page.locator('meta[name=referrer]')).toHaveAttribute('content','no-referrer');
-  await page.getByRole('button',{name:'Prepare secure context'}).click();await page.getByLabel('New password',{exact:true}).fill('synthetic-new-password');await page.getByRole('button',{name:'Submit account action'}).click();await expect(page.getByText('PASSWORD_RESET_COMPLETE. No automatic next action was performed.',{exact:true})).toBeVisible();expect(posts).toBe(1);
+  const produced=new URL(await resetWorkerLink(token));expect(produced.origin).toBe('https://localhost:18444');expect(produced.hash).toBe('#'+token);
+  // Use the owned local frontend origin; preserve the actual producer path/hash.
+  await page.goto(produced.pathname+produced.hash);await expect(page).toHaveURL(/\/password-reset$/);expect(posts).toBe(0);await expect(page.locator('meta[name=referrer]')).toHaveAttribute('content','no-referrer');
+  await page.getByRole('button',{name:'Prepare secure context'}).click();await expect(page.getByLabel('New password',{exact:true})).toBeVisible();expect(posts).toBe(0);await page.getByLabel('New password',{exact:true}).fill('synthetic-new-password');await page.getByRole('button',{name:'Submit account action'}).click();await expect(page.getByText('PASSWORD_RESET_COMPLETE. No automatic next action was performed.',{exact:true})).toBeVisible();expect(posts).toBe(1);
   expect(await page.evaluate(()=>JSON.stringify(localStorage)+JSON.stringify(sessionStorage))).not.toContain(token);
 });
 test('actual default client-context and account handlers remain denied and never deliver cookies',async({page,request})=>{
