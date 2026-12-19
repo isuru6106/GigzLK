@@ -233,6 +233,14 @@ implemented in merged#342; production ring configuration still denies. Private
 keys remain in Auth only. Existing isolated custody does not deliver login cookies
 and still returns AUTH_DELIVERY_NOT_ENABLED. The new pre-auth component does not
 change that boundary.
+Phase3 server components now align opaque IDs/store ports and share a fixed-vector
+UTF-8 PayloadProofV1 encoder with independently registered RSA proof/current grants.
+Auth/login/session/verification and reset RECORD/worker composition are opt-in, not
+browser-delivery readiness. Missing Member1 custody and Member3 receiver bindings
+remain unavailable. Local link origin is https://localhost:18444 (Draft348); no
+reviewed page path is guessed. See
+[Phase3 configuration, evidence and owner dependencies](deployment/member2-phase3-accepting-wiring-v1.md).
+
 RecoveryRestoreAuthority and normal production gates remain default-denying.
 
 Historical verification for the earlier Member 2 browser-contract increment: Auth889 unit/86 HTTP, Marketplace69

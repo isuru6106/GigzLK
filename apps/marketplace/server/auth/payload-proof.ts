@@ -1,22 +1,9 @@
 import 'server-only';
 import type { PreAdmissionBinding, Binding } from './ports.ts';
 // Server-only unsigned contract. Parsing is NOT proof verification or permission.
-export type PayloadProofV1 = Readonly<{
-  version: 'GIGZLK_BFF_PAYLOAD_PROOF_V1';
-  stage: 'PAYLOAD' | 'VERIFICATION';
-  callerIssuer: string;
-  serviceAudience: string;
-  application: 'MARKETPLACE';
-  contextBinding: string;
-  bffEpoch: string;
-  operationId: string;
-  action: 'LOGIN' | 'REGISTER' | 'VERIFY_EMAIL' | 'REQUEST_PASSWORD_RESET' | 'CONFIRM_PASSWORD_RESET';
-  method: 'POST';
-  path: string;
-  payloadCommitment: Readonly<{ algorithm: 'HMAC-SHA-256'; keyId: string; digest: string }>;
-  deadline: number; // UTC epoch milliseconds, separate from monotonic work budget.
-  admission: Binding['admission'] | null; // null before admission, exact original association for verification.
-}>;
+import type { PayloadProofV1 } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
+export type { PayloadProofV1 } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
+export { canonicalPayloadBytes, canonicalProofBytes, createPayloadProof, signPayloadProof } from '../../../../services/auth/src/phase3/payload-proof-v1.ts';
 const paths = Object.freeze({ LOGIN:'/api/v1/auth/login', REGISTER:'/api/v1/auth/register', VERIFY_EMAIL:'/api/v1/auth/verify-email', REQUEST_PASSWORD_RESET:'/api/v1/auth/password-reset/request', CONFIRM_PASSWORD_RESET:'/api/v1/auth/password-reset/confirm' });
 function exact(value: unknown, fields: string[]): value is Record<string,unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value,key));

@@ -279,3 +279,30 @@ model PasswordResetRequest {
  updatedAt DateTime @db.Timestamptz(3)
  @@id([callerIssuer,operationId])
 }
+
+model AuthPhase3Control {
+ id String @id
+ enabled Boolean @default(false)
+ restoreEpoch String? @db.Uuid
+ origin String?
+ retainedLimit Int?
+}
+model AuthPhase3PayloadGrant {
+ id String @id @db.Uuid
+ version Int
+ issuer String
+ subject String
+ audience String
+ keyId String
+ restoreEpoch String @db.Uuid
+ proof Json
+ expiresAt DateTime @db.Timestamptz(3)
+ revokedAt DateTime? @db.Timestamptz(3)
+}
+model AuthPhase3ProofReplay {
+ issuer String
+ nonce String @db.Char(32)
+ grantId String @db.Uuid
+ expiresAt DateTime @db.Timestamptz(3)
+ @@id([issuer,nonce])
+}
