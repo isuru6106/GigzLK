@@ -49,8 +49,14 @@ class ChatAdmissionGuard implements CanActivate {
           throw new ForbiddenException("Chat principal changed");
         return principal;
       };
+      const requireAction=authority.requireAction?.bind(authority);
       request[BOUND_AUTHORITY] = Object.freeze<ChatAuthority>({
         verify,
+        ...(requireAction ? {async requireAction(supplied: import('./chat').ChatPrincipal,assignmentId:string,action:'OPEN'|'HISTORY'|'SEND'){
+          await verify();
+          if(supplied.accountId!==principal.accountId || supplied.serviceId!==principal.serviceId)throw new ForbiddenException('Chat principal changed');
+          await requireAction!(principal,assignmentId,action);await verify();
+        }} : {}),
         async requireConversation(supplied, assignmentId) {
           await verify();
           if (supplied.accountId !== principal.accountId || supplied.serviceId !== principal.serviceId)

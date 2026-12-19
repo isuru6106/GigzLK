@@ -1,3 +1,4 @@
+import { phase3NotificationAuth } from '../src/email-verification/phase3-composition';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
@@ -7,10 +8,7 @@ import request from 'supertest';
 import { DatabaseService } from '../src/database.service';
 import { NotificationInternalController } from '../src/email-verification/notification-internal.controller';
 import { NotificationInternalService } from '../src/email-verification/notification-internal.service';
-import {
-  NotificationServiceAuth,
-  type NotificationOperation,
-} from '../src/email-verification/notification-service-auth';
+import { NotificationServiceAuth } from '../src/email-verification/notification-service-auth';
 import { VerificationNotificationRepository } from '../src/email-verification/verification-notification.repository';
 import { VerificationDeliveryRepository } from '../src/email-verification/verification-delivery.repository';
 import { VerificationPayloadCrypto } from '../src/email-verification/verification-payload.crypto';
@@ -38,25 +36,30 @@ describe('reset notification HTTP and PostgreSQL recovery (synthetic service aut
     expiresAt: new Date(Date.now() + 1800000).toISOString(),
     templateId: 'password-reset-v1',
   });
-  class SyntheticAuth extends NotificationServiceAuth {
-    override execute<T>(
-      proof: string | undefined,
-      operation: NotificationOperation,
-      action: (caller: string) => T | Promise<T>,
-    ): Promise<T> {
-      if (
-        !['Bearer fixture', 'Bearer foreign', 'Bearer reader'].includes(
-          proof ?? '',
+  const admission = phase3NotificationAuth(
+    {
+      NODE_ENV: 'test',
+      NOTIFICATION_ACCEPTING_COMPOSITION: 'true',
+      NOTIFICATION_RUNTIME_PROFILE: 'REVIEWED_NON_PRODUCTION',
+      NOTIFICATION_INTERNAL_API_ENABLED: 'true',
+    },
+    {
+      admit(proof, operation) {
+        if (
+          !['Bearer fixture', 'Bearer foreign', 'Bearer reader'].includes(proof)
         )
-      )
-        return Promise.reject(new UnauthorizedException());
-      if (proof === 'Bearer reader' && operation !== 'READ_NOTIFICATION')
-        return Promise.reject(new ForbiddenException());
-      return Promise.resolve().then(() =>
-        action(proof === 'Bearer foreign' ? foreign : caller),
-      );
-    }
-  }
+          return Promise.reject(new UnauthorizedException());
+        if (proof === 'Bearer reader' && operation !== 'READ_NOTIFICATION')
+          return Promise.reject(new ForbiddenException());
+        return Promise.resolve({
+          callerId: proof === 'Bearer foreign' ? foreign : caller,
+          registrationRevision: 'fixture-registration-v1',
+          expiresAt: Date.now() + 30000,
+        });
+      },
+      async current() {},
+    },
+  );
   beforeAll(async () => {
     if (
       new URL(process.env.DATABASE_URL!).pathname !==
@@ -80,7 +83,7 @@ describe('reset notification HTTP and PostgreSQL recovery (synthetic service aut
       controllers: [NotificationInternalController],
       providers: [
         NotificationInternalService,
-        { provide: NotificationServiceAuth, useClass: SyntheticAuth },
+        { provide: NotificationServiceAuth, useValue: admission },
         { provide: VerificationNotificationRepository, useValue: repo },
         { provide: VerificationDeliveryRepository, useValue: delivery },
       ],
@@ -111,6 +114,44 @@ describe('reset notification HTTP and PostgreSQL recovery (synthetic service aut
       .set('Authorization', 'Bearer fixture')
       .set('Idempotency-Key', key)
       .send(body);
+  it('uses the same accepting composition for authorized verification submission and original scoped recovery', async () => {
+    const body = input();
+    const verification = {
+      requestId: body.requestId,
+      recipientEmail: body.recipientEmail,
+      verificationUrl: 'https://example.test/verify-email#synthetic',
+      expiresAt: body.expiresAt,
+      templateId: 'email-verification-v1',
+    };
+    const accepted = await request(app.getHttpServer() as Server)
+      .post(base + '/email-verification')
+      .set('Authorization', 'Bearer fixture')
+      .set('Idempotency-Key', body.requestId)
+      .send(verification)
+      .expect(202);
+    const send = jest.fn().mockResolvedValue({
+      outcome: 'ACCEPTED',
+      providerReference: 'synthetic-sink',
+    });
+    expect(
+      await new VerificationDeliveryWorker(delivery, crypto, {
+        send,
+      }).runOnce(),
+    ).toBe('RECORDED');
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verificationUrl: verification.verificationUrl,
+      }),
+    );
+    const result = await request(app.getHttpServer() as Server)
+      .get(base + '/by-request/' + body.requestId)
+      .set('Authorization', 'Bearer fixture')
+      .expect(200);
+    expect(metadata(result).status).toBe('SENT');
+    expect(metadata(result).notificationId).toBe(
+      metadata(accepted).notificationId,
+    );
+  });
   it('accepts once, encrypts reset payload and recovers safe caller-scoped metadata after lost response', async () => {
     const body = input();
     const first = await post(body, body.requestId)

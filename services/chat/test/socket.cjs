@@ -231,6 +231,25 @@ test("committed redaction crosses two Redis nodes, reconnect history masks old t
   }finally{permitted.set('publisher',true);worker.disconnect();publisher.disconnect();await app.close()}
 });
 
+
+test('Phase3 cookie/session composition joins, sends and revokes against real PostgreSQL/Redis with synthetic identity ports',async()=>{
+  const {phase3ChatComposition}=require('../dist/phase3-composition');
+  let allowed=true,admitted=0;const actions=[];
+  const ports={async admitCookie(selector){assert.equal(selector,'a'.repeat(64));admitted++;return {accountId:'worker',serviceId:'phase3-fixture',sessionId:'session-fixture',expiresAt:Date.now()+60000}},
+    async current(s){if(!allowed)throw Error('Revoked');return s},
+    async conversation(s,assignmentId,action){actions.push(action);return {assignmentId,workerId:'worker',publisherId:'publisher'}}};
+  const c=phase3ChatComposition({NODE_ENV:'test',CHAT_ACCEPTING_COMPOSITION:'true',CHAT_RUNTIME_PROFILE:'REVIEWED_NON_PRODUCTION',PORT:'3015',CHAT_SESSION_COOKIE_NAME:'fixture_session',CHAT_BROWSER_ORIGIN:origin,CHAT_SOCKET_ORIGINS:origin},ports);
+  const host=await node(c.socketAuthority,a=>c.service(pool,a));
+  const connect=()=>{const s=io(host.url,{transports:['websocket'],forceNew:true,reconnection:false,timeout:2000,extraHeaders:{Origin:origin,Cookie:'fixture_session='+'a'.repeat(64)}});sockets.push(s);return s};
+  const s=connect();await once(s,'connect');assert.equal((await ack(s,'chat:join',{conversationId:conversation})).ok,true);
+  const selfDelivery=once(s,'chat:message');
+  const sent=await ack(s,'chat:message',{conversationId:conversation,requestId:randomUUID(),text:'Synthetic cookie composition message'});assert.equal(sent.ok,true);assert.ok(actions.includes('SEND'));assert.equal(admitted,1);await selfDelivery;
+  allowed=false;const count=(await pool.query('SELECT count(*) FROM chat_message')).rows[0].count;
+  assert.equal((await ack(s,'chat:message',{conversationId:conversation,requestId:randomUUID(),text:'Must deny'})).ok,false);
+  assert.equal((await pool.query('SELECT count(*) FROM chat_message')).rows[0].count,count);
+  const retry=connect();await once(retry,'connect_error');s.disconnect();retry.disconnect();
+});
+
 test("recipient revocation after joining prevents cross-node disclosure", async () => {
   const publisher = await connected(nodes[1], "publisher"),
     worker = await connected(nodes[0], "worker");
@@ -390,6 +409,29 @@ for (const changedField of ["accountId", "serviceId"]) {
     });
   }
 }
+
+test('relay flag disabled during publication authority wait makes zero invalidations and retains PostgreSQL handoff',async()=>{
+  const {createPhase3ChatGateway}=require('../dist/phase3-composition');
+  const admitted=await authority.admit({handshake:{auth:{proof:'worker'}}});
+  const chat=new ChatService(pool,{...admitted,async requireModeration(){}});
+  const id=await chat.open('relay-flag-race'),message=await chat.send(id,randomUUID(),'Synthetic retained fixture');
+  await chat.softDelete(id,message.sequence,randomUUID(),'POLICY');
+  const env={NODE_ENV:'test',CHAT_ACCEPTING_COMPOSITION:'true',CHAT_RUNTIME_PROFILE:'REVIEWED_NON_PRODUCTION',PORT:'3015',CHAT_SESSION_COOKIE_NAME:'fixture_session',CHAT_BROWSER_ORIGIN:origin,CHAT_SOCKET_ORIGINS:origin,CHAT_REDACTION_RELAY_ENABLED:'true'};
+  let release,entered;const held=new Promise(resolve=>{release=resolve}),waiting=new Promise(resolve=>{entered=resolve});
+  const ports={async admitCookie(){throw Error('Unused')},async current(){throw Error('Unused')},async conversation(){throw Error('Unused')},
+    async requireRedactionPublication(){entered();await held}};
+  const host=createPhase3ChatGateway(createServer(),pool,env,()=>true,ports);let invalidations=0;
+  host.gateway.invalidateConversation=async()=>{invalidations++};
+  let work;
+  try{
+    work=host.redactions.runOnce().then(value=>({value}),error=>({error}));
+    await waiting;env.CHAT_REDACTION_RELAY_ENABLED='false';release();
+    const result=await work;assert.ok(result.error,'flag revocation must reject and roll back the relay batch');
+    assert.equal(invalidations,0,'no local or cross-node invalidation after gate revocation');
+    const pending=await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1 AND sequence=$2::bigint',[id,message.sequence]);
+    assert.deepEqual(pending.rows,[{published_at:null}],'original handoff must remain pending');
+  }finally{release();if(work)await work;await host.gateway.close()}
+});
 
 test("Redis client loss locks operations without writing another message", async () => {
   const worker = await connected(nodes[0], "worker");

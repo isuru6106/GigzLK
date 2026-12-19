@@ -1,3 +1,7 @@
+import {
+  phase3NotificationAuth,
+  type NotificationAdmissionPorts,
+} from './phase3-composition';
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { DatabaseService } from '../database.service';
@@ -12,7 +16,10 @@ import { VerificationRequestFingerprint } from './verification-request.fingerpri
 
 @Module({})
 export class NotificationInternalModule {
-  static register(env: NodeJS.ProcessEnv = process.env): DynamicModule {
+  static register(
+    env: NodeJS.ProcessEnv = process.env,
+    admission?: NotificationAdmissionPorts,
+  ): DynamicModule {
     const enabled = env.NOTIFICATION_INTERNAL_API_ENABLED;
 
     if (enabled !== undefined && enabled !== 'false' && enabled !== 'true') {
@@ -20,11 +27,17 @@ export class NotificationInternalModule {
     }
 
     if (enabled !== 'true') {
+      if (
+        env.NOTIFICATION_ACCEPTING_COMPOSITION !== undefined &&
+        env.NOTIFICATION_ACCEPTING_COMPOSITION !== 'false'
+      )
+        throw Error('Notification accepting composition needs internal API');
       return {
         module: NotificationInternalModule,
       };
     }
 
+    const serviceAuth = phase3NotificationAuth(env, admission);
     const config = readNotificationInternalConfig(env);
 
     return {
@@ -32,7 +45,7 @@ export class NotificationInternalModule {
       controllers: [NotificationInternalController],
       providers: [
         DatabaseService,
-        NotificationServiceAuth,
+        { provide: NotificationServiceAuth, useValue: serviceAuth },
         NotificationInternalService,
         {
           provide: VerificationDeliveryRepository,

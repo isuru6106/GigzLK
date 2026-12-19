@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 18, 2026. Exact backend ownership:
+Updated December 19, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -31,6 +31,12 @@ denominator expansion is disclosed rather than treating nine foundations as nine
 completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
+
+Phase3 review candidate: `feat/member3-phase3-accepting`, baseline `0b4f8a2`.
+[Notification/Chat accepting host ports](../deployment/member3-phase3-accepting-composition-v1.md)
+are opt-in and tested in isolation; no missing Auth/cookie/service-registration
+authority is bypassed. Live/policy/deployment checkboxes and totals are unchanged.
+
 
 Latest uncommitted review candidate: Notification reset/Mailpit readiness on
 `feat/member3-reset-mailpit-readiness`, baseline `2df6e1a`. Reset-specific encrypted
