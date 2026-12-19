@@ -84,7 +84,7 @@ Sources: [HTTP dispatcher](../packages/bff/http.ts), [base request/response sche
 
 | Method and browser path | Query / exact request body | Required current authority | Conditional success |
 | --- | --- | --- | --- |
-| GET `/api/v1/client-context` | No query | Independently verified session/pre-auth continuity and audience; normal pre-auth bootstrap remains unavailable | `200 {"csrfToken":"..."}`; opaque token, not session proof |
+| GET `/api/v1/client-context` | No query | Independently verified session/pre-auth continuity and audience; normal pre-auth bootstrap remains unavailable; isolated PostgreSQL lifecycle component now exists | `200 {"csrfToken":"..."}`; opaque token, not session proof |
 | GET `/api/v1/jobs` | `q?` <=120, `after?` canonical lowercase UUID, `limit?` 1..100; no budget filters in BFF | Optional anonymous OPEN-job read composition (below) | `200 JobPage` |
 | GET `/api/v1/jobs/:id` | Canonical lowercase UUID; no query | Optional anonymous OPEN-job read composition (below) | `200 Job` |
 | POST `/api/v1/jobs` | `{requestId:UUID,title,description,budgetMinor:int}` | Current publisher publish permission | `200 Job` |
@@ -176,7 +176,10 @@ route availability does not imply gateway availability.
 All require POST JSON, exact configured Origin/Fetch Metadata, independently
 verified X-CSRF-Token for that original context/action, and current durable intent.
 Missing providers return503; pre-dispatch invalid DTO400 `INVALID_REQUEST`,
-foreign origin403 `ORIGIN_DENIED`, rejected CSRF403 `FORBIDDEN`. Uncertain
+foreign origin403 `ORIGIN_DENIED`, rejected CSRF403 `FORBIDDEN`. Reset proof syntax or
+authoritatively invalid/expired/used/superseded proof returns400 `INVALID_RESET_TOKEN`;
+trusted-client-IP exhaustion returns429 `RATE_LIMITED`. Uncertain reset confirmation
+returns503 `PASSWORD_RESET_UNCONFIRMED` with `recovery:PENDING`. Other uncertain
 native commits/results return503 `AUTH_UNAVAILABLE` while preserving the
 original intent; no replacement request, implicit issue retry or token replay.
 Native errors/IDs/passwords/reset tokens are never echoed. Confirmed registration
@@ -184,27 +187,52 @@ is not email delivery. The controllerless Auth bridge reuses RegistrationService
 EmailVerificationService and MarketplacePasswordResetService; it does not expose
 internal proof-issuance endpoints or install a mail provider.
 
-**Still gated:** pre-auth CSRF bootstrap, cookie continuity/rotation, credential
-payload proof, accepting session/custody/mutation wiring, reset email owner delivery/
-recovery, abuse policy, new-request invalidation races and the proposed30-minute
-DB TTL policy. Member 3 owns delivery; request/account-enumeration and uniform
-outage handling need joint tests before attachment. The bridge skips proof issue
-for a retained request; no raw reset token enters a browser response or durable
-plaintext mail queue. Rate policy5/email/hour and20/IP/hour is proposed, not enforced
-or adopted by this code. Approved reset URL handling/no-referrer remains Member 1
-and email-owner integration work; no UI or production delivery is enabled.
+**Member 2 isolated reset/pre-auth increment (baseline main81f0011):** PostgreSQL
+pre-auth context lifetime is15minutes absolute; independently minted CSRF tokens
+last at most5minutes and never outlive their context. Successful isolated bootstrap
+returns exactly200 {"csrfToken":"..."}; gigzlk-preauth is host-only HttpOnly,
+SameSite=Lax, Path=/, Secure on HTTPS, with fixed Expires. Tabs sharing an established
+cookie retain the same context; issuing another CSRF token does not invalidate an
+unexpired token in another tab. Unknown/expired selectors deny without replacement.
+This component is not mounted into normal client-context routing and grants no
+session authority. No accepting proof codec or authenticated custody is supplied.
 
-**Session/signing status:** existing session-check, Auth-only RS256 signing and
-public-only JWKS remain implemented. The current signer/JWKS publishes one key.
-Dual-key overlap, proposed cache/rotation configuration and deployment provisioning
-remain fail-closed/unimplemented; no proposed key-ring variables are accepted here.
-Access-token private keys remain exclusively in Auth's ignored mounted files, not
-BFF/browser/gateway. Normal login still cannot deliver a cookie and returns
-`AUTH_DELIVERY_NOT_ENABLED` after isolated custody; session and logout require
-real custody. GET client-context cannot currently bootstrap anonymous continuity.
+The browser account bridge requires the v1 issuer; the legacy issuer cannot be
+selected by that bridge. Atomic PostgreSQL rate admission enforces5/email/rolling
+hour with generic202 acceptance and20/trusted-client-IP/rolling hour with429.
+These limits apply before account lookup, including absent addresses. IP authority
+must be supplied independently; raw forwarded headers do not qualify. Exact original
+operation decisions are retained; no automatic deletion or key rotation is enabled.
+The new rate control is disabled by default and runtime composition remains absent.
+
+Account-specific delivery failures retain the original operation and return only
+202 processing acceptance, never email-delivery evidence. Global dependency
+readiness is checked before lookup. Reset confirmation uncertainty remains503
+PASSWORD_RESET_UNCONFIRMED/PENDING. The new server-only Notification v1 client
+supports exact submission, original-request lookup and cancellation, with separate
+scoped authority and fresh assertions; it does not install a sender or grant.
+Member3 owns Notification/SMTP. Uniform timing, durable delivery handoff and actual
+mail transport still require joint verification.
+
+**Still gated:** Member1 Phase2A proof encoding and catalogue population, accepting
+session/encrypted credential custody, authenticated/recovery cookie confirmation,
+atomic logout delivery and production provisioning. Category/location/shiftType
+remain503 when their authoritative population/schema is unavailable; there is no
+invented catalogue or anonymous fallback. The exact PR346 GIGZLK_JOB_FILTERS_V1
+candidate is now available to explicit native jobCatalogue composition: unknown
+IDs400 INVALID_REQUEST; valid IDs503 JOB_FILTER_NOT_AVAILABLE until population
+is ready. Missing/unreviewed composition still denies. See
+[extension points and verification](deployment/member2-ratified-auth-reset-v1.md).
+
+**Session/signing status:** existing session-check and Auth-only RS256 signing
+remain implemented. The isolated current/retiring public-only JWKS reader is
+implemented in merged#342; production ring configuration still denies. Private
+keys remain in Auth only. Existing isolated custody does not deliver login cookies
+and still returns AUTH_DELIVERY_NOT_ENABLED. The new pre-auth component does not
+change that boundary.
 RecoveryRestoreAuthority and normal production gates remain default-denying.
 
-Verification for this Member 2 increment: Auth889 unit/86 HTTP, Marketplace69
+Historical verification for the earlier Member 2 browser-contract increment: Auth889 unit/86 HTTP, Marketplace69
 PostgreSQL/HTTP plus9 runtime, BFF198, frontend typecheck/lint, Core source lint,
 scoped Auth lint and production typing passed. The anonymous regression has5 real
 HTTP/PostgreSQL cases; the8 new browser cases and4 native account-bridge cases use

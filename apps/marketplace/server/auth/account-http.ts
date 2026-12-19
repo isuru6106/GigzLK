@@ -8,6 +8,11 @@ export type AccountAction =
   | "VERIFY_EMAIL"
   | "REQUEST_PASSWORD_RESET"
   | "CONFIRM_PASSWORD_RESET";
+export class InvalidResetTokenError extends WireError {
+  constructor() {
+    super(400);
+  }
+}
 export type AccountInput = Readonly<Record<string, string>>;
 export type AccountIntent = Readonly<{
   confirmed(): Promise<void>;
@@ -36,7 +41,12 @@ export interface BrowserAccountPorts {
   ): Promise<
     Readonly<{
       status:
-        "REGISTERED" | "VERIFIED" | "RESET_REQUEST_ACCEPTED" | "PASSWORD_RESET";
+        | "REGISTERED"
+        | "VERIFIED"
+        | "RESET_REQUEST_ACCEPTED"
+        | "PASSWORD_RESET"
+        | "INVALID_RESET_TOKEN"
+        | "IP_RATE_LIMITED";
     }>
   >;
 }
@@ -76,8 +86,11 @@ export function accountInput(
           : ["token", "newPassword"];
   if (
     Object.keys(v).sort().join() !== keys.sort().join() ||
-    Object.values(v).some(
-      (x) => typeof x !== "string" || x.includes("\0") || !x.isWellFormed(),
+    Object.entries(v).some(
+      ([key, x]) =>
+        typeof x !== "string" ||
+        ((action !== "CONFIRM_PASSWORD_RESET" || key !== "token") &&
+          (x.includes("\0") || !x.isWellFormed())),
     )
   )
     throw new WireError(400);
@@ -85,7 +98,8 @@ export function accountInput(
     "email" in v &&
     (typeof v.email !== "string" ||
       v.email.length > 254 ||
-      /[^\x00-\x7f]/.test(v.email) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()))
+      /[^\x00-\x7f]/.test(v.email) ||
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()))
   )
     throw new WireError(400);
   if (
@@ -97,17 +111,20 @@ export function accountInput(
     throw new WireError(400);
   if (action === "CONFIRM_PASSWORD_RESET") {
     const token = String(v.token),
-      bytes = Buffer.from(token.slice(5), "base64url"),
-      password = String(v.newPassword);
+      password = String(v.newPassword),
+      bytes = Buffer.from(token.slice(5), "base64url");
     if (
-      !/^gpr1\.[A-Za-z0-9_-]{43}$/.test(token) ||
-      bytes.length !== 32 ||
-      bytes.toString("base64url") !== token.slice(5) ||
       password.length > 256 ||
       [...password].length < 15 ||
       [...password].length > 128
     )
       throw new WireError(400);
+    if (
+      !/^gpr1\.[A-Za-z0-9_-]{43}$/.test(token) ||
+      bytes.length !== 32 ||
+      bytes.toString("base64url") !== token.slice(5)
+    )
+      throw new InvalidResetTokenError();
   }
   return Object.freeze(
     Object.fromEntries(
@@ -222,18 +239,25 @@ export function createBrowserAccountHandler(
             ),
           ),
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof InvalidResetTokenError) throw error;
         throw new WireError(400);
       }
       checkBudget();
       local(grant.assertCurrent.bind(grant));
-      const entering=grant.begin(input);
-      let entered:AccountIntent;
-      try{entered=await bounded(entering);}
-      catch(error){
+      const entering = grant.begin(input);
+      let entered: AccountIntent;
+      try {
+        entered = await bounded(entering);
+      } catch (error) {
         // A late intent commit remains original unresolved work, not permission
         // to dispatch or create another operation after the browser timeout.
-        void entering.then(late=>late.uncertain(),()=>{}).catch(()=>{});
+        void entering
+          .then(
+            (late) => late.uncertain(),
+            () => {},
+          )
+          .catch(() => {});
         throw error;
       }
       intent = Object.freeze({
@@ -246,6 +270,23 @@ export function createBrowserAccountHandler(
       const result = await bounded(execute(action, input, signal));
       checkBudget();
       local(intent.assertCurrent.bind(intent));
+      if (
+        (action === "CONFIRM_PASSWORD_RESET" &&
+          result.status === "INVALID_RESET_TOKEN") ||
+        (action === "REQUEST_PASSWORD_RESET" &&
+          result.status === "IP_RATE_LIMITED")
+      ) {
+        await bounded(intent.confirmed());
+        confirmed = true;
+        checkBudget();
+        local(grant.assertCurrent.bind(grant));
+        return json(
+          result.status === "INVALID_RESET_TOKEN" ? 400 : 429,
+          result.status === "INVALID_RESET_TOKEN"
+            ? "INVALID_RESET_TOKEN"
+            : "RATE_LIMITED",
+        );
+      }
       const expected = {
         REGISTER: "REGISTERED",
         VERIFY_EMAIL: "VERIFIED",
@@ -270,6 +311,19 @@ export function createBrowserAccountHandler(
         expected,
       );
     } catch (e) {
+      if (e instanceof InvalidResetTokenError && !intent)
+        return json(400, "INVALID_RESET_TOKEN");
+      if (action === "CONFIRM_PASSWORD_RESET" && intent)
+        return Response.json(
+          { code: "PASSWORD_RESET_UNCONFIRMED", recovery: "PENDING" },
+          {
+            status: 503,
+            headers: {
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          },
+        );
       const status = !intent && e instanceof WireError ? e.status : 503;
       return json(
         status,

@@ -928,6 +928,51 @@ async function main() {
        else {assert.ok(second.value);const row=(await pool.query('SELECT "issuedCredentialVersion" v FROM "PasswordResetProof" WHERE id=$1',[second.value.proofId])).rows[0];assert.equal(row.v,2);}
       }finally{release();if(one)await one;if(two)await two;}
     });
+    const {PasswordResetRateService}=require('../dist/credentials/password-reset-rate.service.js');
+    const previousRateNodeEnv=process.env.NODE_ENV;process.env.NODE_ENV='test';
+    const rateKey=randomBytes(32),rateKeyId='isolated-rate-v1';
+    const rateAuthority={async resolve(proof){return Object.freeze({...proof});},async requireCurrent(){}};
+    const rate=new PasswordResetRateService(database,rateAuthority,rateKeyId,rateKey);
+    const rateBinding=ip=>({callerIssuer:'urn:test:reset-rate',operationId:randomUUID(),trustedClientIp:ip});
+    await check('reset rates deny disabled control then retain keyed metadata only',async()=>{
+      await assert.rejects(()=>rate.admit(rateBinding('192.0.2.1'),'synthetic@example.test'),e=>e.getResponse().code==='AUTH_UNAVAILABLE');
+      await pool.query('UPDATE "PasswordResetRateControl" SET enabled=true,"keyId"=$1,"keyFingerprint"=$2,"retainedLimit"=10000 WHERE id=$3',[rateKeyId,createHash('sha256').update(rateKey).digest('hex'),'reset-v1']);
+      const binding=rateBinding('192.0.2.1');const first=await rate.admit(binding,'Synthetic@Example.Test');
+      assert.equal(first.decision,'ISSUE_ALLOWED');assert.deepEqual(await rate.admit({...binding,trustedClientIp:'::ffff:192.0.2.1'},'synthetic@example.test'),first);
+      const row=(await pool.query('SELECT * FROM "PasswordResetRateAttempt" WHERE "operationId"=$1',[binding.operationId])).rows[0];
+      assert.ok(!JSON.stringify(row).includes('example.test')&&!JSON.stringify(row).includes('192.0.2.1'));
+      await assert.rejects(()=>rate.admit(binding,'different@example.test'),e=>e.getResponse().code==='RESET_OPERATION_CONFLICT');
+      await assert.rejects(()=>new PasswordResetRateService(database,rateAuthority,rateKeyId,randomBytes(32)).admit(rateBinding('192.0.2.1'),'synthetic@example.test'));
+    });
+    await check('five-per-email limit serializes concurrent attempts including absent account addresses',async()=>{
+      const email='never-an-account-'+randomUUID()+'@example.test';
+      const results=await Promise.all(Array.from({length:9},()=>rate.admit(rateBinding('192.0.2.2'),email)));
+      assert.equal(results.filter(r=>r.decision==='ISSUE_ALLOWED').length,5);assert.equal(results.filter(r=>r.decision==='EMAIL_SUPPRESSED').length,4);
+    });
+    await check('twenty-per-trusted-IP limit includes email suppression and never trusts a request header',async()=>{
+      const results=[];for(let i=0;i<22;i++)results.push(await rate.admit(rateBinding('192.0.2.3'),(i<7?'same':'other'+i)+'@example.test'));
+      assert.equal(results.filter(r=>r.decision==='IP_THROTTLED').length,2);assert.equal(results.filter(r=>r.decision==='EMAIL_SUPPRESSED').length,2);
+      await assert.rejects(()=>new PasswordResetRateService(database,undefined,rateKeyId,rateKey).admit({headers:{'x-forwarded-for':'192.0.2.4'}},'a@example.test'));
+    });
+    await check('retained exact rate outcomes recover at capacity while new work denies',async()=>{
+      const b=rateBinding('192.0.2.5'),saved=await rate.admit(b,'capacity@example.test');
+      await pool.query('UPDATE "PasswordResetRateControl" SET "retainedLimit"=(SELECT count(*)::int FROM "PasswordResetRateAttempt") WHERE id=$1',['reset-v1']);
+      assert.deepEqual(await rate.admit(b,'capacity@example.test'),saved);
+      await assert.rejects(()=>rate.admit(rateBinding('192.0.2.5'),'new@example.test'));
+      await pool.query('UPDATE "PasswordResetRateControl" SET "retainedLimit"=10000 WHERE id=$1',['reset-v1']);
+    });
+    await check('rate authority revoked during an observed C lock wait leaves no admission',async()=>{
+      const blocker=await pool.connect();let work,allowed=true;const b=rateBinding('192.0.2.9');
+      try{
+        await blocker.query('BEGIN');await blocker.query('SELECT id FROM "AuthAdmissionControl" WHERE id=$1 FOR UPDATE',['admission']);
+        const scoped=new PasswordResetRateService(database,{...rateAuthority,async requireCurrent(){assert.ok(allowed);}},rateKeyId,rateKey);
+        work=scoped.admit(b,'lockwait@example.test').then(value=>({value}),error=>({error}));
+        let waiter;const deadline=Date.now()+4000;while(Date.now()<deadline){waiter=(await pool.query("SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))",[blocker.processID])).rows[0];if(waiter)break;await delay(10);}
+        assert.ok(waiter);allowed=false;await blocker.query('COMMIT');const result=await work;assert.equal(result.error.getResponse().code,'AUTH_UNAVAILABLE');
+        assert.equal((await pool.query('SELECT count(*) FROM "PasswordResetRateAttempt" WHERE "operationId"=$1',[b.operationId])).rows[0].count,'0');
+      }finally{await blocker.query('ROLLBACK');blocker.release();if(work)await work;}
+    });
+    if(previousRateNodeEnv===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=previousRateNodeEnv;
     const {MarketplaceLoginReferenceService,MarketplaceLoginReferenceAuthority}=require('../dist/sessions/marketplace-login-reference.service.js');
     const {AuthSessionRecoveryService}=require('../dist/sessions/auth-session-recovery.service.js');
     const referenceAuthority=f=>({async resolve(){return {callerIssuer:caller,audience:'MARKETPLACE',contextBinding:f.context,attemptId:f.attempt};},async requireCurrentPermission(){}});

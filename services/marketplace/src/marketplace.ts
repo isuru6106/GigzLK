@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import {bindJobCatalogue,unavailable as catalogueUnavailable,type JobCatalogueContract} from './job-catalogue-validation';
 import type { ListingCloseAttachment } from './listing-close-attachment';
 import { rethrowEventStorageError } from './domain-outbox';
 import {
@@ -75,7 +76,8 @@ function requiredText(value: unknown, maxLength: number, name: string): string {
 }
 
 export class JobPublication {
-  constructor(private readonly pool: Pool) {}
+  private readonly validateCatalogue: ReturnType<typeof bindJobCatalogue>;
+  constructor(private readonly pool: Pool, catalogue?:JobCatalogueContract) { this.validateCatalogue=bindJobCatalogue(catalogue); }
 
   async listOwned(principal: MarketplacePrincipal, limit = 20, after?: string) {
     const publisherId = accountId(principal);
@@ -145,7 +147,10 @@ export class JobPublication {
       pay_desc:['budget_minor','DESC','<'],newest:['published_at','DESC','<'],oldest:['published_at','ASC','>']} as const;
     if(!Object.hasOwn(sorts,sort)) throw new BadRequestException('Invalid job sort');
     for(const key of ['category','location','shiftType'] as const){
-      if(filters[key] !== undefined) requiredText(filters[key],120,key);
+      if(filters[key] !== undefined) {
+        if(!this.validateCatalogue)throw catalogueUnavailable();
+        this.validateCatalogue(key,filters[key]);
+      }
     }
     // The current schema has no authoritative taxonomy/location/shift fields. Never
     // silently ignore a selected filter or infer it from free-text descriptions.

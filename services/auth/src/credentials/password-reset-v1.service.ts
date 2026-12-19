@@ -24,6 +24,7 @@ export interface ResetV1Authority {
 // Unmounted internal component. Caller/context/payload/delivery/operation admission
 // remain separate; this class cannot infer permission from an email or UUID.
 export class PasswordResetV1Service {
+  readonly policy = 'PASSWORD_RESET_V1' as const;
   constructor(
     private readonly database: DatabaseService,
     private readonly authority?: ResetV1Authority,
