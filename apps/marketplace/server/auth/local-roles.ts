@@ -121,6 +121,35 @@ export async function requireLocalBffRoles(
       )
     )
       throw Error("Schema isolation denied");
+    // Inspect the catalogs, not just the custody allowlist: object ownership
+    // permits ALTER/DROP even without schema CREATE or a table grant option.
+    // has_function_privilege includes effective ACLs (PUBLIC/inherited grants).
+    const objects = (
+      await c.query(
+        `SELECT
+          EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
+            JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+            WHERE p.proowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user)
+              AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema') AS owns_function,
+          EXISTS(SELECT 1 FROM pg_catalog.pg_class s
+            JOIN pg_catalog.pg_namespace n ON n.oid=s.relnamespace
+            WHERE s.relkind='S' AND s.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user)
+              AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema') AS owns_sequence,
+          EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
+            JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname=$1 AND p.prosecdef
+              AND pg_catalog.has_function_privilege(p.oid,'EXECUTE')) AS definer_execute`,
+        [schema],
+      )
+    ).rows[0];
+    if (
+      !objects ||
+      objects.owns_function !== false ||
+      objects.owns_sequence !== false
+    )
+      throw Error("Runtime function/sequence ownership forbidden");
+    if (objects.definer_execute !== false)
+      throw Error("Runtime SECURITY DEFINER execution forbidden");
     for (const [table, plan] of Object.entries(localBffPrivileges)) {
       const ref = `${schema}.${table}`,
         metadata = (

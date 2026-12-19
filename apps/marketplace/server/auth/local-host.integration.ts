@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID, generateKeyPairSync } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
-import { localBffPrivileges } from "./local-roles.ts";
+import { localBffPrivileges, requireLocalBffRoles } from "./local-roles.ts";
 import { createLocalAcceptingBffHost } from "./local-host.ts";
 import { createPhase3Bff } from "./phase3-composition.ts";
 import { createPhase3ProofIssuer } from "./phase3-proof.ts";
@@ -248,6 +248,132 @@ const login = async () => {
 test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async (t) => {
   try {
     await setup();
+    const assertNoCustody = async () => {
+      const row = (
+        await owner.query(`SELECT
+        (SELECT count(*) FROM bff_local_operation)+
+        (SELECT count(*) FROM bff_local_receipt)+
+        (SELECT count(*) FROM bff_local_csrf)+
+        (SELECT count(*) FROM bff_preauth_context)+
+        (SELECT count(*) FROM bff_preauth_csrf) AS n`)
+      ).rows[0];
+      assert.equal(row.n, "0");
+      assert.equal(loginCalls, 0);
+      assert.equal(accountCalls, 0);
+    };
+    const assertRoleDenied = async (reason: RegExp) => {
+      await assert.rejects(
+        requireLocalBffRoles(pool, role, "bff_phase3"),
+        reason,
+      );
+      await assert.rejects(createLocalAcceptingBffHost(options), reason);
+      await assertNoCustody();
+    };
+    await t.test(
+      "restricted LOGIN owning an unlisted function denies before custody",
+      async () => {
+        await owner.query(
+          `CREATE FUNCTION bff_phase3.unlisted_owned() RETURNS integer LANGUAGE sql AS 'SELECT 1'; ALTER FUNCTION bff_phase3.unlisted_owned() OWNER TO ${role}`,
+        );
+        try {
+          await assertRoleDenied(/function\/sequence ownership forbidden/);
+        } finally {
+          await owner.query("DROP FUNCTION bff_phase3.unlisted_owned()");
+        }
+      },
+    );
+    await t.test(
+      "restricted LOGIN owning an unlisted sequence denies before custody",
+      async () => {
+        await owner.query(
+          `CREATE SEQUENCE bff_phase3.unlisted_owned_sequence; ALTER SEQUENCE bff_phase3.unlisted_owned_sequence OWNER TO ${role}`,
+        );
+        try {
+          await assertRoleDenied(/function\/sequence ownership forbidden/);
+        } finally {
+          await owner.query("DROP SEQUENCE bff_phase3.unlisted_owned_sequence");
+        }
+      },
+    );
+    await owner.query(
+      "CREATE FUNCTION bff_phase3.unlisted_definer() RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS 'SELECT 1'",
+    );
+    try {
+      await t.test(
+        "PUBLIC SECURITY DEFINER EXECUTE denies restricted LOGIN before custody",
+        async () => {
+          assert.equal(
+            (
+              await pool.query(
+                "SELECT has_function_privilege('bff_phase3.unlisted_definer()','EXECUTE') AS allowed",
+              )
+            ).rows[0].allowed,
+            true,
+          );
+          await assertRoleDenied(/SECURITY DEFINER execution forbidden/);
+        },
+      );
+      await owner.query(
+        "REVOKE EXECUTE ON FUNCTION bff_phase3.unlisted_definer() FROM PUBLIC",
+      );
+      await t.test(
+        "direct SECURITY DEFINER EXECUTE denies restricted LOGIN before custody",
+        async () => {
+          await owner.query(
+            `GRANT EXECUTE ON FUNCTION bff_phase3.unlisted_definer() TO ${role}`,
+          );
+          try {
+            await assertRoleDenied(/SECURITY DEFINER execution forbidden/);
+          } finally {
+            await owner.query(
+              `REVOKE EXECUTE ON FUNCTION bff_phase3.unlisted_definer() FROM ${role}`,
+            );
+          }
+        },
+      );
+      await t.test(
+        "inherited SECURITY DEFINER EXECUTE remains denied by membership guard before custody",
+        async () => {
+          const helper = "bff_helper_" + nonce;
+          await owner.query(
+            `CREATE ROLE ${helper} NOLOGIN; GRANT EXECUTE ON FUNCTION bff_phase3.unlisted_definer() TO ${helper}; GRANT ${helper} TO ${role}`,
+          );
+          try {
+            assert.equal(
+              (
+                await pool.query(
+                  "SELECT has_function_privilege('bff_phase3.unlisted_definer()','EXECUTE') AS allowed",
+                )
+              ).rows[0].allowed,
+              true,
+            );
+            await assertRoleDenied(/Restricted LOGIN evidence denied/);
+          } finally {
+            await owner.query(
+              `REVOKE ${helper} FROM ${role}; REVOKE EXECUTE ON FUNCTION bff_phase3.unlisted_definer() FROM ${helper}; DROP ROLE ${helper}`,
+            );
+          }
+        },
+      );
+      await t.test(
+        "valid restricted LOGIN passes with inaccessible owner SECURITY DEFINER helper",
+        async () => {
+          assert.equal(
+            (
+              await pool.query(
+                "SELECT has_function_privilege('bff_phase3.unlisted_definer()','EXECUTE') AS allowed",
+              )
+            ).rows[0].allowed,
+            false,
+          );
+          await requireLocalBffRoles(pool, role, "bff_phase3");
+          await createLocalAcceptingBffHost(options);
+          await assertNoCustody();
+        },
+      );
+    } finally {
+      await owner.query("DROP FUNCTION bff_phase3.unlisted_definer()");
+    }
     host = await createLocalAcceptingBffHost(options);
     graph = createPhase3Bff({ enabled: true, origin }, host.bindings);
     await t.test(
