@@ -5,6 +5,7 @@ import {
   type Phase3AuthComposition,
 } from './phase3-auth-ports';
 import { Phase3ResetWorker } from './reset-worker';
+export { createLocalPhase3Bindings } from './local-host';
 export const PHASE3_AUTH_PORTS = Symbol('PHASE3_AUTH_PORTS');
 export type Phase3ModuleBindings = Readonly<{
   auth: Phase3AuthComposition;
@@ -18,8 +19,10 @@ export class Phase3AuthModule {
   ): DynamicModule {
     if (!config.enabled) return { module: Phase3AuthModule };
     // A flag is never a substitute for caller registration, key custody, protected
-    // restore authority, or the absent Member1/3 accepting compositions.
+    // restore authority, or independently reviewed Member1/3 host compositions.
     if (
+      !['test', 'development'].includes(process.env.NODE_ENV ?? '') ||
+      config.origin !== 'https://localhost:18444' ||
       !bindings ||
       bindings.auth.config !== config ||
       (config.workerEnabled && !bindings.worker)

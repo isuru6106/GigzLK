@@ -12,6 +12,7 @@ import {
 export type ResetV1Binding = Readonly<{
   accountId: string;
   callerIssuer: string;
+  authorization?: unknown;
 }>;
 export interface ResetV1Authority {
   resolve(proof: unknown): Promise<ResetV1Binding>;
@@ -51,6 +52,9 @@ export class PasswordResetV1Service {
       const binding = Object.freeze({
         accountId: resolved.accountId,
         callerIssuer: resolved.callerIssuer,
+        ...(resolved.authorization === undefined
+          ? {}
+          : { authorization: resolved.authorization }),
       });
       const token = createPasswordResetProof(),
         digest = digestPasswordResetProof(token)!,

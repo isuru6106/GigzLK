@@ -34,6 +34,7 @@ enum AuthAdmissionReservationState {
 }
 
 model Account {
+  phase3ResetIssues AuthPhase3ResetIssue[]
   id                        String                   @id @default(uuid()) @db.Uuid
   email                     String                   @db.VarChar(254)
   emailNormalized           String                   @unique @db.VarChar(254)
@@ -269,6 +270,7 @@ model PasswordResetRequestControl {
  retainedLimit Int?
 }
 model PasswordResetRequest {
+  phase3ResetIssue AuthPhase3ResetIssue?
  callerIssuer String @db.VarChar(255)
  operationId String @db.Uuid
  keyId String @db.VarChar(32)
@@ -305,4 +307,18 @@ model AuthPhase3ProofReplay {
  grantId String @db.Uuid
  expiresAt DateTime @db.Timestamptz(3)
  @@id([issuer,nonce])
+}
+
+model AuthPhase3ResetIssue {
+ callerIssuer String
+ operationId String @db.Uuid
+ accountId String @db.Uuid
+ grantId String
+ grantVersion Int
+ workerIssuer String
+ restoreEpoch String @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ account Account @relation(fields:[accountId],references:[id],onDelete:Restrict)
+ request PasswordResetRequest @relation(fields:[callerIssuer,operationId],references:[callerIssuer,operationId],onDelete:Restrict)
+ @@id([callerIssuer,operationId])
 }
