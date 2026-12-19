@@ -35,7 +35,8 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
     CHAT_SESSION_COOKIE_NAME: "gigzlk-session",
     CHAT_REDACTION_RELAY_ENABLED: "false",
   };
-  let revoked = false,
+  let pause,
+    revoked = false,
     facts = {
       assignmentId: assignment,
       workerId: worker,
@@ -56,10 +57,28 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
       return original;
     },
     async current(s) {
+      if (
+        pause?.kind === "session" &&
+        pause.assignmentCalls === 2 &&
+        !pause.enteredOnce
+      ) {
+        pause.enteredOnce = true;
+        pause.entered.resolve();
+        await pause.resume.promise;
+      }
       if (revoked) throw Error("Authoritative session revoked");
       return { ...s };
     },
     async assignment() {
+      if (
+        pause &&
+        ++pause.assignmentCalls === 2 &&
+        pause.kind === "assignment"
+      ) {
+        pause.enteredOnce = true;
+        pause.entered.resolve();
+        await pause.resume.promise;
+      }
       return { ...facts };
     },
   };
@@ -143,6 +162,107 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
         await ports.conversation(session, assignment, "HISTORY", signal);
       },
     );
+    for (const kind of ["assignment", "session"])
+      for (const withdrawal of ["revoked", "expired"]) {
+        await t.test(
+          "SEND " +
+            withdrawal +
+            " during withheld " +
+            kind +
+            " after initial grant read denies before any insert",
+          async () => {
+            const held = {
+              kind,
+              assignmentCalls: 0,
+              enteredOnce: false,
+              entered: Promise.withResolvers(),
+              resume: Promise.withResolvers(),
+            };
+            let checks = 0,
+              inserts = 0;
+            const watchedPool = {
+              query: runtime.query.bind(runtime),
+              async connect() {
+                const client = await runtime.connect();
+                return new Proxy(client, {
+                  get(target, key) {
+                    if (key === "query")
+                      return (...args) => {
+                        if (
+                          /^INSERT INTO chat_message\b/i.test(String(args[0]))
+                        )
+                          inserts++;
+                        return client.query(...args);
+                      };
+                    const value = Reflect.get(target, key);
+                    return typeof value === "function"
+                      ? value.bind(target)
+                      : value;
+                  },
+                });
+              },
+            };
+            const bound = {
+              async verify() {
+                await ports.current(session, signal);
+                return session;
+              },
+              async requireConversation() {
+                return {
+                  assignmentId: assignment,
+                  workerId: worker,
+                  publisherId: publisher,
+                };
+              },
+              async requireAction(principal, id, action) {
+                if (++checks === 2) pause = held;
+                await ports.conversation(session, id, action, signal);
+              },
+            };
+            const before = (
+              await runtime.query(
+                "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
+                [id],
+              )
+            ).rows[0].count;
+            const pending = new ChatService(watchedPool, bound).send(
+              id,
+              randomUUID(),
+              "Must never be written",
+            );
+            void pending.catch(() => {});
+            try {
+              await held.entered.promise;
+              await owner.query(
+                withdrawal === "revoked"
+                  ? "UPDATE chat_local_assignment_grant SET revoked_at=clock_timestamp() WHERE assignment_id=$1 AND action='SEND'"
+                  : "UPDATE chat_local_assignment_grant SET expires_at=clock_timestamp()-interval '1 second' WHERE assignment_id=$1 AND action='SEND'",
+                [assignment],
+              );
+              held.resume.resolve();
+              await assert.rejects(pending, /Chat action grant unavailable/);
+              assert.equal(inserts, 0, "No message INSERT may be attempted");
+              assert.equal(
+                (
+                  await runtime.query(
+                    "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
+                    [id],
+                  )
+                ).rows[0].count,
+                before,
+              );
+            } finally {
+              held.resume.resolve();
+              await pending.catch(() => {});
+              pause = undefined;
+              await owner.query(
+                "UPDATE chat_local_assignment_grant SET revoked_at=NULL,expires_at=clock_timestamp()+interval '1 hour' WHERE assignment_id=$1 AND action='SEND'",
+                [assignment],
+              );
+            }
+          },
+        );
+      }
     await t.test(
       "revoking SEND preserves read grants but prevents new writes; session revision cannot be silently adopted",
       async () => {

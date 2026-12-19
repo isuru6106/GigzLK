@@ -110,19 +110,21 @@ export class VerificationNotificationRepository {
 
             // Explicit SQL column list is required by the restricted API LOGIN.
             // Prisma create may materialize client defaults into protected columns.
+            // Explicit Z-bearing strings preserve instants even when the raw adapter
+            // or PostgreSQL session uses a non-UTC timezone.
             const rows = await tx.$queryRaw<
               Array<{
                 id: string;
                 requestId: string;
                 status: string;
                 deliveryOutcome: string;
-                expiresAt: Date;
+                expiresAtMs: number;
                 attempts: number;
                 cancellationRequested: boolean;
               }>
             >`INSERT INTO "VerificationNotification" ("id","callerId","requestId","fingerprint","fingerprintKeyId","templateId","expiresAt","sendBefore","metadataDeleteAfter","nextAttemptAt","createdAt","updatedAt")
-              VALUES (${notificationId}::uuid,${callerId},${request.requestId}::uuid,${fingerprint},${this.fingerprints.activeKeyId},${request.templateId},(${expiresAt}::timestamptz AT TIME ZONE 'UTC'),(${new Date(expiresAt.getTime() - 120_000)}::timestamptz AT TIME ZONE 'UTC'),(${new Date(expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000)}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'))
-              RETURNING "id","requestId","status","deliveryOutcome","expiresAt","attempts","cancellationRequested"`;
+              VALUES (${notificationId}::uuid,${callerId},${request.requestId}::uuid,${fingerprint},${this.fingerprints.activeKeyId},${request.templateId},(${expiresAt.toISOString()}::timestamptz),(${new Date(expiresAt.getTime() - 120_000).toISOString()}::timestamptz),(${new Date(expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()}::timestamptz),(${now.toISOString()}::timestamptz),(${now.toISOString()}::timestamptz),(${now.toISOString()}::timestamptz))
+              RETURNING "id","requestId","status","deliveryOutcome",(extract(epoch from "expiresAt")*1000)::float8 AS "expiresAtMs","attempts","cancellationRequested"`;
             const notification = rows[0];
             if (!notification)
               throw Error('Notification acceptance unavailable');
@@ -138,7 +140,10 @@ export class VerificationNotificationRepository {
 
             return {
               created: true,
-              notification: this.toResponse(notification),
+              notification: this.toResponse({
+                ...notification,
+                expiresAt: new Date(notification.expiresAtMs),
+              }),
             };
           },
           {

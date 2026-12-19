@@ -4,6 +4,29 @@ Updated December 19, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## PR #353 audit corrections
+
+The Notification insert now binds explicit offset-bearing ISO instants directly
+to its timestamptz columns, without AT TIME ZONE conversion. The returned expiry
+uses epoch milliseconds so raw-adapter timestamp decoding cannot shift it.
+A real repository transaction sets Asia/Colombo and asserts exact stored expiry,
+sendBefore (expiry minus two minutes), retention deadline and response expiry.
+This regression failed against72e12e3 and passed after correction.
+
+Chat reads the exact action grant again after its final assignment/session waits,
+checking current expiry, revocation, parties, accepted revision and grant revision
+before returning authority. Four deterministic regressions withhold assignment or
+session resolution after the initial SEND grant read, then revoke or expire SEND
+during the post-lock domain check. All four attempted one INSERT before the fix;
+after the fix all deny with zero INSERT attempts and zero added messages.
+Runtime defaults, relay=false, missing resolver denial and checklist totals remain
+unchanged. Verification on December19,2026: Notification140 unit,27 HTTP,33
+PostgreSQL,4 restricted-role Node test entries and worker-process smoke passed.
+Chat20 core/config,16 Socket.IO/runtime and8 restricted-role Node test entries
+passed; the role suites include one parent entry each. Both build/typecheck/lint,
+local Markdown links and git diff --check passed. Tests use owned disposable
+PostgreSQL/Redis; no shared infrastructure or live identity acceptance is claimed.
+
 ## Local accepting host bindings - review candidate
 
 Baseline `0bfaa45ccf5bc95e75ab00fd63c5a3e6eccd66ae` (merged #352), branch

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DatabaseService } from '../src/database.service';
+import type { Prisma } from '../src/generated/prisma/client';
 import { VerificationPayloadCrypto } from '../src/email-verification/verification-payload.crypto';
 import { VerificationRequestFingerprint } from '../src/email-verification/verification-request.fingerprint';
 import {
@@ -74,6 +75,45 @@ describe('Verification notification repository with PostgreSQL', () => {
         await database.$disconnect();
       }
     }
+  });
+
+  it('preserves exact expiry and delivery instants in an Asia/Colombo session', async () => {
+    const scoped = {
+      $transaction: <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) =>
+        database.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`SET LOCAL TIME ZONE 'Asia/Colombo'`;
+            const timezone = await tx.$queryRaw<
+              Array<{ zone: string }>
+            >`SELECT current_setting('TimeZone') AS zone`;
+            expect(timezone[0].zone).toBe('Asia/Colombo');
+            return run(tx);
+          },
+          { isolationLevel: 'Serializable' },
+        ),
+    } as DatabaseService;
+    const zoned = new VerificationNotificationRepository(
+      scoped,
+      encryption,
+      fingerprints,
+      policy,
+    );
+    const input = request();
+    const result = await zoned.accept(callerId, input, input.requestId);
+    const stored = await database.$queryRaw<
+      Array<{ expiry: number; deadline: number; retention: number }>
+    >`
+      SELECT (extract(epoch from "expiresAt")*1000)::float8 AS expiry,
+             (extract(epoch from "sendBefore")*1000)::float8 AS deadline,
+             (extract(epoch from "metadataDeleteAfter")*1000)::float8 AS retention
+      FROM "VerificationNotification" WHERE id=${result.notification.notificationId}::uuid`;
+    const expected = Date.parse(input.expiresAt);
+    expect(stored[0]).toEqual({
+      expiry: expected,
+      deadline: expected - 120_000,
+      retention: expected + 7 * 24 * 60 * 60 * 1000,
+    });
+    expect(result.notification.expiresAt).toBe(input.expiresAt);
   });
 
   it('stores an encrypted payload and returns only safe fields', async () => {

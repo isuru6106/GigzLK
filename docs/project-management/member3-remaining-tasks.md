@@ -38,7 +38,9 @@ align Notification API/worker column ownership and add separately provisioned
 DB-backed producer/replay/action grants. Chat requires independent Member 1/2
 cookie/session/assignment resolvers; absent resolvers still deny. Registry
 provisioning, shared E2E and production acceptance remain pending. All46 IDs,
-checkbox states and totals remain unchanged.
+checkbox states and totals remain unchanged. PR #353 audit corrections preserve
+absolute Notification deadlines and re-read Chat action grants after resolver
+waits; deterministic regressions verify denial before message INSERT.
 
 
 Latest uncommitted review candidate: Notification reset/Mailpit readiness on

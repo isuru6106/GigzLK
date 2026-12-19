@@ -11,8 +11,9 @@ them. Local grant rows alone cannot supply identity or assignment facts.
 [The #352 role packet](../../infrastructure/postgres/local-e2e-login-roles.sql)
 is unchanged. API INSERT explicitly names only its twelve permitted metadata
 columns. PostgreSQL supplies protected defaults; encrypted payload insertion is
-in the same transaction. Metadata timestamp inserts explicitly preserve UTC;
-use UTC database timezone for the existing timestamp-without-timezone worker schema.
+in the same transaction. All deadline columns are `timestamptz`; inserts bind
+absolute instants directly, without timezone-less conversion. Returned expiry uses
+epoch milliseconds to avoid raw-adapter timezone decoding ambiguity.
 Identical concurrent submissions recover the original
 caller/request outcome after bounded serialization/unique-conflict retries.
 
@@ -128,7 +129,9 @@ Local control/session grants supplement current independent session facts. Exact
 revision; only current `CONTRACT_ACCEPTED` participants qualify. Identity/session
 revision is pinned per admission with a private bounded handle, so a new admission
 cannot replace an old one's evidence. Session and assignment facts are rechecked
-after asynchronous waits and through the existing post-lock domain checks.
+after asynchronous waits and through the existing post-lock domain checks. The
+exact action grant is then read again after the final assignment/session waits;
+revocation, expiry, changed bindings or a changed grant revision deny before return.
 No Chat ID is inferred from a job ID; ordinary conversation/history contracts apply.
 
 The existing gateway remains WebSocket-only with exact origin/cookie guards,
