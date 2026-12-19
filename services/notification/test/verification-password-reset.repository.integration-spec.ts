@@ -271,7 +271,8 @@ describe('reset notification HTTP and PostgreSQL recovery (synthetic service aut
         .set('Authorization', 'Bearer fixture')
         .send({})
         .expect(200);
-      expect(metadata(result).status).toBe('CANCELLED');
+      expect(metadata(result).status).toBe('QUEUED');
+      expect(metadata(result).cancellationRequested).toBe(true);
     }
     expect(
       await db.verificationPayload.count({ where: { notificationId: id } }),

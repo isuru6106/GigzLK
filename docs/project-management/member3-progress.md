@@ -4,6 +4,42 @@ Updated December 19, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## Local accepting host bindings - review candidate
+
+Baseline `0bfaa45ccf5bc95e75ab00fd63c5a3e6eccd66ae` (merged #352), branch
+`feat/member3-local-accepting-bindings`, extending #349.
+[Exact local provisioning, configuration and remaining owner decisions](../deployment/member3-local-accepting-bindings-v1.md).
+
+Notification API inserts name only allowed metadata columns; database defaults own
+protected state. Raw PostgreSQL serialization/unique retries preserve original
+idempotency. API cancellation changes only intent/update time and removes queued
+payload; worker recovery owns terminal cancellation and claim transitions.
+The unchanged #352 packet was exercised with actual restricted LOGINs in a new
+disposable cluster. Separate local authorizer connections verify registered service
+proof, durable replay and current DB operation grants; no seed authority or role
+changes are installed by application startup.
+
+Chat local factories require independent cookie/Auth/assignment resolvers plus
+read-only registry grants. Admitted account/service/session and registry revision
+remain pinned; exact SEND/party/accepted-contract checks remain current. Assignment
+revision and acceptedContractRevision are distinct. Missing Member 1/2 resolvers
+still deny; tests use synthetic resolver ports and real restricted PostgreSQL roles.
+Relay stays false, and no browser custody, live Auth acceptance, shared Mailpit
+delivery or production activation is claimed. Notification normal SMTP/TLS and
+HTTPS link policy are unchanged. All46 checklist IDs/counts remain unchanged.
+
+Executed December19,2026: Notification140 unit,27 HTTP,32 PostgreSQL tests
+and standalone simulation worker-process smoke passed. Chat20 core/config and16
+Socket.IO/runtime tests passed with owned PostgreSQL/Redis fixtures. New restricted
+LOGIN conformance suites passed three scenarios per service (four Node test entries
+each, including their parent); Notification includes short-grant expiry under an
+explicit Asia/Colombo database timezone. Build/typecheck/lint and local-link/diff
+checks passed. One parallel Chat run hit the existing15-second packaged-startup
+wait; the standalone full rerun passed without changing deadlines or assertions.
+An earlier PostgreSQL run refused nonempty disposable fixture data; only earlier
+synthetic test rows were cleaned before its passing rerun. No shared data changed.
+Hosted CI and joint Auth/browser/Mailpit acceptance are not claimed here.
+
 ## PR #349 relay gate revocation correction
 
 Rebased onto main `02c04b7` (merged #348), without conflicts. The Chat relay

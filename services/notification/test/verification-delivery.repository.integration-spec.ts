@@ -341,7 +341,7 @@ describe('Verification delivery repository with PostgreSQL', () => {
       expect(await worker.runOnce()).toBe('IDLE');
     });
   });
-  it('cancels a queued notification and removes its payload', async () => {
+  it('records API cancellation intent, removes queued payload and lets worker settle status', async () => {
     await withNotification(async (id) => {
       expect(await delivery.cancel(callerId, id)).toBe(true);
 
@@ -350,12 +350,20 @@ describe('Verification delivery repository with PostgreSQL', () => {
         include: { payload: true },
       });
 
-      expect(stored.status).toBe('CANCELLED');
+      expect(stored.status).toBe('QUEUED');
       expect(stored.cancellationRequested).toBe(true);
       expect(stored.deliveryOutcome).toBe('NOT_SENT');
       expect(stored.payload).toBeNull();
       expect(await delivery.claimNext()).toBeNull();
 
+      await delivery.recoverUnavailable();
+      expect(
+        (
+          await database.verificationNotification.findUniqueOrThrow({
+            where: { id },
+          })
+        ).status,
+      ).toBe('CANCELLED');
       // Repeated cancellation remains safe.
       expect(await delivery.cancel(callerId, id)).toBe(true);
     });
@@ -453,6 +461,7 @@ describe('Verification delivery repository with PostgreSQL', () => {
   it('keeps terminal metadata during its retention period', async () => {
     await withNotification(async (id) => {
       await delivery.cancel(callerId, id);
+      await delivery.recoverUnavailable();
 
       expect(await delivery.deleteExpiredMetadata()).toBe(0);
 
@@ -467,6 +476,7 @@ describe('Verification delivery repository with PostgreSQL', () => {
   it('deletes terminal metadata after its retention period', async () => {
     await withNotification(async (id) => {
       await delivery.cancel(callerId, id);
+      await delivery.recoverUnavailable();
 
       const expiresAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1_000);
 

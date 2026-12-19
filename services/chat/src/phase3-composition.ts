@@ -5,7 +5,7 @@ import {ChatService,UnavailableChatAuthority,type ChatAuthority,type ChatPrincip
 import {ChatSocketGateway,DeniedSocketAuthority,type SocketAuthority} from './socket-gateway';
 import {ChatRedactionHandoff} from './redaction-handoff';
 
-export type ChatSession = Readonly<ChatPrincipal & {sessionId:string;expiresAt:number}>;
+export type ChatSession = Readonly<ChatPrincipal & {sessionId:string;expiresAt:number;bindingId?:string}>;
 export interface ChatSessionPorts {
   // Server-owned opaque cookie custody -> authoritative Auth session check.
   // No token decoding or caller-supplied account ID can implement this port.
@@ -16,7 +16,7 @@ export interface ChatSessionPorts {
   conversation(session:ChatSession,assignmentId:string,action:'OPEN'|'HISTORY'|'SEND',signal:AbortSignal):Promise<ConversationContext>;
 }
 const ref=(v:unknown):v is string=>typeof v==='string' && /^[\x21-\x7e]{1,200}$/.test(v);
-const same=(a:ChatSession,b:ChatSession)=>{if(!b || a.accountId!==b.accountId || a.serviceId!==b.serviceId || a.sessionId!==b.sessionId ||
+const same=(a:ChatSession,b:ChatSession)=>{if(!b || a.accountId!==b.accountId || a.serviceId!==b.serviceId || a.sessionId!==b.sessionId || a.bindingId!==b.bindingId ||
   !Number.isSafeInteger(b.expiresAt) || b.expiresAt<=Date.now() || b.expiresAt>a.expiresAt)throw Error('Chat session changed')};
 
 export function phase3ChatComposition(env:NodeJS.ProcessEnv,ports?:ChatSessionPorts){
@@ -56,8 +56,8 @@ export function phase3ChatComposition(env:NodeJS.ProcessEnv,ports?:ChatSessionPo
   }
   async function admit(request:IncomingMessage):Promise<ChatSession>{
     const proof=selector(request),s=await bounded(signal=>admitCookie(proof,signal));
-    const session=Object.freeze({accountId:s?.accountId,serviceId:s?.serviceId,sessionId:s?.sessionId,expiresAt:s?.expiresAt});
-    if(!ref(session.accountId)||!ref(session.serviceId)||!ref(session.sessionId)||!Number.isSafeInteger(session.expiresAt)||session.expiresAt<=Date.now())throw Error('Chat session invalid');
+    const session=Object.freeze({accountId:s?.accountId,serviceId:s?.serviceId,sessionId:s?.sessionId,expiresAt:s?.expiresAt,...(s?.bindingId!==undefined?{bindingId:s.bindingId}:{})});
+    if((session.bindingId!==undefined&&!ref(session.bindingId))||!ref(session.accountId)||!ref(session.serviceId)||!ref(session.sessionId)||!Number.isSafeInteger(session.expiresAt)||session.expiresAt<=Date.now())throw Error('Chat session invalid');
     await verify(session);return session;
   }
   async function verify(session:ChatSession){check();same(session,session);same(session,await bounded(signal=>current(session,signal)));return session}

@@ -139,3 +139,10 @@ New reset read/cancel grants are explicitly READ_NOTIFICATION/CANCEL_NOTIFICATIO
 verification-only grant names do not inherit broader access. Keep original issuance
 and delivery IDs on uncertainty; a timeout or missing lookup never permits a new
 reset token or blind resend. Local sink acceptance is not recipient delivery.
+
+## Restricted local API and separate authorizer
+
+[Local accepting bindings v1](member3-local-accepting-bindings-v1.md) extends #349
+with explicit registry/replay composition and tests against the unchanged #352
+API/worker grants. API cancellation records intent; worker recovery alone settles
+status/claims. API opt-in does not enable delivery or start this worker.

@@ -32,10 +32,13 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Phase3 review candidate: `feat/member3-phase3-accepting`, baseline `0b4f8a2`.
-[Notification/Chat accepting host ports](../deployment/member3-phase3-accepting-composition-v1.md)
-are opt-in and tested in isolation; no missing Auth/cookie/service-registration
-authority is bypassed. Live/policy/deployment checkboxes and totals are unchanged.
+Current review candidate: `feat/member3-local-accepting-bindings`, baseline
+`0bfaa45` (merged #352), extending #349. [Explicit local bindings](../deployment/member3-local-accepting-bindings-v1.md)
+align Notification API/worker column ownership and add separately provisioned
+DB-backed producer/replay/action grants. Chat requires independent Member 1/2
+cookie/session/assignment resolvers; absent resolvers still deny. Registry
+provisioning, shared E2E and production acceptance remain pending. All46 IDs,
+checkbox states and totals remain unchanged.
 
 
 Latest uncommitted review candidate: Notification reset/Mailpit readiness on

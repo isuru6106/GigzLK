@@ -1,3 +1,4 @@
+import { openLocalNotificationAdmission } from './local-admission-host';
 import {
   phase3NotificationAuth,
   type NotificationAdmissionPorts,
@@ -28,6 +29,11 @@ export class NotificationInternalModule {
 
     if (enabled !== 'true') {
       if (
+        env.NOTIFICATION_LOCAL_BINDINGS !== undefined &&
+        env.NOTIFICATION_LOCAL_BINDINGS !== 'false'
+      )
+        throw Error('Local bindings require Notification API');
+      if (
         env.NOTIFICATION_ACCEPTING_COMPOSITION !== undefined &&
         env.NOTIFICATION_ACCEPTING_COMPOSITION !== 'false'
       )
@@ -37,7 +43,14 @@ export class NotificationInternalModule {
       };
     }
 
-    const serviceAuth = phase3NotificationAuth(env, admission);
+    if (
+      admission &&
+      env.NOTIFICATION_LOCAL_BINDINGS !== undefined &&
+      env.NOTIFICATION_LOCAL_BINDINGS !== 'false'
+    )
+      throw Error('Ambiguous Notification admission bindings');
+    const local = openLocalNotificationAdmission(env);
+    const serviceAuth = phase3NotificationAuth(env, admission ?? local?.ports);
     const config = readNotificationInternalConfig(env);
 
     return {
@@ -45,6 +58,14 @@ export class NotificationInternalModule {
       controllers: [NotificationInternalController],
       providers: [
         DatabaseService,
+        ...(local
+          ? [
+              {
+                provide: 'LocalNotificationAuthorityLifecycle',
+                useValue: { onModuleDestroy: () => local.close() },
+              },
+            ]
+          : []),
         { provide: NotificationServiceAuth, useValue: serviceAuth },
         NotificationInternalService,
         {

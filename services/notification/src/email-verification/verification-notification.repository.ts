@@ -108,28 +108,31 @@ export class VerificationNotificationRepository {
               { notificationId, callerId },
             );
 
-            const notification = await tx.verificationNotification.create({
+            // Explicit SQL column list is required by the restricted API LOGIN.
+            // Prisma create may materialize client defaults into protected columns.
+            const rows = await tx.$queryRaw<
+              Array<{
+                id: string;
+                requestId: string;
+                status: string;
+                deliveryOutcome: string;
+                expiresAt: Date;
+                attempts: number;
+                cancellationRequested: boolean;
+              }>
+            >`INSERT INTO "VerificationNotification" ("id","callerId","requestId","fingerprint","fingerprintKeyId","templateId","expiresAt","sendBefore","metadataDeleteAfter","nextAttemptAt","createdAt","updatedAt")
+              VALUES (${notificationId}::uuid,${callerId},${request.requestId}::uuid,${fingerprint},${this.fingerprints.activeKeyId},${request.templateId},(${expiresAt}::timestamptz AT TIME ZONE 'UTC'),(${new Date(expiresAt.getTime() - 120_000)}::timestamptz AT TIME ZONE 'UTC'),(${new Date(expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000)}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'),(${now}::timestamptz AT TIME ZONE 'UTC'))
+              RETURNING "id","requestId","status","deliveryOutcome","expiresAt","attempts","cancellationRequested"`;
+            const notification = rows[0];
+            if (!notification)
+              throw Error('Notification acceptance unavailable');
+            await tx.verificationPayload.create({
               data: {
-                id: notificationId,
-                callerId,
-                requestId: request.requestId,
-                fingerprint,
-                fingerprintKeyId: this.fingerprints.activeKeyId,
-                templateId: request.templateId,
-                expiresAt,
-                sendBefore: new Date(expiresAt.getTime() - 120_000),
-                metadataDeleteAfter: new Date(
-                  expiresAt.getTime() + 7 * 24 * 60 * 60 * 1_000,
-                ),
-                nextAttemptAt: now,
-                payload: {
-                  create: {
-                    ciphertext: Buffer.from(encrypted.ciphertext),
-                    nonce: Buffer.from(encrypted.nonce),
-                    authenticationTag: Buffer.from(encrypted.authenticationTag),
-                    encryptionKeyId: encrypted.encryptionKeyId,
-                  },
-                },
+                notificationId,
+                ciphertext: Buffer.from(encrypted.ciphertext),
+                nonce: Buffer.from(encrypted.nonce),
+                authenticationTag: Buffer.from(encrypted.authenticationTag),
+                encryptionKeyId: encrypted.encryptionKeyId,
               },
             });
 
@@ -145,7 +148,18 @@ export class VerificationNotificationRepository {
       } catch (error) {
         const retryable =
           error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2034' || error.code === 'P2002');
+          (error.code === 'P2034' ||
+            error.code === 'P2002' ||
+            (error.code === 'P2010' &&
+              ['23505', '40001', '40P01'].includes(
+                String(
+                  error.meta?.code ??
+                    (
+                      error.meta?.driverAdapterError as
+                        { cause?: { originalCode?: unknown } } | undefined
+                    )?.cause?.originalCode,
+                ),
+              )));
 
         if (!retryable || attempt === 2) {
           throw error;

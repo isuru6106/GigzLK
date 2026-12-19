@@ -199,3 +199,10 @@ See [contract, bounds and open dependencies](../../docs/api/member3-step-c-chat-
 When running beside Marketplace on3012, explicitly set Chat PORT=3015 (the
 example uses3015). The executable default remains3012 for compatibility. This
 port selection neither installs socket admission nor enables the redaction relay.
+
+## Explicit local host binding
+
+See [local accepting bindings](../../docs/deployment/member3-local-accepting-bindings-v1.md).
+The exported factory requires real independently installed cookie/Auth/Contract
+resolvers plus separate read-only local authorization grants. Missing resolvers
+remain denied. Default flags and the redaction relay remain false.
