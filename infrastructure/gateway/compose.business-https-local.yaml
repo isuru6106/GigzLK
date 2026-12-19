@@ -1,0 +1,24 @@
+name: gigzlk-business-https-local
+services:
+  business-gateway-https:
+    profiles: [business-https-local]
+    image: nginx:1.29-alpine
+    ports:
+      - "127.0.0.1:18444:8443"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - type: bind
+        source: ./nginx.business-https-local.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - gateway_certificate
+      - gateway_private_key
+secrets:
+  gateway_certificate:
+    file: ./.local/gateway.crt
+  gateway_private_key:
+    file: ./.local/gateway.key
