@@ -410,6 +410,29 @@ for (const changedField of ["accountId", "serviceId"]) {
   }
 }
 
+test('relay flag disabled during publication authority wait makes zero invalidations and retains PostgreSQL handoff',async()=>{
+  const {createPhase3ChatGateway}=require('../dist/phase3-composition');
+  const admitted=await authority.admit({handshake:{auth:{proof:'worker'}}});
+  const chat=new ChatService(pool,{...admitted,async requireModeration(){}});
+  const id=await chat.open('relay-flag-race'),message=await chat.send(id,randomUUID(),'Synthetic retained fixture');
+  await chat.softDelete(id,message.sequence,randomUUID(),'POLICY');
+  const env={NODE_ENV:'test',CHAT_ACCEPTING_COMPOSITION:'true',CHAT_RUNTIME_PROFILE:'REVIEWED_NON_PRODUCTION',PORT:'3015',CHAT_SESSION_COOKIE_NAME:'fixture_session',CHAT_BROWSER_ORIGIN:origin,CHAT_SOCKET_ORIGINS:origin,CHAT_REDACTION_RELAY_ENABLED:'true'};
+  let release,entered;const held=new Promise(resolve=>{release=resolve}),waiting=new Promise(resolve=>{entered=resolve});
+  const ports={async admitCookie(){throw Error('Unused')},async current(){throw Error('Unused')},async conversation(){throw Error('Unused')},
+    async requireRedactionPublication(){entered();await held}};
+  const host=createPhase3ChatGateway(createServer(),pool,env,()=>true,ports);let invalidations=0;
+  host.gateway.invalidateConversation=async()=>{invalidations++};
+  let work;
+  try{
+    work=host.redactions.runOnce().then(value=>({value}),error=>({error}));
+    await waiting;env.CHAT_REDACTION_RELAY_ENABLED='false';release();
+    const result=await work;assert.ok(result.error,'flag revocation must reject and roll back the relay batch');
+    assert.equal(invalidations,0,'no local or cross-node invalidation after gate revocation');
+    const pending=await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1 AND sequence=$2::bigint',[id,message.sequence]);
+    assert.deepEqual(pending.rows,[{published_at:null}],'original handoff must remain pending');
+  }finally{release();if(work)await work;await host.gateway.close()}
+});
+
 test("Redis client loss locks operations without writing another message", async () => {
   const worker = await connected(nodes[0], "worker");
   await ack(worker, "chat:join", { conversationId: conversation });

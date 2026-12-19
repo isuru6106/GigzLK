@@ -4,6 +4,22 @@ Updated December 19, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## PR #349 relay gate revocation correction
+
+Rebased onto main `02c04b7` (merged #348), without conflicts. The Chat relay
+rechecks CHAT_REDACTION_RELAY_ENABLED after awaited publication authority and again
+immediately before invalidation. Gate revocation throws before local/cross-node
+publication; transaction rollback preserves the original pending handoff.
+
+A deterministic PostgreSQL regression holds the publication-authority callback,
+disables the flag, releases the callback and asserts zero invalidation calls plus
+a retained row with published_at NULL. It fails against the pre-fix build on the
+zero-invalidation assertion. No timing sleeps or relaxed assertions are used.
+Affected verification passed: Chat17 core/domain/composition and16 Socket.IO/runtime
+tests, build, typecheck, lint, progress-link validation and git diff --check.
+Notification suites were not rerun: no Notification source changed. No live Auth/
+provider, production gate or shared infrastructure change.
+
 ## Phase 3 Notification and Chat host composition - review candidate
 
 Baseline main `0b4f8a2f60ae1844d9fba5ae8e576d192cdceb25`, branch

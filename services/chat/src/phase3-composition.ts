@@ -110,7 +110,12 @@ export function createPhase3ChatGateway(server:ConstructorParameters<typeof Chat
       if(!composition || env.CHAT_REDACTION_RELAY_ENABLED!=='true' || !publication || !ready())throw Error('Chat relay unavailable');
       const c=new AbortController(),timer=setTimeout(()=>c.abort(),2000);
       try{await Promise.race([publication(c.signal),new Promise<never>((_resolve,reject)=>c.signal.addEventListener('abort',()=>reject(Error('Chat relay unavailable')),{once:true}))]);
-        c.signal.throwIfAborted();composition.assertCurrent();if(!ready())throw Error('Chat relay unavailable');await gateway.invalidateConversation(ref);
+        // Authority may wait while the operator revokes relay enablement. Deny
+        // before either local or cross-node invalidation; custody then rolls back.
+        if(env.CHAT_REDACTION_RELAY_ENABLED!=='true')throw Error('Chat relay unavailable');
+        c.signal.throwIfAborted();composition.assertCurrent();if(!ready())throw Error('Chat relay unavailable');
+        if(env.CHAT_REDACTION_RELAY_ENABLED!=='true')throw Error('Chat relay unavailable');
+        await gateway.invalidateConversation(ref);
       }finally{clearTimeout(timer);c.abort()}
     }})});
 }
