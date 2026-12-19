@@ -254,49 +254,23 @@ export class VerificationDeliveryRepository {
   }
   async cancel(callerId: string, notificationId: string): Promise<boolean> {
     return this.database.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT "status"
-        FROM "VerificationNotification"
-        WHERE "id" = ${notificationId}::uuid
-          AND "callerId" = ${callerId}
-        FOR UPDATE
-      `;
-
-      const notification = rows[0];
-
-      if (!notification) {
-        return false;
-      }
-
+      const rows = await tx.$queryRaw<
+        Array<{ status: string }>
+      >`SELECT "status" FROM "VerificationNotification" WHERE "id"=${notificationId}::uuid AND "callerId"=${callerId} FOR UPDATE`;
+      const row = rows[0];
+      if (!row) return false;
       if (
-        notification.status === 'QUEUED' ||
-        notification.status === 'RETRY_WAIT'
+        ['QUEUED', 'RETRY_WAIT', 'SENDING', 'DELIVERY_UNKNOWN'].includes(
+          row.status,
+        )
       ) {
-        await tx.verificationNotification.update({
-          where: { id: notificationId },
-          data: {
-            status: 'CANCELLED',
-            cancellationRequested: true,
-            claimId: null,
-            claimExpiresAt: null,
-          },
-        });
-
-        await tx.verificationPayload.deleteMany({
-          where: { notificationId },
-        });
-      } else if (
-        notification.status === 'SENDING' ||
-        notification.status === 'DELIVERY_UNKNOWN'
-      ) {
-        await tx.verificationNotification.update({
-          where: { id: notificationId },
-          data: {
-            cancellationRequested: true,
-          },
-        });
+        // API owns cancellation intent only. Worker owns all state/claim changes.
+        await tx.$executeRaw`UPDATE "VerificationNotification" SET "cancellationRequested"=true,"updatedAt"=clock_timestamp() WHERE "id"=${notificationId}::uuid AND "callerId"=${callerId}`;
+        if (['QUEUED', 'RETRY_WAIT'].includes(row.status))
+          await tx.verificationPayload.deleteMany({
+            where: { notificationId },
+          });
       }
-
       return true;
     });
   }

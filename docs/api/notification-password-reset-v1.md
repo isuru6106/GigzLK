@@ -52,7 +52,9 @@ owned: no account-specific SMTP outcome may appear in a reset-request response.
 now explicitly requires `READ_NOTIFICATION` / `CANCEL_NOTIFICATION`; former
 verification-only permission names do not silently expand to reset data.
 `NotificationServiceAuth` remains default-denying `SERVICE_AUTH_UNAVAILABLE`.
-Registration, assertion audience/replay/current authority remain joint gates.
+The [explicit local DB-backed binding](../deployment/member3-local-accepting-bindings-v1.md)
+can install registered proof/replay/current-operation checks in an isolated fixture.
+Shared Auth registration and production acceptance remain joint gates.
 
 ## Persistence, delivery and recovery
 
@@ -72,7 +74,10 @@ minutes of expiry and metadata retention until seven days after expiry. Sensitiv
 payload is deleted on terminal handling/expiry. Confirmed retryable NOT_SENT may
 retry; timeout/claim loss/uncertain acknowledgement remains MAY_HAVE_BEEN_SENT /
 DELIVERY_UNKNOWN and is not automatically resent. Cancellation before dispatch
-removes queued payload; SENDING/unknown only records intent and never confirms
+removes queued payload and records intent; the API leaves status/claims to the
+restricted worker, which settles cancellation during recovery. A200 cancellation
+response is saved intent, not necessarily a terminal CANCELLED status.
+SENDING/unknown only records intent and never confirms
 that sending was prevented. Auth invalidates superseded tokens independently.
 
 Lookup the original request before retry. Missing/undisclosable or purged recovery

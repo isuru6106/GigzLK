@@ -108,34 +108,42 @@ export class VerificationNotificationRepository {
               { notificationId, callerId },
             );
 
-            const notification = await tx.verificationNotification.create({
+            // Explicit SQL column list is required by the restricted API LOGIN.
+            // Prisma create may materialize client defaults into protected columns.
+            // Explicit Z-bearing strings preserve instants even when the raw adapter
+            // or PostgreSQL session uses a non-UTC timezone.
+            const rows = await tx.$queryRaw<
+              Array<{
+                id: string;
+                requestId: string;
+                status: string;
+                deliveryOutcome: string;
+                expiresAtMs: number;
+                attempts: number;
+                cancellationRequested: boolean;
+              }>
+            >`INSERT INTO "VerificationNotification" ("id","callerId","requestId","fingerprint","fingerprintKeyId","templateId","expiresAt","sendBefore","metadataDeleteAfter","nextAttemptAt","createdAt","updatedAt")
+              VALUES (${notificationId}::uuid,${callerId},${request.requestId}::uuid,${fingerprint},${this.fingerprints.activeKeyId},${request.templateId},(${expiresAt.toISOString()}::timestamptz),(${new Date(expiresAt.getTime() - 120_000).toISOString()}::timestamptz),(${new Date(expiresAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()}::timestamptz),(${now.toISOString()}::timestamptz),(${now.toISOString()}::timestamptz),(${now.toISOString()}::timestamptz))
+              RETURNING "id","requestId","status","deliveryOutcome",(extract(epoch from "expiresAt")*1000)::float8 AS "expiresAtMs","attempts","cancellationRequested"`;
+            const notification = rows[0];
+            if (!notification)
+              throw Error('Notification acceptance unavailable');
+            await tx.verificationPayload.create({
               data: {
-                id: notificationId,
-                callerId,
-                requestId: request.requestId,
-                fingerprint,
-                fingerprintKeyId: this.fingerprints.activeKeyId,
-                templateId: request.templateId,
-                expiresAt,
-                sendBefore: new Date(expiresAt.getTime() - 120_000),
-                metadataDeleteAfter: new Date(
-                  expiresAt.getTime() + 7 * 24 * 60 * 60 * 1_000,
-                ),
-                nextAttemptAt: now,
-                payload: {
-                  create: {
-                    ciphertext: Buffer.from(encrypted.ciphertext),
-                    nonce: Buffer.from(encrypted.nonce),
-                    authenticationTag: Buffer.from(encrypted.authenticationTag),
-                    encryptionKeyId: encrypted.encryptionKeyId,
-                  },
-                },
+                notificationId,
+                ciphertext: Buffer.from(encrypted.ciphertext),
+                nonce: Buffer.from(encrypted.nonce),
+                authenticationTag: Buffer.from(encrypted.authenticationTag),
+                encryptionKeyId: encrypted.encryptionKeyId,
               },
             });
 
             return {
               created: true,
-              notification: this.toResponse(notification),
+              notification: this.toResponse({
+                ...notification,
+                expiresAt: new Date(notification.expiresAtMs),
+              }),
             };
           },
           {
@@ -145,7 +153,18 @@ export class VerificationNotificationRepository {
       } catch (error) {
         const retryable =
           error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2034' || error.code === 'P2002');
+          (error.code === 'P2034' ||
+            error.code === 'P2002' ||
+            (error.code === 'P2010' &&
+              ['23505', '40001', '40P01'].includes(
+                String(
+                  error.meta?.code ??
+                    (
+                      error.meta?.driverAdapterError as
+                        { cause?: { originalCode?: unknown } } | undefined
+                    )?.cause?.originalCode,
+                ),
+              )));
 
         if (!retryable || attempt === 2) {
           throw error;
