@@ -1354,6 +1354,19 @@ async function main() {
         assert.equal((await pool.query('SELECT count(*) FROM "AuthSession" WHERE "accountId"=$1',[result.id])).rows[0].count,'0');
         await assert.rejects(()=>ports.register('fixture-service-admission',f.signed,payload));
        });
+       await check('Local registration atomically issues one verification token and submits only after confirmed commit',async()=>{
+        const {attachLocalAuth}=require('../dist/phase3/app-local-host.js');
+        const context={database,config:phase3Cfg,admission:{},credentials:{},keys:{},emailVerification:{}};
+        await assert.rejects(()=>attachLocalAuth(context,()=>({auth:context})),error=>error.message==='Restricted local Auth LOGIN required');
+        const payload={email:randomUUID()+'@example.test',password:'Synthetic registration password 123!'},f=await proofFixture({action:'REGISTER',payload});
+        const {createVerificationRegistration}=require('../dist/phase3/verification-registration.js'),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');
+        let submitted,issues=0;const registerDelivery=createVerificationRegistration(database,f.authority,{requireIssue:async(e,account,tx)=>{assert.equal(e.issuer,f.issuer);assert.equal((await tx.account.findUnique({where:{id:account}})).status,'PENDING_VERIFICATION');issues++;},notifications:{submit:async input=>{submitted=input;assert.equal((await pool.query('SELECT count(*) FROM "EmailVerificationToken" WHERE "emailNormalized"=$1',[payload.email])).rows[0].count,'1');return {};}}});
+        const ports=createPhase3AuthPorts({config:phase3Cfg,database,admission:{execute:(_t,_a,run)=>run(f.issuer)},callerIssuer:f.issuer,payloadAuthority:f.authority,credentials:{},keys:{},emailVerification:{},registerDelivery});
+        const result=await ports.register('fixture-service-admission',f.signed,payload);assert.equal(result.status,'PENDING_VERIFICATION');assert.equal(issues,2);assert.equal(submitted.requestId,f.proof.operationId);
+        const raw=new URL(submitted.verificationUrl).hash.slice(1);assert.match(raw,/^[0-9a-f]{64}$/);assert.equal(new URL(submitted.verificationUrl).pathname,'/verify-email');
+        const stored=(await pool.query('SELECT * FROM "EmailVerificationToken" WHERE "accountId"=$1',[result.id])).rows[0];assert.equal(stored.tokenHash,createHash('sha256').update(raw).digest('hex'));assert.ok(!JSON.stringify(stored).includes(raw));
+        const {EmailVerificationService}=require('../dist/email-verification/email-verification.service.js');assert.equal((await new EmailVerificationService(database).verify(raw)).status,'VERIFIED');await assert.rejects(()=>new EmailVerificationService(database).verify(raw));
+       });
        await check('Local Phase3 reset-confirm receiver consumes v1 once, denies superseded tokens and invalidates old sessions',async()=>{
         const target=await transaction(c=>fixture(c,{withoutFamily:true})),email=target.account+'@example.test';
         const {PasswordResetV1Service}=require('../dist/credentials/password-reset-v1.service.js'),{createPhase3AuthPorts}=require('../dist/phase3/phase3-auth-ports.js');

@@ -1,3 +1,7 @@
+import {
+  createVerificationRegistration,
+  type VerificationRegistrationBindings,
+} from './verification-registration';
 import type { Phase3ModuleBindings } from './phase3.module';
 import { phase3Config, type Phase3Config } from './phase3-config';
 import {
@@ -19,6 +23,7 @@ export type LocalPhase3HostOptions = Readonly<{
     Phase3AuthComposition,
     'config' | 'payloadAuthority' | 'recordReset'
   >;
+  verification: VerificationRegistrationBindings;
   control: LocalControlOptions;
   registrations: readonly PayloadKeyRegistration[];
   recordReset: Omit<Phase3ResetRecordBindings, 'database' | 'authority'>;
@@ -63,6 +68,11 @@ export function createLocalPhase3Bindings(
       ...options.auth,
       config,
       payloadAuthority: authority,
+      registerDelivery: createVerificationRegistration(
+        options.auth.database,
+        authority,
+        options.verification,
+      ),
       recordReset,
     }),
     worker,

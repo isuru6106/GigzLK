@@ -1,3 +1,4 @@
+import { attachLocalAuth } from './app-local-host';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -153,7 +154,7 @@ describe('local Auth host protected authority', () => {
     publish({ ...record, grants: [{ ...g, revoked: true }] });
     expect(() => control.grant('CLAIM', 'worker', work)).toThrow();
   });
-  it('exports every native receiver only through an explicit reviewed composition', () => {
+  it('exports every native receiver only through an explicit reviewed composition', async () => {
     const config = phase3Config({
       NODE_ENV: 'test',
       AUTH_PHASE3_ENABLED: 'true',
@@ -163,36 +164,95 @@ describe('local Auth host protected authority', () => {
     const old = process.env.NODE_ENV;
     process.env.NODE_ENV = 'test';
     try {
-      const bindings = createLocalPhase3Bindings(
-        {
-          auth: {
-            database: {} as DatabaseService,
-            admission: { execute: jest.fn() },
-            callerIssuer: 'bff',
-            credentials: {} as never,
-            keys: {} as never,
-            emailVerification: {} as never,
-          },
-          control: {
-            path,
-            publicKey: keys.publicKey,
-            issuer: record.issuer,
-            audience: record.audience,
-            epoch,
-            revision: 1,
-          },
-          registrations: [],
-          recordReset: {
-            rateKeyId: 'rate',
-            rateKey: Buffer.alloc(32, 1),
-            requestKeyId: 'request',
-            requestKey: Buffer.alloc(32, 2),
-            assertReady() {},
-            trustedClientIp: () => Promise.resolve('192.0.2.1'),
-          },
+      const options = {
+        auth: {
+          database: {} as DatabaseService,
+          admission: { execute: jest.fn() },
+          callerIssuer: 'bff',
+          credentials: {} as never,
+          keys: {} as never,
+          emailVerification: {} as never,
         },
-        config,
+        control: {
+          path,
+          publicKey: keys.publicKey,
+          issuer: record.issuer,
+          audience: record.audience,
+          epoch,
+          revision: 1,
+        },
+        registrations: [],
+        verification: {
+          notifications: { submit: jest.fn() },
+          requireIssue: () => Promise.resolve(),
+        },
+        recordReset: {
+          rateKeyId: 'rate',
+          rateKey: Buffer.alloc(32, 1),
+          requestKeyId: 'request',
+          requestKey: Buffer.alloc(32, 2),
+          assertReady() {},
+          trustedClientIp: () => Promise.resolve('192.0.2.1'),
+        },
+      };
+      const bindings = createLocalPhase3Bindings(options, config);
+      const fake = options.auth.database as unknown as { client: unknown };
+      const tx = {
+        $queryRaw: jest
+          .fn()
+          .mockImplementation((parts: TemplateStringsArray) => {
+            const query = parts.join('');
+            if (query.includes('AuthAdmissionControl'))
+              return Promise.resolve([
+                {
+                  id: 'admission',
+                  enabled: true,
+                  epoch,
+                  activeHour: BigInt(Math.floor(Date.now() / 3600000)),
+                  closedThroughHour: BigInt(-1),
+                },
+              ]);
+            if (query.includes('AuthPhase3Control'))
+              return Promise.resolve([
+                { restoreEpoch: epoch, origin: config.origin },
+              ]);
+            return Promise.resolve([{ now: new Date() }]);
+          }),
+      };
+      const query = jest
+        .fn()
+        .mockResolvedValue([
+          { role: 'local_e2e_auth_runtime', privileged: false },
+        ]);
+      fake.client = {
+        $queryRaw: query,
+        $transaction: (run: (tx: unknown) => Promise<unknown>) => run(tx),
+      };
+      const context = { ...options.auth, config };
+      const attached = await attachLocalAuth(
+        context as unknown as Parameters<typeof attachLocalAuth>[0],
+        () => options,
       );
+      expect(typeof (attached.ports as { register: unknown }).register).toBe(
+        'function',
+      );
+      query.mockResolvedValue([{ role: 'owner', privileged: true }]);
+      await expect(
+        attachLocalAuth(
+          context as unknown as Parameters<typeof attachLocalAuth>[0],
+          () => options,
+        ),
+      ).rejects.toThrow('Restricted');
+      query.mockResolvedValue([
+        { role: 'local_e2e_auth_runtime', privileged: false },
+      ]);
+      tx.$queryRaw.mockResolvedValue([]);
+      await expect(
+        attachLocalAuth(
+          context as unknown as Parameters<typeof attachLocalAuth>[0],
+          () => options,
+        ),
+      ).rejects.toThrow();
       const module = Phase3AuthModule.forRoot(bindings, config),
         port = (module.providers![0] as { useValue: Record<string, unknown> })
           .useValue;

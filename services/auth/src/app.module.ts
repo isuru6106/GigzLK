@@ -1,4 +1,4 @@
-import { Phase3AuthModule } from './phase3/phase3.module';
+import { localAuthProviders } from './phase3/app-local-host';
 import { Module } from '@nestjs/common';
 import { RecoveryRuntimeController } from './recovery-runtime/recovery-runtime.controller';
 import { RecoveryRuntimeService } from './recovery-runtime/recovery-runtime.service';
@@ -26,7 +26,7 @@ import { MarketplaceSessionCheckController } from './sessions/marketplace-sessio
 import { MarketplaceSessionStateService } from './sessions/marketplace-session-state.service';
 
 @Module({
-  imports: [Phase3AuthModule.forRoot()],
+  imports: [],
   controllers: [
     RecoveryRuntimeController,
     AppController,
@@ -37,6 +37,7 @@ import { MarketplaceSessionStateService } from './sessions/marketplace-session-s
   ],
 
   providers: [
+    ...localAuthProviders(),
     RecoveryRuntimeService,
     RecoveryRuntimeConfig,
     RecoveryGrantStore,

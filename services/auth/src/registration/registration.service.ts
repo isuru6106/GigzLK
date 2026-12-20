@@ -16,6 +16,10 @@ export class RegistrationService {
   async register(
     input: RegisterDto,
     requireCurrent?: (tx: Prisma.TransactionClient) => Promise<void>,
+    onCreated?: (
+      tx: Prisma.TransactionClient,
+      account: { id: string },
+    ) => Promise<void>,
   ) {
     const email = input.email.trim();
     const emailNormalized = email.toLowerCase();
@@ -45,6 +49,7 @@ export class RegistrationService {
         await lockAdmissionControl(tx);
         await requireCurrent(tx);
         const result = await create(tx);
+        if (onCreated) await onCreated(tx, result);
         await requireCurrent(tx);
         return result;
       });
