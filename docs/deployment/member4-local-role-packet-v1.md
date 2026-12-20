@@ -166,7 +166,7 @@ Notification API claim separation and production profiles remain unchanged.
 
 | Auth objects | Scoped runtime rights / reason |
 |---|---|
-| Account | SELECT; INSERT identity/email/password hash/creation timestamps; UPDATE passwordHash,credentialVersion,marketplaceAuthGeneration,status,emailVerifiedAt,updatedAt for registration, verification and reset |
+| Account | SELECT; INSERT identity/email/password hash/creation timestamps plus Prisma-supplied initial status,credentialVersion,marketplaceAuthGeneration; UPDATE passwordHash,credentialVersion,marketplaceAuthGeneration,status,emailVerifiedAt,updatedAt for registration, verification and reset |
 | EmailVerificationToken | SELECT; INSERT issuance fields excluding consumedAt; UPDATE consumedAt only |
 | ServiceAssertionReplay | SELECT; INSERT issuer/jti/expiry/consumption timestamp; no replay deletion/update |
 | AuthAdmissionControl | Existing SELECT/UPDATE(id) lock plus UPDATE(activeHour,closedThroughHour,updatedAt) for hourly advancement; no enabled/epoch/pause writes |
@@ -221,3 +221,60 @@ hit the admission trigger until the fixture owner explicitly seeded/enabled its
 local control; final cleanup disables it and removes the disposable cluster.
 No failed attempt is counted as passing. No native receiver/browser live E2E or
 production/shared role provisioning was performed.
+
+## Native Prisma writer correction (baseline 319ac6f)
+
+The live local registration probe exposed a gap in the earlier SQL-only fixture:
+Prisma explicitly includes schema defaults in its Account INSERT. The local Auth
+LOGIN now also receives column-scoped INSERT on status, credentialVersion and
+marketplaceAuthGeneration. There is still no table-wide INSERT, INSERT on
+emailVerifiedAt, grant option, ownership, DDL or cross-service authority. Rerun the
+existing auth_runtime packet as the isolated migration owner to add those three
+rights; application startup neither provisions nor widens them.
+
+The adjacent writer audit and native regression cover:
+
+| Native path | Required writer columns / existing boundary |
+|---|---|
+| RegistrationService + createVerificationRegistration | Account identity/email/hash, Prisma initial status/versions and timestamps; EmailVerificationToken id/account/email/tokenHash/expiresAt/createdAt |
+| EmailVerificationService | Account status/emailVerifiedAt/updatedAt; EmailVerificationToken consumedAt |
+| AssertionAdmissionService | ServiceAssertionReplay issuer/jti/expiresAt/consumedAt |
+| Namespace/reservation/consumption | Existing namespace, caller quota, reservation and attempt INSERT fields; control hourly fields and reservation state/consumedAt UPDATE |
+| MarketplaceLoginWorkflowService | AuthLoginAttempt verificationStartedAt/state; AuthSession id/account/audience/loginAttemptId/authenticatedAt/createdAt/expiresAt |
+| PasswordResetV1Service + confirmReset | Existing proof issue fields and supersededAt/consumedAt; Account hash/version/generation/updatedAt; AuthSession revokedAt |
+
+Only the three Account INSERT defaults needed new grants. Nullable, unpopulated
+verification/session/revocation fields did not require additional INSERT rights.
+The unchanged effective-privilege/default-ACL audits remain normative.
+
+`infrastructure/postgres/local-e2e-auth-native.test.cjs` runs the built, unchanged
+Auth receiving ports and generated Prisma client through a password-authenticated
+local_e2e_auth_runtime connection. Its disposable owner applies actual migrations
+and this packet, seeds isolated controls and exact signed payload grants, and then
+stays separate from the native runtime connection. Native service assertion
+signature/replay and payload proof checks run. Keys/passwords are generated and
+temporary key files are removed. The Notification submission spy and reset ISSUE
+permission are explicitly test bindings: this is not SMTP/browser/live-authority
+acceptance. The submission spy checks token visibility on a separate connection
+after commit. A final negative case removes the three INSERT rights, reproduces
+native registration denial, and checks that no partial account persists.
+
+Verification commands (Node 24, Docker, locked Auth dependencies):
+
+```text
+npm --prefix services/auth run build
+node --test infrastructure/postgres/local-e2e-auth-native.test.cjs
+node --test infrastructure/postgres/local-e2e-login-roles.test.cjs infrastructure/postgres/chat-runtime-roles.test.cjs
+```
+
+Prisma generation requires DATABASE_URL to be present. In a clean worktree, supply
+an ignored local configuration or a process-scoped, generation-only placeholder;
+generation does not connect to that database. The native test itself supplies only
+its owned database URL and restores the caller environment afterward.
+
+Observed: native Auth6/6; existing role-packet/Chat audits17/17, zero failures or
+skips. Native verification, admission/login, reset supersession, single-use reset,
+new-password validation and old-session invalidation passed. These scoped writer
+checks do not close full browser/Chat E2E or establish a SEND latency result.
+Production defaults, redaction relay denial and JOB_FILTER_NOT_AVAILABLE are
+unchanged. See the gateway README for the separate local-only HMR correction.
