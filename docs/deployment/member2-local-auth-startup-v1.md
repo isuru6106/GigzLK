@@ -48,7 +48,7 @@ and verification-token transaction under admission control. It checks payload an
 issuer authority, supersedes any unconsumed account tokens, stores SHA-256 digest
 only, and uses database time for a 30-minute expiry. Only confirmed commit permits
 Notification dispatch. The link is exactly
-https://localhost:18444/verify-email#<64-character raw hexadecimal token>.
+https://localhost:18444/verify-email#token=<URL-encoded token>.
 No token is returned to the browser or written to logs/outboxes. Existing verification
 consumption is single-use; reset supersession/password/session invalidation is unchanged.
 
@@ -89,3 +89,15 @@ Observed verification: 952 Auth unit tests (70 suites), 86 HTTP tests (9 suites)
 whitespace checks passed. The new group additionally executes the startup role SQL
 and proves an owner connection is rejected. No hosted CI or joint live delivery
 result is inferred from these local results.
+
+PR #357 audit correction: verification links use #token= with encodeURIComponent,
+matching the page URLSearchParams parser. Password-reset links remain raw #<token>.
+Producer-to-page Playwright coverage runs on desktop and mobile, checks fragment
+removal before submission, and compares the submitted token to the producer digest.
+
+Audit-fix verification: 952 Auth unit tests, 86 HTTP tests, 119 PostgreSQL groups,
+Auth/frontend builds, both typechecks/lints and diff checks passed. Playwright passed
+10/10 on installed Chrome 159.0.8154.112: two new verification cases and eight existing
+Phase3 cases across desktop/mobile. A temporary channel/port-only local config was
+removed after the run. Default bundled Chromium could not launch because absent;
+its attempted download failed with ECONNRESET. No product/browser configuration changed.

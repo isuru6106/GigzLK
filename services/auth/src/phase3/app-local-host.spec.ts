@@ -140,14 +140,22 @@ describe('AppModule local attachment and verification registration', () => {
     };
     expect(
       payload.verificationUrl.startsWith(
-        'https://localhost:18444/verify-email#',
+        'https://localhost:18444/verify-email#token=',
       ),
     ).toBe(true);
-    expect(payload.verificationUrl.split('#')[1]).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      new URLSearchParams(new URL(payload.verificationUrl).hash.slice(1)).get(
+        'token',
+      )!,
+    ).toMatch(/^[0-9a-f]{64}$/);
     expect(payload.requestId).toBe(f.e.proof.operationId);
     expect(payload.templateId).toBe('email-verification-v1');
     const stored = JSON.stringify(f.tokenCreate.mock.calls);
-    expect(stored).not.toContain(payload.verificationUrl.split('#')[1]);
+    expect(stored).not.toContain(
+      new URLSearchParams(new URL(payload.verificationUrl).hash.slice(1)).get(
+        'token',
+      )!,
+    );
   });
   it('does not dispatch if independent issuance is denied', async () => {
     const f = fixture();

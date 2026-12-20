@@ -71,7 +71,9 @@ export function createVerificationRegistration(
     await bindings.notifications.submit({
       requestId: e.proof.operationId,
       recipientEmail: dto.email.trim(),
-      verificationUrl: 'https://localhost:18444/verify-email#' + token,
+      verificationUrl:
+        'https://localhost:18444/verify-email#token=' +
+        encodeURIComponent(token),
       expiresAt: expiresAt.toISOString(),
       templateId: 'email-verification-v1',
     });
