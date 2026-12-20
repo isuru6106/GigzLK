@@ -188,7 +188,7 @@ export async function createFixtureHost(env, hooks = {}) {
       chat: {
         resolveCookie: host.chat.resolveCookie.bind(host.chat),
         async current(...args) {
-          hooks.onCurrent?.();
+          await hooks.onCurrent?.();
           return host.chat.current(...args);
         },
       },

@@ -172,8 +172,11 @@ test("native TLS SEND keeps fresh boundaries, fits the unmodified browser budget
             if (m?.active) {
               m.current++;
               if (m.plan?.pauseCurrentAt === m.current) {
+                m.plan.currentHold.work = m;
+                m.plan.currentHold.custodyBefore = m.custody;
                 m.plan.currentHold.entered.resolve();
                 await m.plan.currentHold.resume.promise;
+                m.plan.currentHold.resumed = true;
               }
             } else if (
               account === publisher &&
@@ -181,8 +184,11 @@ test("native TLS SEND keeps fresh boundaries, fits the unmodified browser budget
               m?.id === recipientHold.targetId
             ) {
               recipientHold.armed = false;
+              recipientHold.work = m.fanout;
+              recipientHold.custodyBefore = m.fanout.custody;
               recipientHold.entered.resolve();
               await recipientHold.resume.promise;
+              recipientHold.resumed = true;
             }
           },
         },
@@ -437,13 +443,46 @@ test("native TLS SEND keeps fresh boundaries, fits the unmodified browser budget
           pending = emit(sender, { pauseCurrentAt: 7, currentHold: hold });
         void pending.catch(() => {});
         await hold.entered.promise;
-        await grant("revoke");
-        hold.resume.resolve();
-        const r = await pending;
-        assert.equal(r.reply.ok, false);
-        assert.equal(Object.hasOwn(r.reply, "data"), false);
-        assert.equal(await before(), n + 1);
-        await grant("restore");
+        let settled = false;
+        void pending.then(
+          () => {
+            settled = true;
+          },
+          () => {
+            settled = true;
+          },
+        );
+        try {
+          await new Promise(setImmediate);
+          assert.equal(hold.resumed, undefined);
+          assert.equal(
+            hold.work.custody,
+            hold.custodyBefore,
+            "Real custody must not start before barrier resume",
+          );
+          assert.equal(
+            settled,
+            false,
+            "No ACK while the current-session hook is paused",
+          );
+          await grant("revoke");
+          assert.equal(hold.work.custody, hold.custodyBefore);
+          assert.equal(
+            await before(),
+            n + 1,
+            "Only the previously authorized commit exists",
+          );
+          hold.resume.resolve();
+          const r = await pending;
+          assert.equal(hold.resumed, true);
+          assert.equal(r.reply.ok, false);
+          assert.equal(Object.hasOwn(r.reply, "data"), false);
+          assert.equal(await before(), n + 1);
+        } finally {
+          hold.resume.resolve();
+          await pending.catch(() => {});
+          await grant("restore");
+        }
         sender = await connect(0);
       },
     );
@@ -489,14 +528,36 @@ test("native TLS SEND keeps fresh boundaries, fits the unmodified browser budget
           resume: defer(),
         };
         await recipientHold.entered.promise;
-        const disconnected = once(recipient, "disconnect");
-        await bff.query(
-          "UPDATE startup_fixture SET revoked=true WHERE nonce=$1",
-          [pubnonce],
-        );
-        recipientHold.resume.resolve();
-        await disconnected;
-        assert.equal(leaked, false);
+        const committed = await before();
+        try {
+          await new Promise(setImmediate);
+          assert.equal(recipientHold.resumed, undefined);
+          assert.equal(
+            recipientHold.work.custody,
+            recipientHold.custodyBefore,
+            "Recipient custody must wait for explicit resume",
+          );
+          assert.equal(recipient.connected, true);
+          assert.equal(leaked, false);
+          const disconnected = once(recipient, "disconnect");
+          await bff.query(
+            "UPDATE startup_fixture SET revoked=true WHERE nonce=$1",
+            [pubnonce],
+          );
+          assert.equal(recipientHold.work.custody, recipientHold.custodyBefore);
+          assert.equal(await before(), committed);
+          recipientHold.resume.resolve();
+          await disconnected;
+          assert.equal(recipientHold.resumed, true);
+          assert.equal(leaked, false);
+          assert.equal(
+            await before(),
+            committed,
+            "Revoked recipient causes no additional write",
+          );
+        } finally {
+          recipientHold.resume.resolve();
+        }
       },
     );
   } finally {
