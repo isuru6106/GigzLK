@@ -3,13 +3,14 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "test:local-startup": "npm run build && node --conditions=react-server --test --test-timeout=120000 test/local-startup.cjs",
     "test:local-bindings": "node --test --test-timeout=30000 test/local-bindings.cjs",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test:socket": "npm run build && node --test --test-concurrency=1 --test-timeout=20000 test/socket.cjs test/runtime-transport.cjs",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/chat.cjs test/read-moderation.cjs test/runtime-boundary.cjs test/message-contract.cjs test/phase3-composition.cjs test/local-bindings-config.cjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/chat.cjs test/read-moderation.cjs test/runtime-boundary.cjs test/message-contract.cjs test/phase3-composition.cjs test/local-bindings-config.cjs test/local-startup-config.cjs",
     "demo:chat": "npm run build && node test/rehearsal.cjs",
     "demo:browser": "npm run build && node demo/server.cjs"
   },

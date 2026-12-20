@@ -206,3 +206,10 @@ See [local accepting bindings](../../docs/deployment/member3-local-accepting-bin
 The exported factory requires real independently installed cookie/Auth/Contract
 resolvers plus separate read-only local authorization grants. Missing resolvers
 remain denied. Default flags and the redaction relay remain false.
+
+## Local executable startup
+
+[Startup binding contract](../../docs/deployment/member3-chat-local-startup-v1.md)
+connects an explicit operator module to #355 BFF session ports and a current
+assignment reader. Missing/invalid bindings keep denied authority. Defaults and
+redaction relay remain disabled; no private configuration is loaded automatically.

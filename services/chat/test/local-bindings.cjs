@@ -49,6 +49,7 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
     accountId: worker,
     serviceId: "verified-chat-fixture",
     sessionId: sid,
+    bindingId: "c".repeat(43),
     expiresAt: Date.now() + 1800000,
   };
   const resolvers = {
@@ -57,6 +58,11 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
       return original;
     },
     async current(s) {
+      assert.equal(
+        s.bindingId,
+        original.bindingId,
+        "BFF receives its original custody handle",
+      );
       if (
         pause?.kind === "session" &&
         pause.assignmentCalls === 2 &&
@@ -99,6 +105,11 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
       );
     const ports = createLocalChatSessionPorts(env, authority, resolvers),
       session = await ports.admitCookie("a".repeat(64), signal);
+    assert.notEqual(
+      session.bindingId,
+      original.bindingId,
+      "Local admission has its own handle",
+    );
     await t.test(
       "missing resolver/opt-in/production fails closed and cookie/session state is independently rechecked",
       async () => {

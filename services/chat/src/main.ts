@@ -1,4 +1,4 @@
-import {phase3ChatComposition} from './phase3-composition';
+import { attachLocalChatStartup } from "./local-startup";
 import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
 import {
@@ -10,13 +10,9 @@ import {
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Pool } from "pg";
-import { ChatHttpModule } from "./chat-http.module";
-import { ChatService, UnavailableChatAuthority } from "./chat";
-import {
-  ChatSocketGateway,
-  connectSocketRedis,
-  DeniedSocketAuthority,
-} from "./socket-gateway";
+import { ChatHttpModule, type ChatRequestAuthority } from "./chat-http.module";
+import { UnavailableChatAuthority } from "./chat";
+import { connectSocketRedis } from "./socket-gateway";
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -25,6 +21,9 @@ const pool = new Pool({
 pool.on("error", () => console.error("Chat database connection unavailable"));
 let realtimeReady = () => false;
 let stopRealtime = () => Promise.resolve();
+let httpAuthority: ChatRequestAuthority = {
+  forRequest: () => new UnavailableChatAuthority(),
+};
 
 @Controller("health")
 class Health {
@@ -35,7 +34,9 @@ class Health {
   @Get("ready") async ready() {
     try {
       await this.pool.query("SELECT id FROM chat_conversation LIMIT 0");
-      await this.pool.query("SELECT 1 FROM chat_read_receipt,chat_message_deletion,chat_redaction_handoff LIMIT 0");
+      await this.pool.query(
+        "SELECT 1 FROM chat_read_receipt,chat_message_deletion,chat_redaction_handoff LIMIT 0",
+      );
       if (process.env.CHAT_REDIS_URL && !realtimeReady())
         throw Error("Redis unavailable");
     } catch {
@@ -47,7 +48,7 @@ class Health {
 @Module({
   imports: [
     ChatHttpModule.withOptions(pool, {
-      forRequest: () => new UnavailableChatAuthority(),
+      forRequest: (request) => httpAuthority.forRequest(request),
     }),
   ],
   controllers: [Health],
@@ -70,9 +71,7 @@ class Health {
 class App {}
 async function main() {
   runtimeBoundary();
-  // Normal executable has no installed custody/session adapters. Opt-in without
-  // registered ports must fail startup rather than expose synthetic acceptance.
-  phase3ChatComposition(process.env);
+  // Absent or invalid opt-in host bindings retain denying authorities.
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL required");
   const port = Number(process.env.PORT ?? 3012);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -109,17 +108,19 @@ async function main() {
     ? await connectSocketRedis(process.env.CHAT_REDIS_URL)
     : undefined;
   realtimeReady = () => redis?.ready() ?? false;
-  const gateway = new ChatSocketGateway(
+  const attachment = await attachLocalChatStartup(
     app.getHttpServer(),
-    new DeniedSocketAuthority(),
-    (authority) => new ChatService(pool, authority),
-    origins,
+    pool,
+    process.env,
     realtimeReady,
   );
+  const gateway = attachment.gateway;
+  httpAuthority = attachment.httpAuthority;
   if (redis) gateway.io.adapter(redis.adapter);
   stopRealtime = async () => {
     await gateway.close();
     await redis?.close();
+    await attachment.closeAuthority();
   };
   app.enableShutdownHooks();
   const host = process.env.HOST ?? "127.0.0.1";
