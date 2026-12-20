@@ -57,6 +57,7 @@ describe('local Auth host protected authority', () => {
     });
   });
   afterEach(() => {
+    jest.restoreAllMocks();
     rmSync(dir, { recursive: true, force: true });
   });
   it('keeps ordinary startup unconfigured and denies flags without bindings', () => {
@@ -133,6 +134,79 @@ describe('local Auth host protected authority', () => {
       ),
     ).rejects.toThrow();
   });
+  it.each([
+    'valid',
+    'future',
+    'expired',
+    'revoked',
+    'epoch',
+    'origin',
+    'db-future',
+    'db-expired',
+    'revoke-during-clock',
+  ] as const)(
+    'orders renewed snapshot before DB time and denies invalid %s state',
+    async (kind) => {
+      const base = Date.now(),
+        events: string[] = [];
+      jest.spyOn(Date, 'now').mockReturnValue(base);
+      const original = control.read.bind(control);
+      let reads = 0;
+      jest.spyOn(control, 'read').mockImplementation(() => {
+        if (++reads === 2) {
+          jest.mocked(Date.now).mockReturnValue(base + 101);
+          publish({
+            ...record,
+            issuedAt: base + 101,
+            expiresAt: base + 20000,
+            ...(kind === 'future' ? { issuedAt: base + 102 } : {}),
+            ...(kind === 'expired'
+              ? { issuedAt: base - 1000, expiresAt: base + 100 }
+              : {}),
+            ...(kind === 'revoked' ? { enabled: false } : {}),
+            ...(kind === 'epoch' ? { epoch: randomUUID() } : {}),
+          });
+          events.push('renewed-snapshot');
+        }
+        return original();
+      });
+      const tx = {
+        $queryRaw: jest
+          .fn()
+          .mockImplementation((parts: TemplateStringsArray) => {
+            if (parts.join('').includes('AuthPhase3Control'))
+              return Promise.resolve([
+                {
+                  restoreEpoch: epoch,
+                  origin:
+                    kind === 'origin'
+                      ? 'https://wrong.example.test'
+                      : 'https://localhost:18444',
+                },
+              ]);
+            events.push('database-clock');
+            const stamp =
+              kind === 'db-future'
+                ? base + 100
+                : kind === 'db-expired'
+                  ? base + 20000
+                  : Date.now();
+            if (kind === 'revoke-during-clock')
+              publish({ ...record, enabled: false });
+            return Promise.resolve([{ now: new Date(stamp) }]);
+          }),
+      };
+      const work = control.requireApplicationControl(
+        tx as unknown as Parameters<
+          LocalRestoreControl['requireApplicationControl']
+        >[0],
+      );
+      if (kind === 'valid') {
+        await expect(work).resolves.toBeUndefined();
+        expect(events).toEqual(['renewed-snapshot', 'database-clock']);
+      } else await expect(work).rejects.toThrow();
+    },
+  );
   it('does not merge independent CLAIM, SETTLE and ISSUE identities', () => {
     const work = { callerIssuer: 'bff', operationId: randomUUID() },
       g = {
