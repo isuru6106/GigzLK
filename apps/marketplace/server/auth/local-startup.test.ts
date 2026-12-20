@@ -139,6 +139,48 @@ test("default and malformed startup never load a host or call the installer", as
     assert.equal(f.calls().installs, 0);
   }
 });
+test("network, device, traversal and mismatched-extension paths reject with zero loader calls", async (t) => {
+  const paths = [
+    String.raw`\\server\share\host.cjs`,
+    "//server/share/host.cjs",
+    String.raw`\\?\C:\host.cjs`,
+    String.raw`\\.\pipe\host.cjs`,
+    "//?/C:/host.cjs",
+    "//./pipe/host.cjs",
+    String.raw`\/server/share/host.cjs`,
+    String.raw`/\server/share/host.cjs`,
+    String.raw`..\host.cjs`,
+    "/safe/../host.cjs",
+    String.raw`C:\safe\..\host.cjs`,
+    String.raw`/safe\..\host.cjs`,
+    String.raw`C:/safe/../host.cjs`,
+    "/safe/./../host.cjs",
+    resolve("host.mjs"),
+    resolve("host.CJS"),
+    resolve("host.cjs.txt"),
+    resolve("host.cjs") + "\0",
+  ];
+  for (const [index, path] of paths.entries())
+    await t.test(`invalid module path ${index + 1}`, async () => {
+      const f = fixture();
+      f.configuration.BFF_PHASE3_HOST_MODULE = path;
+      await assert.rejects(
+        f.start(),
+        /Explicit absolute local BFF host module required/,
+      );
+      assert.deepEqual(f.calls(), { loads: 0, installs: 0, closed: 0 });
+    });
+});
+test("native local js and cjs absolute paths still reach the loader", async () => {
+  for (const extension of ["js", "cjs"]) {
+    const f = fixture();
+    f.configuration.BFF_PHASE3_HOST_MODULE = resolve(
+      `operator-host.${extension}`,
+    );
+    assert.equal(await f.start(), f.host);
+    assert.equal(f.calls().loads, 1);
+  }
+});
 test("missing/incomplete native bindings and noncanonical roles never reach installation", async () => {
   for (const change of [
     undefined,

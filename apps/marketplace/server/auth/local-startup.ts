@@ -1,6 +1,13 @@
 import "server-only";
 import { createRequire } from "node:module";
-import { isAbsolute, extname, resolve } from "node:path";
+import {
+  isAbsolute,
+  extname,
+  resolve,
+  normalize,
+  win32,
+  posix,
+} from "node:path";
 import { pathToFileURL } from "node:url";
 import { readBffPhase3Config, phase3Origin } from "./phase3-config.ts";
 import { installLocalAcceptingBffHost } from "./local-host.ts";
@@ -31,6 +38,23 @@ const defaults: StartupPorts = {
   },
   install: installLocalAcceptingBffHost,
 };
+function localModulePath(file: string | undefined): file is string {
+  if (!file || /[\x00-\x1f\x7f]/.test(file)) return false;
+  // Treat both separator spellings as separators even on POSIX. Check raw
+  // segments before normalization, which would otherwise erase traversal.
+  const safe = (value: string) =>
+    !/^[\\/]{2}/.test(value) && !value.split(/[\\/]/).includes("..");
+  if (!safe(file) || !isAbsolute(file)) return false;
+  if (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(file))
+    return false; // No current-drive root, device namespace or drive-relative path.
+  if (process.platform === "win32" && file.slice(2).includes(":")) return false; // No alternate data stream.
+  return [
+    file,
+    normalize(file),
+    win32.normalize(file),
+    posix.normalize(file),
+  ].every((value) => safe(value) && [".js", ".cjs"].includes(extname(value)));
+}
 function configured(value: unknown): value is LocalBffStartupOptions {
   const o = value as LocalBffStartupOptions | undefined;
   return (
@@ -89,7 +113,7 @@ export function createLocalBffStartup(
     )
       throw Error("Local BFF development startup required");
     const file = env.BFF_PHASE3_HOST_MODULE;
-    if (!file || !isAbsolute(file) || ![".js", ".cjs"].includes(extname(file)))
+    if (!localModulePath(file))
       throw Error("Explicit absolute local BFF host module required");
     if (started) {
       if (file !== fileAtStart)
