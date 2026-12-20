@@ -40,6 +40,10 @@ export type Phase3AuthComposition = Readonly<{
   credentials: CredentialsService;
   keys: AccessSigningKeyService;
   emailVerification: EmailVerificationService;
+  registerDelivery?: (
+    dto: RegisterDto,
+    e: PayloadEvidence,
+  ) => Promise<{ id: string; status: 'PENDING_VERIFICATION' }>;
   recordReset?: ReturnType<typeof createPhase3ResetRecord>;
 }>;
 // Server ports, not browser authority/cookie custody. Service assertion admission
@@ -93,10 +97,11 @@ export function createPhase3AuthPorts(options: Phase3AuthComposition) {
         const e = await o.payloadAuthority.admit(envelope, payload, issuer);
         if (e.proof.action !== 'REGISTER' || e.proof.stage !== 'PAYLOAD')
           throw admissionUnavailable();
-        const result = await new RegistrationService(o.database).register(
-          dto,
-          (tx) => current(e, tx),
-        );
+        const result = o.registerDelivery
+          ? await o.registerDelivery(dto, e)
+          : await new RegistrationService(o.database).register(dto, (tx) =>
+              current(e, tx),
+            );
         await o.payloadAuthority.revalidate(e);
         // Account creation is NOT verification delivery or browser/session custody.
         return result;
