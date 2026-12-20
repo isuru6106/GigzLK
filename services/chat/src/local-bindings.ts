@@ -145,6 +145,85 @@ export function createLocalChatSessionPorts(
       ),
     });
   }
+  async function conversation(
+    session: ChatSession,
+    id: string,
+    action: "OPEN" | "HISTORY" | "SEND",
+    signal: AbortSignal,
+    entryCheck = true,
+  ) {
+    gate();
+    signal.throwIfAborted();
+    // Entry is identity validation only on the compound path. No permission is
+    // retained; fresh session and action authority are collected after waits.
+    const pin = evidence.get(session.bindingId ?? "");
+    if (
+      !pin ||
+      pin.session.accountId !== session.accountId ||
+      pin.session.serviceId !== session.serviceId ||
+      pin.session.sessionId !== session.sessionId ||
+      pin.session.expiresAt !== session.expiresAt
+    )
+      throw Error("Chat binding unavailable");
+    if (entryCheck) await current(session, signal);
+    const facts = Object.freeze({ ...(await assignment(id, signal)) });
+    if (
+      facts.assignmentId !== id ||
+      facts.state !== "CONTRACT_ACCEPTED" ||
+      facts.workerId === facts.publisherId ||
+      ![facts.workerId, facts.publisherId].includes(session.accountId) ||
+      !Number.isSafeInteger(facts.revision) ||
+      facts.revision < 1 ||
+      !Number.isSafeInteger(facts.acceptedContractRevision) ||
+      facts.acceptedContractRevision < 1
+    )
+      throw Error("Chat assignment unavailable");
+    const requireGrant = async () => {
+      const result = await database.query<{
+        worker_id: string;
+        publisher_id: string;
+        contract_revision: number;
+        revision: number;
+      }>(
+        `SELECT worker_id,publisher_id,contract_revision,revision FROM chat_local_assignment_grant WHERE assignment_id=$1 AND account_id=$2::uuid AND action=$3 AND revoked_at IS NULL AND expires_at>clock_timestamp()`,
+        [id, session.accountId, action],
+      );
+      const grant = result.rows[0];
+      if (
+        !grant ||
+        grant.worker_id !== facts.workerId ||
+        grant.publisher_id !== facts.publisherId ||
+        grant.contract_revision !== facts.acceptedContractRevision
+      )
+        throw Error("Chat action grant unavailable");
+      return grant;
+    };
+    const admittedGrant = await requireGrant();
+    const after = await assignment(id, signal);
+    if (
+      after.assignmentId !== facts.assignmentId ||
+      after.workerId !== facts.workerId ||
+      after.publisherId !== facts.publisherId ||
+      after.revision !== facts.revision ||
+      after.acceptedContractRevision !== facts.acceptedContractRevision ||
+      after.state !== facts.state
+    )
+      throw Error("Chat assignment changed");
+    const latestSession = await current(session, signal);
+    // No resolver/session awaits may separate this final action check from return.
+    const latestGrant = await requireGrant();
+    gate();
+    signal.throwIfAborted();
+    if (latestSession.expiresAt <= Date.now())
+      throw Error("Chat session expired");
+    if (latestGrant.revision !== admittedGrant.revision)
+      throw Error("Chat action grant changed");
+    return {
+      assignmentId: id,
+      workerId: facts.workerId,
+      publisherId: facts.publisherId,
+    };
+  }
   return Object.freeze({
     async admitCookie(selector: string, signal: AbortSignal) {
       gate();
@@ -186,68 +265,14 @@ export function createLocalChatSessionPorts(
       return session;
     },
     current,
-    async conversation(
+    conversation,
+    authorizeAction(
       session: ChatSession,
       id: string,
       action: "OPEN" | "HISTORY" | "SEND",
       signal: AbortSignal,
     ) {
-      await current(session, signal);
-      const facts = Object.freeze({ ...(await assignment(id, signal)) });
-      if (
-        facts.assignmentId !== id ||
-        facts.state !== "CONTRACT_ACCEPTED" ||
-        facts.workerId === facts.publisherId ||
-        ![facts.workerId, facts.publisherId].includes(session.accountId) ||
-        !Number.isSafeInteger(facts.revision) ||
-        facts.revision < 1 ||
-        !Number.isSafeInteger(facts.acceptedContractRevision) ||
-        facts.acceptedContractRevision < 1
-      )
-        throw Error("Chat assignment unavailable");
-      const requireGrant = async () => {
-        const result = await database.query<{
-          worker_id: string;
-          publisher_id: string;
-          contract_revision: number;
-          revision: number;
-        }>(
-          `SELECT worker_id,publisher_id,contract_revision,revision FROM chat_local_assignment_grant WHERE assignment_id=$1 AND account_id=$2::uuid AND action=$3 AND revoked_at IS NULL AND expires_at>clock_timestamp()`,
-          [id, session.accountId, action],
-        );
-        const grant = result.rows[0];
-        if (
-          !grant ||
-          grant.worker_id !== facts.workerId ||
-          grant.publisher_id !== facts.publisherId ||
-          grant.contract_revision !== facts.acceptedContractRevision
-        )
-          throw Error("Chat action grant unavailable");
-        return grant;
-      };
-      const admittedGrant = await requireGrant();
-      const after = await assignment(id, signal);
-      if (
-        after.assignmentId !== facts.assignmentId ||
-        after.workerId !== facts.workerId ||
-        after.publisherId !== facts.publisherId ||
-        after.revision !== facts.revision ||
-        after.acceptedContractRevision !== facts.acceptedContractRevision ||
-        after.state !== facts.state
-      )
-        throw Error("Chat assignment changed");
-      await current(session, signal);
-      // No resolver/session awaits may separate this final action check from return.
-      const latestGrant = await requireGrant();
-      gate();
-      signal.throwIfAborted();
-      if (latestGrant.revision !== admittedGrant.revision)
-        throw Error("Chat action grant changed");
-      return {
-        assignmentId: id,
-        workerId: facts.workerId,
-        publisherId: facts.publisherId,
-      };
+      return conversation(session, id, action, signal, false);
     },
   });
 }

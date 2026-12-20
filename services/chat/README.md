@@ -213,3 +213,10 @@ remain denied. Default flags and the redaction relay remain false.
 connects an explicit operator module to #355 BFF session ports and a current
 assignment reader. Missing/invalid bindings keep denied authority. Defaults and
 redaction relay remain disabled; no private configuration is loaded automatically.
+
+## SEND authorization and performance
+
+[Fresh checkpoints and TLS measurements](../../docs/deployment/member3-chat-send-authorization-v1.md)
+describe the opt-in compound adapter, preserved lock/commit/disclosure checks,
+independent post-ACK recipient authorization and unchanged5000ms browser budget.
+Run `npm run test:send-tls` only with the separately owned restricted-role/TLS fixture.

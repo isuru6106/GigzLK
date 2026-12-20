@@ -42,3 +42,15 @@ test('host relay requires independent opt-in/publication authority, even with ac
   const host=createPhase3ChatGateway(createServer(),{async connect(){sql++;throw Error('No DB')}},env(),()=>true,ports());
   try{await assert.rejects(host.redactions.runOnce());assert.equal(sql,0)}finally{await host.gateway.close()}
 });
+
+test('compound boundaries invoke one fresh provider, pin identity and never reuse a decision',async()=>{
+ const p=ports();let fresh=0,allowed=true;const current=async s=>{fresh++;if(!allowed)throw Error('Revoked');return s};
+ p.current=current;p.authorizeAction=async(s,id,action)=>{await current(s);if(action!=='SEND')throw Error('Wrong action');return {assignmentId:id,workerId:s.accountId,publisherId:'publisher'}};
+ const a=await phase3ChatComposition(env(),p).socketAuthority.admit(socket('fixture_session='+'a'.repeat(64)));fresh=0;
+ p.authorizeAction=async()=>{throw Error('Replaced untrusted method')};
+ const principal=a.admittedPrincipal;assert.ok(Object.isFrozen(principal));
+ assert.equal((await a.authorizeAction(principal,'assignment','SEND')).workerId,'worker');assert.equal(fresh,1);
+ await a.authorizeAction(principal,'assignment','SEND');assert.equal(fresh,2);
+ allowed=false;await assert.rejects(a.authorizeAction(principal,'assignment','SEND'));assert.equal(fresh,3);
+ await assert.rejects(a.authorizeAction({...principal,accountId:'publisher'},'assignment','SEND'));assert.equal(fresh,3);
+});

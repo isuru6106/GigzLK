@@ -35,6 +35,7 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
     CHAT_SESSION_COOKIE_NAME: "gigzlk-session",
     CHAT_REDACTION_RELAY_ENABLED: "false",
   };
+  let substitute = false;
   let pause,
     revoked = false,
     facts = {
@@ -73,7 +74,7 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
         await pause.resume.promise;
       }
       if (revoked) throw Error("Authoritative session revoked");
-      return { ...s };
+      return substitute ? { ...s, accountId: publisher } : { ...s };
     },
     async assignment() {
       if (
@@ -173,107 +174,174 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
         await ports.conversation(session, assignment, "HISTORY", signal);
       },
     );
-    for (const kind of ["assignment", "session"])
-      for (const withdrawal of ["revoked", "expired"]) {
-        await t.test(
-          "SEND " +
-            withdrawal +
-            " during withheld " +
-            kind +
-            " after initial grant read denies before any insert",
-          async () => {
-            const held = {
-              kind,
-              assignmentCalls: 0,
-              enteredOnce: false,
-              entered: Promise.withResolvers(),
-              resume: Promise.withResolvers(),
-            };
-            let checks = 0,
-              inserts = 0;
-            const watchedPool = {
-              query: runtime.query.bind(runtime),
-              async connect() {
-                const client = await runtime.connect();
-                return new Proxy(client, {
-                  get(target, key) {
-                    if (key === "query")
-                      return (...args) => {
-                        if (
-                          /^INSERT INTO chat_message\b/i.test(String(args[0]))
-                        )
-                          inserts++;
-                        return client.query(...args);
-                      };
-                    const value = Reflect.get(target, key);
-                    return typeof value === "function"
-                      ? value.bind(target)
-                      : value;
-                  },
-                });
-              },
-            };
-            const bound = {
-              async verify() {
-                await ports.current(session, signal);
-                return session;
-              },
-              async requireConversation() {
-                return {
-                  assignmentId: assignment,
-                  workerId: worker,
-                  publisherId: publisher,
-                };
-              },
-              async requireAction(principal, id, action) {
-                if (++checks === 2) pause = held;
-                await ports.conversation(session, id, action, signal);
-              },
-            };
-            const before = (
+    await t.test(
+      "compound SEND cannot adopt a substituted identity before transaction execution",
+      async () => {
+        let transactions = 0;
+        const before = (
+          await runtime.query(
+            "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
+            [id],
+          )
+        ).rows[0].count;
+        const watched = {
+          query: runtime.query.bind(runtime),
+          async connect() {
+            transactions++;
+            return runtime.connect();
+          },
+        };
+        const authority = {
+          admittedPrincipal: Object.freeze({
+            accountId: worker,
+            serviceId: original.serviceId,
+          }),
+          async verify() {
+            throw Error("Compound path expected");
+          },
+          async requireConversation() {
+            throw Error("Compound path expected");
+          },
+          authorizeAction(principal, id, action) {
+            return ports.authorizeAction(session, id, action, signal);
+          },
+        };
+        substitute = true;
+        try {
+          await assert.rejects(
+            new ChatService(watched, authority).send(
+              id,
+              randomUUID(),
+              "Never written",
+            ),
+          );
+          assert.equal(transactions, 0);
+          assert.equal(
+            (
               await runtime.query(
                 "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
                 [id],
               )
-            ).rows[0].count;
-            const pending = new ChatService(watchedPool, bound).send(
-              id,
-              randomUUID(),
-              "Must never be written",
-            );
-            void pending.catch(() => {});
-            try {
-              await held.entered.promise;
-              await owner.query(
-                withdrawal === "revoked"
-                  ? "UPDATE chat_local_assignment_grant SET revoked_at=clock_timestamp() WHERE assignment_id=$1 AND action='SEND'"
-                  : "UPDATE chat_local_assignment_grant SET expires_at=clock_timestamp()-interval '1 second' WHERE assignment_id=$1 AND action='SEND'",
-                [assignment],
+            ).rows[0].count,
+            before,
+          );
+        } finally {
+          substitute = false;
+        }
+      },
+    );
+    for (const compound of [false, true])
+      for (const kind of ["assignment", "session"])
+        for (const withdrawal of ["revoked", "expired"]) {
+          await t.test(
+            (compound ? "compound SEND " : "legacy SEND ") +
+              withdrawal +
+              " during withheld " +
+              kind +
+              " after initial grant read denies before any insert",
+            async () => {
+              const held = {
+                kind,
+                assignmentCalls: 0,
+                enteredOnce: false,
+                entered: Promise.withResolvers(),
+                resume: Promise.withResolvers(),
+              };
+              let checks = 0,
+                inserts = 0;
+              const watchedPool = {
+                query: runtime.query.bind(runtime),
+                async connect() {
+                  const client = await runtime.connect();
+                  return new Proxy(client, {
+                    get(target, key) {
+                      if (key === "query")
+                        return (...args) => {
+                          if (
+                            /^INSERT INTO chat_message\b/i.test(String(args[0]))
+                          )
+                            inserts++;
+                          return client.query(...args);
+                        };
+                      const value = Reflect.get(target, key);
+                      return typeof value === "function"
+                        ? value.bind(target)
+                        : value;
+                    },
+                  });
+                },
+              };
+              const bound = {
+                async verify() {
+                  await ports.current(session, signal);
+                  return session;
+                },
+                async requireConversation() {
+                  return {
+                    assignmentId: assignment,
+                    workerId: worker,
+                    publisherId: publisher,
+                  };
+                },
+                async requireAction(principal, id, action) {
+                  if (++checks === 2) pause = held;
+                  await ports.conversation(session, id, action, signal);
+                },
+              };
+              if (compound) {
+                bound.admittedPrincipal = Object.freeze({
+                  accountId: worker,
+                  serviceId: original.serviceId,
+                });
+                bound.authorizeAction = async (principal, id, action) => {
+                  if (++checks === 2) pause = held;
+                  return ports.authorizeAction(session, id, action, signal);
+                };
+              }
+              const before = (
+                await runtime.query(
+                  "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
+                  [id],
+                )
+              ).rows[0].count;
+              const pending = new ChatService(watchedPool, bound).send(
+                id,
+                randomUUID(),
+                "Must never be written",
               );
-              held.resume.resolve();
-              await assert.rejects(pending, /Chat action grant unavailable/);
-              assert.equal(inserts, 0, "No message INSERT may be attempted");
-              assert.equal(
-                (
-                  await runtime.query(
-                    "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
-                    [id],
-                  )
-                ).rows[0].count,
-                before,
-              );
-            } finally {
-              held.resume.resolve();
-              await pending.catch(() => {});
-              pause = undefined;
-              await owner.query(
-                "UPDATE chat_local_assignment_grant SET revoked_at=NULL,expires_at=clock_timestamp()+interval '1 hour' WHERE assignment_id=$1 AND action='SEND'",
-                [assignment],
-              );
-            }
-          },
-        );
-      }
+              void pending.catch(() => {});
+              try {
+                await held.entered.promise;
+                await owner.query(
+                  withdrawal === "revoked"
+                    ? "UPDATE chat_local_assignment_grant SET revoked_at=clock_timestamp() WHERE assignment_id=$1 AND action='SEND'"
+                    : "UPDATE chat_local_assignment_grant SET expires_at=clock_timestamp()-interval '1 second' WHERE assignment_id=$1 AND action='SEND'",
+                  [assignment],
+                );
+                held.resume.resolve();
+                await assert.rejects(pending, /Chat action grant unavailable/);
+                assert.equal(inserts, 0, "No message INSERT may be attempted");
+                assert.equal(
+                  (
+                    await runtime.query(
+                      "SELECT count(*) FROM chat_message WHERE conversation_id=$1",
+                      [id],
+                    )
+                  ).rows[0].count,
+                  before,
+                );
+              } finally {
+                held.resume.resolve();
+                await pending.catch(() => {});
+                pause = undefined;
+                await owner.query(
+                  "UPDATE chat_local_assignment_grant SET revoked_at=NULL,expires_at=clock_timestamp()+interval '1 hour' WHERE assignment_id=$1 AND action='SEND'",
+                  [assignment],
+                );
+              }
+            },
+          );
+        }
     await t.test(
       "revoking SEND preserves read grants but prevents new writes; session revision cannot be silently adopted",
       async () => {
@@ -330,6 +398,42 @@ test("local Chat DB grants supplement independent cookie/Auth/Contract facts usi
         await assert.rejects(
           runtime.query("SELECT * FROM chat_local_assignment_grant"),
         );
+      },
+    );
+    await t.test(
+      "shortened session expiry is checked after the final grant IO",
+      async () => {
+        const expiry = Date.now() + 60000;
+        const expiring = createLocalChatSessionPorts(env, authority, {
+          ...resolvers,
+          async current(s) {
+            return { ...s, expiresAt: expiry };
+          },
+        });
+        const fresh = await expiring.admitCookie("a".repeat(64), signal);
+        const query = authority.query.bind(authority),
+          clock = Date.now;
+        let reads = 0;
+        authority.query = async (...args) => {
+          const result = await query(...args);
+          if (
+            /^SELECT worker_id,publisher_id,contract_revision,revision FROM chat_local_assignment_grant/.test(
+              String(args[0]),
+            ) &&
+            ++reads === 2
+          )
+            Date.now = () => expiry + 1;
+          return result;
+        };
+        try {
+          await assert.rejects(
+            expiring.authorizeAction(fresh, assignment, "HISTORY", signal),
+            /Chat session expired/,
+          );
+        } finally {
+          Date.now = clock;
+          authority.query = query;
+        }
       },
     );
   } finally {
