@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { AppModule } from '../app.module';
 import 'reflect-metadata';
 import { localAuthProviders } from './app-local-host';
@@ -25,7 +26,12 @@ describe('AppModule local attachment and verification registration', () => {
     delete process.env.AUTH_PHASE3_HOST_MODULE;
     try {
       expect(() => localAuthProviders(cfg)).toThrow('Explicit absolute');
-      process.env.AUTH_PHASE3_HOST_MODULE = 'D:/operator/local-host.js';
+      process.env.AUTH_PHASE3_HOST_MODULE = 'operator/local-host.js';
+      expect(() => localAuthProviders(cfg)).toThrow('Explicit absolute');
+      process.env.AUTH_PHASE3_HOST_MODULE = resolve(
+        'operator',
+        'local-host.js',
+      );
       const providers = localAuthProviders(cfg);
       expect(providers).toHaveLength(3);
       const worker = {
