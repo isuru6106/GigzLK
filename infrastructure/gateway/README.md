@@ -258,3 +258,34 @@ Ordinary connections/polling and untrusted identity headers are not accepted.
 Chat's server admission still denies by default. See
 [restricted roles and socket readiness](../../docs/deployment/member4-socket-db-readiness-v1.md)
 for protocol limits, the3015/3012 split, operator-run SQL and isolated tests.
+
+## Opt-in local HTTPS Next development HMR
+
+Only `nginx.business-https-local.conf`, selected by the loopback-only
+`business-https-local` Compose profile, exposes exact `GET /_next/hmr` WebSocket
+Upgrade to the existing private BFF upstream. It accepts only the exact Origin
+`https://localhost:18444`, a websocket Upgrade and an Upgrade Connection token.
+Missing/foreign Origins, other methods and ordinary HTTP handshakes are denied.
+Cookies, Authorization and caller/role/service headers are stripped on HMR; only
+the fixed Host, forwarded HTTPS protocol, Origin and necessary WebSocket handshake
+headers are sent. Near-match paths and normal UI/API requests do not get Upgrade
+forwarding. The base HTTP and production gateway configurations are unchanged.
+Do not use this local development profile as production ingress.
+
+Next development hydration waited on HMR in the local browser smoke. This route
+supports that development transport; it supplies no accepting Auth/custody,
+service registration, permission, browser JWT or production activation.
+
+```text
+node --test infrastructure/gateway/business-https-local.test.cjs infrastructure/gateway/business-https-hmr.test.cjs
+node --test infrastructure/gateway/business-local.test.cjs
+```
+
+The HMR wire test requires Docker and OpenSSL on PATH. It generates throwaway
+certificates outside Git and starts process-owned Nginx plus an explicitly
+synthetic private upstream on a disposable network, exposing only an ephemeral
+loopback TLS port (never port3000). It checks nginx -t, real101 upgrades, rejected
+Origins/methods/transports, stripped authority/cookies, ordinary-route header
+clearing, and refusal of an untrusted certificate. Containers/network/certificates
+are removed in finally. It is transport evidence, not full accepting browser E2E.
+Observed HTTPS/HMR9/9 and existing HTTP/socket9/9 passed, zero failures/skips.

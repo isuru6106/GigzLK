@@ -43,7 +43,8 @@ BEGIN
    -- Native registration/verification, admission issuance, session validation,
    -- v1 reset/rate/queue and once-only worker issuance; no cleanup/provisioning.
    INSERT INTO local_role_plan SELECT x,'SELECT',NULL FROM unnest(ARRAY['Account','EmailVerificationToken','ServiceAssertionReplay','AuthAdmissionNamespace','AuthAdmissionCallerQuota','AuthAdmissionReservation','AuthLoginAttempt','AuthSession','AuthAdmissionCancellationFence','PasswordResetProof','PasswordResetRateControl','PasswordResetRateAttempt','PasswordResetRequestControl','PasswordResetRequest','AuthPhase3ResetIssue']) x;
-   INSERT INTO local_role_plan SELECT 'Account','INSERT',x FROM unnest(ARRAY['id','email','emailNormalized','passwordHash','createdAt','updatedAt']) x;
+   -- Prisma supplies schema defaults explicitly during native registration.
+   INSERT INTO local_role_plan SELECT 'Account','INSERT',x FROM unnest(ARRAY['id','email','emailNormalized','passwordHash','status','credentialVersion','marketplaceAuthGeneration','createdAt','updatedAt']) x;
    INSERT INTO local_role_plan SELECT 'Account','UPDATE',x FROM unnest(ARRAY['passwordHash','credentialVersion','marketplaceAuthGeneration','status','emailVerifiedAt','updatedAt']) x;
    INSERT INTO local_role_plan SELECT 'AuthAdmissionControl','UPDATE',x FROM unnest(ARRAY['activeHour','closedThroughHour','updatedAt']) x;
    INSERT INTO local_role_plan SELECT 'AuthAdmissionNamespace','INSERT',x FROM unnest(ARRAY['id','epoch','hour','openedAt']) x;
