@@ -7,7 +7,7 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve, relative, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
-export function signedControlFixture() {
+export function signedControlFixture(options = {}) {
   const require = createRequire(import.meta.url),
     compiled = { exports: {} };
   const source = readFileSync(
@@ -44,8 +44,10 @@ export function signedControlFixture() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
     }),
-    epoch = randomUUID(),
-    directory = mkdtempSync(join(tmpdir(), "gigzlk-bff-control-")),
+    epoch = options.epoch ?? randomUUID(),
+    directory = mkdtempSync(
+      join(options.root ?? tmpdir(), "gigzlk-bff-control-"),
+    ),
     path = join(directory, "control.json"),
     audience = "gigzlk-local-bff-control";
   const control = new compiled.exports.LocalRestoreControl({

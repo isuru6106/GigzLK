@@ -81,6 +81,7 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
   const custody = new LocalBffCustody(o.pool, o);
   const requireRoles = () => requireLocalBffRoles(o.pool, o.role, o.schema);
   await requireRoles();
+  await custody.assertReady();
   custody.assertCurrent();
   async function bounded<T>(work: () => Promise<T>): Promise<T> {
     custody.assertCurrent();
