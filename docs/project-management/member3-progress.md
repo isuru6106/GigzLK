@@ -4,6 +4,33 @@ Updated December 20, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
+## SEND authorization consolidation - review candidate
+
+Baseline `13b453b98f79b668ca035a22cbfae9924672dc11`; branch
+`perf/member3-chat-send-authorization`. [Boundary design and measurements](../deployment/member3-chat-send-authorization-v1.md).
+A full fresh local action check replaces duplicate nested traversals; legacy
+adapters retain their existing path. No mutable session/resource/grant result is
+cached across waits. Seven fresh SEND checks cover metadata lookup, row locking,
+pre-mutation, pre-commit, post-commit read, projection disclosure and final ACK.
+Only immutable admitted account/service identity is reused. Recipient fanout starts
+after ACK and independently revalidates every recipient.
+
+Reported baseline61/122/~2888/3976 (BFF/custody/SQL/control reads) versus measured
+TLS fixture7/14/337/448. Single ACK1002ms; concurrent ACKs2038/2338ms; revoked SEND
+denied in8ms with no message. Native Auth/Contract are fixture providers; real BFF
+custody/SQL/Redis and certificate-verified TLS are exercised. Sanitized baseline
+reports were not found in this process temporary locations; baseline figures are
+explicitly user-reported. No browser timeout, production default or live process
+was changed. All46 checklist states and33 checked foundations remain unchanged.
+
+Verification:25 core/config/PostgreSQL,16 Socket.IO/runtime,14 restricted-role
+entries,7 packaged-startup entries and9 TLS performance/security entries passed.
+The latter three suites include one parent each. One-connection concurrency,
+substituted identity, shortened session expiry after IO, pre-insert/pre-commit
+withdrawal, pre-ACK denial and recipient withdrawal all passed. Build/typecheck/lint
+and git diff --check passed. Browser and service timeouts were not raised.
+Post-ACK two-recipient work was separately recorded as12/24/552/768.
+
 ## Chat executable local attachment - review candidate
 
 Baseline `f893093` after merged #357; branch `feat/member3-chat-local-startup`.

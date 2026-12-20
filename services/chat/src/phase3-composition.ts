@@ -9,6 +9,8 @@ export type ChatSession = Readonly<ChatPrincipal & {sessionId:string;expiresAt:n
 export interface ChatSessionPorts {
   // Server-owned opaque cookie custody -> authoritative Auth session check.
   // No token decoding or caller-supplied account ID can implement this port.
+  // Full fresh checkpoint: identity, session, parties, exact action and grant.
+  authorizeAction?(session:ChatSession,assignmentId:string,action:"OPEN"|"HISTORY"|"SEND",signal:AbortSignal):Promise<ConversationContext>;
   requireRedactionPublication?(signal:AbortSignal):Promise<void>;
   admitCookie(selector:string,signal:AbortSignal):Promise<ChatSession>;
   current(session:ChatSession,signal:AbortSignal):Promise<ChatSession>;
@@ -31,6 +33,7 @@ export function phase3ChatComposition(env:NodeJS.ProcessEnv,ports?:ChatSessionPo
   if(url.origin!==origin || (url.protocol!=='https:' && !(url.protocol==='http:' && ['localhost','127.0.0.1'].includes(url.hostname))) ||
     !(env.CHAT_SOCKET_ORIGINS??'').split(',').includes(origin))throw Error('Chat browser origin unavailable');
   const admitCookie=ports.admitCookie.bind(ports),current=ports.current.bind(ports),conversation=ports.conversation.bind(ports);
+  const compoundAction=ports.authorizeAction?.bind(ports);
   let active=0;
   const check=()=>{if(!enabled())throw Error('Chat composition disabled')};
   async function bounded<T>(run:(signal:AbortSignal)=>Promise<T>):Promise<T>{
@@ -61,17 +64,86 @@ export function phase3ChatComposition(env:NodeJS.ProcessEnv,ports?:ChatSessionPo
     await verify(session);return session;
   }
   async function verify(session:ChatSession){check();same(session,session);same(session,await bounded(signal=>current(session,signal)));return session}
-  function authority(session:ChatSession,action:'OPEN'|'HISTORY'|'SEND'):ChatAuthority{
-    return Object.freeze({verify:()=>verify(session),async requireAction(supplied:ChatPrincipal,assignmentId:string,requested:'OPEN'|'HISTORY'|'SEND'){
-      await authority(session,requested).requireConversation(supplied,assignmentId);
-    },async requireConversation(supplied:ChatPrincipal,assignmentId:string){
-      await verify(session);if(supplied.accountId!==session.accountId || supplied.serviceId!==session.serviceId || !ref(assignmentId))throw Error('Chat binding invalid');
-      const value=await bounded(signal=>conversation(session,assignmentId,action,signal));
-      const result=Object.freeze({assignmentId:value?.assignmentId,workerId:value?.workerId,publisherId:value?.publisherId});
-      if(result.assignmentId!==assignmentId||!ref(result.workerId)||!ref(result.publisherId)||result.workerId===result.publisherId||
-        ![result.workerId,result.publisherId].includes(session.accountId))throw Error('Chat membership unavailable');
-      await verify(session);return result;
-    }});
+  function authority(
+    session: ChatSession,
+    action: "OPEN" | "HISTORY" | "SEND",
+  ): ChatAuthority {
+    return Object.freeze({
+      ...(compoundAction
+        ? {
+            admittedPrincipal: Object.freeze({
+              accountId: session.accountId,
+              serviceId: session.serviceId,
+            }),
+            async authorizeAction(
+              supplied: ChatPrincipal,
+              id: string,
+              requested: "OPEN" | "HISTORY" | "SEND",
+            ) {
+              check();
+              same(session, session);
+              if (
+                supplied.accountId !== session.accountId ||
+                supplied.serviceId !== session.serviceId ||
+                !ref(id)
+              )
+                throw Error("Chat binding invalid");
+              const value = await bounded((signal) =>
+                compoundAction(session, id, requested, signal),
+              );
+              check();
+              same(session, session);
+              if (
+                value.assignmentId !== id ||
+                !ref(value.workerId) ||
+                !ref(value.publisherId) ||
+                value.workerId === value.publisherId ||
+                ![value.workerId, value.publisherId].includes(session.accountId)
+              )
+                throw Error("Chat membership unavailable");
+              return Object.freeze({ ...value });
+            },
+          }
+        : {}),
+      verify: () => verify(session),
+      async requireAction(
+        supplied: ChatPrincipal,
+        assignmentId: string,
+        requested: "OPEN" | "HISTORY" | "SEND",
+      ) {
+        await authority(session, requested).requireConversation(
+          supplied,
+          assignmentId,
+        );
+      },
+      async requireConversation(supplied: ChatPrincipal, assignmentId: string) {
+        await verify(session);
+        if (
+          supplied.accountId !== session.accountId ||
+          supplied.serviceId !== session.serviceId ||
+          !ref(assignmentId)
+        )
+          throw Error("Chat binding invalid");
+        const value = await bounded((signal) =>
+          conversation(session, assignmentId, action, signal),
+        );
+        const result = Object.freeze({
+          assignmentId: value?.assignmentId,
+          workerId: value?.workerId,
+          publisherId: value?.publisherId,
+        });
+        if (
+          result.assignmentId !== assignmentId ||
+          !ref(result.workerId) ||
+          !ref(result.publisherId) ||
+          result.workerId === result.publisherId ||
+          ![result.workerId, result.publisherId].includes(session.accountId)
+        )
+          throw Error("Chat membership unavailable");
+        await verify(session);
+        return result;
+      },
+    });
   }
   const socketAuthority:SocketAuthority={async admit(socket:Socket){
     if(Object.keys(socket.handshake.auth??{}).length || Object.keys(socket.handshake.query).some(k=>!['EIO','transport','t'].includes(k)) ||

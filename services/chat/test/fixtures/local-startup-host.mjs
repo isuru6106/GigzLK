@@ -5,7 +5,7 @@ import { createLocalAcceptingBffHost } from "../../../../apps/marketplace/server
 import { createPhase3Bff } from "../../../../apps/marketplace/server/auth/phase3-composition.ts";
 import { createPhase3ProofIssuer } from "../../../../apps/marketplace/server/auth/phase3-proof.ts";
 import { signedControlFixture } from "../../../../apps/marketplace/server/auth/local-control-fixture.mjs";
-export async function createFixtureHost(env) {
+export async function createFixtureHost(env, hooks = {}) {
   if (!/^[a-f0-9]{16}$/.test(env.CHAT_STARTUP_FIXTURE_NONCE ?? ""))
     throw Error("Owned fixture only");
   const u = new URL(env.CHAT_STARTUP_BFF_OWNER_URL);
@@ -23,7 +23,7 @@ export async function createFixtureHost(env) {
     query_timeout: 1500,
     options: "-c search_path=pg_catalog,bff_phase3",
   });
-  const control = signedControlFixture(),
+  const control = hooks.control ?? signedControlFixture(),
     key = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const fixture = (
     await owner.query("SELECT * FROM startup_fixture WHERE nonce=$1", [
@@ -46,7 +46,7 @@ export async function createFixtureHost(env) {
     if (closed) return;
     closed = true;
     clearInterval(timer);
-    control.dispose();
+    if (!hooks.control) control.dispose();
     await Promise.all([owner.end(), pool.end()]);
   };
   try {
@@ -185,7 +185,14 @@ export async function createFixtureHost(env) {
         );
     });
     return {
-      chat: host.chat,
+      chat: {
+        resolveCookie: host.chat.resolveCookie.bind(host.chat),
+        async current(...args) {
+          await hooks.onCurrent?.();
+          return host.chat.current(...args);
+        },
+      },
+      fixtureCookie: sessionCookie,
       async assignment(id, signal) {
         signal.throwIfAborted();
         assert.equal(id, fixture.assignment_id);

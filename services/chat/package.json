@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
+    "test:send-tls": "npm run build && node --conditions=react-server --test --test-timeout=120000 test/send-tls.cjs",
     "test:local-startup": "npm run build && node --conditions=react-server --test --test-timeout=120000 test/local-startup.cjs",
     "test:local-bindings": "node --test --test-timeout=30000 test/local-bindings.cjs",
     "build": "tsc -p tsconfig.json",

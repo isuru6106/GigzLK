@@ -34,11 +34,13 @@ export class DeniedSocketAuthority implements SocketAuthority {
   }
 }
 type Reply = (value: unknown) => void;
-type Service = Pick<ChatService, "history" | "send">;
+type Service = Pick<ChatService, "history" | "send"> &
+  Partial<Pick<ChatService, "authorizeDisclosure">>;
 interface Binding {
   authority: ChatAuthority;
   principal: Readonly<ChatPrincipal>;
   service: Service;
+  compound: boolean;
 }
 
 export class ChatSocketGateway {
@@ -82,7 +84,8 @@ export class ChatSocketGateway {
         // verifier: a gateway-only post-check can be too late after a commit.
         const verify = bound.verify.bind(bound);
         const requireConversation = bound.requireConversation.bind(bound);
-        const requireAction=bound.requireAction?.bind(bound);
+        const requireAction = bound.requireAction?.bind(bound);
+        const authorizeAction = bound.authorizeAction?.bind(bound);
         const same = (value: ChatPrincipal) => {
           if (
             !value ||
@@ -92,9 +95,41 @@ export class ChatSocketGateway {
             throw Error("Principal changed");
         };
         const pinned: ChatAuthority = Object.freeze({
-          ...(requireAction ? {async requireAction(supplied:ChatPrincipal,assignmentId:string,action:'OPEN'|'HISTORY'|'SEND'){
-            same(supplied);same(await verify());await requireAction!(principal,assignmentId,action);same(await verify());
-          }} : {}),
+          ...(authorizeAction
+            ? {
+                admittedPrincipal: principal,
+                async authorizeAction(
+                  supplied: ChatPrincipal,
+                  id: string,
+                  action: "OPEN" | "HISTORY" | "SEND",
+                ) {
+                  same(supplied);
+                  if (!healthy()) throw Error("Unavailable");
+                  const context = await authorizeAction(principal, id, action);
+                  same(supplied);
+                  if (!healthy()) throw Error("Unavailable");
+                  return Object.freeze({
+                    assignmentId: context.assignmentId,
+                    workerId: context.workerId,
+                    publisherId: context.publisherId,
+                  });
+                },
+              }
+            : {}),
+          ...(requireAction
+            ? {
+                async requireAction(
+                  supplied: ChatPrincipal,
+                  assignmentId: string,
+                  action: "OPEN" | "HISTORY" | "SEND",
+                ) {
+                  same(supplied);
+                  same(await verify());
+                  await requireAction!(principal, assignmentId, action);
+                  same(await verify());
+                },
+              }
+            : {}),
           async verify() {
             same(await verify());
             return principal;
@@ -115,16 +150,26 @@ export class ChatSocketGateway {
           },
         });
         const execution = service(pinned);
+        const compound =
+          !!authorizeAction &&
+          typeof execution.authorizeDisclosure === "function";
         this.bindings.set(socket.id, {
           authority: pinned,
+          compound,
           principal,
           service: Object.freeze({
+            ...(compound
+              ? {
+                  authorizeDisclosure:
+                    execution.authorizeDisclosure!.bind(execution),
+                }
+              : {}),
             async history(...args: Parameters<Service["history"]>) {
               await pinned.verify();
               return execution.history(...args);
             },
             async send(...args: Parameters<Service["send"]>) {
-              await pinned.verify();
+              if (!compound) await pinned.verify();
               return execution.send(...args);
             },
           }),
@@ -138,6 +183,8 @@ export class ChatSocketGateway {
       const invoke = (
         run: (binding: Binding) => Promise<unknown>,
         ack: unknown,
+        compoundSend = false,
+        afterAck?: () => void,
       ) => {
         if (typeof ack !== "function") return;
         const reply = ack as Reply;
@@ -149,10 +196,23 @@ export class ChatSocketGateway {
         void (async () => {
           const binding = this.bindings.get(socket.id);
           if (!binding) throw Error("Unavailable");
-          await this.current(binding);
+          const combined = compoundSend && binding.compound;
+          if (!combined) await this.current(binding);
+          else if (!this.healthy()) throw Error("Unavailable");
           const result = await run(binding);
-          await this.current(binding);
+          if (!combined) await this.current(binding);
+          else if (!this.healthy() || this.bindings.get(socket.id) !== binding)
+            throw Error("Unavailable");
           reply({ ok: true, data: result });
+          // Fanout has independent current recipient checks, after the sender ACK.
+          if (afterAck)
+            setImmediate(() => {
+              try {
+                afterAck();
+              } catch {
+                socket.disconnect(true);
+              }
+            });
         })()
           .catch(() => {
             reply({ ok: false, code: "SOCKET_OPERATION_UNAVAILABLE" });
@@ -173,29 +233,38 @@ export class ChatSocketGateway {
           return { conversationId };
         }, ack),
       );
-      socket.on(SocketEvents.message, (input: unknown, ack: unknown) =>
-        invoke(async (binding) => {
-          const { conversationId, requestId, text } = SendSchema.parse(input);
-          if (!socket.rooms.has("conversation:" + conversationId))
-            throw Error("Join required");
-          // Existing PostgreSQL service preserves sender/request idempotency and
-          // revalidates before commit and disclosure. Never broadcast message bodies
-          // to stale rooms; authenticated history is the recovery source.
-          const message = await binding.service.send(
-            conversationId,
-            requestId,
-            text,
-          );
-          // Only committed references cross Redis. Each node re-fetches and
-          // reauthorizes separately for each local recipient, never room-broadcasts.
-          void this.deliverConversation(conversationId, message.sequence);
-          this.io.serverSideEmit("internal:chat:available", {
-            conversationId,
-            sequence: message.sequence,
-          });
-          return message;
-        }, ack),
-      );
+      socket.on(SocketEvents.message, (input: unknown, ack: unknown) => {
+        let committed: { conversationId: string; sequence: string } | undefined;
+        invoke(
+          async (binding) => {
+            const { conversationId, requestId, text } = SendSchema.parse(input);
+            if (!socket.rooms.has("conversation:" + conversationId))
+              throw Error("Join required");
+            const message = await binding.service.send(
+              conversationId,
+              requestId,
+              text,
+            );
+            if (binding.compound)
+              await binding.service.authorizeDisclosure!(
+                conversationId,
+                "SEND",
+              );
+            committed = { conversationId, sequence: message.sequence };
+            return message;
+          },
+          ack,
+          true,
+          () => {
+            if (!committed || !this.healthy()) return;
+            void this.deliverConversation(
+              committed.conversationId,
+              committed.sequence,
+            );
+            this.io.serverSideEmit("internal:chat:available", committed);
+          },
+        );
+      });
     });
     this.io.on("internal:chat:available", (input: unknown) => {
       if (!input || typeof input !== "object") return;

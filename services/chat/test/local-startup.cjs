@@ -188,20 +188,24 @@ test("packaged local Chat startup attaches real #355 custody/session resolvers w
             assert.equal(
               (
                 await c.socket
-                  .timeout(15000)
+                  .timeout(5000)
                   .emitWithAck("chat:join", { conversationId: conversation })
               ).ok,
               true,
             );
             const started = performance.now();
             const sent = await c.socket
-              .timeout(15000)
+              .timeout(5000)
               .emitWithAck("chat:message", {
                 conversationId: conversation,
                 requestId: randomUUID(),
                 text: "Synthetic startup message",
               });
             assert.equal(sent.ok, true);
+            assert.ok(
+              performance.now() - started < 4000,
+              "SEND must fit comfortably below the browser 5s budget",
+            );
             t.diagnostic(
               "Real BFF resolver send round trip: " +
                 Math.round(performance.now() - started) +
@@ -250,7 +254,7 @@ test("packaged local Chat startup attaches real #355 custody/session resolvers w
               assert.equal(
                 (
                   await c.socket
-                    .timeout(15000)
+                    .timeout(5000)
                     .emitWithAck("chat:join", { conversationId: conversation })
                 ).ok,
                 true,
@@ -262,7 +266,7 @@ test("packaged local Chat startup attaches real #355 custody/session resolvers w
                 [assignment],
               );
               const reply = await c.socket
-                .timeout(15000)
+                .timeout(5000)
                 .emitWithAck("chat:message", {
                   conversationId: conversation,
                   requestId: randomUUID(),

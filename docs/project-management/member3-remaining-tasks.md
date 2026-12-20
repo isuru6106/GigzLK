@@ -32,7 +32,13 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current executable-startup candidate: `feat/member3-chat-local-startup`, baseline
+Current SEND optimization candidate: `perf/member3-chat-send-authorization`,
+baseline `13b453b` after #360. [Fresh authorization and TLS latency evidence](../deployment/member3-chat-send-authorization-v1.md)
+records consolidation without mutable decision caching,7 fresh checkpoints and
+sub-five-second measured ACKs. Joint live-provider/performance acceptance stays
+unchecked; no checklist ID or total changes.
+
+Previous executable-startup candidate: `feat/member3-chat-local-startup`, baseline
 `f893093` after #357. [Chat executable attachment](../deployment/member3-chat-local-startup-v1.md)
 loads explicitly supplied #355 BFF/assignment ports under #352/#356 restricted
 LOGINs. Missing/invalid bindings remain denied. Joint native Auth/Contract/TLS and
