@@ -146,14 +146,19 @@ export class LocalRestoreControl {
       rows[0].origin !== 'https://localhost:18444'
     )
       throw admissionUnavailable();
+    // Verify the snapshot before sampling DB time: renewal may follow the
+    // initial check, so its issuedAt must not be compared to an older clock.
+    const r = this.read();
     const now = (
       await tx.$queryRaw<
         { now: Date }[]
       >`SELECT clock_timestamp()::timestamptz(3) AS now`
     )[0]?.now?.getTime();
-    const r = this.read();
     if (!Number.isSafeInteger(now) || r.issuedAt > now || r.expiresAt <= now)
       throw admissionUnavailable();
+    // Preserve current revocation/restore checks across the awaited clock query.
+    // A later renewal is not compared to this earlier snapshot clock.
+    this.assertRestoreCurrent(this.epoch);
   }
   grant(
     action: LocalWorkerAction,
