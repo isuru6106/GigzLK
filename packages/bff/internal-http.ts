@@ -4,6 +4,9 @@ import { requestSpec, project, strictJson, WireError, type Inputs, type Outputs,
 export type Budget = Readonly<{ signal: AbortSignal; remainingMs(): number; assertCurrent(): void }>;
 export type UpstreamConfiguration = Readonly<{ origin: string; timeoutMs: number; maxInFlight: number; failureThreshold: number; cooldownMs: number; ca?: string; allowDisposableLoopback?: boolean; disposableSocketPath?: string }>;
 export type ServiceCredentials = Readonly<{ authorization: string; serviceAssertion?: string }>;
+// Only constructed for the allowlisted Marketplace jobs.list response below.
+// Backend messages and arbitrary error codes never cross the browser boundary.
+export class JobFilterUnavailableError extends WireError {}
 export function createInternalClients(configurations: Partial<Record<Service, UpstreamConfiguration>>) {
   const states = new Map<Service, { config: UpstreamConfiguration; failures: number; until: number; inFlight: number }>();
   for (const [name, input] of Object.entries(configurations)) {
@@ -38,6 +41,19 @@ export function createInternalClients(configurations: Partial<Record<Service, Up
           req.on('error', (error: NodeJS.ErrnoException) => end(Object.assign(new WireError(), { causeCode: /^[A-Z0-9_]{1,64}$/.test(error.code ?? '') ? error.code : 'NETWORK' })));
           req.on('response', res => {
             const status = res.statusCode ?? 503;
+            if (status === 503 && operation === 'jobs.list') {
+              if (!/^application\/json(?:\s*;|$)/i.test(String(res.headers['content-type'] ?? ''))) { res.destroy(); end(new WireError()); return; }
+              const chunks: Buffer[] = []; let size = 0;
+              res.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 4096) { res.destroy(); end(new WireError()); } else chunks.push(chunk); });
+              res.on('error', () => end(new WireError())); res.on('aborted', () => end(new WireError()));
+              res.on('end', () => { try {
+                budget.assertCurrent();
+                const value = strictJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+                end(value && typeof value === 'object' && !Array.isArray(value) && (value as { code?: unknown }).code === 'JOB_FILTER_NOT_AVAILABLE'
+                  ? new JobFilterUnavailableError() : new WireError());
+              } catch { end(new WireError()); } });
+              return;
+            }
             if (status === 401 || status === 403) {
               // Service admission failure must never invalidate the user's session.
               // Parse only a bounded stable code; never forward backend text/data.

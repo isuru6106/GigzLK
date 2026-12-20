@@ -746,8 +746,7 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
             assert.equal(denied.status, 503);
             assert.equal(upstreamCode, "JOB_FILTER_NOT_AVAILABLE");
             assert.deepEqual(await denied.json(), {
-              code: "AUTH_UNAVAILABLE",
-              recovery: "PENDING",
+              code: "JOB_FILTER_NOT_AVAILABLE",
             });
           }
           assert.equal(

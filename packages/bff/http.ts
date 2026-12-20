@@ -1,5 +1,6 @@
 import { requestSpec, strictJson, WireError, type Inputs, type Operation } from './service-contracts.ts';
 import type { Budget, InternalClients, ServiceCredentials } from './internal-http.ts';
+import { JobFilterUnavailableError } from './internal-http.ts';
 import { domainRoute } from './owner-contracts.ts';
 import { actionRoute } from './owner-actions.ts';
 import { parseJobQuery } from './job-filters.ts';
@@ -101,7 +102,16 @@ export function createServiceBff(deps?: BffDependencies) {
         const entered = await authority.beginMutation(context, selected.operation, input, budget);
         intent = Object.freeze({ assertCurrent: entered.assertCurrent.bind(entered), confirmed: entered.confirmed.bind(entered), uncertain: entered.uncertain.bind(entered) }); local(intent.assertCurrent);
       }
-      const result = await deps.clients.call(selected.operation, input, budget, credentials);
+      let result;
+      try { result = await deps.clients.call(selected.operation, input, budget, credentials); }
+      catch (error) {
+        if (error instanceof JobFilterUnavailableError && request.method === 'GET' && selected.operation === 'jobs.list') {
+          // An upstream domain denial does not waive fresh session/disclosure checks.
+          await readonly(authority.requireDisclosure(context, selected.operation, budget)); check();
+          return json(503, { code: 'JOB_FILTER_NOT_AVAILABLE' });
+        }
+        throw error;
+      }
       if (intent) { await intent.confirmed(); confirmed = true; }
       await readonly(authority.requireDisclosure(context, selected.operation, budget)); check();
       return json(200, result);
