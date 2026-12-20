@@ -4,7 +4,20 @@ import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID, generateKeyPairSync } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { localBffPrivileges, requireLocalBffRoles } from "./local-roles.ts";
-import { createLocalAcceptingBffHost } from "./local-host.ts";
+import {
+  createLocalAcceptingBffHost,
+  installLocalAcceptingBffHost,
+} from "./local-host.ts";
+import { createLocalBffStartup } from "./local-startup.ts";
+import { resolve } from "node:path";
+import { createServer } from "node:http";
+import {
+  createServiceBff,
+  type BffDependencies,
+} from "../../../../packages/bff/http.ts";
+import { createInternalClients } from "../../../../packages/bff/internal-http.ts";
+import { WireError } from "../../../../packages/bff/service-contracts.ts";
+import { verifyNextStartup } from "./local-startup-smoke.ts";
 import { createPhase3Bff } from "./phase3-composition.ts";
 import { createPhase3ProofIssuer } from "./phase3-proof.ts";
 import { opaqueSelector } from "./local-custody.ts";
@@ -31,7 +44,7 @@ Object.assign(env, {
 const origin = "https://localhost:18444",
   owner = new Pool({ connectionString: url, max: 2 }),
   control = signedControlFixture();
-const role = "bff_runtime_" + nonce,
+const role = "local_e2e_bff_runtime",
   password = randomBytes(24).toString("hex"),
   runtimeUrl = new URL(url);
 runtimeUrl.username = role;
@@ -82,6 +95,7 @@ let sessionCalls = 0,
   receiverAllowed = true,
   revokeAfterSession = false;
 const sessions = new Map<string, { id: string; account: string; end: Date }>();
+let businessDependencies: BffDependencies | undefined;
 let loginWait: Promise<void> | undefined,
   loginEntered: (() => void) | undefined;
 // Receiver/admission doubles are explicit: real PG, real encryption/control/proof,
@@ -119,6 +133,10 @@ const options: LocalHostOptions = {
   },
   async ingress() {
     return { fixture: "trusted-ingress" };
+  },
+  async business() {
+    if (!businessDependencies) throw Error("Business unavailable");
+    return businessDependencies;
   },
   admission: {
     async namespace() {
@@ -374,6 +392,120 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
     } finally {
       await owner.query("DROP FUNCTION bff_phase3.unlisted_definer()");
     }
+    const startupEnv = {
+      ...process.env,
+      BFF_PHASE3_HOST_MODULE: resolve("operator-fixture.cjs"),
+    };
+    const startup = (candidate: LocalHostOptions = options) =>
+      createLocalBffStartup(
+        {
+          async load() {
+            return { createLocalBffOptions: () => candidate };
+          },
+          install: installLocalAcceptingBffHost,
+        },
+        () => startupEnv,
+      );
+    await t.test(
+      "normal startup rejects revoked protected control before publishing bindings",
+      async () => {
+        control.publish({ enabled: false });
+        try {
+          await assert.rejects(startup()(), /startup unavailable/);
+          await assertNoCustody();
+        } finally {
+          control.publish();
+        }
+      },
+    );
+    await t.test(
+      "normal startup rejects disabled or wrong-epoch BFF/preauth control rows",
+      async () => {
+        for (const table of ["bff_local_control", "bff_preauth_control"]) {
+          for (const change of [
+            "enabled=false",
+            `restore_epoch='${randomUUID()}'::uuid`,
+          ]) {
+            await owner.query(`UPDATE ${table} SET ${change} WHERE id=1`);
+            try {
+              await assert.rejects(startup()(), /startup unavailable/);
+              await assertNoCustody();
+            } finally {
+              await owner.query(
+                `UPDATE ${table} SET enabled=true,restore_epoch=$1 WHERE id=1`,
+                [control.epoch],
+              );
+            }
+          }
+        }
+      },
+    );
+    await t.test(
+      "normal startup rejects missing control rows without recreating them",
+      async () => {
+        for (const table of ["bff_local_control", "bff_preauth_control"]) {
+          const original = (
+            await owner.query(`SELECT * FROM ${table} WHERE id=1`)
+          ).rows[0];
+          await owner.query(`DELETE FROM ${table} WHERE id=1`);
+          try {
+            await assert.rejects(startup()(), /startup unavailable/);
+            assert.equal(
+              (await owner.query(`SELECT * FROM ${table} WHERE id=1`)).rowCount,
+              0,
+            );
+            await assertNoCustody();
+          } finally {
+            await owner.query(
+              `INSERT INTO ${table} SELECT * FROM json_populate_record(NULL::${table},$1::json)`,
+              [JSON.stringify(original)],
+            );
+          }
+        }
+      },
+    );
+    await t.test(
+      "normal startup rejects owner-authenticated pool despite configured restricted role",
+      async () => {
+        const unsafe = new Pool({
+          connectionString: url,
+          max: 2,
+          connectionTimeoutMillis: 1000,
+          query_timeout: 1500,
+          options: "-c search_path=pg_catalog,bff_phase3",
+        });
+        try {
+          await assert.rejects(
+            startup({ ...options, pool: unsafe })(),
+            /startup unavailable/,
+          );
+          await assertNoCustody();
+        } finally {
+          await unsafe.end();
+        }
+      },
+    );
+    await t.test(
+      "normal startup installs exact restricted bindings and shares them across route bundles",
+      async () => {
+        const start = startup();
+        host = (await start())!;
+        assert.equal(await start(), host);
+        assert.equal(host.bindings.preauthPool, pool);
+        const second = (await import(
+          new URL("./phase3-composition.ts?route-bundle", import.meta.url).href
+        )) as typeof import("./phase3-composition.ts");
+        const graph = second.phase3Bff(),
+          first = await graph.context(req("/api/v1/client-context"));
+        assert.equal(first.status, 200);
+        const cookie = first.headers.get("set-cookie")!.split(";")[0];
+        assert.equal(
+          (await graph.context(req("/api/v1/client-context", "GET", cookie)))
+            .status,
+          200,
+        );
+      },
+    );
     host = await createLocalAcceptingBffHost(options);
     graph = createPhase3Bff({ enabled: true, origin }, host.bindings);
     await t.test(
@@ -509,6 +641,125 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
           );
         assert.equal(session.serviceId, options.chatServiceId);
         assert.deepEqual(await host.chat.current(session, signal), session);
+      },
+    );
+    await t.test(
+      "startup business binding serves protected unfiltered search and preserves metadata denial",
+      async () => {
+        let upstreamCode: string | undefined,
+          calls = 0;
+        const upstream = createServer((request, response) => {
+          calls++;
+          const query = new URL(request.url!, "http://fixture").searchParams;
+          const metadata = ["category", "location", "shiftType"].some((key) =>
+            query.has(key),
+          );
+          response.setHeader("Content-Type", "application/json");
+          response.statusCode = metadata ? 503 : 200;
+          upstreamCode = metadata ? "JOB_FILTER_NOT_AVAILABLE" : undefined;
+          response.end(
+            JSON.stringify(
+              metadata
+                ? { code: upstreamCode }
+                : { items: [], nextCursor: null },
+            ),
+          );
+        });
+        await new Promise<void>((resolve) =>
+          upstream.listen(0, "127.0.0.1", resolve),
+        );
+        const clients = createInternalClients({
+          marketplace: {
+            origin:
+              "http://127.0.0.1:" +
+              (upstream.address() as { port: number }).port,
+            allowDisposableLoopback: true,
+            timeoutMs: 1000,
+            maxInFlight: 2,
+            failureThreshold: 5,
+            cooldownMs: 1000,
+          },
+        });
+        const signal = new AbortController().signal,
+          selector = signedIn.cookies.split("=")[1].split(";")[0];
+        const session = await host.chat.resolveCookie(selector, signal);
+        businessDependencies = {
+          origin,
+          audience: "MARKETPLACE",
+          timeoutMs: 2000,
+          clients,
+          assertReady: host.custody.assertCurrent,
+          authority: {
+            async resolve(request, audience) {
+              if (
+                audience !== "MARKETPLACE" ||
+                request.headers.get("cookie") !== signedIn.cookies
+              )
+                throw new WireError(401);
+              const current = await host.chat.resolveCookie(selector, signal);
+              return { contextId: current.bindingId!, audience };
+            },
+            async requireCsrf() {
+              throw Error("No writes");
+            },
+            async csrfToken() {
+              throw Error("No context bypass");
+            },
+            async credentials(context, operation) {
+              if (
+                context.contextId !== session.bindingId ||
+                operation !== "jobs.list"
+              )
+                throw new WireError(403);
+              return { authorization: "Bearer fixture-only" };
+            },
+            async requireDisclosure(context) {
+              if (context.contextId !== session.bindingId)
+                throw new WireError(403);
+              await host.chat.current(session, signal);
+            },
+            async beginMutation() {
+              throw Error("No writes");
+            },
+          },
+        };
+        try {
+          const bff = createServiceBff(await graph.business());
+          const response = await bff(
+            req("/api/v1/jobs?sort=id_asc", "GET", signedIn.cookies),
+            ["jobs"],
+          );
+          assert.equal(response.status, 200);
+          assert.deepEqual(await response.json(), {
+            items: [],
+            nextCursor: null,
+          });
+          for (const query of [
+            "category=EVENTS",
+            "location=LK-11",
+            "shiftType=NIGHT",
+          ]) {
+            const denied = await bff(
+              req("/api/v1/jobs?sort=id_asc&" + query, "GET", signedIn.cookies),
+              ["jobs"],
+            );
+            assert.equal(denied.status, 503);
+            assert.equal(upstreamCode, "JOB_FILTER_NOT_AVAILABLE");
+            assert.deepEqual(await denied.json(), {
+              code: "AUTH_UNAVAILABLE",
+              recovery: "PENDING",
+            });
+          }
+          assert.equal(
+            (await bff(req("/api/v1/jobs?sort=id_asc"), ["jobs"])).status,
+            401,
+          );
+          assert.equal(calls, 4);
+        } finally {
+          businessDependencies = undefined;
+          upstream.closeAllConnections();
+          await new Promise<void>((resolve) => upstream.close(() => resolve()));
+        }
       },
     );
     await t.test(
@@ -872,6 +1123,12 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
           loginEntered = undefined;
           control.publish();
         }
+      },
+    );
+    await t.test(
+      "real Next development entry point denies by default and awaits opt-in PostgreSQL bootstrap",
+      async () => {
+        await verifyNextStartup(runtimeUrl.href, control.epoch, nonce);
       },
     );
   } finally {

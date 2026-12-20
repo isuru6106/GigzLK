@@ -70,7 +70,7 @@ try {
       "--test",
       "server/auth/local-host.integration.ts",
     ],
-    { cwd: app, env, stdio: "inherit", windowsHide: true, timeout: 120000 },
+    { cwd: app, env, stdio: "inherit", windowsHide: true, timeout: 240000 },
   );
   process.exitCode = await new Promise((done, reject) => {
     child.once("error", reject);

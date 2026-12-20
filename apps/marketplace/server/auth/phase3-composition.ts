@@ -7,6 +7,7 @@ import type {Binding,Dependencies} from './ports.ts';
 import type {BffDependencies} from '../../../../packages/bff/http.ts';
 import {readBffPhase3Config,type BffPhase3Config} from './phase3-config.ts';
 import type {Phase3ProofIssuer} from './phase3-proof.ts';
+import {localBootstrapRequest} from './local-bootstrap-request.ts';
 // Explicit host entry point; importing it never installs bindings or provisions
 // keys, roles, grants or restore authority. Flags alone still cannot activate.
 export {installLocalAcceptingBffHost} from './local-host.ts';
@@ -63,7 +64,7 @@ export function createPhase3Bff(config:BffPhase3Config,bindings?:Phase3BffBindin
         const matches=(request.headers.get('cookie')??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith('gigzlk-preauth='));
         if(matches.length!==1||!isOpaqueContextId(matches[0].slice('gigzlk-preauth='.length)))return json(503,'AUTH_UNAVAILABLE');
       }
-      const response=await bootstrap(request);local(b.assertCurrent.bind(b));return response;
+      const response=await bootstrap(localBootstrapRequest(request));local(b.assertCurrent.bind(b));return response;
     }catch{return json(503,'AUTH_UNAVAILABLE');}},
     async account(request:Request,action:Parameters<ReturnType<typeof createBrowserAccountHandler>>[1]){try{
       const b=await gate();if(!b.accounts)return json(503,'AUTH_UNAVAILABLE');
@@ -112,7 +113,9 @@ export function createPhase3Bff(config:BffPhase3Config,bindings?:Phase3BffBindin
 }
 // Explicit server-host installation only. Flags cannot manufacture DB/receiver/
 // key/role/restore bindings. Missing host stays denied, including on opted-in dev.
-let host:Phase3BffBindings|undefined;
-let cached:ReturnType<typeof createPhase3Bff>|undefined;
-export function installPhase3BffBindings(bindings:Phase3BffBindings){if(host||!readBffPhase3Config().enabled)throw Error('Phase3 installation denied');host=Object.freeze({...bindings});cached=undefined;}
-export function phase3Bff(){const config=readBffPhase3Config();if(!config.enabled)return createPhase3Bff(config);return cached??=createPhase3Bff(config,host);}
+const hostKey=Symbol.for('gigzlk.bff.phase3-host.v1');
+type HostState={host?:Phase3BffBindings;cached?:ReturnType<typeof createPhase3Bff>};
+const hostRuntime=globalThis as typeof globalThis&{[hostKey]?:HostState};
+const hostState=()=>hostRuntime[hostKey]??=Object.seal({host:undefined,cached:undefined});
+export function installPhase3BffBindings(bindings:Phase3BffBindings){const state=hostState();if(state.host||!readBffPhase3Config().enabled)throw Error('Phase3 installation denied');state.host=Object.freeze({...bindings});state.cached=undefined;}
+export function phase3Bff(){const config=readBffPhase3Config();if(!config.enabled)return createPhase3Bff(config);const state=hostState();return state.cached??=createPhase3Bff(config,state.host);}

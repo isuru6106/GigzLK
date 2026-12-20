@@ -134,6 +134,9 @@ export class LocalBffCustody {
     )
       throw Error("Protected control unavailable");
   };
+  async assertReady() {
+    await this.tx("startup", async () => undefined);
+  }
   private permit(now: number) {
     this.assertCurrent();
     const p = this.o.restore.read();
