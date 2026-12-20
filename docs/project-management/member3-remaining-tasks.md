@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 19, 2026. Exact backend ownership:
+Updated December 20, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -32,7 +32,13 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current review candidate: `feat/member3-local-accepting-bindings`, baseline
+Current executable-startup candidate: `feat/member3-chat-local-startup`, baseline
+`f893093` after #357. [Chat executable attachment](../deployment/member3-chat-local-startup-v1.md)
+loads explicitly supplied #355 BFF/assignment ports under #352/#356 restricted
+LOGINs. Missing/invalid bindings remain denied. Joint native Auth/Contract/TLS and
+performance acceptance remain pending; totals and checkbox states are unchanged.
+
+Previous review candidate: `feat/member3-local-accepting-bindings`, baseline
 `0bfaa45` (merged #352), extending #349. [Explicit local bindings](../deployment/member3-local-accepting-bindings-v1.md)
 align Notification API/worker column ownership and add separately provisioned
 DB-backed producer/replay/action grants. Chat requires independent Member 1/2

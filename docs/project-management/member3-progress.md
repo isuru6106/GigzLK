@@ -1,8 +1,35 @@
 # Member 3 progress and evidence record
 
-Updated December 19, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
+Updated December 20, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
+
+## Chat executable local attachment - review candidate
+
+Baseline `f893093` after merged #357; branch `feat/member3-chat-local-startup`.
+[Startup contract and verification boundary](../deployment/member3-chat-local-startup-v1.md).
+The normal executable now attaches an explicitly configured local host module,
+checks the restricted runtime LOGIN, and uses its gateway and GET-history authority
+with the existing Redis adapter. Missing/invalid bindings retain denying authority.
+The BFF custody handle is preserved separately from the local admission handle,
+so #355 session revalidation receives its original confirmed context. Production
+defaults, redaction relay and JOB_FILTER_NOT_AVAILABLE remain unchanged.
+
+The packaged-process fixture executes actual #355 encrypted custody, cookie-pair
+confirmation and current-session resolution with #352/#356 restricted LOGINs.
+Native Auth/admission and Contract providers are explicit fixture doubles; no joint
+live receiver/TLS/provider acceptance is claimed. Real-BFF sends measured5828?8134ms
+and needed a15-second test-client acknowledgement budget; service authorization
+deadlines were not changed. Performance/client-budget review remains pending.
+All46 checklist items and33 checked foundations remain unchanged.
+
+Verification on December20,2026:24 Chat core/config/PostgreSQL tests,16
+Socket.IO/runtime tests,8 restricted-role entries and7 packaged-startup entries
+passed. The latter two suites include one parent entry each. Build, typecheck,
+lint and git diff --check passed. The new packaged client initially timed out
+at4 seconds; its15-second test-only acknowledgement wait passed without changing
+service deadlines. Shared services, production defaults and credentials were
+not changed; only owned PostgreSQL/Redis fixtures were used.
 
 ## PR #353 audit corrections
 

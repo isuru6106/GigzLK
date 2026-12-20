@@ -84,7 +84,7 @@ export function createLocalChatSessionPorts(
     assignment = resolvers.assignment.bind(resolvers);
   const evidence = new Map<
     string,
-    { session: ChatSession; revision: number }
+    { session: ChatSession; upstream: ChatSession; revision: number }
   >();
   async function sessionGrant(session: ChatSession, signal: AbortSignal) {
     gate();
@@ -126,8 +126,10 @@ export function createLocalChatSessionPorts(
       pinned.session.expiresAt !== session.expiresAt
     )
       throw Error("Chat binding unavailable");
-    const checked = await live(pinned.session, signal);
+    const checked = await live(pinned.upstream, signal);
     identity(session, checked);
+    if (checked.bindingId !== pinned.upstream.bindingId)
+      throw Error("Chat custody binding changed");
     const grant = await sessionGrant(session, signal);
     if (
       grant.revision !== pinned.revision ||
@@ -153,10 +155,15 @@ export function createLocalChatSessionPorts(
           serviceId: resolved?.serviceId,
           sessionId: resolved?.sessionId,
           expiresAt: resolved?.expiresAt,
+          ...(resolved?.bindingId !== undefined
+            ? { bindingId: resolved.bindingId }
+            : {}),
         });
       identity(snapshot, snapshot);
       const checked = await live(snapshot, signal);
       identity(snapshot, checked);
+      if (checked.bindingId !== snapshot.bindingId)
+        throw Error("Chat custody binding changed");
       const grant = await sessionGrant(snapshot, signal);
       for (const [key, value] of evidence)
         if (value.session.expiresAt <= Date.now()) evidence.delete(key);
@@ -171,7 +178,11 @@ export function createLocalChatSessionPorts(
         ),
         bindingId: randomUUID(),
       });
-      evidence.set(session.bindingId, { session, revision: grant.revision });
+      evidence.set(session.bindingId, {
+        session,
+        upstream: snapshot,
+        revision: grant.revision,
+      });
       return session;
     },
     current,
