@@ -56,6 +56,20 @@ server.on('upgrade',(req,socket)=>{
       await new Promise(resolve => setTimeout(resolve, 200));
     }
     assert.ok(ready, 'owned TLS gateway readiness');
+    await t.test('Learning proxy forwards only exact summary/progress GETs and strips forged authority', async () => {
+      const id='12345678-1234-1234-1234-123456789abc';
+      for (const suffix of ['', '/progress']) {
+        const pathname='/api/v1/learning/courses/'+id+suffix;
+        assert.equal(await request({pathname,websocket:false,headers:{Cookie:'gigzlk-session=synthetic',Authorization:'Bearer forged','X-User-Id':'foreign'}}),200);
+        const actual=observed().lastHttp;
+        assert.equal(actual.url,pathname);assert.equal(actual.headers.cookie,'gigzlk-session=synthetic');
+        assert.equal(actual.headers.authorization,undefined);assert.equal(actual.headers['x-user-id'],undefined);
+      }
+      for(const pathname of ['/api/v1/learning/courses','/api/v1/learning/badges/'+id,'/api/v1/learning/courses/'+id+'/lessons','/api/v1/learning/courses/'+id+'/progress/extra'])
+        assert.equal(await request({pathname,websocket:false}),404);
+      for(const method of ['POST','PATCH','DELETE','HEAD'])
+        assert.equal(await request({pathname:'/api/v1/learning/courses/'+id,method,websocket:false}),404);
+    });
     await t.test('exact HMR Upgrade works and strips cookies, tokens and forged identity', async () => {
       assert.equal(await request({ headers: { Cookie: 'synthetic=not-authority', Authorization: 'Bearer synthetic-forged', 'X-User-Id': 'foreign', 'X-Service-Assertion': 'synthetic-forged' } }), 101);
       const actual = observed(); assert.equal(actual.upgrades, 1);

@@ -1,6 +1,8 @@
 import { LearningController } from "./http.controller";
 import { HttpAuthority, DomainGuard } from "./http-boundary";
 import { DynamicModule, Module } from "@nestjs/common";
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import type { NestInterceptor } from '@nestjs/common';
 import { Pool } from "pg";
 import { CatalogAuthority, LearningCatalog } from "./catalog";
 import { LearnerAuthority, LearnerProgress } from "./progress";
@@ -11,7 +13,7 @@ import type { ReviewedLearningComposition } from './reviewed-composition';
 
 @Module({})
 export class LearningModule {
-  static withPool(pool: Pool, composition?: ReviewedLearningComposition): DynamicModule {
+  static withPool(pool: Pool, composition?: ReviewedLearningComposition & { readInterceptor?: NestInterceptor }): DynamicModule {
     composition?.assertCurrent();
     const catalog = composition?.catalog ?? new CatalogAuthority();
     const learner = composition?.learner ?? new LearnerAuthority();
@@ -19,6 +21,7 @@ export class LearningModule {
       module: LearningModule,
       controllers: [LearningController],
       providers: [
+        ...(composition?.readInterceptor ? [{ provide: APP_INTERCEPTOR, useValue: composition.readInterceptor }] : []),
         {
           provide: LearningCatalog,
           useFactory: () => new LearningCatalog(pool, catalog),
