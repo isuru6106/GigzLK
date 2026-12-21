@@ -1,3 +1,16 @@
+## Learning scoped lock provisioning follow-up — pending review
+
+- Additive 005 migration separates the SELECT-only runtime LOGIN from a non-login
+  lock-function owner; runtime receives no direct DML/DDL. Shared nine-role defaults
+  are unchanged. Exact UUID-only SECURITY DEFINER functions return no data.
+- Read host uses the bridge; startup admits only exact reviewed functions. Positive
+  progress runs on a real restricted LOGIN with post-lock revocation preserved.
+- Evidence: Learning 98/98, build/typecheck/lint and diff checks passed. Synthetic
+  authority fixtures are not real Auth/BFF acceptance. Deployment, caller/session/
+  delegation/restore bindings and Member 1 BFF composition remain open.
+- No live/production activation, Crew dispatch, ML attachment, Chat relay or metadata
+  readiness changes. Supersedes #366's deferred DB lock provisioning blocker.
+
 ## Pending review: Learning read-only host foundation
 
 Based on main a6b6a852c3cf41a26be13f71f019722f0a1ba8ac after #364/#365.

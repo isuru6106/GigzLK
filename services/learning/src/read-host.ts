@@ -7,6 +7,7 @@ import type { Pool, PoolClient } from 'pg';
 import { ObjectStorage } from './media';
 import { createReviewedLearningComposition } from './reviewed-composition';
 import { localCheck } from './runtime-boundary';
+import { postgresReadLocks, reviewedReadLocks } from './read-locks';
 
 export type LearningReadAction = 'READ' | 'READ_PROGRESS' | 'DISCLOSE';
 export type LearningReadScope = Readonly<{ courseId: string; learnerId: string; callerScope: string }>;
@@ -23,18 +24,18 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const unavailable = () => new ServiceUnavailableException('Learning read authority unavailable');
 type Invocation = Readonly<LearningReadScope & { source: Readonly<object>; progress: boolean }>;
 
-// Startup audit only; never provisions roles or changes grants. SELECT-only
-// passes this audit but cannot execute PostgreSQL FOR SHARE (see handoff).
+// Startup audit only; never provisions roles or changes grants.
 export async function requireLearningReadRole(pool: Pool) {
   try {
+    const allowedLocks = await reviewedReadLocks(pool);
     const identity = (await pool.query<{ safe: boolean }>(`SELECT
       (current_user=session_user AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
        AND NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema' AND has_schema_privilege(current_user,n.oid,'CREATE'))
        AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE pg_has_role(current_user,m.roleid,'MEMBER'))
        AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema' AND pg_has_role(current_user,c.relowner,'USAGE'))
        AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE left(n.nspname,3)<>'pg_' AND n.nspname<>'information_schema' AND
-         (pg_has_role(current_user,p.proowner,'USAGE') OR (p.prosecdef AND has_function_privilege(current_user,p.oid,'EXECUTE'))))) AS safe
-      FROM pg_roles WHERE rolname=current_user`)).rows[0];
+         (pg_has_role(current_user,p.proowner,'USAGE') OR (p.prosecdef AND has_function_privilege(current_user,p.oid,'EXECUTE') AND NOT (p.oid=ANY($1::oid[])))))) AS safe
+      FROM pg_roles WHERE rolname=current_user`, [allowedLocks])).rows[0];
     if (identity?.safe !== true) throw unavailable();
     const excess = (await pool.query<{ present: boolean }>(`SELECT EXISTS(
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -173,5 +174,5 @@ export function createLearningReadHost(env: NodeJS.ProcessEnv, pool: Pool, ports
       }));
     },
   };
-  return Object.freeze({ ...composition, readInterceptor: Object.freeze(interceptor) });
+  return Object.freeze({ ...composition, readInterceptor: Object.freeze(interceptor), readLocks: postgresReadLocks });
 }

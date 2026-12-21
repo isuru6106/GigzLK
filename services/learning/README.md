@@ -290,8 +290,9 @@ The reviewed non-production profile supplies no identity/action grant. Normal
 runtime remains default-denying; missing receiving/source contracts remain blocked.
 # Read-only local host foundation
 
-[Host scope, SELECT-only locking blocker and Member 1/2 handoff](../../docs/deployment/member4-learning-read-host-v1.md)
+[Host scope, scoped lock provisioning and Member 1/2 handoff](../../docs/deployment/member4-learning-read-host-v1.md)
 describe the explicit `bootstrap(readPorts?)` attachment. Only known-course summary
 and current-learner progress GETs are admitted; no catalogue list or lesson-body API.
-Default startup, mutations and storage remain denied. The SELECT-only PostgreSQL
-FOR SHARE blocker is deliberately unresolved; no live progress E2E is claimed.
+Default startup, mutations and storage remain denied. Migration 005 supplies a
+separate non-login lock owner; runtime stays SELECT-only with exact lock-function
+EXECUTE. Auth/BFF acceptance and deployment review remain open; no live E2E is claimed.

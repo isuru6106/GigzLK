@@ -27,7 +27,7 @@ accepting mock or browser-identity fallback is added.
 
 The explicit bootstrap audits the pool identity before attachment: direct
 non-owner LOGIN, no privileged role attributes/memberships, no schema CREATE,
-owned user objects or effective user-schema SECURITY DEFINER execution. It
+owned user objects or unreviewed effective user-schema SECURITY DEFINER execution. It
 requires SELECT on the three read tables and rejects effective DML, extra
 user-table reads/sequence mutation privileges, observed grant options and default
 ACL grants. It does not provision or repair roles. Deployment must independently
@@ -62,36 +62,64 @@ through physical commit/disclosure.
 Storage is always `new ObjectStorage()` (denied). Mutation actions cannot pass
 the read-only action allowlist even if the injected host policy would allow them.
 
-## Explicit SELECT-only provisioning blocker — deferred by owner decision
+## Scoped SELECT-only provisioning bridge (separate follow-up to #366)
 
-The project owner selected documentation of this blocker, not a privilege bridge
-in this PR. Keep a separately provisioned, non-owner Learning runtime LOGIN with
-only USAGE on its reviewed schema and SELECT on:
+Migration services/learning/migrations/005_read_locks.sql resolves PostgreSQL's
+UPDATE prerequisite for the explicit read host without giving runtime mutation
+privileges. Apply 001–004 first. No applied migration changes. This is explicit
+administrative provisioning, not startup automation or activation.
 
-- `learning_course`
-- `learning_course_version`
-- `learning_enrolment`
+In the isolated dedicated Learning database/schema, an administrator first creates
+gigzlk_learning_read_runtime as a non-owner LOGIN with no memberships and
+NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS. Supply a generated
+password privately through approved local tooling; no password is in this packet.
+Revoke PUBLIC schema CREATE and unapproved default ACLs before provisioning.
+Then run with the migration administrator connection (not runtime):
 
-Do not grant INSERT, UPDATE (including column grants), DELETE, TRUNCATE, ownership,
-DDL, grant options, role membership, cross-service access or unreviewed default ACLs.
-Do not alter the existing nine-role local packet to obtain a passing read.
+    psql $env:LEARNING_MIGRATION_DATABASE_URL -X -v ON_ERROR_STOP=1 -f services/learning/migrations/005_read_locks.sql
 
-**PostgreSQL requires UPDATE privilege in addition to SELECT for direct FOR SHARE.**
-Consequently the existing progress read cannot succeed under these SELECT-only
-grants. The test demonstrates SQLSTATE42501, then HTTP503 DOMAIN_UNAVAILABLE,
-unchanged enrolments and zero mutation/history writes. There is no owner fallback,
-grant widening, lock removal or fake successful/empty progress response. This
-expected denial is a passing security regression, NOT completed live progress E2E.
-Published-course summary reads do not require those row locks, but still require
-reviewed admission/current visibility and are not automatically activated.
+The existing schema must be the administrator's current_schema/search_path and
+contain Learning tables; public is the normal isolated database deployment.
+Migration requires role administration and table/schema ownership. It creates
+gigzlk_learning_lock_owner as NOLOGIN/NOINHERIT, with no privileged attributes
+or memberships. Unexpected existing owner identity causes transaction rollback;
+do not reuse or delete it blindly. This is an apply-once migration, not an
+idempotent role repair utility. Failure creates no partial grants/functions.
 
-Next PR decision: separately review narrowly scoped SECURITY DEFINER lock-only
-functions with a dedicated non-login owner, fixed qualified object/search paths,
-minimal owner privileges, explicit EXECUTE restrictions and effective-privilege/
-revocation/locking tests. Runtime must retain no direct mutation privileges.
-This PR adds **no SECURITY DEFINER functions, SQL bridge, migrations or grants**.
-The future bootstrap audit must explicitly review any exception for those exact
-functions; the current audit rejects effective SECURITY DEFINER execution.
+Owner privileges: schema USAGE, course SELECT(id)/UPDATE(id), enrolment
+SELECT(course_id,learner_id)/UPDATE(course_id). PostgreSQL requires UPDATE for
+FOR SHARE; only the non-login owner has those column privileges. No table
+ownership, INSERT, DELETE or retained schema CREATE is granted to it. Temporary
+schema CREATE for function ownership transfer is revoked in the same transaction.
+Credentials and LOGIN provisioning remain separate.
+
+Runtime: schema USAGE, SELECT on learning_course, learning_course_version and
+learning_enrolment, and EXECUTE on exactly:
+
+- learning_lock_course(uuid): locks the exact course row FOR SHARE, returns void.
+- learning_lock_enrolment(uuid,uuid): locks the exact course/learner row FOR SHARE,
+  returns void.
+
+Both use fixed schema-qualified static SQL, strict UUIDs and search_path=pg_catalog;
+PUBLIC EXECUTE is revoked. No SQL text, relation, lock mode or mutation is accepted.
+Locks remain on the caller transaction until COMMIT/ROLLBACK. Runtime cannot
+UPDATE/INSERT/DELETE, DDL, SET ROLE to the owner or directly escalate a lock.
+Lock access is not domain authorization: the service binds learner/course/action.
+The SELECT grants are service-level database access, not per-user RLS.
+
+The read host uses functions then ordinary SELECT, retaining existing post-lock
+READ_PROGRESS/DISCLOSE and final-disclosure checks. Mutation composition retains
+its direct locks; no privileged fallback exists. Missing provisioning fails the
+startup audit; later missing functions/privileges fail with generic503
+DOMAIN_UNAVAILABLE. Startup admits only the exact reviewed function signatures,
+bodies, owner identity/attributes, search_path and execution ACLs; other SECURITY
+DEFINER execution remains denied. Re-run audits after administrative changes;
+startup checks do not fence privileged DBA changes through time.
+
+Shared nine-role defaults and runtime/production gates are untouched. Rollback:
+disable/drain this read host first, then an administrator may revoke EXECUTE/drop
+functions and review/remove owner grants/identity. Never remove locks or substitute
+an owner pool to recover availability.
 
 ## Member 1 / Member 2 integration handoff
 
@@ -119,17 +147,17 @@ Member 2 with Member 4:
 
 ## Observed verification and limits
 
-- Complete Learning Node/PostgreSQL suite:93 passed,0 failed/skipped; includes
-  owner-seeded synthetic authority fixtures for positive progress and a real
-  restricted SELECT-only LOGIN for the expected42501/503 denial.
-- Gateway suite:20 passed,0 failed/skipped; real disposable Nginx validates config
-  and TLS, exact Learning GET forwarding, denied methods/paths, cookies and
-  stripped forged authority. Its BFF upstream is explicitly synthetic.
-- Learning build/typecheck/authored-source lint and `git diff --check`: passed.
+- Full Learning Node/PostgreSQL suite: 98 passed, 0 failed/skipped.
+- Build, typecheck, authored-source lint and git diff --check: passed.
+- Real restricted LOGIN summary/progress success; direct locking and DML/DDL 42501
+  denial; no-data exact-row locking; foreign learner/query denial; post-lock
+  revocation with lock release; unpublished-course and final-disclosure denial.
+- Drift tests reject missing EXECUTE, PUBLIC execution, modified bodies, extra
+  SELECT/grant options and schema ownership. Assertions inventory the non-login
+  owner's exact column grants.
 
-All test containers are fixture-owned and removed. These tests do not establish
-native Auth/Contract registration, BFF integration, production provisioning or
-Learning live E2E acceptance. Crew dispatch, ML DOMAIN_ATTACHMENT_READY=False,
-CHAT_REDACTION_RELAY_ENABLED=false, Marketplace metadata readiness and production
-defaults are untouched. Owner policy may separately enable metadata on main;
-this PR neither reads nor writes those readiness controls.
+Authority/admission fixtures are synthetic. Real PostgreSQL proves DB behavior,
+not native Auth/Contract registration or complete live BFF E2E. The gateway is
+unchanged; #366's 20/20 evidence is not a new run. Owned containers are removed.
+Crew dispatch, ML DOMAIN_ATTACHMENT_READY=False, CHAT_REDACTION_RELAY_ENABLED=false,
+Marketplace metadata readiness and production defaults remain unchanged.

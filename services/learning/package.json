@@ -7,7 +7,7 @@
     "test": "npm run build && node --test test/*.cjs",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src/http-boundary.ts src/http.controller.ts src/main.ts src/runtime-boundary.ts src/reviewed-composition.ts src/scoped-storage.ts src/consumer-clients.ts src/read-host.ts --max-warnings 0"
+    "lint": "eslint src/http-boundary.ts src/http.controller.ts src/main.ts src/runtime-boundary.ts src/reviewed-composition.ts src/scoped-storage.ts src/consumer-clients.ts src/read-host.ts src/read-locks.ts --max-warnings 0"
   },
   "dependencies": {
     "@nestjs/common": "11.2.7",
