@@ -80,6 +80,38 @@ class MarketplaceWriteController {
     return this.jobs.read(principal, jobId);
   }
 
+  @Post(':jobId/metadata')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async metadata(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {
+    const authorization = Object.freeze([...(request.headersDistinct.authorization ?? [])]);
+    const principal = Object.freeze({ ...await this.access.verifyAuthorization(authorization) });
+    const token = authorization[0].slice(7);
+    const requireWrite = this.authority.requireWrite.bind(this.authority);
+    const revalidate = async () => {
+      const current = await this.access.verifyAuthorization(authorization);
+      if (current.accountId !== principal.accountId || current.sessionId !== principal.sessionId ||
+          current.audience !== principal.audience || current.expiresAt !== principal.expiresAt ||
+          current.authenticatedAt !== principal.authenticatedAt) {
+        throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
+      }
+      try { await requireWrite(current, 'PUBLISH_JOB', token); }
+      catch (error) {
+        if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) throw error;
+        throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
+      }
+    };
+    await revalidate();
+    const input = exactBody(body, ['expectedRevision', 'category', 'location', 'shiftType']);
+    if (typeof input.expectedRevision !== 'number' || typeof input.category !== 'string' ||
+        typeof input.location !== 'string' || typeof input.shiftType !== 'string') {
+      throw new BadRequestException({ code: 'INVALID_REQUEST' });
+    }
+    return this.jobs.setMetadata(principal, jobId, input.expectedRevision, {
+      category: input.category, location: input.location, shiftType: input.shiftType,
+    }, revalidate);
+  }
+
   @Patch(':jobId')
   @Header('Cache-Control', 'no-store')
   async edit(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {

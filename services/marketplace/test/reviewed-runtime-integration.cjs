@@ -201,6 +201,7 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
       current = true;
     const settings = {
       profile: 'REVIEWED_NON_PRODUCTION',
+      jobCatalogue: require('../../../packages/bff/job-catalogues.ts'),
       accessIssuer: audience,
       authJwksUrl: authBase + '/.well-known/jwks.json',
       authSessionCheckUrl: authBase + '/internal/v1/auth/session/check',
@@ -289,6 +290,7 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
     market = await createMarketplaceApp(config, composition);
     await market.listen(0, '127.0.0.1');
     const endpoint = (await market.getUrl()) + '/internal/v1/marketplace/jobs';
+    let browserSearch;
     const command = {
       requestId: randomUUID(),
       title: 'Native composition',
@@ -347,6 +349,22 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
         );
       },
     );
+    await t.test('BFF metadata filters use actual Auth current-session checks and native PostgreSQL results', async () => {
+      const {createServiceBff}=require('../../../packages/bff/http.ts');
+      const {createInternalClients}=require('../../../packages/bff/internal-http.ts');
+      const native=composition.create(marketPool);
+      const access=new(require('../dist/marketplace-access').MarketplaceAccessVerifier)(audience,native.keys);
+      const currentSession=async()=>{const verified=await access.verifyAuthorization(['Bearer '+token]);await native.requireSession(verified,token);};
+      const bff=createServiceBff({origin:'https://bff.test',audience:'MARKETPLACE',timeoutMs:5000,assertReady:policy.assertCurrent,
+        clients:createInternalClients({marketplace:{origin:await market.getUrl(),allowDisposableLoopback:true,timeoutMs:2000,maxInFlight:2,failureThreshold:20,cooldownMs:100}}),
+        authority:{async resolve(){await currentSession();return{contextId:session.sessionId,audience:'MARKETPLACE'};},async credentials(){await currentSession();return{authorization:'Bearer '+token};},async requireDisclosure(){await currentSession();},async csrfToken(){throw Error('No writes');},async requireCsrf(){throw Error('No writes');},async beginMutation(){throw Error('No writes');}}});
+      browserSearch=()=>bff(new Request('https://bff.test/api/v1/jobs?sort=id_asc&category=EVENTS&location=LK-11&shiftType=NIGHT'),['jobs']);
+      const job=(await marketPool.query('SELECT id FROM marketplace_job')).rows[0];
+      const declared=await fetch(endpoint+'/'+job.id+'/metadata',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:1,category:'EVENTS',location:'LK-11',shiftType:'NIGHT'})});
+      assert.equal(declared.status,200);
+      await marketPool.query('UPDATE marketplace_job_metadata_control SET category_ready=true,location_ready=true,shift_type_ready=true');
+      const found=await browserSearch();assert.equal(found.status,200);assert.deepEqual((await found.json()).items.map(j=>j.id),[job.id]);
+    });
     await t.test(
       'valid session and signing keys cannot substitute for domain permission',
       async () => {
@@ -398,6 +416,24 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
         );
       },
     );
+    await t.test('real Auth session revocation during native metadata lock wait rolls back unchanged state', async () => {
+      const raceSession=await new MarketplaceSessionService(db).createForAccount(account,authenticatedAt,1,1);
+      const raceToken=auth.get(AccessSigningKeyService).sign({issuer:audience,accountId:account,sessionId:raceSession.sessionId,sessionExpiresAt:raceSession.sessionExpiresAt,authenticatedAt}).accessToken;
+        const original=(await marketPool.query('SELECT * FROM marketplace_job')).rows[0];
+        const blocker=await marketPool.connect();let pending;
+        try {
+          await blocker.query('BEGIN');await blocker.query('SELECT id FROM marketplace_job WHERE id=$1 FOR UPDATE',[original.id]);
+          pending=fetch(endpoint+'/'+original.id+'/metadata',{method:'POST',headers:{Authorization:'Bearer '+raceToken,'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:original.revision,category:'RETAIL',location:'LK-11',shiftType:'NIGHT'})});
+          void pending.catch(()=>{});
+          const deadline=Date.now()+1500;
+          for(;;){const waiting=await marketPool.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%metadata_write_lock%'");
+            if(waiting.rows.length)break;assert.ok(Date.now()<deadline,'Observe native metadata writer waiting before real Auth revocation');await new Promise(r=>setTimeout(r,10));}
+          await db.client.authSession.update({where:{id:raceSession.sessionId},data:{revokedAt:new Date()}});
+          await blocker.query('ROLLBACK');const denied=await pending;
+          assert.equal(denied.status,401);assert.equal((await denied.json()).code,'SESSION_INVALID');
+          assert.deepEqual((await marketPool.query('SELECT * FROM marketplace_job')).rows[0],original);
+        } finally {await blocker.query('ROLLBACK');blocker.release();if(pending)await pending.catch(()=>{});}
+    });
     await t.test(
       'authoritative profile withdrawal prevents subsequent writes',
       async () => {
@@ -443,6 +479,9 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
           where: { id: session.sessionId },
           data: { revokedAt: new Date() },
         });
+        const browserDenied=await browserSearch();
+        assert.equal(browserDenied.status,503);
+        assert.deepEqual(await browserDenied.json(),{code:'AUTH_UNAVAILABLE',recovery:'PENDING'});
         const response = await publish();
         assert.equal(response.status, 401);
         assert.equal((await response.json()).code, 'SESSION_INVALID');

@@ -9,7 +9,7 @@ const run = randomBytes(8).toString('hex');
 const prefix = 'm2iso_' + run + '_';
 const services = [
   { name: 'user', tables: ['user_profile', 'user_service_assertion_replay'], app: 'createUserApp' },
-  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff', 'marketplace_job_draft', 'marketplace_event_control', 'marketplace_event_outbox'], app: 'createMarketplaceApp' },
+  { name: 'marketplace', tables: ['marketplace_job', 'marketplace_application', 'marketplace_offer', 'marketplace_contract_handoff', 'marketplace_job_draft', 'marketplace_event_control', 'marketplace_event_outbox', 'marketplace_job_metadata_control'], app: 'createMarketplaceApp' },
   { name: 'contract', tables: ['accepted_contract', 'contract_service_assertion_replay', 'contract_http_control', 'contract_handoff_request', 'contract_event_control', 'contract_event_outbox'], app: 'createContractApp' },
 ].map(service => ({ ...service, database: prefix + service.name,
   migrator: prefix + service.name + '_m', runtime: prefix + service.name + '_r',
@@ -111,6 +111,22 @@ async function verify(service) {
     assert.equal((await health('/health/live')).status, 200);
     await migrator.query('GRANT SELECT ON ' + ledger + ' TO ' + identifier(service.runtime));
     assert.equal((await health('/health/ready')).status, 200);
+
+    if (service.name === 'marketplace') {
+      stage = 'marketplace metadata control SELECT-only and readiness revocation';
+      const permissions = (await runtime.query(`SELECT
+        has_table_privilege(current_user,'marketplace_job_metadata_control','SELECT') AS readable,
+        has_any_column_privilege(current_user,'marketplace_job_metadata_control','INSERT') AS insertable,
+        has_any_column_privilege(current_user,'marketplace_job_metadata_control','UPDATE') AS updatable,
+        has_any_column_privilege(current_user,'marketplace_job_metadata_control','REFERENCES') AS referenceable`)).rows[0];
+      assert.deepEqual(permissions, { readable: true, insertable: false, updatable: false, referenceable: false });
+      await denied(() => runtime.query('UPDATE marketplace_job_metadata_control SET category_ready=category_ready WHERE false'));
+      await migrator.query('REVOKE SELECT ON marketplace_job_metadata_control FROM ' + identifier(service.runtime));
+      assert.equal((await health('/health/ready')).status, 503);
+      assert.equal((await health('/health/live')).status, 200);
+      await migrator.query('GRANT SELECT ON marketplace_job_metadata_control TO ' + identifier(service.runtime));
+      assert.equal((await health('/health/ready')).status, 200);
+    }
 
     stage = service.name + ' denied schema and data changes';
     await denied(() => runtime.query('CREATE TABLE public.denied_probe (id integer)'));
