@@ -59,3 +59,11 @@ No Learning UPDATE/INSERT/DELETE grants or SECURITY DEFINER functions are added.
 - Added dedicated native integration CI; hosted outcomes must be checked on the published PR revision. No Learning lock-function provisioning or runtime activation is included.
 
 Member 1: provide the reviewed immutable BFF invocation/delegation and server custody adapter. Member 4: review exact caller/key registration, protected local revocation/restore authority and separate SELECT-only progress-lock provisioning before any accepting composition. Member 2's Auth receiver allows session facts only; neither successful lookup nor User profile facts authorize Learning actions.
+
+## PR #368 signing-deadline audit follow-up
+
+The Auth session client races asynchronous RSA signing against the combined caller/deadline abort signal. Timeout returns AUTH_UNAVAILABLE without waiting for signing; late completion cannot dispatch HTTP and late failure is consumed. Uncancellable signing retains its in-flight capacity slot until settlement. Deterministic tests withhold signing, then resolve/reject it after timeout, and cover caller abort, zero late dispatch and no unhandled rejection.
+
+Compatibility check: origin/main remains afa6055 (#366); #367 is not merged at this review. Therefore this revision retains the existing lint modules and 001-004 native fixture/progress-denial expectation. After #367 merges, retain all three added lint modules, provision 005_read_locks.sql through its reviewed owner/runtime separation, and update progress expectations and this contract against that exact revision. This follow-up introduces no UPDATE grants, SECURITY DEFINER functions or independent provisioning shortcut.
+
+Rerun results: 975 Auth unit / 70 suites, 95 Auth HTTP / 10 suites, 119 Learning unit/PostgreSQL (26 focused client/authority cases), and 8 native integration tests passed. Typecheck, non-mutating lint, builds and whitespace checks passed; all test databases are disposable.

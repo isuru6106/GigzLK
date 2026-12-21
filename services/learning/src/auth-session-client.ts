@@ -52,13 +52,26 @@ export function createLearningSessionClient(
     inFlight++;
     const controller = new AbortController(), signal = AbortSignal.any([controller.signal, callerSignal]);
     const timer = setTimeout(() => controller.abort(), s.timeoutMs);
+    let signing: Promise<Buffer> | undefined, signingSettled = false;
     try {
       const now = Math.floor(Date.now()/1000), encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const h = encode({alg:'RS256',typ:'gigzlk-service-assertion+jwt',kid:s.keyId});
       const p = encode({iss:s.issuer,sub:s.subject,aud:s.authAudience,iat:now,exp:now+30,jti:randomBytes(16).toString('hex')});
       const data = h+'.'+p;
-      const signature = await new Promise<Buffer>((resolve,reject) => sign('sha256',Buffer.from(data,'ascii'),
+      signing = new Promise<Buffer>((resolve,reject) => sign('sha256',Buffer.from(data,'ascii'),
         {key:s.privateKey,padding:constants.RSA_PKCS1_PADDING},(error,bytes) => error ? reject(error) : resolve(bytes)));
+      // Crypto work cannot be cancelled. Bound caller waiting, consume late errors,
+      // and retain its capacity slot until the underlying signing work settles.
+      const signature = await new Promise<Buffer>((resolve,reject) => {
+        const aborted = () => reject(unavailable());
+        signing!.then(bytes => {
+          signingSettled = true; signal.removeEventListener('abort',aborted); resolve(bytes);
+        }, error => {
+          signingSettled = true; signal.removeEventListener('abort',aborted); reject(error);
+        });
+        if (signal.aborted) aborted();
+        else signal.addEventListener('abort',aborted,{once:true});
+      });
       signal.throwIfAborted(); current();
       const response = await fetch(s.authOrigin+'/internal/v1/auth/session/check', {
         method:'POST',redirect:'error',signal,headers:{Authorization:'Bearer '+data+'.'+signature.toString('base64url'),
@@ -86,6 +99,10 @@ export function createLearningSessionClient(
     } catch (error) {
       if (error instanceof HttpException && error.getStatus()===401) throw error;
       throw unavailable();
-    } finally {clearTimeout(timer); controller.abort(); inFlight--;}
+    } finally {
+      clearTimeout(timer); controller.abort();
+      if (signing && !signingSettled) void signing.then(() => { inFlight--; }, () => { inFlight--; });
+      else inFlight--;
+    }
   } });
 }

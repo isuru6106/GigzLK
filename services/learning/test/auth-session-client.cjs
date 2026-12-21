@@ -27,3 +27,29 @@ test('scoped Auth client supplies facts only and separates session errors from s
   await t.test('unsafe and unreviewed configurations reject',()=>{for(const candidate of [{...settings,allowLoopbackHttp:false},{...settings,authAudience:'marketplace'},{...settings,timeoutMs:3001},{...settings,privateKey:keys.publicKey}])assert.throws(()=>createLearningSessionClient(env,candidate,()=>{}));assert.throws(()=>createLearningSessionClient({},settings,()=>{}));});
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test('withheld signing respects deadline and caller abort without late dispatch or unhandled failure',async t=>{
+ const crypto=require('node:crypto'),{performance}=require('node:perf_hooks');
+ const keys=generateKeyPairSync('rsa',{modulusLength:2048});
+ const settings={authOrigin:'https://auth.example.invalid',issuer:'urn:gigzlk:local:service:learning',subject:'urn:gigzlk:local:service:learning',authAudience:'urn:gigzlk:local:auth',keyId:'learning-key',privateKey:keys.privateKey,timeoutMs:30,maxInFlight:1};
+ for(const outcome of ['resolve','reject','caller-abort'])await t.test(outcome,async t=>{
+  let finish,signCalls=0,dispatches=0;const unhandled=[];
+  t.mock.method(crypto,'sign',(...args)=>{signCalls++;finish=args.at(-1);});
+  t.mock.method(globalThis,'fetch',async()=>{dispatches++;throw Error('Unexpected HTTP dispatch');});
+  const observe=error=>unhandled.push(error);process.on('unhandledRejection',observe);
+  try{
+   const client=createLearningSessionClient(env,{...settings,timeoutMs:outcome==='caller-abort'?3000:30},()=>{});
+   const controller=new AbortController(),start=performance.now();
+   const result=client.check('server-held-access',controller.signal);
+   if(outcome==='caller-abort')controller.abort();
+   let watchdog;const guard=new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error('Signing deadline exceeded 500ms')),500);});
+   try{await assert.rejects(()=>Promise.race([result,guard]),e=>e.getStatus?.()===503&&e.getResponse().code==='AUTH_UNAVAILABLE');}finally{clearTimeout(watchdog);}
+   assert.ok(performance.now()-start<500);assert.equal(signCalls,1);assert.equal(dispatches,0);
+   // Uncancellable work still owns capacity after the caller has timed out.
+   await assert.rejects(()=>client.check('server-held-access',new AbortController().signal),e=>e.getStatus()===503);assert.equal(signCalls,1);
+   finish(outcome==='reject'?Error('Late signing failure'):null,Buffer.from('late-signature'));
+   await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+   assert.equal(dispatches,0);assert.deepEqual(unhandled,[]);
+  }finally{process.removeListener('unhandledRejection',observe);t.mock.restoreAll();}
+ });
+});
