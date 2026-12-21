@@ -27,9 +27,12 @@ describe('InternalAuthHttpService', () => {
   let previousMarketplace: string | undefined;
   let previousAdmin: string | undefined;
   let previousOperations: string | undefined;
+  let previousLearning: string | undefined;
   let previousService: string | undefined;
 
   beforeEach(() => {
+    previousLearning = process.env.AUTH_LEARNING_SERVICE_ISSUER;
+    delete process.env.AUTH_LEARNING_SERVICE_ISSUER;
     previousOperations = process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
     previousService = process.env.AUTH_MARKETPLACE_SERVICE_ISSUER;
     delete process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
@@ -43,6 +46,9 @@ describe('InternalAuthHttpService', () => {
   });
 
   afterEach(() => {
+    if (previousLearning === undefined)
+      delete process.env.AUTH_LEARNING_SERVICE_ISSUER;
+    else process.env.AUTH_LEARNING_SERVICE_ISSUER = previousLearning;
     if (previousOperations === undefined)
       delete process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
     else process.env.AUTH_OPERATIONS_SERVICE_ISSUER = previousOperations;
@@ -183,6 +189,65 @@ describe('InternalAuthHttpService', () => {
     process.env.AUTH_MARKETPLACE_SERVICE_ISSUER =
       'urn:gigzlk:local:service:marketplace';
     process.env.AUTH_OPERATIONS_SERVICE_ISSUER = issuer;
+    expect(() => new InternalAuthHttpService(admission)).toThrow(
+      'Invalid domain service issuer configuration',
+    );
+  });
+
+  it.each([
+    '/internal/v1/auth/session/check',
+    '/internal/v1/auth/login',
+    '/internal/v1/auth/refresh',
+    '/internal/v1/auth/logout',
+    '/internal/v1/auth/logout-all',
+    '/internal/v1/auth/mfa/challenge',
+  ])('grants Learning only the exact session check on %s', async (path) => {
+    process.env.AUTH_LEARNING_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:learning';
+    const service = new InternalAuthHttpService(admission);
+    await service.execute(
+      { ...request, originalUrl: path },
+      operation,
+      'marketplace',
+    );
+    const allowed = execute.mock.calls[0][1];
+    expect(allowed('urn:gigzlk:local:service:learning')).toBe(
+      path === '/internal/v1/auth/session/check',
+    );
+    expect(allowed(adminIssuer)).toBe(false);
+  });
+
+  it('supports an isolated Learning registration without enabling BFF operations', async () => {
+    delete process.env.AUTH_MARKETPLACE_BFF_ISSUER;
+    delete process.env.AUTH_ADMIN_BFF_ISSUER;
+    process.env.AUTH_LEARNING_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:learning';
+    const service = new InternalAuthHttpService(admission);
+    await service.execute(
+      { ...request, originalUrl: '/internal/v1/auth/session/check' },
+      operation,
+      'marketplace',
+    );
+    expect(execute.mock.calls[0][1]('urn:gigzlk:local:service:learning')).toBe(
+      true,
+    );
+    expect(execute.mock.calls[0][1](marketplaceIssuer)).toBe(false);
+  });
+
+  it.each([
+    '',
+    ' learning ',
+    'x'.repeat(256),
+    marketplaceIssuer,
+    adminIssuer,
+    'urn:gigzlk:local:service:marketplace',
+    'urn:gigzlk:local:service:operations',
+  ])('rejects invalid/overlapping Learning issuer %s', (issuer) => {
+    process.env.AUTH_MARKETPLACE_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:marketplace';
+    process.env.AUTH_OPERATIONS_SERVICE_ISSUER =
+      'urn:gigzlk:local:service:operations';
+    process.env.AUTH_LEARNING_SERVICE_ISSUER = issuer;
     expect(() => new InternalAuthHttpService(admission)).toThrow(
       'Invalid domain service issuer configuration',
     );
