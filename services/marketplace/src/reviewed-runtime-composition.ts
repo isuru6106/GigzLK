@@ -1,4 +1,5 @@
-﻿import { ServiceUnavailableException } from '@nestjs/common';
+﻿import type { JobCatalogueContract } from './job-catalogue-validation';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { KeyObject } from 'node:crypto';
 import { AuthJwksResolver } from './auth-jwks-resolver';
 import { AuthSessionCurrentAuthority } from './auth-session-write-authority';
@@ -27,6 +28,7 @@ export interface ReviewedMarketplacePolicy {
 }
 export type ReviewedMarketplaceAdapters = Readonly<{
   profile: 'REVIEWED_NON_PRODUCTION';
+  jobCatalogue?: JobCatalogueContract;
   accessIssuer: string;
   authJwksUrl: string;
   authSessionCheckUrl: string;
@@ -198,6 +200,7 @@ export function createReviewedMarketplaceComposition(
       assertCurrent();
       return Object.freeze({
         issuer: options.accessIssuer,
+        jobCatalogue: options.jobCatalogue,
         keys: jwks,
         requireSession,
         writeAuthority,

@@ -80,6 +80,21 @@ class MarketplaceWriteController {
     return this.jobs.read(principal, jobId);
   }
 
+  @Post(':jobId/metadata')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async metadata(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {
+    const principal = await this.authorize(request, 'PUBLISH_JOB');
+    const input = exactBody(body, ['expectedRevision', 'category', 'location', 'shiftType']);
+    if (typeof input.expectedRevision !== 'number' || typeof input.category !== 'string' ||
+        typeof input.location !== 'string' || typeof input.shiftType !== 'string') {
+      throw new BadRequestException({ code: 'INVALID_REQUEST' });
+    }
+    return this.jobs.setMetadata(principal, jobId, input.expectedRevision, {
+      category: input.category, location: input.location, shiftType: input.shiftType,
+    });
+  }
+
   @Patch(':jobId')
   @Header('Cache-Control', 'no-store')
   async edit(@Req() request: IncomingMessage, @Param('jobId') jobId: string, @Body() body: unknown) {

@@ -96,7 +96,7 @@ test('job keyword/budget search through PostgreSQL and authenticated HTTP', asyn
       assert.deepEqual([first.items[0].id,second.items[0].id],[...matches].sort().reverse().slice(0,2));
     });
     await t.test('missing metadata filters fail explicitly instead of returning unfiltered records', async () => {
-      let calls=0;const noQuery=new JobPublication({async query(){calls++;throw Error('Not expected')}},catalogue);
+      let calls=0;const noQuery=new JobPublication({async query(sql){assert.match(sql,/marketplace_job_metadata_control/);return {rows:[]};}},catalogue);
       for(const key of ['category','location','shiftType']) {
         for(const entry of catalogue.jobCatalogues[key])await assert.rejects(()=>noQuery.list(principal,20,undefined,{[key]:entry.value}),error=>error.getStatus()===503 && error.getResponse().code==='JOB_FILTER_NOT_AVAILABLE');
         for(const value of ['requested',catalogue.jobCatalogues[key][0].value.toLowerCase(),' '+catalogue.jobCatalogues[key][0].value,catalogue.jobCatalogues[key][0].label,[],null,0,'EVENTS,HOSPITALITY'])

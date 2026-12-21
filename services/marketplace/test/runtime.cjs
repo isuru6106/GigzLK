@@ -6,7 +6,7 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { Pool } = require('pg');
 const { runtimeConfig, databaseConfig } = require('../dist/runtime-config');
-const { applyMigrations, checkSchema } = require('../dist/migrations');
+const { applyMigrations, checkSchema, migrationPlan } = require('../dist/migrations');
 const { createMarketplaceApp } = require('../dist/runtime');
 
 test('Marketplace runtime, migrations and safe startup', async t => {
@@ -48,7 +48,7 @@ test('Marketplace runtime, migrations and safe startup', async t => {
     await t.test('serializes concurrent migrations and permits identical reruns', async () => {
       await Promise.all([applyMigrations(config.database), applyMigrations(config.database)]);
       await applyMigrations(config.database);
-      assert.equal((await scoped.query('SELECT count(*)::int AS n FROM marketplace_schema_migration')).rows[0].n, 6);
+      assert.equal((await scoped.query('SELECT count(*)::int AS n FROM marketplace_schema_migration')).rows[0].n, migrationPlan().length);
       await checkSchema(scoped);
       assert.deepEqual(await get('/health/ready'), { status: 200, body: {
         status: 'UP', service: 'marketplace', businessRoutes: 'DISABLED' }, cache: 'no-store' });

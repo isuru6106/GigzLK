@@ -104,6 +104,21 @@ test('protected browser search preserves only the allowlisted domain denial afte
       const path = ['jobs', '11111111-1111-4111-8111-111111111111'];
       await pending(await bff(new Request('https://bff.test/api/v1/' + path.join('/')), path));
     });
+    await t.test('supported metadata responses succeed and strip private upstream fields', async () => {
+      status = 200;
+      const id = '11111111-1111-4111-8111-111111111111';
+      body = JSON.stringify({ items: [{ id, title: 'Declared event', description: 'Public job', budgetMinor: 1000,
+        state: 'OPEN', revision: 2, publishedAt: '2026-12-18T00:00:00.000Z',
+        publisherId: 'private-owner', internalAuthority: 'private', metadata_version: 'GIGZLK_JOB_FILTERS_V1' }], nextCursor: null });
+      for (const query of ['category=EVENTS', 'location=LK-11', 'shiftType=NIGHT', 'category=EVENTS&location=LK-11&shiftType=NIGHT']) {
+        const response = await get('sort=id_asc&'+query);
+        assert.equal(response.status, 200);
+        const output = await response.json();
+        assert.deepEqual(Object.keys(output.items[0]).sort(), ['id','title','description','budgetMinor','state','revision','publishedAt'].sort());
+      }
+      body = '{"items":[],"nextCursor":null}';
+      assert.deepEqual(await (await get('sort=id_asc&category=HOSPITALITY')).json(), {items: [], nextCursor: null});
+    });
     await t.test('unfiltered successful search retains the existing result contract', async () => {
       status = 200; body = '{"items":[],"nextCursor":null}';
       const response = await get('sort=id_asc');

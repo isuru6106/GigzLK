@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { metadataFields, metadataVersion, requireJobMetadataReady, validateJobMetadata, type JobMetadata } from './job-metadata';
 import {bindJobCatalogue,unavailable as catalogueUnavailable,type JobCatalogueContract} from './job-catalogue-validation';
 import type { ListingCloseAttachment } from './listing-close-attachment';
 import { rethrowEventStorageError } from './domain-outbox';
@@ -77,7 +78,7 @@ function requiredText(value: unknown, maxLength: number, name: string): string {
 
 export class JobPublication {
   private readonly validateCatalogue: ReturnType<typeof bindJobCatalogue>;
-  constructor(private readonly pool: Pool, catalogue?:JobCatalogueContract) { this.validateCatalogue=bindJobCatalogue(catalogue); }
+  constructor(private readonly pool: Pool, private readonly catalogue?:JobCatalogueContract) { this.validateCatalogue=bindJobCatalogue(catalogue); }
 
   async listOwned(principal: MarketplacePrincipal, limit = 20, after?: string) {
     const publisherId = accountId(principal);
@@ -131,6 +132,7 @@ export class JobPublication {
         Object.keys(filters).some(key => !['q', 'minBudgetMinor', 'maxBudgetMinor', 'category', 'location', 'shiftType', 'sort'].includes(key))) {
       throw new BadRequestException('Invalid job filters');
     }
+    filters = Object.freeze({ ...filters });
     const q = filters.q === undefined ? undefined : requiredText(filters.q, 120, 'search query');
     const { minBudgetMinor, maxBudgetMinor } = filters;
     for (const budget of [minBudgetMinor, maxBudgetMinor]) {
@@ -152,29 +154,59 @@ export class JobPublication {
         this.validateCatalogue(key,filters[key]);
       }
     }
-    // The current schema has no authoritative taxonomy/location/shift fields. Never
-    // silently ignore a selected filter or infer it from free-text descriptions.
-    if(['category','location','shiftType'].some(key=>filters[key as keyof JobSearchFilters] !== undefined))
-      throw new ServiceUnavailableException({code:'JOB_FILTER_NOT_AVAILABLE',message:'Requested metadata filter is pending'});
+    const requested = metadataFields.filter(field => filters[field] !== undefined);
+    await requireJobMetadataReady(this.pool, requested);
     const [column,direction,comparison]=sorts[sort];
     const cursor=column==='id' ? `id ${comparison} $1::uuid` :
       `(${column},id) ${comparison} (SELECT ${column},id FROM marketplace_job WHERE id=$1::uuid AND state='OPEN')`;
     // An explicit escape character makes %, _ and ! literal user input.
     const pattern = q === undefined ? null : '%' + q.replace(/[!%_]/g, '!$&') + '%';
-    const result = await this.pool.query<PublishedJob>(
-      `SELECT ${jobColumns} FROM marketplace_job
-       WHERE state = 'OPEN' AND ($1::uuid IS NULL OR ${cursor})
-         AND ($3::text IS NULL OR title ILIKE $3 ESCAPE '!' OR description ILIKE $3 ESCAPE '!')
-         AND ($4::integer IS NULL OR budget_minor >= $4)
-         AND ($5::integer IS NULL OR budget_minor <= $5)
-       ORDER BY ${column} ${direction}${column==='id'?'':`, id ${direction}`} LIMIT $2`,
-      [after ?? null, limit + 1, pattern, minBudgetMinor ?? null, maxBudgetMinor ?? null],
-    );
+    let result;
+    try {
+      result = await this.pool.query<PublishedJob>(
+        `SELECT ${jobColumns} FROM marketplace_job
+         WHERE state = 'OPEN' AND ($1::uuid IS NULL OR ${cursor})
+           AND ($3::text IS NULL OR title ILIKE $3 ESCAPE '!' OR description ILIKE $3 ESCAPE '!')
+           AND ($4::integer IS NULL OR budget_minor >= $4)
+           AND ($5::integer IS NULL OR budget_minor <= $5)
+           ${requested.length ? `AND metadata_version='GIGZLK_JOB_FILTERS_V1'
+             AND ($6::text IS NULL OR category=$6) AND ($7::text IS NULL OR location=$7)
+             AND ($8::text IS NULL OR shift_type=$8)` : ''}
+         ORDER BY ${column} ${direction}${column==='id'?'':`, id ${direction}`} LIMIT $2`,
+        [after ?? null, limit + 1, pattern, minBudgetMinor ?? null, maxBudgetMinor ?? null,
+          ...(requested.length ? [filters.category ?? null, filters.location ?? null, filters.shiftType ?? null] : [])],
+      );
+    } catch {
+      if (requested.length) throw catalogueUnavailable();
+      throw new ServiceUnavailableException({ code: 'MARKETPLACE_UNAVAILABLE' });
+    }
+    // Final point-in-time readiness check withholds data if disabled during IO.
+    await requireJobMetadataReady(this.pool, requested);
     const items = result.rows.slice(0, limit);
     return {
       items,
       nextCursor: result.rows.length > limit ? items.at(-1)!.id : null,
     };
+  }
+
+  async setMetadata(principal: MarketplacePrincipal, jobId: string, expectedRevision: number, input: JobMetadata) {
+    const publisherId = accountId(principal);
+    if (typeof jobId !== 'string' || !uuidPattern.test(jobId) || !Number.isInteger(expectedRevision) ||
+        expectedRevision < 1 || expectedRevision >= 2_147_483_647) {
+      throw new BadRequestException({ code: 'INVALID_REQUEST' });
+    }
+    const value = validateJobMetadata(this.catalogue, input);
+    // Compare-and-set both current ownership/state and revision in the mutation.
+    // No control-table writes, backfill, accepted-offer mutation or event grant.
+    let row;
+    try { row = (await this.pool.query<{ jobId: string; revision: number }>(
+      `UPDATE marketplace_job SET metadata_version=$4,category=$5,location=$6,shift_type=$7,revision=revision+1
+       WHERE id=$1::uuid AND publisher_id=$2::uuid AND state='OPEN' AND revision=$3
+       RETURNING id AS "jobId",revision`,
+      [jobId.toLowerCase(), publisherId, expectedRevision, metadataVersion, value.category, value.location, value.shiftType],
+    )).rows[0]; } catch { throw catalogueUnavailable(); }
+    if (!row) throw new ConflictException('Job unavailable or revision changed');
+    return { ...row, catalogueVersion: metadataVersion, ...value };
   }
 
   async update(
