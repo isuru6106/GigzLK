@@ -1,11 +1,28 @@
 # Phase delivery checklist — Member 4 contribution
 
-Read-only reconciliation on 13 December 2026 against `origin/main`
-`eab3452e8012ecad09129cc91974a4db00e61957` (merged #327).
-This overall phase view covers ML, Learning, Crew Dispatch and supporting
-DevOps/Infrastructure. It does not mark every member's Phase 1/2 scope complete.
-Checked foundations are bounded internal/offline or disposable verification,
-not an accepted live journey, real-data performance or production authorization.
+Current evidence baseline: `22ac497d14a52e2bbb3f0f913d087704364e7d6e`. Completed foundations,
+reported isolated local E2E acceptance and unapproved production work are separate.
+
+## Merge reconciliation through #363 — 21 December 2026
+
+Baseline: `22ac497d14a52e2bbb3f0f913d087704364e7d6e`. Git ancestry and GitHub merge metadata
+were inspected for #328–#363. **#334 was closed without merging** and is excluded.
+PR references use https://github.com/isuru6106/GigzLK/pulls.
+
+| Merged evidence | Implemented scope; no production authorization inferred |
+| --- | --- |
+| #328–#333 | Member 1–4 tracker sync and Member 3 backend foundations (#332). |
+| #335–#340 | Frontend API guide, Marketplace redesign, optional gateway/env examples, approved policy design, Chat/filter contracts, anonymous jobs and gated account contracts. |
+| #341–#347 | Gateway auth routes/Mailpit, isolated JWKS/reset/search, Chat redaction/recovery/socket/grants, reset Notification contract, canonical catalogue/pre-auth contracts and durable reset acceptance. |
+| #348–#351 | Local HTTPS readiness, Notification/Chat composition, shared opaque PostgreSQL pre-auth/PayloadProofV1/reset-worker foundation, BFF cross-tab coordination and producer-to-page handling. |
+| #352–#356 | Nine-role packet and ACL/claim protection, Notification/Chat bindings, Auth local host/worker, encrypted BFF custody/cookie receipts, scoped Auth/BFF grants. |
+| #357–#360 | Native Auth verification delivery/startup, Chat BFF-session startup, constrained BFF host-module startup, Prisma INSERT grant alignment and exact-origin HTTPS HMR route. |
+| #361 (merge e1e8a12d334f01bbb7016b2bd981bb87e8e40035) | Fresh SEND checkpoints and post-ACK recipients. Its own measurements used fixture Auth/Contract providers; distinct from the final supplied native run below. |
+| #362 (merge a808d79de718a5ceca29a9c08518e18826e20d6c) | Snapshot-before-DB-time renewal validation; post-query revocation check preserved. |
+| #363 (merge 22ac497d14a52e2bbb3f0f913d087704364e7d6e) | Only jobs.list 503 JOB_FILTER_NOT_AVAILABLE preserved after fresh disclosure/deadline checks; genuine auth failures stay unavailable. |
+
+Earlier failed/fixture-only runs retain their original attribution and are not
+relabelled as passing. This reconciliation runs no runtime checks or services.
 
 ## Phase 1 — completed foundations
 
@@ -49,6 +66,53 @@ documentation PR. Initial fixture/cold-start/coordinator failures and their
 successful follow-ups do not establish a healthy shared deployment or authorize
 live source ingestion. No production capacity or accuracy is inferred.
 
+<a id="phase3-local-e2e"></a>
+## Phase 3 local/ephemeral E2E — closed for the reported scope
+
+- [x] Record project-owner-supplied **PASS: all 17 stages**, revision
+  `22ac497d14a52e2bbb3f0f913d087704364e7d6e`, completed **2026-12-20T22:33:23.024Z**
+  at `https://localhost:18444`.
+- [x] Record supplied flags: `realNativeServices: true`, `fixtureAdapters: false`,
+  `noProductionActivation: true`, `sourceDiffEmpty: true`.
+
+Attribution: the project owner supplied this final evidence for reconciliation.
+This docs PR did not execute the harness or independently reproduce its raw output.
+The following groups summarize its 17 reported stages, not invented raw stage IDs.
+
+| Supplied assertion group | PASS evidence |
+| --- | --- |
+| Migrations / identities | Migrations plus nine restricted non-owner LOGIN roles. |
+| Native chain | Native Auth/Notification/Chat/BFF services; real Contract lookup; no fixture adapters. |
+| Register → Mailpit → verify page | 201 REGISTERED, actual Mailpit delivery, /verify-email#token=… capture and prompt fragment removal without automatic submission. |
+| Explicit verification | 200 VERIFIED after explicit submission. |
+| Login / cookie receipt | 202 SIGN_IN_COOKIE_PENDING → 200 AUTHENTICATED; session Secure/HttpOnly/SameSite=Lax; separate recovery SameSite=Strict. |
+| Reset | Mailpit delivery, supersession/single-use: superseded rejection 400 / completion 200 / replay rejection 400; old-session invalidation. |
+| Genuine revoked session | Browser 503 AUTH_UNAVAILABLE; not reclassified as a metadata denial. |
+| Protected unfiltered search | 200, empty collection; not production job population evidence. |
+| Native AND browser metadata filter | Category EVENTS: 503 JOB_FILTER_NOT_AVAILABLE at both boundaries. Correct denial, not filtering implementation. |
+| Chat negative paths | Foreign-origin, unauthenticated and revoked SEND denied; unauthorizedWrites: 0. |
+| Authorized browser SEND | 1,065.3 ms < 5,000 ms ACK budget; committedCount: 1. Not concurrent-load evidence or a production SLO. |
+
+Scope caveats:
+
+- A **prebuilt Next server** was used. HMR was **not exercised** in this final run
+  because the dev server failed under memory pressure; no final HMR acceptance.
+- The accepted assignment was **operator-seeded**. Real Contract lookup and Chat
+  open were verified; offer/acceptance/assignment-creation lifecycle was not.
+- Sanitized diagnostics contained only expected `confirmReset` 400s and revoked
+  `session` 401. No unexpected payload-authority 503 was reported.
+- Earlier #363 runs remain historical: 27/29 initially, missing Next dev manifest,
+  then retry fixture expiry. The later prebuilt-server PASS does not fix or prove
+  acceptance of that dev-runner path.
+- [ ] Verify HMR/dev-server behavior separately when needed.
+- [ ] Verify the complete assignment-acceptance lifecycle separately.
+- [ ] Obtain explicit production approval and production deployment acceptance.
+
+Local closure does not complete every M4 domain integration, real-data evaluation
+or production delivery. `CHAT_REDACTION_RELAY_ENABLED=false`,
+`503 JOB_FILTER_NOT_AVAILABLE`, `DOMAIN_ATTACHMENT_READY=False` and existing
+production/outbox defaults remain unchanged.
+
 ## Phase 3 — unchecked deployment and production authorization
 
 - [ ] Provision and approve the Ubuntu VPS, domain ownership and DNS.
@@ -68,6 +132,14 @@ Current `DISABLED`, `enabled=false`, `DOMAIN_ATTACHMENT_READY=False`, denied
 providers and production rejection remain enforced. A profile/database toggle
 alone cannot install accepting authority. Existing scoped JNP evidence is not a
 blanket production approval. See [remaining Member 4 gates](member4-remaining-tasks.md).
+
+## Phase-numbering clarification
+
+Local Phase 3 above means the bounded ephemeral smoke. The historical Phase 3
+production heading remains unchecked. Project Phase 4 below means UI and production
+observability. [ML development strategy](../ml/README.md#14-development-strategy)
+(section 14, baseline line 537) calls ML Phase 4 **Explainability** instead; it is
+a separate model-development sequence. Existing headings/links are retained.
 
 ## Phase 4 — unchecked UI and production observability
 

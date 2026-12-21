@@ -1,12 +1,10 @@
-## Current Member 4 delivery status — merged through #327
+## Current Member 4 delivery status — reconciled through #363
 
-Verified against `origin/main` **`eab3452e8012ecad09129cc91974a4db00e61957`**
-on 13 December 2026. Git ancestry and GitHub metadata confirm merged #324/#325/#327.
-This documentation-only sync records prior verification; no tests/services were rerun.
-This section and the [overall phase checklist](phase-delivery-checklist.md) govern
-current status. Dated implementation records below are historical: old draft labels,
-unavailable fixtures and counts are not current blockers. Checked items mean verified
-internal/offline or disposable-test scope, not live delivery or model accuracy.
+Baseline **`22ac497d14a52e2bbb3f0f913d087704364e7d6e`**, reviewed 21 December 2026.
+[Merge/evidence reconciliation](phase-delivery-checklist.md) supersedes older
+current-status labels. Historical results/draft labels below remain dated records.
+The project owner's supplied [final local E2E record](phase-delivery-checklist.md#phase3-local-e2e)
+is distinct from production approval and was not rerun by this documentation PR.
 
 ### Phase 1 — completed foundations
 
@@ -36,6 +34,26 @@ internal/offline or disposable-test scope, not live delivery or model accuracy.
 - [x] Joint follow-up (#327): Auth spec 4/4 plus full types/ESLint; Chat 6 domain +
   13 socket/runtime; Operations 396/396; Payment Kafka outbox 1/1. These recorded
   checks do not constitute a complete accepted live cross-service journey.
+
+### Phase 3 local readiness and reported acceptance — bounded scope complete
+
+- [x] Optional local business/Auth gateway, Mailpit, exact-origin socket route
+  and restricted Chat grants (#337/#341/#344/#345); local HTTPS readiness (#348).
+- [x] Nine LOGIN templates, claim/default-ACL protection and scoped Auth/BFF grants
+  (#352/#356/#360); Auth/Notification/Chat/BFF host/custody/startup (#349–#359).
+- [x] Fresh SEND, safe renewal-clock ordering and faithful metadata-denial mapping
+  (#361/#362/#363), retaining default-denying normal/production wiring.
+- [x] Record supplied final **17-stage PASS**, 22ac497d14a52e2bbb3f0f913d087704364e7d6e,
+  **2026-12-20T22:33:23.024Z**; browser SEND **1,065.3 ms < 5,000 ms**,
+  committedCount 1 and unauthorizedWrites 0. Canonical record contains all supplied
+  assertions, flags, diagnostics and caveats; no runtime tests ran in this PR.
+- [ ] Separate HMR/dev-memory acceptance and full assignment lifecycle: final
+  run used prebuilt Next and an operator-seeded accepted assignment.
+
+Production/VPS boxes below remain unchecked. Project Phase 4 UI/observability and
+ML Phase 4 Explainability are separate sequences (see phase checklist). The
+recommendation page remains a synthetic preview pending approved source/visibility/
+eligibility and retrieval contracts; local Auth acceptance grants no M4 domain action.
 
 ### Phase 3 — unchecked deployment and authorization next steps
 
