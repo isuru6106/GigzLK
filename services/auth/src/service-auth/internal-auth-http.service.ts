@@ -27,10 +27,14 @@ export class InternalAuthHttpService {
   private readonly operationsServiceIssuer =
     process.env.AUTH_OPERATIONS_SERVICE_ISSUER;
 
+  private readonly learningServiceIssuer =
+    process.env.AUTH_LEARNING_SERVICE_ISSUER;
+
   constructor(private readonly admission: AssertionAdmissionService) {
     const serviceIssuers = [
       this.marketplaceServiceIssuer,
       this.operationsServiceIssuer,
+      this.learningServiceIssuer,
     ].filter((issuer): issuer is string => issuer !== undefined);
     const bffIssuers = [
       this.marketplaceIssuer,
@@ -85,7 +89,8 @@ export class InternalAuthHttpService {
     if (
       isAllowed === undefined &&
       this.marketplaceServiceIssuer === undefined &&
-      this.operationsServiceIssuer === undefined
+      this.operationsServiceIssuer === undefined &&
+      this.learningServiceIssuer === undefined
     ) {
       throw new ServiceUnavailableException({
         code: 'AUTH_UNAVAILABLE',
@@ -97,13 +102,15 @@ export class InternalAuthHttpService {
       token,
       (issuer) =>
         (issuer === this.marketplaceServiceIssuer ||
-        issuer === this.operationsServiceIssuer
+        issuer === this.operationsServiceIssuer ||
+        issuer === this.learningServiceIssuer
           ? target === '/internal/v1/auth/session/check'
           : (isAllowed?.(issuer, target) ?? false)) &&
         (requiredAudience !== 'marketplace' ||
           issuer === this.marketplaceIssuer ||
           issuer === this.marketplaceServiceIssuer ||
-          issuer === this.operationsServiceIssuer),
+          issuer === this.operationsServiceIssuer ||
+          issuer === this.learningServiceIssuer),
       operation,
     );
   }

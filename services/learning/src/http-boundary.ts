@@ -62,12 +62,16 @@ export class DomainErrors implements ExceptionFilter {
   catch(error: unknown, host: import("@nestjs/common").ArgumentsHost) {
     const response = host.switchToHttp().getResponse();
     const status = error instanceof HttpException ? error.getStatus() : 503;
+    const detail = error instanceof HttpException ? error.getResponse() : undefined;
+    const authCode = detail && typeof detail === 'object' && 'code' in detail ? detail.code : undefined;
     response.setHeader("Cache-Control", "no-store");
     response
       .status(status)
       .json({
         code:
-          status === 400
+          status === 401 && (authCode === 'SESSION_INVALID' || authCode === 'SERVICE_AUTH_INVALID')
+            ? authCode
+            : status === 400
             ? "INVALID_REQUEST"
             : status === 403
               ? "FORBIDDEN"
