@@ -23,6 +23,10 @@ import type {
   BrowserAccountPorts,
 } from "./account-http.ts";
 import { sameBinding } from "./orchestrator.ts";
+import {
+  bindLearningReadBusiness,
+  createLearningReadBinding,
+} from "../upstreams/learning-read-business.ts";
 
 const denied = async (): Promise<never> => {
   throw Error("Independent recovery binding unavailable");
@@ -183,6 +187,9 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
       throw Error("Original operation retained");
     return context;
   }
+  const learning = o.learning
+    ? createLearningReadBinding(o.learning, o.callerIssuer, o.serviceAudience)
+    : undefined;
   const bindings: Phase3BffBindings = {
     preauthPool: o.pool,
     preauthOptions: {
@@ -574,7 +581,26 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
         },
       };
     },
-    business: o.business,
+    business: o.business
+      ? async () =>
+          bindLearningReadBusiness(
+            await o.business!(),
+            learning,
+            async (request, budget) => {
+              budget.assertCurrent();
+              const value = await current(request);
+              budget.assertCurrent();
+              return {
+                selected: value.selected,
+                learnerId: value.native.accountId,
+                sessionExpiresAt: Math.min(
+                  value.selected.sessionExpiresAt,
+                  value.native.sessionExpiresAt.getTime(),
+                ),
+              };
+            },
+          )
+      : undefined,
   };
   return Object.freeze({
     bindings: Object.freeze(bindings),

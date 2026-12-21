@@ -10,6 +10,7 @@ import type {
 import type { AccountAction } from "./account-http.ts";
 import type { Phase3ProofIssuer } from "./phase3-proof.ts";
 import type { BffDependencies } from "../../../../packages/bff/http.ts";
+import type { LearningReadOptions } from "../upstreams/learning-read-business.ts";
 // Receiving methods are the native #354 createPhase3AuthPorts object; no public
 // HTTP aliases or browser-supplied identities/keys. Dates remain internal Dates.
 export interface LocalAuthReceivers {
@@ -121,6 +122,7 @@ export type LocalHostOptions = Readonly<{
   requireReceiver(action: AccountAction | "LOGIN" | "SESSION"): Promise<void>;
   ingress(request: Request): Promise<unknown>; // Verified trusted ingress IP evidence.
   business?(): Promise<BffDependencies>;
+  learning?: LearningReadOptions;
   settlementMarginMs: number;
 }>;
 export type LocalSelected = Readonly<{
