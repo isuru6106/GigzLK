@@ -142,8 +142,8 @@ Member 2 with Member 4:
 - Agree publication/learner disclosure policy and local freshness/revocation/
   restore semantics; provide bounded preflight and synchronous current-policy
   ports. Existing membership lookup returns facts, not course action authority.
-- Resolve the SELECT-only row-lock provisioning decision independently before
-  claiming an accepting catalogue-summary plus progress vertical.
+- Review/apply migration 005 and its restricted-role audit before deployment; the
+  combined native fixture exercises the bridge, not accepting BFF custody.
 
 ## Observed verification and limits
 
