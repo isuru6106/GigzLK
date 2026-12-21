@@ -1,9 +1,13 @@
-﻿# Auth continuity, reset delivery and custody policy v1
+# Auth continuity, reset delivery and custody policy v1
 
 Status: **APPROVED — policy-design agreement only**. Member 1 and Member 2
 approval recorded against revision `4abb09f976e293bd2febc2214eb965fc893e1a1b`,
 as supplied by the project owner. **No runtime activation approved.**
-Code baseline: main `374188ba83ef1cc4e57676bbc9cfb5bf10cab65e`.
+Original policy baseline: main `374188ba83ef1cc4e57676bbc9cfb5bf10cab65e`.
+Implementation reconciliation: `22ac497d14a52e2bbb3f0f913d087704364e7d6e`,
+21 December 2026, through merged #363. Recorded policy-design approval is unchanged.
+The [owner-supplied final local PASS](../project-management/phase-delivery-checklist.md#phase3-local-e2e)
+closes only its ephemeral scope; no harness was rerun by this documentation PR.
 Design approval does not establish implementation/test acceptance, implemented
 capabilities, permission to provision grants or environment activation approval.
 All normal runtime, restore and production gates remain default-denying.
@@ -15,13 +19,15 @@ All normal runtime, restore and production gates remain default-denying.
 | Browser boundary | One explicitly configured BFF origin; exact Origin and Fetch Metadata checks. No credentialed wildcard CORS. | Owner-approved HTTPS origin; same restrictions. |
 | Session cookie | Opaque server-custody selector; HttpOnly, SameSite=Lax, Path=/, no Domain. Secure may be omitted only on explicit loopback HTTP tests. | HttpOnly, SameSite=Lax, Secure, Path=/, no Domain. Session lifetime cannot exceed authoritative session/custody expiry. |
 | CSRF | GET `/api/v1/client-context` before **every** mutating browser request, including POST login, logout, register, reset and applications; present returned token in `X-CSRF-Token`. | Same; TLS does not replace CSRF. |
-| Payload validation and authority | Strict endpoint-specific DTO/schema validation, duplicate-key rejection and size bounds are necessary validation only. They do not replace `requirePayloadBinding` / `requireVerificationBinding` authority. | Same; exact caller/context/payload proof remains pending; no client-selected actor/role/session/grant is trusted. |
+| Payload validation and authority | Strict endpoint-specific DTO/schema validation, duplicate-key rejection and size bounds are necessary validation only. They do not replace `requirePayloadBinding` / `requireVerificationBinding` authority. | Same; PayloadProofV1 is implemented for explicit local composition (#350/#351), but production registration/acceptance remains required. No client-selected actor/role/session/grant is trusted. |
 | Credential custody | Access/refresh credentials and signing keys stay server-side; no browser JS, localStorage, sessionStorage, URL, logs or `NEXT_PUBLIC_*` exposure. | Same; secret values never enter frontend builds. |
 
-The host-only session cookie above is distinct from the separately proposed
+The host-only session cookie above is distinct from the separately scoped
 `__Host-gigzlk-recovery` cookie, which must retain `SameSite=Strict` (and its
 separate host-only, Secure, HttpOnly, Path=/ requirements). The Lax session rule
-does not replace or relax recovery custody. Cookie delivery remains unimplemented.
+does not replace or relax recovery custody. Paired durable cookie delivery is implemented in the explicit local BFF host
+(#355/#359): pending receipt 202 then confirmed AUTHENTICATED 200. Normal/default
+and production accepting delivery stay denied.
 
 CSRF tokens are bound to the independently verified session or **pre-authentication
 continuity context**, action audience and origin; they are not access tokens or
@@ -30,30 +36,33 @@ mutation. Rotate continuity and CSRF bindings on authentication/security changes
 reject fixation and old-context reuse. Logout must durably disable local access
 before success; uncertain Auth revocation remains explicitly pending.
 
-**Bootstrap contract remains pending:** today's generic GET
-`/api/v1/client-context` resolves authenticated custody first; it is not a
-pre-auth bootstrap. Members 1 and 2 must freeze these requirements before wiring:
+**Shared bootstrap/proof contract is implemented for explicit local composition**
+(#350/#351/#355/#359). This supersedes the original pending-contract statements:
 
-- Cookie/context creation: server-created, opaque, non-privileged continuity
-  selector; exact cookie name/attributes and creation/reuse behavior need review.
-  It must allocate no authenticated session or domain authority.
-- Exact response: current authenticated response is `{csrfToken:string}`.
-  Pre-auth response keys, token bounds and error/status mappings must be specified
-  explicitly; no additional response shape is approved here.
-- Expiry/rotation: define authoritative TTL, token validity, authentication/
-  security-change rotation and stale-context denial; no numeric bootstrap TTL is
-  agreed yet. Rotation must retain unresolved original-operation evidence.
-- Cross-tab behavior: define shared-cookie and concurrent-fetch semantics so one
-  tab cannot silently invalidate another tab's outstanding operation/context.
-- Binding: login/register/reset must use the very same continuity context and
-  independently authorized caller/context/payload proof. Fetching another CSRF
-  token must never replace, clobber, clear or rebind an unresolved operation.
+- `apps/marketplace/server/auth/preauth-context.ts` defines PreauthContextStore;
+  `postgres-preauth-context.ts` implements its exact lifecycle with database-time
+  checks. Selector/context/per-context epoch are 43-character opaque base64url IDs;
+  the independently protected restore/control epoch remains separate.
+- GET `/api/v1/client-context` retains authenticated-custody handling and supports
+  explicit local pre-auth bootstrap/confirmation. Success is exactly
+  `{csrfToken:string}`. Host-only gigzlk-preauth uses Expires-only semantics;
+  database expiry remains authoritative. Context TTL 15 minutes and CSRF maximum 5 minutes are
+  implemented bounds, not measured production capacity approval.
+- Cross-tab first-contact serialization, cookie confirmation before credentials,
+  appended per-tab CSRF digests and immutable original-operation association exist.
+  Fetching another CSRF token must never replace/clobber unresolved operations.
+  Missing/stale custody/control or exhausted retained capacity denies.
+- `apps/marketplace/server/auth/payload-proof.ts` re-exports the shared
+  `services/auth/src/phase3/payload-proof-v1.ts`; golden vectors are
+  `services/auth/test-fixtures/payload-proof-v1-golden.json`. Canonical bytes and
+  independent issuer/key/audience/current-authority/replay checks are implemented.
+  DTO validation still cannot replace requirePayloadBinding/requireVerificationBinding.
+- Login/register/reset use the same original continuity context and authorized
+  proof. Flags alone cannot supply accepting receivers, restricted roles or
+  independent restore authority; normal/default startup stays denied.
 
-Do not bypass CSRF to resolve this dependency. Strict DTO validation is not
-`requirePayloadBinding` / `requireVerificationBinding`: their exact proof,
-issuance, verification and lifetime contracts remain pending. No register/reset
-browser route or body schema is invented here; owners must publish strict
-request/result contracts before mounting them.
+Production registrations, provisioning/restore operators, budgets and acceptance
+remain separate. Do not bypass CSRF or derive action authority from parsed DTOs.
 
 Acceptance: forged actor/role fields, unknown fields, missing/foreign CSRF, foreign
 Origin, fixation and stale cookies produce zero upstream mutations; browser
@@ -79,16 +88,16 @@ Repeat requests after uncertainty retain original durable operation identity.
   Completion returns `200 {"code":"PASSWORD_RESET_COMPLETE"}` only after a
   confirmed authorized commit; invalid/expired/used tokens share one public
   invalid-reset result. Uncertain commits are not reported as rollback/success.
-  The existing generic browser client accepts only200 and cannot be reused
-  unchanged for a reset request whose accepted result is202. A reviewed adapter
-  must distinguish request acceptance from confirmed completion.
-- Proposed v1 rate policy: at most 5 requests per normalized-email identity per
+  The generic service browser client accepts only 200 and cannot be reused
+  unchanged for reset request 202. The separate account handler implements this
+  distinction (#347/#351), without treating request acceptance as delivery.
+- Implemented v1 local rate bounds (#347/#350): at most 5 requests per normalized-email identity per
   rolling hour and 20 requests per client IP per rolling hour. Count non-existent
   addresses identically; email suppression retains the generic202. IP throttling
   may return429 independent of account existence. No raw email in rate-limit
   keys/logs: use a separate keyed digest. Trust proxy-derived IP only from an
-  explicitly trusted ingress. These values need Member 2/4 sign-off and load/abuse
-  validation; they are not measured production capacity defaults.
+  explicitly trusted ingress. Production still needs environment-specific sign-off and load/abuse
+  validation; these limits are not measured production capacity defaults.
 
 | Delivery | Local / Integration | Production |
 |---|---|---|
@@ -110,10 +119,16 @@ consumption or credential change**. Require explicit user submission before any
 reset exchange/consumption, with the reviewed CSRF/context/payload binding. Apply
 no-store and no-referrer policy; fail closed if safe handling cannot be established.
 
-Pending Member 2 contract fields: exact reset-request and completion DTOs, strict
-field/size rules, invalid/expired/used-token status and code, and uncertain-commit
-status/body/recovery lookup mapping under the original operation identity.
-The proposed202/200 distinction above does not finalize these missing mappings.
+Implemented browser DTOs are `{email}` for reset request and
+`{token,newPassword}` for confirmation. Strict fields and native receivers are in
+`apps/marketplace/server/auth/account-http.ts` and
+`services/auth/src/phase3/phase3-auth-ports.ts`. Invalid/expired/used/superseded
+reset tokens map uniformly to 400 INVALID_RESET_TOKEN; uncertainty maps to
+503 PASSWORD_RESET_UNCONFIRMED with recovery PENDING. Independently durable
+request acceptance precedes account-specific issuance/delivery (#347/#350).
+Scoped Notification submit/read/cancel, replay/producer/grant enforcement and
+restricted encrypted delivery custody are implemented for local composition
+(#345/#353/#354/#357), not blanket production SMTP or business dispatch approval.
 
 Acceptance: concurrent consume has one winner; new-request/consume races serialize;
 expired-token lock wait denies; old queued email cannot reset; unknown/existing
@@ -162,15 +177,16 @@ All entries below are names only, with **no secret values**. They are server-onl
 | Gateway | No new Auth secret env names | Existing private gateway mounts `/run/secrets/gateway_certificate` and `/run/secrets/gateway_private_key`; public-key verification stays upstream. Never mount Auth signing private key into gateway. |
 | Email owner (Member 3) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_TLS_MODE`, `EMAIL_DELIVERY_ENABLED` | Existing Notification adapter settings; delivery defaults disabled. |
 | Email policy portability | `EMAIL_FROM` | Requested proposed alias only; current adapter consumes `SMTP_FROM`. Owner must implement explicit mapping, rejecting conflicting values, before documenting this as supported. |
-| Proposed Auth rotation | `AUTH_ACCESS_VERIFICATION_KEYS_FILE` | Proposed public-key ring configuration, not an existing reader. Current Auth JWKS publishes one key; dual-kid rotation needs implementation. |
+| Auth isolated rotation | `AUTH_ACCESS_VERIFICATION_KEYS_FILE` | Implemented reader/JWKS verification ring (#342), restricted to test/development. Signing uses current key only. Production rotation/custody acceptance remains open. |
 | Proposed BFF verification | `BFF_AUTH_JWKS_URL`, `BFF_AUTH_TOKEN_ISSUER`, `BFF_AUTH_TOKEN_AUDIENCE` | Proposed trusted verification config; existing typed adapters need reviewed wiring, not presumed env support. |
-| Proposed BFF encrypted custody | `BFF_CUSTODY_KEY_ID`, `BFF_CUSTODY_KEY_FILE` | Proposed secret-file selector inputs only; encryption contract and accepting runtime remain unimplemented/unapproved. |
+| Proposed BFF encrypted custody | `BFF_CUSTODY_KEY_ID`, `BFF_CUSTODY_KEY_FILE` | Unsupported env selectors; encrypted custody exists via explicit LocalHostOptions/key injection (#355/#359), not readers for these names. Production acceptance remains open. |
 
 Do not add these proposed keys to runtime templates as if implemented. No
 `NEXT_PUBLIC_*` credential/key settings are permitted. Missing approved config or
 composition must keep the relevant route unavailable, not select accepting mocks.
-PR #337's `apps/marketplace/.env.example` defines only
-`MARKETPLACE_BFF_ORIGIN`. Proposed `BFF_AUTH_*` and `BFF_CUSTODY_*` names are
+For these proposed verification/custody keys, #337 introduced only
+`MARKETPLACE_BFF_ORIGIN`. Later local host opt-ins do not install
+`BFF_AUTH_*` / `BFF_CUSTODY_*` readers. Proposed `BFF_AUTH_*` and `BFF_CUSTODY_*` names are
 unsupported and must stay out of implemented templates until readers and reviewed
 contracts exist. This document changes neither that template nor runtime readers.
 
@@ -180,8 +196,8 @@ contracts exist. This document changes neither that template nor runtime readers
   `4abb09f976e293bd2febc2214eb965fc893e1a1b`; design alignment on distinct session/
   recovery cookies, pending pre-auth bootstrap and payload authority, reset link
   handling, durable custody and response distinctions. Not implementation acceptance.
-- [ ] Member 1 — **Implementation & negative-test acceptance**: after Member 2
-  supplies reviewed backend contracts, review concrete BFF PR/types and tests for
+- [ ] Member 1 — **Implementation & negative-test acceptance**: record formal
+  environment-specific acceptance against merged #350–#359 BFF/backend types and tests for
   CSRF/bootstrap, cross-tab continuity, payload binding, reset202/200 handling,
   explicit submission and uncertain outcomes. Neither checklist item authorizes
   runtime activation.
@@ -198,34 +214,37 @@ contracts exist. This document changes neither that template nor runtime readers
 - [ ] Members 1/2/4: record reviewed revision and environment-specific approval;
   Member 3 confirms delivery interface and evidence separately. No approval inferred.
 
-### Implemented but gated contracts and remaining work
+<a id="implemented-but-gated-contracts-and-remaining-work"></a>
+### Implemented local contracts and remaining deployment decisions
 
-Per the project owner's supplied status, [PR #340](https://github.com/isuru6106/GigzLK/pull/340)
-implements registration/verification/reset DTOs and browser contracts, **but gated**.
-This records contract implementation, not independent runtime verification,
-completed policy enforcement or permission to enable browser delivery. References
-above to pending exact contracts must now be read alongside this gated PR;
-implementation/test acceptance and final mappings remain open.
+| Former implementation gap | Current evidence; no production acceptance implied |
+| --- | --- |
+| Bootstrap/payload proof | #350/#351 shared PostgreSQL store, canonical PayloadProofV1/golden vectors, independent authority/replay and cross-tab/cookie confirmation. |
+| Custody/cookie delivery | #355/#359 encrypted PostgreSQL custody, original-operation association, paired durable receipts and restricted-role/control preflight; local grants #352/#356/#360. |
+| Dual-key JWKS | #342 isolated overlapping verification ring, current-key-only signing. Production rotation is not approved. |
+| Reset TTL/supersession/rates/mappings | #342/#347/#350 native DB-time 30-minute expiry, atomic supersession/single use/security invalidation,5/email/hour generic 202 and 20/IP/hour 429, uniform 400 and uncertain 503/PENDING. |
+| Durable request/Notification | #345/#347/#353/#354/#357 independent request acceptance, scoped producer/grant/replay checks, encrypted delivery custody and local Mailpit/native worker wiring. |
+| Startup/control/error boundaries | #357/#358/#359 local startup; #361 fresh SEND; #362 renewed snapshot clock ordering with revocation recheck; #363 faithful metadata 503 after disclosure/deadline checks. |
 
-Remaining implementation gaps:
+- [x] Record owner-supplied local **PASS, all 17 stages**, revision
+  `22ac497d14a52e2bbb3f0f913d087704364e7d6e`, completed
+  `2026-12-20T22:33:23.024Z`; realNativeServices true, fixtureAdapters false,
+  noProductionActivation true, sourceDiffEmpty true. See the
+  [canonical result/caveats](../project-management/phase-delivery-checklist.md#phase3-local-e2e).
+- [ ] Formal member/environment-specific implementation sign-off above remains
+  separate; this evidence does not manufacture approval or provision grants.
+- [ ] HMR/dev-server acceptance and full assignment lifecycle remain separate:
+  final run used prebuilt Next and an operator-seeded accepted assignment.
+- [ ] Production named key/provisioning/revocation/restore operators, independently
+  rollback-protected authority, fencing/reconciliation, restricted grants, secret
+  mounting, key/encryption rotation, retention and recovery acceptance.
+- [ ] Real sender/provider/TLS and enumeration-safe outage/uncertain-delivery
+  acceptance; measured capacity/deadlines and production negative/race tests.
+- [ ] Separate refresh, cleanup, session-retirement, business-dispatch and financial
+  approvals; no such scope is completed by local Auth acceptance.
 
-- Pre-auth bootstrap and exact caller/context/payload proof, including CSRF
-  continuity and protection of unresolved operations across fetches/tabs.
-- Durable credential/session custody with reviewed encryption, retention,
-  uncertainty and protected restore behavior.
-- Dual-key JWKS publication/verification and tested rotation overlap.
-- Reset 30-minute TTL, supersession, atomic single use and rate-limit enforcement.
-- Final invalid/expired/used and uncertain-reset status/body/recovery mappings.
-- Enumeration-safe delivery failure handling, including uniform unavailable
-  behavior and no fabricated delivery success.
-
-Local/integration approval does not approve production. Production additionally
-requires reviewed custody and restore authority, real provider readiness, measured
-capacity/deadlines and joint negative/uncertain-outcome evidence. This document
-alone enables no login, refresh, reset, cleanup, retirement or financial operation.
-
-Evidence: `services/auth/src/access-tokens/access-signing-key.service.ts`,
-`apps/marketplace/server/auth/runtime.ts`,
-`services/notification/.env.example`, `infrastructure/gateway/nginx.conf`,
-`docs/api/member1-durable-admission-custody-v1.md`, `docs/FRONTEND_API_GUIDE.md`.
-Only this policy document changes; no runtime tests or activation claimed.
+Local/integration evidence does not approve production. This document alone enables
+no login, refresh, reset, cleanup, retirement or financial operation.
+CHAT_REDACTION_RELAY_ENABLED=false, 503 JOB_FILTER_NOT_AVAILABLE and
+DOMAIN_ATTACHMENT_READY=False remain unchanged. Historical fixture/partial runs
+retain their limits; the supplied final native PASS is separately attributed.

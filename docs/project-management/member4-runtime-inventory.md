@@ -1,4 +1,32 @@
-# Runtime and hosted CI inventory
+<a id="runtime-and-hosted-ci-inventory"></a>
+# Current Member 4 runtime inventory — reconciled through #363
+
+Baseline `22ac497d14a52e2bbb3f0f913d087704364e7d6e`, reviewed 21 December 2026.
+[Canonical local E2E evidence](phase-delivery-checklist.md#phase3-local-e2e): owner-supplied
+17-stage PASS completed 2026-12-20T22:33:23.024Z; no rerun in this docs PR.
+
+| Component | Current evidence | Remaining boundary |
+| --- | --- | --- |
+| Gateway/HTTPS | infrastructure/gateway/compose.business-https-local.yaml and nginx.business-https-local.conf; #337/#341/#344/#348/#360. | Optional localhost:18444; prebuilt Next in final run, no HMR acceptance or VPS/DNS/public TLS deployment. |
+| PostgreSQL | infrastructure/postgres/local-e2e-login-roles.sql; #352/#356/#360. | Nine restricted local LOGINs; no production provisioning or owner-role runtime fallback. |
+| Auth/BFF | services/auth/src/phase3/ and apps/marketplace/server/auth/; #350/#351/#354/#355/#357/#359/#362/#363. | Explicit local opt-ins, durable custody/receipts and current authority; production/default activation denied. |
+| Notification/Chat | services/notification/src/email-verification/ and services/chat/src/; #349/#353/#358/#361. | Mailpit/native-session chain in supplied PASS; relay false and business dispatch/production delivery separate. |
+| Contract | Real lookup and Chat open in supplied run. | Accepted assignment operator-seeded; full acceptance lifecycle not exercised. |
+| ML/pgvector | #311/#325/#327 durable intake, replay/tombstone, model/vector and image/CI foundations retained. | No new ML activation/data-quality claim. DOMAIN_ATTACHMENT_READY=False; source/consent, Kafka registrations/ACLs, worker assets and budgets remain open. |
+| Learning/Crew/Dispute | #308/#321/#325 internal/HTTP/read-input foundations retained. | Local Auth acceptance does not install M4 domain action/disclosure/Admin/MFA, storage, assignment or Payment/Notification adapters. Learning/Crew still have no tracked dedicated Dockerfiles. |
+| Production | Development Compose/CI remain implemented. | VPS/domain, docker-compose.prod.yml, production TLS/secrets/restore, measured capacity and Prometheus/Grafana dashboards/alerts remain unchecked. |
+
+- [x] Record local readiness and supplied native-service E2E acceptance.
+- [ ] Verify HMR and full assignment lifecycle separately.
+- [ ] Approve and verify production deployment independently.
+- [ ] Deliver authorized recommendations and Learning/Crew UI with Member 1.
+- [ ] Approve ML source/consent/data and consumer/outbox activation separately.
+
+CHAT_REDACTION_RELAY_ENABLED=false and 503 JOB_FILTER_NOT_AVAILABLE remain
+intentional; successful denial is not populated metadata support. Project Phase 4
+UI/observability differs from ML Phase 4 Explainability; see the phase checklist.
+
+## Historical inventory — through #327 (not the current closure record)
 
 ## Current Member 4 / shared foundation inventory — through #327
 
