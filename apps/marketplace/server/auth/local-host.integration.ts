@@ -23,6 +23,7 @@ import { createPhase3ProofIssuer } from "./phase3-proof.ts";
 import { opaqueSelector } from "./local-custody.ts";
 import { signedControlFixture } from "./local-control-fixture.mjs";
 import type { LocalHostOptions } from "./local-host-contract.ts";
+import type { LearningReadTicket } from "../upstreams/learning-read-business.ts";
 const nonce = process.env.BFF_LOCAL_HOST_ISOLATED_RUN,
   url = process.env.BFF_LOCAL_HOST_TEST_DATABASE_URL;
 if (!nonce || !/^[0-9a-f]{16}$/.test(nonce) || !url)
@@ -42,7 +43,13 @@ Object.assign(env, {
   MARKETPLACE_BFF_ORIGIN: "https://localhost:18444",
 });
 const origin = "https://localhost:18444",
-  owner = new Pool({ connectionString: url, max: 2 }),
+  owner = new Pool({
+    connectionString: url,
+    max: 2,
+    connectionTimeoutMillis: 5000,
+    query_timeout: 10000,
+    options: "-c search_path=bff_phase3,pg_catalog",
+  }),
   control = signedControlFixture();
 const role = "local_e2e_bff_runtime",
   password = randomBytes(24).toString("hex"),
@@ -86,6 +93,75 @@ const setup = async () => {
     "UPDATE bff_local_control SET enabled=true,restore_epoch=$1,max_records=1000",
     [control.epoch],
   );
+  await new Promise<void>((done) =>
+    learningServer.listen(0, "127.0.0.1", done),
+  );
+  options = {
+    ...options,
+    learning: {
+      upstream: {
+        origin:
+          "http://127.0.0.1:" +
+          (learningServer.address() as { port: number }).port,
+        allowDisposableLoopback: true,
+        timeoutMs: 1000,
+        maxInFlight: 2,
+        failureThreshold: 10,
+        cooldownMs: 100,
+      },
+      registration: {
+        id: "fixture-learning-registration",
+        version: 1,
+        issuer: options.callerIssuer,
+        subject: options.callerIssuer,
+        audience: "fixture-learning-service",
+        authAudience: options.serviceAudience,
+        callerScope: "marketplace-learning-read-v1",
+        restoreEpoch: randomUUID(),
+      },
+      credentialTimeoutMs: 2000,
+      authority: {
+        assertCurrent() {
+          if (!learningAvailable)
+            throw Error("Learning registration unavailable");
+        },
+        async issue(ticket, secret) {
+          const session = sessions.get(secret);
+          assert.equal(ticket.learnerId, session?.account);
+          assert.equal(ticket.sessionId, session?.id);
+          assert.ok(Object.isFrozen(ticket.binding.admission));
+          learningIssues++;
+          const authorization = "Bearer learning-" + ticket.invocationId;
+          learningGrants.set(authorization, ticket);
+          return {
+            evidence: {
+              ticket,
+              delegationId: "fixture-learning-delegation",
+              delegationVersion: 1,
+            },
+            credentials: {
+              authorization,
+              serviceAssertion: "fixture-learning-service-proof",
+            },
+          };
+        },
+        requireCurrent(evidence, action) {
+          assert.ok(Object.isFrozen(evidence));
+          if (learningDisclosureRevoked && action === "DISCLOSE")
+            throw new WireError(401);
+        },
+      },
+    },
+  };
+  // Prime both fixture-only owner connections before permit-sensitive work.
+  // Every connection has the same schema; runtime role/pool limits stay intact.
+  const owners = await Promise.all([owner.connect(), owner.connect()]);
+  try {
+    await Promise.all(owners.map((client) => client.query("SELECT 1")));
+  } finally {
+    owners.forEach((client) => client.release());
+  }
+  control.publish();
 };
 const signed = generateKeyPairSync("rsa", { modulusLength: 2048 });
 let sessionCalls = 0,
@@ -96,11 +172,62 @@ let sessionCalls = 0,
   revokeAfterSession = false;
 const sessions = new Map<string, { id: string; account: string; end: Date }>();
 let businessDependencies: BffDependencies | undefined;
+const learningCourse = randomUUID(),
+  learningGrants = new Map<string, LearningReadTicket>();
+let learningIssues = 0,
+  learningCalls = 0,
+  learningAvailable = true,
+  learningDisclosureRevoked = false,
+  learningStatus = 200,
+  learningForeign = false,
+  learningAfterRead: () => void = () => {};
+const learningHeaders: Record<string, unknown>[] = [];
+const learningServer = createServer((request, response) => {
+  learningCalls++;
+  learningHeaders.push({ ...request.headers });
+  const ticket = learningGrants.get(request.headers.authorization ?? "");
+  response.setHeader("content-type", "application/json");
+  response.statusCode = learningStatus;
+  learningAfterRead();
+  response.end(
+    JSON.stringify(
+      learningStatus !== 200
+        ? {
+            code:
+              learningStatus === 401 ? "SESSION_INVALID" : "DOMAIN_UNAVAILABLE",
+          }
+        : request.url?.endsWith("/progress")
+          ? {
+              courseId: learningCourse,
+              learnerId: learningForeign ? randomUUID() : ticket?.learnerId,
+              revision: 2,
+              status: "IN_PROGRESS",
+              acknowledgedLessons: [randomUUID()],
+              evidence: "SELF_REPORTED_LESSON_ACKNOWLEDGEMENT",
+              private: "hidden",
+            }
+          : {
+              id: learningCourse,
+              state: "PUBLISHED",
+              revision: 1,
+              title: "Learning fixture",
+              lessons: [
+                {
+                  id: randomUUID(),
+                  body: "private lesson",
+                  answerKey: "private answer",
+                },
+              ],
+              private: "hidden",
+            },
+    ),
+  );
+});
 let loginWait: Promise<void> | undefined,
   loginEntered: (() => void) | undefined;
 // Receiver/admission doubles are explicit: real PG, real encryption/control/proof,
 // real BFF HTTP; not a combined native Auth/role/worker activation experiment.
-const options: LocalHostOptions = {
+let options: LocalHostOptions = {
   pool,
   schema: "bff_phase3",
   role,
@@ -762,6 +889,191 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
       },
     );
     await t.test(
+      "Learning read vertical through the actual catch-all and reviewed business composition",
+      async (t) => {
+        const { GET } = await import("../../app/api/v1/[...segments]/route.ts");
+        const denied = async (): Promise<never> => {
+          throw Error("No unrelated domain authority");
+        };
+        businessDependencies = {
+          origin,
+          audience: "MARKETPLACE",
+          timeoutMs: 5000,
+          assertReady: host.custody.assertCurrent,
+          clients: createInternalClients({}),
+          authority: {
+            resolve: denied,
+            requireCsrf: denied,
+            csrfToken: denied,
+            credentials: denied,
+            requireDisclosure: denied,
+            beginMutation: denied,
+          },
+        };
+        const get = (cookies = signedIn.cookies, suffix = "", query = "") =>
+          GET(
+            req(
+              "/api/v1/learning/courses/" + learningCourse + suffix + query,
+              "GET",
+              cookies,
+            ),
+            {
+              params: Promise.resolve({
+                segments: [
+                  "learning",
+                  "courses",
+                  learningCourse,
+                  ...(suffix ? ["progress"] : []),
+                ],
+              }),
+            },
+          );
+        try {
+          await t.test(
+            "confirmed PostgreSQL custody authorizes only safe course/progress DomainSummary",
+            async () => {
+              control.publish();
+              const course = await get();
+              assert.equal(course.status, 200);
+              assert.deepEqual(await course.json(), {
+                id: learningCourse,
+                state: "PUBLISHED",
+                revision: "1",
+                title: "Learning fixture",
+                count: 1,
+                evidence: "COURSE_CATALOG_ONLY",
+              });
+              const progress = await get(signedIn.cookies, "/progress");
+              assert.equal(progress.status, 200);
+              assert.deepEqual(await progress.json(), {
+                id: learningCourse,
+                state: "IN_PROGRESS",
+                revision: "2",
+                count: 1,
+                evidence: "SELF_REPORTED_LESSON_ACKNOWLEDGEMENT",
+              });
+              for (const headers of learningHeaders) {
+                assert.equal(headers.cookie, undefined);
+                assert.equal(headers["x-learner-id"], undefined);
+                assert.equal(headers["x-role"], undefined);
+              }
+            },
+          );
+          await t.test(
+            "separate encrypted sessions bind distinct learners; foreign learner selectors/echoes deny",
+            async () => {
+              control.publish();
+              const second = await login();
+              assert.equal(
+                (
+                  await graph.auth(
+                    req("/api/v1/auth/session", "GET", second.cookies),
+                    "session",
+                  )
+                ).status,
+                200,
+              );
+              const before = learningIssues;
+              assert.equal(
+                (await get(second.cookies, "/progress")).status,
+                200,
+              );
+              assert.equal(learningIssues, before + 1);
+              const learnerIds = [...learningGrants.values()].map(
+                (ticket) => ticket.learnerId,
+              );
+              assert.equal(new Set(learnerIds).size, 2);
+              const calls = learningCalls;
+              assert.equal(
+                (
+                  await get(
+                    signedIn.cookies,
+                    "/progress",
+                    "?learnerId=" + randomUUID(),
+                  )
+                ).status,
+                400,
+              );
+              assert.equal(learningCalls, calls);
+              learningForeign = true;
+              try {
+                assert.equal(
+                  (await get(signedIn.cookies, "/progress")).status,
+                  503,
+                );
+              } finally {
+                learningForeign = false;
+              }
+            },
+          );
+          await t.test(
+            "unauthenticated/revoked sessions and missing independent Learning authority never issue credentials",
+            async () => {
+              control.publish();
+              const before = learningIssues;
+              assert.equal((await get("")).status, 503);
+              currentAllowed = false;
+              try {
+                assert.equal((await get()).status, 503);
+              } finally {
+                currentAllowed = true;
+              }
+              learningAvailable = false;
+              try {
+                assert.equal((await get()).status, 503);
+              } finally {
+                learningAvailable = true;
+              }
+              assert.equal(learningIssues, before);
+            },
+          );
+          await t.test(
+            "unprovisioned/unavailable Learning and genuine upstream session failures stay recovery-pending",
+            async () => {
+              control.publish();
+              for (const status of [503, 500, 401]) {
+                learningStatus = status;
+                const response = await get(signedIn.cookies, "/progress");
+                assert.equal(response.status, 503);
+                assert.deepEqual(await response.json(), {
+                  code: "AUTH_UNAVAILABLE",
+                  recovery: "PENDING",
+                });
+              }
+              learningStatus = 200;
+            },
+          );
+          await t.test(
+            "post-upstream session or independent disclosure revocation withholds the summary",
+            async () => {
+              for (const type of ["session", "delegation"]) {
+                control.publish();
+                learningAfterRead = () => {
+                  if (type === "session") currentAllowed = false;
+                  else learningDisclosureRevoked = true;
+                };
+                try {
+                  assert.equal((await get()).status, 503);
+                } finally {
+                  learningAfterRead = () => {};
+                  currentAllowed = true;
+                  learningDisclosureRevoked = false;
+                }
+              }
+            },
+          );
+        } finally {
+          businessDependencies = undefined;
+          learningStatus = 200;
+          learningAvailable = true;
+          learningForeign = false;
+          learningAfterRead = () => {};
+          currentAllowed = true;
+          learningDisclosureRevoked = false;
+        }
+      },
+    );
+    await t.test(
       "Auth revocation denies session and Chat disclosure; no replacement login",
       async () => {
         currentAllowed = false;
@@ -1131,6 +1443,10 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
       },
     );
   } finally {
+    if (learningServer.listening) {
+      learningServer.closeAllConnections();
+      await new Promise<void>((done) => learningServer.close(() => done()));
+    }
     control.dispose();
     await pool.end();
     await owner.end();

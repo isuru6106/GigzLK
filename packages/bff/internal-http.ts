@@ -18,7 +18,9 @@ export function createInternalClients(configurations: Partial<Record<Service, Up
   }
   return Object.freeze({
     inventory: () => Object.freeze([...states].map(([service, s]) => Object.freeze({ service, maxInFlight: s.config.maxInFlight, inFlight: s.inFlight }))),
-    async call<O extends Operation>(operation: O, input: Inputs[O], budget: Budget, credentials: ServiceCredentials): Promise<Outputs[O]> {
+    // Optional invocation-bound recipient check runs synchronously on raw server
+    // data before the unchanged public projection; it never replaces projection.
+    async call<O extends Operation>(operation: O, input: Inputs[O], budget: Budget, credentials: ServiceCredentials, validateResponse?: (value: unknown) => void): Promise<Outputs[O]> {
       budget = Object.freeze({ signal: budget.signal, assertCurrent: budget.assertCurrent.bind(budget), remainingMs: budget.remainingMs.bind(budget) });
       // Build/serialize before async work; callers cannot swap payload/reference.
       const snapshot = JSON.parse(JSON.stringify(input)) as Inputs[O], spec = requestSpec(operation, snapshot), state = states.get(spec.service);
@@ -77,6 +79,8 @@ export function createInternalClients(configurations: Partial<Record<Service, Up
           });
           if (budget.signal.aborted) abort(); else req.end(payload);
         });
+        budget.assertCurrent();
+        if (validateResponse) { const checked: unknown = validateResponse(value); if (checked !== undefined) { if (typeof (checked as {then?: unknown})?.then === 'function') void Promise.resolve(checked).catch(()=>{}); throw new WireError(); } }
         budget.assertCurrent(); const result = project(operation, value, snapshot); state.failures = 0; state.until = 0; return result;
       } catch (error) {
         const failure = error instanceof WireError ? error : new WireError();
