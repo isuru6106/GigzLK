@@ -8,6 +8,8 @@ const { applyMigrations } = require('../dist/migrations');
 const { MarketplaceHttpModule } = require('../dist/marketplace-http.module');
 const { validateJobMetadata } = require('../dist/job-metadata');
 const catalogue = require('../../../packages/bff/job-catalogues.ts');
+// Explicit test-only local policy; never installed by a runtime factory.
+const currentMetadataAuthority = async () => {};
 const metadata = { category: 'EVENTS', location: 'LK-11', shiftType: 'NIGHT' };
 const status = n => e => e.getStatus() === n;
 const unavailable = e => e.getStatus() === 503 && e.getResponse().code === 'JOB_FILTER_NOT_AVAILABLE';
@@ -52,16 +54,16 @@ test('authoritative publisher metadata and exact protected filters persist in Po
     for (const [i, fields] of [metadata,metadata,{...metadata,category:'RETAIL'},{...metadata,location:'LK-21'},{...metadata,shiftType:'DAY'},null].entries()) {
       const job = await jobs.publish(principal,{requestId:randomUUID(),title:'Publisher job '+i,description:'Exact metadata declaration',budgetMinor:1000+i});
       fixtures.push(job);
-      if (fields) await jobs.setMetadata(principal,job.id,1,fields);
+      if (fields) await jobs.setMetadata(principal,job.id,1,fields, currentMetadataAuthority);
     }
     const closed = await jobs.publish(principal,{requestId:randomUUID(),title:'Closed metadata',description:'Not eligible',budgetMinor:2000});
-    await jobs.setMetadata(principal,closed.id,1,metadata);await jobs.close(principal,closed.id,2);
+    await jobs.setMetadata(principal,closed.id,1,metadata, currentMetadataAuthority);await jobs.close(principal,closed.id,2);
     await t.test('publisher population is explicit and owner/state/revision guarded without enabling reads', async () => {
       const before=(await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0];
       assert.equal(before.metadata_version,catalogue.jobCatalogueVersion);assert.equal(before.revision,2);
-      await assert.rejects(()=>jobs.setMetadata(outsider,fixtures[0].id,2,{...metadata,category:'RETAIL'}),status(409));
-      await assert.rejects(()=>jobs.setMetadata(principal,fixtures[0].id,1,metadata),status(409));
-      await assert.rejects(()=>jobs.setMetadata(principal,closed.id,3,metadata),status(409));
+      await assert.rejects(()=>jobs.setMetadata(outsider,fixtures[0].id,2,{...metadata,category:'RETAIL'}, currentMetadataAuthority),status(409));
+      await assert.rejects(()=>jobs.setMetadata(principal,fixtures[0].id,1,metadata, currentMetadataAuthority),status(409));
+      await assert.rejects(()=>jobs.setMetadata(principal,closed.id,3,metadata, currentMetadataAuthority),status(409));
       assert.deepEqual((await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0],before);
       await assert.rejects(()=>jobs.list(principal,20,undefined,{category:'EVENTS'}),unavailable);
       assert.equal((await jobs.list(principal,100)).items.length,6);
@@ -137,19 +139,60 @@ test('authoritative publisher metadata and exact protected filters persist in Po
       try {
         assert.equal((await restricted.query('SELECT current_user=session_user AS direct')).rows[0].direct,true);
         const writer=new JobPublication(restricted,catalogue);
-        const updated=await writer.setMetadata(principal,fixtures[3].id,2,{...metadata,location:'LK-21'});
+        const updated=await writer.setMetadata(principal,fixtures[3].id,2,{...metadata,location:'LK-21'}, currentMetadataAuthority);
         assert.equal(updated.revision,3);
-        await assert.rejects(()=>writer.setMetadata(outsider,fixtures[3].id,3,metadata),status(409));
+        await assert.rejects(()=>writer.setMetadata(outsider,fixtures[3].id,3,metadata, currentMetadataAuthority),status(409));
         assert.equal((await writer.list(principal,100,undefined,{location:'LK-21'})).items.length,1);
         await assert.rejects(()=>restricted.query('UPDATE marketplace_job_metadata_control SET category_ready=true'),e=>e.code==='42501');
         await assert.rejects(()=>restricted.query('ALTER TABLE marketplace_job ADD COLUMN forbidden text'),e=>e.code==='42501');
       } finally {await restricted.end();}
     });
     await t.test('competing owner updates yield one revision winner and no partial metadata', async () => {
-      const attempts=await Promise.allSettled([jobs.setMetadata(principal,fixtures[2].id,2,metadata),jobs.setMetadata(principal,fixtures[2].id,2,{...metadata,category:'RETAIL'})]);
+      const attempts=await Promise.allSettled([jobs.setMetadata(principal,fixtures[2].id,2,metadata, currentMetadataAuthority),jobs.setMetadata(principal,fixtures[2].id,2,{...metadata,category:'RETAIL'}, currentMetadataAuthority)]);
       assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
       assert.equal(attempts.find(r=>r.status==='rejected').reason.getStatus(),409);
       assert.equal((await pool.query('SELECT revision FROM marketplace_job WHERE id=$1',[fixtures[2].id])).rows[0].revision,3);
+    });
+    await t.test('metadata persistence denies missing current authority before database work', async () => {
+      const denied=new JobPublication({connect(){assert.fail('Missing authority must not acquire a client');}},catalogue);
+      await assert.rejects(()=>denied.setMetadata(principal,fixtures[0].id,2,metadata),e=>e.getStatus()===503&&e.getResponse().code==='AUTH_UNAVAILABLE');
+    });
+    for (const kind of ['action','session']) await t.test(kind+' revocation during an observed PostgreSQL metadata row wait rolls back unchanged state', async () => {
+      const before=(await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0];
+      const blocker=await pool.connect(),writer=await pool.connect(),statements=[];
+      let pending,observed,revoked=false,checks=0;
+      const guarded=new JobPublication({async connect(){return{
+        query(...args){statements.push(args[0]);return writer.query(...args);},
+        release(discard){writer.release(discard);},
+      };}},catalogue);
+      const authorization=async()=>{checks++;if(revoked)throw kind==='action'
+        ?new(require('@nestjs/common').ForbiddenException)({code:'CURRENT_PERMISSION_DENIED'})
+        :new(require('@nestjs/common').UnauthorizedException)({code:'SESSION_INVALID'});};
+      try {
+        await blocker.query('BEGIN');await blocker.query('SELECT id FROM marketplace_job WHERE id=$1 FOR UPDATE',[fixtures[0].id]);
+        const pid=(await writer.query('SELECT pg_backend_pid() pid')).rows[0].pid;
+        pending=guarded.setMetadata(principal,fixtures[0].id,before.revision,{...metadata,category:'RETAIL'},authorization);
+        observed=assert.rejects(pending,e=>e.getStatus()===(kind==='action'?403:401));void observed.catch(()=>{});
+        const deadline=Date.now()+1500;
+        for(;;){const activity=(await pool.query('SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1',[pid])).rows[0];
+          if(activity?.wait_event_type==='Lock')break;assert.ok(Date.now()<deadline,'Observe the actual metadata lock wait before revoking');await new Promise(r=>setTimeout(r,10));}
+        revoked=true;await blocker.query('ROLLBACK');await observed;
+        assert.equal(checks,2);assert.ok(statements.includes('ROLLBACK'));assert.ok(!statements.includes('COMMIT'));
+        assert.deepEqual((await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0],before);
+      } finally {await blocker.query('ROLLBACK');blocker.release();if(pending)await pending.catch(()=>{});else writer.release();}
+    });
+    await t.test('pre-COMMIT revocation rolls back an already-executed metadata UPDATE', async () => {
+      const before=(await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0];
+      const writer=await pool.connect(),statements=[];let checks=0;
+      const guarded=new JobPublication({async connect(){return{
+        query(...args){statements.push(args[0]);return writer.query(...args);},release(discard){writer.release(discard);},
+      };}},catalogue);
+      await assert.rejects(()=>guarded.setMetadata(principal,fixtures[0].id,before.revision,{...metadata,category:'RETAIL'},async()=>{
+        if(++checks===3)throw new(require('@nestjs/common').ForbiddenException)({code:'CURRENT_PERMISSION_DENIED'});
+      }),status(403));
+      assert.equal(checks,3);assert.ok(statements.some(sql=>sql.startsWith('UPDATE marketplace_job SET metadata_version')));
+      assert.ok(statements.includes('ROLLBACK'));assert.ok(!statements.includes('COMMIT'));
+      assert.deepEqual((await pool.query('SELECT * FROM marketplace_job WHERE id=$1',[fixtures[0].id])).rows[0],before);
     });
     const pair=generateKeyPairSync('rsa',{modulusLength:2048}),issuer='urn:gigzlk:test:metadata',sid=randomUUID();let permit=true;
     app=await NestFactory.create(MarketplaceHttpModule.withOptions({pool,jobCatalogue:catalogue,issuer,keys:{get:async k=>k==='metadata'?pair.publicKey:null},writeAuthority:{async requireWrite(p,action){assert.equal(action,'PUBLISH_JOB');assert.equal(p.accountId,principal.accountId);if(!permit)throw new(require('@nestjs/common').ForbiddenException)();}}}),{logger:false,abortOnError:false});

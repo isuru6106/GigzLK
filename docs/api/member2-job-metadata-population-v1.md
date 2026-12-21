@@ -18,7 +18,7 @@ Content-Type: application/json
 {"expectedRevision":1,"category":"EVENTS","location":"LK-11","shiftType":"NIGHT"}
 ```
 
-Current `PUBLISH_JOB` authorization is required, using the same Auth/current Publisher-profile boundary as job edits. The SQL mutation additionally binds the verified publisher account, OPEN state and exact revision; concurrent/stale/foreign-owner attempts cannot update the record. Success returns HTTP 200:
+Current `PUBLISH_JOB` authorization is required, using the same Auth/current Publisher-profile boundary as job edits. The metadata writer requires a request-local current-authority callback; missing authority denies before acquiring a database client. It pins the original access proof/principal, locks the job row in an explicit transaction, then rechecks current PUBLISH_JOB/session authority after that lock and immediately before COMMIT. Observed pre-COMMIT revocation rolls back both metadata and revision; lost COMMIT acknowledgement retains uncertainty and never causes a replacement write. A post-COMMIT disclosure check may withhold success but cannot undo confirmed mutation. Authority checks and SQL/lock waits have explicit 2-second ceilings; these implementation bounds are not production capacity approval. The SQL mutation additionally binds the verified publisher account, OPEN state and exact revision; concurrent/stale/foreign-owner attempts cannot update the record. Success returns HTTP 200:
 
 ```json
 {"jobId":"<UUID>","revision":2,"catalogueVersion":"GIGZLK_JOB_FILTERS_V1","category":"EVENTS","location":"LK-11","shiftType":"NIGHT"}
@@ -40,12 +40,23 @@ Disabled/unavailable/unregistered fields, missing schema or denied readiness loo
 
 Native and BFF response projections are unchanged: private publisher/grant fields never become browser response fields. PR #363's narrow domain-error mapping remains; genuine custody, session, current-grant and dependency failures remain fail-closed, including AUTH_UNAVAILABLE at the BFF. Anonymous browsing still accepts only q/after/limit and gains no metadata path or authenticated fallback.
 
+## Migration rollout and locking
+
+Migration 007 is additive but is **not an online/nonblocking migration**. The current migration runner executes its ALTER/CHECK validation and four ordinary CREATE INDEX statements in one transaction. Legacy rows remain NULL; the DDL/index work can hold or wait for table locks and block normal writes until that transaction settles.
+
+Selected rollout procedure: deploy this migration only during an operator-approved Marketplace maintenance window. The deployment owner must choose the actual window from measured table size/index duration and current traffic; this PR does not assert that a production window or activation has been approved. Quiesce Marketplace writers and drain in-flight work, keep all metadata readiness flags false, use bounded migration-session lock/statement deadlines, and run the unchanged migration once. On lock timeout/failure, confirm rollback and retained migration-ledger state before the operator schedules another attempt; runtime never retries DDL automatically. Verify the ledger, all four indexes/constraints, restricted runtime SELECT-only control access and readiness before restoring ordinary service. Any later field enablement remains a separate explicit operator action.
+
+For a table too large for that window, use a separately reviewed staged migration plan before deployment: add nullable columns with a NOT VALID complete-tuple CHECK in a short DDL transaction, VALIDATE CONSTRAINT separately, and build each index CONCURRENTLY outside the current all-in-one migration transaction, verifying readiness/index validity before recording the final migration state. This requires an explicit runner/ledger strategy; simply adding CONCURRENTLY inside migration 007's existing transaction is invalid. Do not rewrite an already-applied migration checksum, infer/backfill historical values, or enable runtime flags as a shortcut.
+
+The isolation harness explicitly includes marketplace_job_metadata_control in its SELECT allowlist, proves no INSERT/UPDATE/DELETE or per-column write authority, and revokes/restores SELECT to demonstrate readiness failure/recovery. This fixture change grants no new production permissions.
+
 ## Verification scope
 
 - Focused unit and actual PostgreSQL tests cover complete catalogue vocabularies, legacy NULL rows, empty/populated discovery, each selector and combinations, all six seek orderings, owner/revision conflicts, partial readiness, missing schema and readiness denial during a blocked SELECT.
+- Deterministic real PostgreSQL row waits cover action and session denial, plus denial after UPDATE immediately before COMMIT, all proving rollback and unchanged metadata/revision. The actual Auth integration independently revokes a persisted native session while the HTTP writer waits.
 - A direct restricted LOGIN populates/queries metadata while failing control UPDATE and DDL. This is disposable-role evidence, not production provisioning approval.
 - BFF tests traverse the real native Marketplace HTTP/PostgreSQL query, retain the public projection and distinguish domain denial from authority denial.
 - The existing real Auth/JWKS/session/replay + User/Marketplace integration now verifies metadata publication/search and a BFF 503 AUTH_UNAVAILABLE after actual persisted Auth-session revocation. Its independent domain/restore policy remains an explicitly labelled test policy; it is not live custody activation evidence.
 - No production activation, Chat relay, ML DOMAIN_ATTACHMENT_READY, root checkout, stashes or other worktrees are changed.
 
-Local verification on this branch: 87 Marketplace unit/PostgreSQL/HTTP tests, 9 runtime/migration tests, 10 real Auth/User/Marketplace integration tests and 290 BFF tests passed. Marketplace and frontend typechecks, established Member 2 lint, frontend lint, both builds and git diff --check passed. Hosted CI is separate evidence; no live environment or production activation was performed.
+Local verification on this branch: 91 Marketplace unit/PostgreSQL/HTTP tests, 9 runtime/migration tests, 11 real Auth/User/Marketplace integration tests and 290 BFF tests passed. Marketplace and frontend typechecks, established Member 2 lint, frontend lint, both builds and git diff --check passed. The exact runtime-role-isolation script also passed all three restricted service runtimes, its SELECT-only control/revocation checks, and cleanup of its three databases/six roles. Hosted CI is separate evidence; no live environment or production activation was performed.

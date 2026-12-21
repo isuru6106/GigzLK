@@ -7,6 +7,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -189,24 +190,72 @@ export class JobPublication {
     };
   }
 
-  async setMetadata(principal: MarketplacePrincipal, jobId: string, expectedRevision: number, input: JobMetadata) {
+  async setMetadata(
+    principal: MarketplacePrincipal, jobId: string, expectedRevision: number,
+    input: JobMetadata, requireCurrent: () => Promise<void>,
+  ) {
     const publisherId = accountId(principal);
     if (typeof jobId !== 'string' || !uuidPattern.test(jobId) || !Number.isInteger(expectedRevision) ||
         expectedRevision < 1 || expectedRevision >= 2_147_483_647) {
       throw new BadRequestException({ code: 'INVALID_REQUEST' });
     }
     const value = validateJobMetadata(this.catalogue, input);
-    // Compare-and-set both current ownership/state and revision in the mutation.
-    // No control-table writes, backfill, accepted-offer mutation or event grant.
-    let row;
-    try { row = (await this.pool.query<{ jobId: string; revision: number }>(
-      `UPDATE marketplace_job SET metadata_version=$4,category=$5,location=$6,shift_type=$7,revision=revision+1
-       WHERE id=$1::uuid AND publisher_id=$2::uuid AND state='OPEN' AND revision=$3
-       RETURNING id AS "jobId",revision`,
-      [jobId.toLowerCase(), publisherId, expectedRevision, metadataVersion, value.category, value.location, value.shiftType],
-    )).rows[0]; } catch { throw catalogueUnavailable(); }
-    if (!row) throw new ConflictException('Job unavailable or revision changed');
-    return { ...row, catalogueVersion: metadataVersion, ...value };
+    if (typeof requireCurrent !== 'function') throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
+    // Capture request-local authority once. A late read-only authority result
+    // cannot resume a transaction that already failed its bounded check.
+    const authorize = requireCurrent;
+    const check = async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.resolve().then(authorize),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' })), 2000);
+          }),
+        ]);
+      } catch (error) {
+        if (error instanceof HttpException && [401, 403, 503].includes(error.getStatus())) throw error;
+        throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE' });
+      } finally { if (timer) clearTimeout(timer); }
+    };
+    await check();
+    const client = await this.pool.connect().catch(() => { throw catalogueUnavailable(); });
+    let submitted = false, settled = false;
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='2000ms'");
+      await client.query("SET LOCAL lock_timeout='2000ms'");
+      await client.query("SET LOCAL idle_in_transaction_session_timeout='5000ms'");
+      const locked = await client.query(
+        `SELECT id FROM marketplace_job
+         WHERE id=$1::uuid AND publisher_id=$2::uuid AND state='OPEN' AND revision=$3
+         FOR UPDATE /* metadata_write_lock */`, [jobId.toLowerCase(), publisherId, expectedRevision],
+      );
+      // Ingress authority may have been revoked during either pool or row waits.
+      await check();
+      if (!locked.rows[0]) throw new ConflictException('Job unavailable or revision changed');
+      const row = (await client.query<{ jobId: string; revision: number }>(
+        `UPDATE marketplace_job SET metadata_version=$4,category=$5,location=$6,shift_type=$7,revision=revision+1
+         WHERE id=$1::uuid AND publisher_id=$2::uuid AND state='OPEN' AND revision=$3
+         RETURNING id AS "jobId",revision`,
+        [jobId.toLowerCase(), publisherId, expectedRevision, metadataVersion, value.category, value.location, value.shiftType],
+      )).rows[0];
+      if (!row) throw new ConflictException('Job unavailable or revision changed');
+      await check(); // Last awaited authority check, immediately before COMMIT submission.
+      submitted = true;
+      const ack = await client.query('COMMIT');
+      if (ack.command !== 'COMMIT') throw catalogueUnavailable();
+      settled = true;
+      await check(); // Revoked disclosure cannot undo a confirmed mutation.
+      return { ...row, catalogueVersion: metadataVersion, ...value };
+    } catch (error) {
+      if (!submitted) {
+        try { settled = (await client.query('ROLLBACK')).command === 'ROLLBACK'; }
+        catch { /* Unconfirmed rollback discards this connection; no automatic retry. */ }
+      }
+      if (error instanceof HttpException) throw error;
+      throw catalogueUnavailable();
+    } finally { client.release(!settled); }
   }
 
   async update(

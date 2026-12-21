@@ -416,6 +416,24 @@ test('native reviewed Marketplace composition uses actual Auth and User receiver
         );
       },
     );
+    await t.test('real Auth session revocation during native metadata lock wait rolls back unchanged state', async () => {
+      const raceSession=await new MarketplaceSessionService(db).createForAccount(account,authenticatedAt,1,1);
+      const raceToken=auth.get(AccessSigningKeyService).sign({issuer:audience,accountId:account,sessionId:raceSession.sessionId,sessionExpiresAt:raceSession.sessionExpiresAt,authenticatedAt}).accessToken;
+        const original=(await marketPool.query('SELECT * FROM marketplace_job')).rows[0];
+        const blocker=await marketPool.connect();let pending;
+        try {
+          await blocker.query('BEGIN');await blocker.query('SELECT id FROM marketplace_job WHERE id=$1 FOR UPDATE',[original.id]);
+          pending=fetch(endpoint+'/'+original.id+'/metadata',{method:'POST',headers:{Authorization:'Bearer '+raceToken,'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:original.revision,category:'RETAIL',location:'LK-11',shiftType:'NIGHT'})});
+          void pending.catch(()=>{});
+          const deadline=Date.now()+1500;
+          for(;;){const waiting=await marketPool.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%metadata_write_lock%'");
+            if(waiting.rows.length)break;assert.ok(Date.now()<deadline,'Observe native metadata writer waiting before real Auth revocation');await new Promise(r=>setTimeout(r,10));}
+          await db.client.authSession.update({where:{id:raceSession.sessionId},data:{revokedAt:new Date()}});
+          await blocker.query('ROLLBACK');const denied=await pending;
+          assert.equal(denied.status,401);assert.equal((await denied.json()).code,'SESSION_INVALID');
+          assert.deepEqual((await marketPool.query('SELECT * FROM marketplace_job')).rows[0],original);
+        } finally {await blocker.query('ROLLBACK');blocker.release();if(pending)await pending.catch(()=>{});}
+    });
     await t.test(
       'authoritative profile withdrawal prevents subsequent writes',
       async () => {
