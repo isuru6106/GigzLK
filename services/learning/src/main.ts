@@ -5,7 +5,8 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Pool } from "pg";
 import { LearningModule } from "./learning.module";
 import { DomainErrors } from "./http-boundary";
-export async function bootstrap() {
+import { createLearningReadHost, requireLearningReadRole, type LearningReadPorts } from './read-host';
+export async function bootstrap(readPorts?: LearningReadPorts) {
   runtimeBoundary();
   const url = new URL(process.env.DATABASE_URL ?? "");
   if (
@@ -22,12 +23,13 @@ export async function bootstrap() {
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
   });
-  const module = LearningModule.withPool(pool);
-  module.providers!.push({
-    provide: "DOMAIN_RUNTIME_POOL",
-    useValue: { onApplicationShutdown: () => pool.end() },
-  });
   try {
+    if (readPorts) await requireLearningReadRole(pool);
+    const module = LearningModule.withPool(pool, readPorts ? createLearningReadHost(process.env, pool, readPorts) : undefined);
+    module.providers!.push({
+      provide: "DOMAIN_RUNTIME_POOL",
+      useValue: { onApplicationShutdown: () => pool.end() },
+    });
     const app = await NestFactory.create<NestExpressApplication>(module, {
       logger: false,
       bodyParser: false,

@@ -1,3 +1,25 @@
+## Pending review: Learning read-only host foundation
+
+Based on main a6b6a852c3cf41a26be13f71f019722f0a1ba8ac after #364/#365.
+[Exact scope, verification and Member 1/2 handoff](../deployment/member4-learning-read-host-v1.md).
+
+- [x] Implement an explicitly injected host reusing reviewed composition for only
+  known-course summary/progress GETs; deny mutations, storage, draft/archive
+  exposure and unsupported paths; preserve default-denying ordinary startup.
+- [x] Record 93 Learning tests and 20 gateway tests passing, including actual
+  PostgreSQL post-lock/final-disclosure denial and real Nginx/TLS boundaries.
+  Positive progress uses explicit synthetic owner/authority fixtures only.
+- [x] Demonstrate restricted SELECT-only LOGIN cannot take FOR SHARE: 42501 becomes
+  generic 503 without writes or privilege widening. This is expected denial evidence.
+- [ ] Resolve the owner-deferred lock provisioning decision in a separate reviewed
+  PR. No SECURITY DEFINER functions, UPDATE grants, SQL bridge or migrations here.
+- [ ] Member 2/M4 caller/delegation/session/action/restore registrations and policies;
+  Member 1 accepting Learning BFF upstream/disclosure binding and joint read E2E.
+
+This does not complete accepting progress, live M4 domain delivery, model validation
+or production approval. The existing nine-role packet, Crew dispatch, ML/Chat and
+Marketplace readiness gates are unchanged.
+
 ## Current Member 4 delivery status — reconciled through #363
 
 Baseline **`22ac497d14a52e2bbb3f0f913d087704364e7d6e`**, reviewed 21 December 2026.

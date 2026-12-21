@@ -10,8 +10,22 @@ test('HTTPS ingress preserves all HTTP route and credential boundaries',()=>{
  .replace('listen 8080;', 'listen 8443 ssl;\n        ssl_certificate /run/secrets/gateway_certificate;\n        ssl_certificate_key /run/secrets/gateway_private_key;\n        ssl_protocols TLSv1.2 TLSv1.3;')
  .replaceAll('proxy_set_header Host localhost:18444;', 'proxy_set_header Host localhost:18444;\n            proxy_set_header X-Forwarded-Proto https;')
  .replace('proxy_set_header X-CSRF-Token $http_x_csrf_token;', 'proxy_set_header X-CSRF-Token $http_x_csrf_token;\n            # BFF-local confirmation selector only, never context/payload authority.\n            proxy_set_header X-Gigzlk-Context-Mode $http_x_gigzlk_context_mode;');
- const actual=read('nginx.business-https-local.conf').replace(/        # BEGIN LOCAL NEXT HMR[^]*?        # END LOCAL NEXT HMR\n/,'');
+ const actual=read('nginx.business-https-local.conf').replace(/        # BEGIN LOCAL NEXT HMR[^]*?        # END LOCAL NEXT HMR\n/,'')
+ .replace(/        # Learning read vertical only;[^\n]*\n[^\n]*\n/,'');
  assert.equal(actual,expected);
+});
+
+test('Learning HTTPS ingress adds exactly two GET shapes and no broader domain exposure',()=>{
+ const config=read('nginx.business-https-local.conf');
+ const entries=[...config.matchAll(/"(~\^GET:\/api\/v1\/learning\/[^"\n]+)" 1;/g)];
+ assert.equal(entries.length,1);
+ const route=new RegExp(entries[0][1].slice(1)),id='12345678-1234-1234-1234-123456789abc';
+ for(const path of [`GET:/api/v1/learning/courses/${id}`,`GET:/api/v1/learning/courses/${id}/progress`])assert.equal(route.test(path),true);
+ for(const path of [`POST:/api/v1/learning/courses/${id}`,`HEAD:/api/v1/learning/courses/${id}`,`PATCH:/api/v1/learning/courses/${id}/progress`,
+  'GET:/api/v1/learning/courses',`GET:/api/v1/learning/badges/${id}`,`GET:/api/v1/learning/courses/${id}/lessons`,
+  `GET:/api/v1/learning/courses/${id}/progress/extra`,`GET:/api/v1/learning/courses/${id}/`,`GET:/api/v1/learning/courses/${id}x`])assert.equal(route.test(path),false,path);
+ assert.equal(read('nginx.conf').includes('/learning/'),false);
+ assert.equal(read('nginx.business-local.conf').includes('/learning/'),false);
 });
 
 test('context-mode forwarding is explicit while API authority headers remain rejected',()=>{
