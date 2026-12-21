@@ -5,7 +5,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import type { NestInterceptor } from '@nestjs/common';
 import { Pool } from "pg";
 import { CatalogAuthority, LearningCatalog } from "./catalog";
-import { LearnerAuthority, LearnerProgress } from "./progress";
+import { LearnerAuthority, LearnerProgress, type ProgressReadLocks } from "./progress";
 import { LearningAssessments } from "./assessments";
 import { LearningBadges } from "./badges";
 import { CourseThumbnails } from "./media";
@@ -13,7 +13,7 @@ import type { ReviewedLearningComposition } from './reviewed-composition';
 
 @Module({})
 export class LearningModule {
-  static withPool(pool: Pool, composition?: ReviewedLearningComposition & { readInterceptor?: NestInterceptor }): DynamicModule {
+  static withPool(pool: Pool, composition?: ReviewedLearningComposition & { readInterceptor?: NestInterceptor; readLocks?: ProgressReadLocks }): DynamicModule {
     composition?.assertCurrent();
     const catalog = composition?.catalog ?? new CatalogAuthority();
     const learner = composition?.learner ?? new LearnerAuthority();
@@ -28,7 +28,7 @@ export class LearningModule {
         },
         {
           provide: LearnerProgress,
-          useFactory: () => new LearnerProgress(pool, learner),
+          useFactory: () => new LearnerProgress(pool, learner, composition?.readLocks),
         },
         {
           provide: LearningAssessments,

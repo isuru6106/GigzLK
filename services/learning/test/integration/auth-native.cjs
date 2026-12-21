@@ -28,8 +28,8 @@ test('Learning read admission uses registered BFF delegation and current native 
  const old=new Map(envNames.map(k=>[k,process.env[k]])),directory=mkdtempSync(join(tmpdir(),'learning-auth-keys-'));
  const bff='urn:gigzlk:local:bff:marketplace',learning='urn:gigzlk:local:service:learning',authAudience='urn:gigzlk:local:auth',learningAudience='urn:gigzlk:local:learning';
  const serviceKeys=generateKeyPairSync('rsa',{modulusLength:2048}),accessKeys=generateKeyPairSync('rsa',{modulusLength:2048}),bffKeys=generateKeyPairSync('rsa',{modulusLength:2048});
- const schema='learning_auth_'+randomUUID().replaceAll('-',''),role='learning_read_'+randomUUID().replaceAll('-','');
- const account=randomUUID(),course=randomUUID(),lesson=randomUUID();let db,authApp,learningApp,releaseControl,owner,scoped,restricted,registry;
+ const schema='learning_auth_'+randomUUID().replaceAll('-',''),role='gigzlk_learning_read_runtime';
+ const account=randomUUID(),course=randomUUID(),lesson=randomUUID();let db,authApp,learningApp,releaseControl,owner,scoped,restricted,registry,runtimeCreated=false,bridgeProvisioned=false;
  let localCurrent=true,localSessionRevoked=false,sessionLookups=0;const custody=new Map(),denied=new Set(),evidence=[];
  const write=(name,text)=>{const file=join(directory,name);writeFileSync(file,text,{flag:'wx',mode:0o600});return file;};
  try{
@@ -53,8 +53,10 @@ test('Learning read admission uses registered BFF delegation and current native 
   await scoped.query("INSERT INTO learning_course_version(course_id,revision,title,lessons) VALUES($1,3,'Native authorised summary',$2)",[course,JSON.stringify([{id:lesson,title:'Title',body:'PRIVATE_LESSON_BODY'}])]);
   await scoped.query('UPDATE learning_course SET published_revision=3 WHERE id=$1',[course]);
   await scoped.query('INSERT INTO learning_enrolment(course_id,learner_id,published_revision,revision,acknowledged_lessons) VALUES($1,$2,3,1,$3)',[course,account,[]]);
-  const password=randomBytes(24).toString('hex');await owner.query('CREATE ROLE '+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+password+"'");
-  await scoped.query('GRANT USAGE ON SCHEMA '+schema+' TO '+role);await scoped.query('GRANT SELECT ON learning_course,learning_course_version,learning_enrolment TO '+role);
+  const password=randomBytes(24).toString('hex');await owner.query('CREATE ROLE '+role+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '"+password+"'");runtimeCreated=true;
+  // Apply the reviewed owner/runtime split, including final function ACL validation.
+  // Never give the runtime UPDATE, mutation, ownership or DDL privileges.
+  await scoped.query(readFileSync(join(__dirname,'../../migrations/005_read_locks.sql'),'utf8'));bridgeProvisioned=true;
   const runtimeUrl=new URL(learningUrl.href);runtimeUrl.username=role;runtimeUrl.password=password;
   restricted=new Pool({connectionString:runtimeUrl.href,options:'-c search_path='+schema});await requireLearningReadRole(restricted);
   // Fixture authorizer lives in a separate Auth DB schema and never stores raw
@@ -98,15 +100,36 @@ test('Learning read admission uses registered BFF delegation and current native 
     const source=await invoke();const req={method:'GET',url:path(),rawHeaders:['Authorization','Bearer '+source.token]};const proof=await ports.authenticate(req);const identity=await ports.resolve(proof),calls=sessionLookups;
     denied.add('DISCLOSE');assert.throws(()=>ports.requireRead(proof,'DISCLOSE',{courseId:course,...identity}),e=>e.getStatus()===403);assert.equal(sessionLookups,calls);denied.clear();
   });
-  await t.test('progress keeps the SELECT-only lock blocker and never adds UPDATE/definer privileges',async()=>{
-    const before=(await scoped.query('SELECT * FROM learning_enrolment')).rows;const result=await request(await invoke('/progress'),'/progress');assert.equal(result.status,503);assert.equal((await result.json()).code,'DOMAIN_UNAVAILABLE');
+  await t.test('scoped lock bridge permits authorised progress without runtime mutation privileges',async()=>{
+    const before=(await scoped.query('SELECT * FROM learning_enrolment')).rows;
+    const result=await request(await invoke('/progress'),'/progress');assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{courseId:course,revision:1,publishedRevision:3,status:'IN_PROGRESS',evidence:'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT',acknowledgedLessons:[],lessonCount:1});
+    for(const sql of ['UPDATE learning_course SET title=title','INSERT INTO learning_course(id) VALUES(gen_random_uuid())','DELETE FROM learning_enrolment','CREATE TABLE forbidden(id int)','SELECT id FROM learning_course FOR SHARE'])
+      await assert.rejects(()=>restricted.query(sql),error=>error.code==='42501');
     assert.deepEqual((await scoped.query('SELECT * FROM learning_enrolment')).rows,before);await requireLearningReadRole(restricted);
+  });
+  await t.test('progress remains learner-bound and denies draft/archive or revoked action disclosure',async()=>{
+    const before=(await scoped.query('SELECT * FROM learning_enrolment')).rows;
+    const foreign=await request(await invoke('/progress',{learnerId:randomUUID()}),'/progress');assert.equal(foreign.status,503);
+    try {
+      for(const state of ['DRAFT','ARCHIVED']) {
+        await scoped.query('UPDATE learning_course SET state=$2 WHERE id=$1',[course,state]);
+        for(const suffix of ['','/progress'])assert.equal((await request(await invoke(suffix),suffix)).status,403);
+      }
+    } finally {await scoped.query("UPDATE learning_course SET state='PUBLISHED' WHERE id=$1",[course]);}
+    for(const action of ['READ_PROGRESS','DISCLOSE']) {
+      denied.add(action);
+      try {assert.equal((await request(await invoke('/progress'),'/progress')).status,403);}
+      finally {denied.delete(action);}
+    }
+    assert.deepEqual((await scoped.query('SELECT * FROM learning_enrolment')).rows,before);
   });
   await t.test('actual Auth access/session expiry and persisted revocation fail closed',async()=>{
     await db.client.authSession.update({where:{id:session.sessionId},data:{expiresAt:new Date(Date.now()-1000)}});
     const expired=await request(await invoke());assert.equal(expired.status,401);assert.equal((await expired.json()).code,'SESSION_INVALID');
     await db.client.authSession.update({where:{id:session.sessionId},data:{expiresAt:session.sessionExpiresAt,revokedAt:new Date()}});
     const revoked=await request(await invoke());assert.equal(revoked.status,401);assert.equal((await revoked.json()).code,'SESSION_INVALID');
+    const revokedProgress=await request(await invoke('/progress'),'/progress');assert.equal(revokedProgress.status,401);assert.equal((await revokedProgress.json()).code,'SESSION_INVALID');
     localSessionRevoked=true;const captured=evidence[0],calls=sessionLookups;assert.throws(()=>admission.requireCurrent(captured,'READ'),e=>e.getStatus()===401);assert.equal(sessionLookups,calls);
   });
   await t.test('Auth assertion replay is durable and missing Auth authority remains unavailable',async()=>{
@@ -115,7 +138,14 @@ test('Learning read admission uses registered BFF delegation and current native 
     await authApp.close();authApp=undefined;const unavailable=await request(await invoke());assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).code,'DOMAIN_UNAVAILABLE');await assert.rejects(()=>sessions.check(access.accessToken,new AbortController().signal),e=>e.getStatus()===503&&e.getResponse().code==='AUTH_UNAVAILABLE');
   });
  }finally{
-  await learningApp?.close();await authApp?.close();await restricted?.end();await scoped?.end();await owner?.end();await registry?.end();
+  await learningApp?.close();await authApp?.close();await restricted?.end();await scoped?.end();
+  if(owner){
+    await owner.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');
+    const owned=[...(bridgeProvisioned?['gigzlk_learning_lock_owner']:[]),...(runtimeCreated?[role]:[])];
+    if(owned.length){await owner.query('DROP OWNED BY '+owned.join(','));await owner.query('DROP ROLE '+owned.join(','));}
+    await owner.end();
+  }
+  if(registry){await registry.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await registry.end();}
   if(db){await db.client.serviceAssertionReplay.deleteMany({where:{issuer:learning}});await db.client.authSession.deleteMany({where:{accountId:account}});await db.client.account.deleteMany({where:{id:account}});if(releaseControl)await releaseControl();await db.onModuleDestroy();}
   for(const k of envNames){if(old.get(k)===undefined)delete process.env[k];else process.env[k]=old.get(k);}
   rmSync(directory,{recursive:true,force:true});

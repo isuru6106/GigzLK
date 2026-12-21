@@ -52,8 +52,12 @@ function projection(courseId: string, learnerId: string,
     evidence: 'SELF_REPORTED_LESSON_ACKNOWLEDGEMENT',
   };
 }
+export interface ProgressReadLocks {
+  course(tx: PoolClient, courseId: string): Promise<void>;
+  enrolment(tx: PoolClient, courseId: string, learnerId: string): Promise<void>;
+}
 export class LearnerProgress {
-  constructor(private readonly pool: Pool, private readonly authority: LearnerAuthority = new LearnerAuthority()) {}
+  constructor(private readonly pool: Pool, private readonly authority: LearnerAuthority = new LearnerAuthority(), private readonly readLocks?: ProgressReadLocks) {}
 
   // Current self progress is distinct from immutable historical mutation results.
   async read(proof: unknown, courseId: string): Promise<LearningProgress> {
@@ -62,11 +66,13 @@ export class LearnerProgress {
     const tx = await this.pool.connect().catch(() => { throw new ServiceUnavailableException('Learning storage unavailable'); });
     try {
       await tx.query('BEGIN');
-      const course = await tx.query('SELECT id FROM learning_course WHERE id=$1 FOR SHARE', [courseId]);
+      if (this.readLocks) await this.readLocks.course(tx, courseId);
+      const course = await tx.query('SELECT id FROM learning_course WHERE id=$1' + (this.readLocks ? '' : ' FOR SHARE'), [courseId]);
       await this.authority.require(proof, 'READ_PROGRESS', courseId, learnerId, tx);
       await this.authority.require(proof, 'DISCLOSE', courseId, learnerId, tx);
       if (!course.rows.length) throw new NotFoundException('Progress unavailable');
-      const found = await tx.query('SELECT published_revision,revision,acknowledged_lessons FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2 FOR SHARE', [courseId, learnerId]);
+      if (this.readLocks) await this.readLocks.enrolment(tx, courseId, learnerId);
+      const found = await tx.query('SELECT published_revision,revision,acknowledged_lessons FROM learning_enrolment WHERE course_id=$1 AND learner_id=$2' + (this.readLocks ? '' : ' FOR SHARE'), [courseId, learnerId]);
       // Recheck after the enrolment wait. No caller-supplied learner identity.
       await this.authority.require(proof, 'READ_PROGRESS', courseId, learnerId, tx);
       await this.authority.require(proof, 'DISCLOSE', courseId, learnerId, tx);
