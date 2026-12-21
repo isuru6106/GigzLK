@@ -33,6 +33,23 @@ BEGIN
   EXECUTE format('ALTER FUNCTION %I.learning_lock_enrolment(uuid,uuid) OWNER TO gigzlk_learning_lock_owner',s);
   EXECUTE format('REVOKE CREATE ON SCHEMA %I FROM gigzlk_learning_lock_owner',s);
   EXECUTE format('GRANT EXECUTE ON FUNCTION %I.learning_lock_course(uuid),%I.learning_lock_enrolment(uuid,uuid) TO gigzlk_learning_read_runtime',s,s);
+  -- Named-role default EXECUTE grants survive REVOKE FROM PUBLIC and owner
+  -- transfer. Validate the final ACL before anything can become visible.
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+    WHERE p.oid IN (to_regprocedure(format('%I.learning_lock_course(uuid)',s)),
+                   to_regprocedure(format('%I.learning_lock_enrolment(uuid,uuid)',s)))
+      AND (a.grantee NOT IN ('gigzlk_learning_lock_owner'::regrole,'gigzlk_learning_read_runtime'::regrole)
+           OR a.privilege_type<>'EXECUTE' OR a.is_grantable)
+  ) OR EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid IN (to_regprocedure(format('%I.learning_lock_course(uuid)',s)),
+                   to_regprocedure(format('%I.learning_lock_enrolment(uuid,uuid)',s)))
+      AND (p.proowner<>'gigzlk_learning_lock_owner'::regrole
+           OR NOT has_function_privilege('gigzlk_learning_read_runtime',p.oid,'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'Learning lock function ACL drift';
+  END IF;
   IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace=s::regnamespace AND c.relkind IN ('r','p','v','f') AND
     (has_any_column_privilege('gigzlk_learning_read_runtime',c.oid,'INSERT') OR has_any_column_privilege('gigzlk_learning_read_runtime',c.oid,'UPDATE') OR
      has_table_privilege('gigzlk_learning_read_runtime',c.oid,'DELETE') OR has_table_privilege('gigzlk_learning_read_runtime',c.oid,'TRUNCATE') OR

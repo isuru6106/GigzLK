@@ -90,6 +90,30 @@ test('read-only host HTTP, visibility, scoped lock waits and SELECT-only runtime
         assert.equal((await migration.query("SELECT count(*) FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname LIKE 'learning_lock_%'")).rows[0].count,'0');
       } finally {await migration.query('ROLLBACK');migration.release();await pool.query('REVOKE UPDATE(title) ON learning_course FROM '+role);}
     });
+    await t.test('unapproved named-role default EXECUTE aborts provisioning with no partial artifacts', async () => {
+      const outsider='learning_default_'+randomUUID().replaceAll('-','');
+      await admin.query('CREATE ROLE '+outsider+' NOLOGIN');
+      await pool.query('GRANT USAGE ON SCHEMA '+schema+' TO '+outsider);
+      await pool.query('ALTER DEFAULT PRIVILEGES IN SCHEMA '+schema+' GRANT EXECUTE ON FUNCTIONS TO '+outsider);
+      const aclSnapshot=async client=>({
+        schema:(await client.query('SELECT nspacl::text FROM pg_namespace WHERE nspname=$1',[schema])).rows,
+        tables:(await client.query('SELECT c.relname,c.relacl::text FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 ORDER BY c.relname',[schema])).rows,
+      });
+      const migration=await pool.connect(), beforeAcl=await aclSnapshot(migration);
+      try {
+        const grant=(await migration.query("SELECT 1 FROM pg_default_acl d CROSS JOIN LATERAL aclexplode(d.defaclacl) a WHERE d.defaclnamespace=$1::regnamespace AND a.grantee=$2::regrole AND a.privilege_type='EXECUTE'",[schema,outsider])).rows;
+        assert.equal(grant.length,1,'Actual named-role function default grant installed');
+        await assert.rejects(()=>migration.query(readFileSync(join(__dirname,'../migrations/005_read_locks.sql'),'utf8')),e=>e.message==='Learning lock function ACL drift');
+        await migration.query('ROLLBACK');
+        assert.equal((await migration.query("SELECT count(*) FROM pg_roles WHERE rolname='gigzlk_learning_lock_owner'")).rows[0].count,'0');
+        assert.equal((await migration.query("SELECT count(*) FROM pg_proc WHERE pronamespace=current_schema()::regnamespace AND proname LIKE 'learning_lock_%'")).rows[0].count,'0');
+        assert.deepEqual(await aclSnapshot(migration),beforeAcl,'No partial schema/table grants committed');
+      } finally {
+        await migration.query('ROLLBACK');migration.release();
+        await pool.query('ALTER DEFAULT PRIVILEGES IN SCHEMA '+schema+' REVOKE EXECUTE ON FUNCTIONS FROM '+outsider);
+        await admin.query('DROP OWNED BY '+outsider);await admin.query('DROP ROLE '+outsider);
+      }
+    });
     await pool.query(readFileSync(join(__dirname, '../migrations/005_read_locks.sql'), 'utf8'));
     await requireLearningReadRole(restricted);
     main = await server(restricted, policy.ports);
