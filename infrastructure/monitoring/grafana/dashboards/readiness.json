@@ -1,0 +1,139 @@
+{
+  "uid": "gigzlk-readiness",
+  "title": "GigZLK readiness ? Learning baseline",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests/s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(gigzlk_http_responses_total{job=\"learning\",route!~\"health|ready\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "p95 latency (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le)(rate(gigzlk_http_request_duration_seconds_bucket{job=\"learning\"}[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "5xx/s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(gigzlk_http_responses_total{job=\"learning\",status=~\"5..\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "DB pool utilisation",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gigzlk_db_pool_total{job=\"learning\"} - gigzlk_db_pool_idle{job=\"learning\"}) / gigzlk_db_pool_max{job=\"learning\"}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "DB pool waiting",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "gigzlk_db_pool_waiting{job=\"learning\"}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Auth unavailable/s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(gigzlk_http_responses_total{job=\"learning\",code=\"AUTH_UNAVAILABLE\"}[5m]))"
+        }
+      ]
+    }
+  ]
+}

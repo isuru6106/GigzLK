@@ -1,3 +1,4 @@
+import { observeAuthUnavailable } from './observability';
 import {
   BadRequestException,
   CanActivate,
@@ -64,6 +65,7 @@ export class DomainErrors implements ExceptionFilter {
     const status = error instanceof HttpException ? error.getStatus() : 503;
     const detail = error instanceof HttpException ? error.getResponse() : undefined;
     const authCode = detail && typeof detail === 'object' && 'code' in detail ? detail.code : undefined;
+    observeAuthUnavailable(response, authCode);
     response.setHeader("Cache-Control", "no-store");
     response
       .status(status)

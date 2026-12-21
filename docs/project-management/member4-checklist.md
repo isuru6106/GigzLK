@@ -1,3 +1,22 @@
+## Phase 4 container/observability candidate ? pending review
+
+- Separate hardened Compose candidate and non-root multi-stage Learning image;
+  private database/service/monitoring networks, TLS ingress with no upstreams and
+  business routes still denied. Existing local stacks and privileged grant scripts
+  are unchanged. No production cutover or accepting Learning host is enabled.
+- Learning health/readiness, redacted JSON request logs, bounded Prometheus metrics
+  and private dashboard/rules are implemented. Baseline observes Learning only;
+  peer Auth/BFF metrics and alert delivery remain follow-up requirements.
+- Verified: Learning 129/129; manifest/policy 5/5; build/typecheck/lint/syntax/diff.
+  Core smoke passes five health checks, verified TLS, private/default denial and
+  restricted Learning role audit using an explicitly cached Auth fixture.
+- Limits: current Auth image build hit npm ECONNRESET; full Prometheus/Grafana smoke
+  hit registry download timeout. Neither current Auth build nor monitoring runtime
+  is claimed verified. Fresh digest-pinned builds and full smoke remain required.
+- Live approvals remain unchecked: custody/delegation, freshness/restore authority,
+  secret/role operators, rotation, backups/drills, measured capacity and deployment.
+  DOMAIN_ATTACHMENT_READY=False, Chat relay=false, Crew and metadata gates untouched.
+
 ## Learning scoped lock provisioning follow-up — pending review
 
 - Additive 005 migration separates the SELECT-only runtime LOGIN from a non-login
