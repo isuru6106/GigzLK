@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { LearningModule } from "./learning.module";
 import { DomainErrors } from "./http-boundary";
 import { createLearningReadHost, requireLearningReadRole, type LearningReadPorts } from './read-host';
+import { learningObservability } from './observability';
 export async function bootstrap(readPorts?: LearningReadPorts) {
   runtimeBoundary();
   const url = new URL(process.env.DATABASE_URL ?? "");
@@ -34,6 +35,7 @@ export async function bootstrap(readPorts?: LearningReadPorts) {
       logger: false,
       bodyParser: false,
     });
+    app.use(learningObservability(pool));
     app.useBodyParser("json", { limit: "2mb" });
     app.useGlobalFilters(new DomainErrors());
     app.enableShutdownHooks();

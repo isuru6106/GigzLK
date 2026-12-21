@@ -1,0 +1,42 @@
+{
+  "groups": [
+    {
+      "name": "readiness",
+      "rules": [
+        {
+          "alert": "LearningScrapeUnavailable",
+          "expr": "up{job=\"learning\"} == 0",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Learning monitoring target unavailable"
+          }
+        },
+        {
+          "alert": "LearningAuthUnavailable",
+          "expr": "sum(rate(gigzlk_http_responses_total{job=\"learning\",code=\"AUTH_UNAVAILABLE\"}[5m])) > 0",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Learning Auth dependency unavailable"
+          }
+        },
+        {
+          "alert": "LearningPoolWaiting",
+          "expr": "gigzlk_db_pool_waiting{job=\"learning\"} > 0",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Learning database pool has waiting requests"
+          }
+        }
+      ]
+    }
+  ]
+}

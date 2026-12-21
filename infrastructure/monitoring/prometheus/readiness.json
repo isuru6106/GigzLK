@@ -1,0 +1,25 @@
+{
+  "global": {
+    "scrape_interval": "15s",
+    "evaluation_interval": "15s"
+  },
+  "scrape_configs": [
+    {
+      "job_name": "learning",
+      "static_configs": [
+        {
+          "targets": [
+            "learning:3013"
+          ]
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB"
+    }
+  ],
+  "rule_files": [
+    "/etc/prometheus/alerts.yml"
+  ]
+}

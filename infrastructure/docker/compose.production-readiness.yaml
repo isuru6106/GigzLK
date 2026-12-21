@@ -1,0 +1,505 @@
+{
+  "name": "gigzlk-production-readiness",
+  "services": {
+    "postgres": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "768m",
+      "cpus": 1,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${POSTGRES_IMAGE:?Set reviewed pgvector image digest}",
+      "user": "postgres",
+      "environment": {
+        "POSTGRES_USER": "gigzlk_admin",
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_PASSWORD_FILE": "/run/secrets/postgres_admin_password"
+      },
+      "secrets": [
+        "postgres_admin_password"
+      ],
+      "volumes": [
+        "postgres_data:/var/lib/postgresql/data"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=32m",
+        "/var/run/postgresql:rw,noexec,nosuid,size=8m,mode=1777"
+      ],
+      "networks": [
+        "data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "pg_isready",
+          "-h",
+          "127.0.0.1",
+          "-U",
+          "gigzlk_admin",
+          "-d",
+          "postgres"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    },
+    "redis": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "256m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${REDIS_IMAGE:?Set reviewed Redis image digest}",
+      "user": "redis",
+      "secrets": [
+        "redis_password"
+      ],
+      "command": [
+        "sh",
+        "-ec",
+        "exec redis-server --requirepass \"$$(cat /run/secrets/redis_password)\" --appendonly yes --save \"\" --maxmemory 128mb --maxmemory-policy noeviction"
+      ],
+      "volumes": [
+        "redis_data:/data"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=8m"
+      ],
+      "networks": [
+        "data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli --raw ping | grep -qx PONG"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    },
+    "auth": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "512m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${AUTH_IMAGE:?Set reviewed Auth runtime image digest}",
+      "user": "node",
+      "environment": {
+        "NODE_ENV": "production",
+        "PORT": "3006",
+        "CORE_SPINE_RUNTIME_PROFILE": "DISABLED",
+        "AUTH_PHASE3_ENABLED": "false",
+        "AUTH_PHASE3_RESET_WORKER_ENABLED": "false",
+        "AUTH_LEARNING_SERVICE_ISSUER": "urn:gigzlk:local:service:learning",
+        "AUTH_ASSERTION_KEYS_FILE": "/run/secrets/auth_assertion_keys"
+      },
+      "secrets": [
+        "auth_database_url",
+        "auth_assertion_keys"
+      ],
+      "command": [
+        "sh",
+        "-ec",
+        "export DATABASE_URL=\"$$(cat /run/secrets/auth_database_url)\"; exec node dist/main.js"
+      ],
+      "networks": [
+        "data",
+        "observability"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=16m"
+      ],
+      "depends_on": {
+        "postgres": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3006/health/ready',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    },
+    "learning": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "384m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${LEARNING_IMAGE:?Set reviewed Learning runtime image digest}",
+      "user": "node",
+      "environment": {
+        "NODE_ENV": "production",
+        "PORT": "3013",
+        "HOST": "0.0.0.0",
+        "LEARNING_RUNTIME_PROFILE": "DISABLED",
+        "CORE_SPINE_RUNTIME_PROFILE": "DISABLED"
+      },
+      "secrets": [
+        "learning_database_url"
+      ],
+      "command": [
+        "sh",
+        "-ec",
+        "export DATABASE_URL=\"$$(cat /run/secrets/learning_database_url)\"; exec node dist/main.js"
+      ],
+      "networks": [
+        "data",
+        "observability"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=16m"
+      ],
+      "depends_on": {
+        "postgres": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3013/ready',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    },
+    "ingress": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "256m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${NGINX_IMAGE:?Set reviewed Nginx image digest}",
+      "user": "101:101",
+      "entrypoint": [
+        "nginx",
+        "-g",
+        "daemon off;"
+      ],
+      "ports": [
+        "${INGRESS_BIND:-127.0.0.1}:${INGRESS_TLS_PORT:-18445}:8443"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "./nginx.readiness.conf",
+          "target": "/etc/nginx/nginx.conf",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "secrets": [
+        "tls_certificate",
+        "tls_private_key"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=16m"
+      ],
+      "networks": [
+        "edge"
+      ],
+      "depends_on": {
+        "auth": {
+          "condition": "service_healthy"
+        },
+        "learning": {
+          "condition": "service_healthy"
+        },
+        "redis": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1:8080/health | grep -q UP"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    },
+    "prometheus": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "512m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${PROMETHEUS_IMAGE:?Set reviewed Prometheus image digest}",
+      "user": "65534:65534",
+      "profiles": [
+        "observability"
+      ],
+      "command": [
+        "--config.file=/etc/prometheus/prometheus.yml",
+        "--storage.tsdb.path=/prometheus",
+        "--storage.tsdb.retention.time=7d",
+        "--web.listen-address=0.0.0.0:9090"
+      ],
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "../monitoring/prometheus/readiness.json",
+          "target": "/etc/prometheus/prometheus.yml",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        "prometheus_data:/prometheus",
+        {
+          "type": "bind",
+          "source": "../monitoring/prometheus/alerts.json",
+          "target": "/etc/prometheus/alerts.yml",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "observability"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=8m"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1:9090/-/ready | grep -q Ready"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      },
+      "depends_on": {
+        "learning": {
+          "condition": "service_healthy"
+        }
+      }
+    },
+    "grafana": {
+      "restart": "unless-stopped",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 128,
+      "mem_limit": "384m",
+      "cpus": 0.5,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      },
+      "image": "${GRAFANA_IMAGE:?Set reviewed Grafana image digest}",
+      "user": "472:472",
+      "profiles": [
+        "observability"
+      ],
+      "environment": {
+        "GF_SECURITY_ADMIN_USER": "operator",
+        "GF_SECURITY_ADMIN_PASSWORD__FILE": "/run/secrets/grafana_admin_password",
+        "GF_AUTH_ANONYMOUS_ENABLED": "false",
+        "GF_USERS_ALLOW_SIGN_UP": "false",
+        "GF_ANALYTICS_REPORTING_ENABLED": "false",
+        "GF_ANALYTICS_CHECK_FOR_UPDATES": "false",
+        "GF_SECURITY_SECRET_KEY__FILE": "/run/secrets/grafana_secret_key",
+        "GF_PLUGINS_PREINSTALL_DISABLED": "true"
+      },
+      "secrets": [
+        "grafana_admin_password",
+        "grafana_secret_key"
+      ],
+      "volumes": [
+        "grafana_data:/var/lib/grafana",
+        {
+          "type": "bind",
+          "source": "../monitoring/grafana/provisioning",
+          "target": "/etc/grafana/provisioning",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "../monitoring/grafana/dashboards",
+          "target": "/var/lib/grafana/dashboards",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "networks": [
+        "observability"
+      ],
+      "tmpfs": [
+        "/tmp:rw,noexec,nosuid,size=8m"
+      ],
+      "depends_on": {
+        "prometheus": {
+          "condition": "service_healthy"
+        }
+      },
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1:3000/api/health | grep -q ok"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    }
+  },
+  "secrets": {
+    "postgres_admin_password": {
+      "file": "${POSTGRES_ADMIN_PASSWORD_FILE:?Set external secret file path}"
+    },
+    "redis_password": {
+      "file": "${REDIS_PASSWORD_FILE:?Set external secret file path}"
+    },
+    "auth_database_url": {
+      "file": "${AUTH_RUNTIME_DATABASE_URL_FILE:?Set external secret file path}"
+    },
+    "learning_database_url": {
+      "file": "${LEARNING_RUNTIME_DATABASE_URL_FILE:?Set external secret file path}"
+    },
+    "auth_assertion_keys": {
+      "file": "${AUTH_ASSERTION_KEYS_FILE:?Set external secret file path}"
+    },
+    "tls_certificate": {
+      "file": "${TLS_CERTIFICATE_FILE:?Set external secret file path}"
+    },
+    "tls_private_key": {
+      "file": "${TLS_PRIVATE_KEY_FILE:?Set external secret file path}"
+    },
+    "grafana_admin_password": {
+      "file": "${GRAFANA_ADMIN_PASSWORD_FILE:?Set external secret file path}"
+    },
+    "grafana_secret_key": {
+      "file": "${GRAFANA_SECRET_KEY_FILE:?Set external secret file path}"
+    }
+  },
+  "networks": {
+    "edge": {},
+    "data": {
+      "internal": true
+    },
+    "observability": {
+      "internal": true
+    }
+  },
+  "volumes": {
+    "postgres_data": {},
+    "redis_data": {},
+    "prometheus_data": {},
+    "grafana_data": {}
+  }
+}
