@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from '@jest/globals';
+import type { Prisma } from '../src/generated/prisma/client';
 import { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../src/database.service';
@@ -35,10 +36,11 @@ describe('PayHere sandbox collection with real PostgreSQL; provider callbacks ar
         data: { assignmentId: randomUUID(), grossMinor: 10001n },
       }),
       auth = new SyntheticCollectionAuthority(),
-      provider = new PayHereCheckout(environment()),
+      env = environment(),
+      provider = new PayHereCheckout(env),
       service = new PayHereCollectionService(db, auth, provider),
       operation = randomUUID();
-    return { payment, auth, provider, service, operation };
+    return { payment, auth, provider, service, operation, env };
   }
   async function prepared() {
     const f = await fixture(),
@@ -101,6 +103,157 @@ describe('PayHere sandbox collection with real PostgreSQL; provider callbacks ar
       if (pending) await pending;
     }
   }
+  for (const withdrawal of [
+    'callback registration',
+    'runtime profile',
+    'merchant configuration',
+  ])
+    it(
+      'rolls back every webhook effect when ' +
+        withdrawal +
+        ' changes during final attempt UPDATE',
+      async () => {
+        const f = await prepared();
+        let entered!: () => void, resume!: () => void;
+        const waiting = new Promise<void>((r) => {
+            entered = r;
+          }),
+          released = new Promise<void>((r) => {
+            resume = r;
+          });
+        const scoped = new Proxy(db, {
+          get(target, key) {
+            if (key === '$transaction')
+              return <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) =>
+                target.$transaction(
+                  async (tx) => {
+                    const attempt = new Proxy(tx.payHereAttempt, {
+                      get(model, method) {
+                        if (method === 'update')
+                          return async (
+                            ...args: Parameters<typeof model.update>
+                          ) => {
+                            const result = await model.update(...args);
+                            entered();
+                            await released;
+                            return result;
+                          };
+                        const value: unknown = Reflect.get(model, method);
+                        return typeof value === 'function'
+                          ? (...args: unknown[]): unknown =>
+                              Reflect.apply(value, model, args) as unknown
+                          : value;
+                      },
+                    });
+                    return run(
+                      new Proxy(tx, {
+                        get(transaction, member) {
+                          if (member === 'payHereAttempt') return attempt;
+                          const value: unknown = Reflect.get(
+                            transaction,
+                            member,
+                          );
+                          return typeof value === 'function'
+                            ? (...args: unknown[]): unknown =>
+                                Reflect.apply(
+                                  value,
+                                  transaction,
+                                  args,
+                                ) as unknown
+                            : value;
+                        },
+                      }),
+                    );
+                  },
+                  { isolationLevel: 'Serializable', timeout: 15000 },
+                );
+            const value: unknown = Reflect.get(target, key);
+            return typeof value === 'function'
+              ? (...args: unknown[]): unknown =>
+                  Reflect.apply(value, target, args) as unknown
+              : value;
+          },
+        });
+        const service = new PayHereCollectionService(
+          scoped,
+          f.auth,
+          f.provider,
+        );
+        const raw = notification(f.order),
+          pending = service.notify(raw, formType);
+        void pending.catch(() => {});
+        try {
+          await waiting;
+          // Held transaction has written receipt/journal/event, but none may leak.
+          expect(await counts(f.result.attemptId)).toEqual({
+            receipts: 0,
+            journals: 0,
+            events: 0,
+          });
+          if (withdrawal === 'callback registration')
+            f.auth.denied = 'callback';
+          if (withdrawal === 'runtime profile')
+            f.env.PAYMENT_RUNTIME_PROFILE = 'DISABLED';
+          if (withdrawal === 'merchant configuration')
+            f.env.PAYHERE_MERCHANT_ID = '7654321';
+          resume();
+          await expect(pending).rejects.toThrow(CollectionUnavailable);
+          expect(await counts(f.result.attemptId)).toEqual({
+            receipts: 0,
+            journals: 0,
+            events: 0,
+          });
+          const attempt = await db.payHereAttempt.findUniqueOrThrow({
+            where: { id: f.result.attemptId },
+          });
+          expect(attempt.state).toBe('CHECKOUT_PREPARED');
+          expect(attempt.providerPaymentId).toBeNull();
+          const payment = await db.payment.findUniqueOrThrow({
+            where: { id: f.payment.id },
+          });
+          expect(payment.fundedAt).toBeNull();
+          expect(payment.releasedAt).toBeNull();
+        } finally {
+          resume();
+          await pending.catch(() => {});
+          f.auth.denied = null;
+          Object.assign(f.env, environment());
+        }
+        // Recover using the original verified callback/order, never a replacement.
+        await expect(f.service.notify(raw, formType)).resolves.toBe('OK');
+        await expect(f.service.notify(raw, formType)).resolves.toBe('OK');
+        expect(await counts(f.result.attemptId)).toEqual({
+          receipts: 1,
+          journals: 1,
+          events: 1,
+        });
+      },
+    );
+
+  it('invalid signature and malformed/duplicate payloads never create a receipt or funded state', async () => {
+    const f = await prepared(),
+      valid = notification(f.order).toString();
+    for (const raw of [
+      valid.replace(/md5sig=[^&]+/, 'md5sig=' + '0'.repeat(32)),
+      valid + '&order_id=' + f.order,
+      valid.replace('payhere_amount=100.01', 'payhere_amount=100.02'),
+      valid + '&recipient_email=synthetic%0Aprivate',
+    ]) {
+      await expect(
+        f.service.notify(Buffer.from(raw), formType),
+      ).rejects.toThrow(CollectionConflict);
+      expect(await counts(f.result.attemptId)).toEqual({
+        receipts: 0,
+        journals: 0,
+        events: 0,
+      });
+    }
+    const payment = await db.payment.findUniqueOrThrow({
+      where: { id: f.payment.id },
+    });
+    expect(payment.fundedAt).toBeNull();
+    expect(payment.releasedAt).toBeNull();
+  });
   it('duplicate callbacks wait on the exact payment lock then commit one effect', async () => {
     const f = await prepared(),
       raw = notification(f.order);

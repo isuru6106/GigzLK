@@ -19,6 +19,63 @@ describe('PayHere HTTP verified callback boundary and runtime denial', () => {
     await app?.close();
     app = undefined;
   });
+  it('rejects an invalid signature before persistence and conceals verified downstream failures without OK', async () => {
+    const provider = new PayHereCheckout(environment()),
+      order = 'PH' + 'B'.repeat(24);
+    const downstream = jest.fn<() => Promise<string>>(() =>
+      Promise.reject(
+        new Error(
+          'fixture-secret synthetic@example.invalid token=private-fixture',
+        ),
+      ),
+    );
+    const module = await Test.createTestingModule({
+      controllers: [PayHereCollectionController],
+      providers: [
+        {
+          provide: PayHereHttpFactory,
+          useValue: {
+            forRequest() {
+              return {
+                async notify(raw: Buffer, type: string) {
+                  provider.verify(raw, type);
+                  return downstream();
+                },
+              };
+            },
+          },
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication({ rawBody: true });
+    await app.init();
+    const raw = notification(order).toString(),
+      server = app.getHttpServer();
+    const rejected = await request(server)
+      .post('/internal/v1/payments/payhere/notify')
+      .type('form')
+      .send(raw.replace(/md5sig=[^&]+/, 'md5sig=' + '0'.repeat(32)))
+      .expect(409)
+      .expect('Cache-Control', 'no-store');
+    expect(rejected.body).toEqual({
+      code: 'INVALID_OR_CONFLICTING_COLLECTION_REQUEST',
+    });
+    expect(downstream).not.toHaveBeenCalled();
+    const unavailable = await request(server)
+      .post('/internal/v1/payments/payhere/notify')
+      .type('form')
+      .send(raw)
+      .expect(503)
+      .expect('Cache-Control', 'no-store');
+    expect(unavailable.body).toEqual({ code: 'COLLECTION_UNAVAILABLE' });
+    expect(downstream).toHaveBeenCalledTimes(1);
+    for (const sensitive of [
+      'fixture-secret',
+      'synthetic@example.invalid',
+      'private-fixture',
+    ])
+      expect(unavailable.text).not.toContain(sensitive);
+  });
   async function runtime() {
     const m = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DatabaseService)

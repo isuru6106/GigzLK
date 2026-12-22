@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 20, 2026. Exact backend ownership:
+Updated December 22, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -32,7 +32,13 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current SEND optimization candidate: `perf/member3-chat-send-authorization`,
+Current PayHere webhook verification candidate: `fix/member3-payhere-webhook-verification`,
+baseline `4fe01f4` after #370. [Final-write transaction evidence](../../services/payment/PAYHERE.md#webhook-final-write-authorization-verification--december-22-2026)
+adds pre-commit authority/config checks and real rollback/retry regressions.
+No live/provider/deployment checkbox is newly completed. Notification boundaries
+and Chat relay readiness remain separate follow-ups; relay stays false.
+
+Previous SEND optimization candidate: `perf/member3-chat-send-authorization`,
 baseline `13b453b` after #360. [Fresh authorization and TLS latency evidence](../deployment/member3-chat-send-authorization-v1.md)
 records consolidation without mutable decision caching,7 fresh checkpoints and
 sub-five-second measured ACKs. Joint live-provider/performance acceptance stays

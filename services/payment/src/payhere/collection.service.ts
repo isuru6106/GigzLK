@@ -339,10 +339,15 @@ export class PayHereCollectionService {
       }
       this.callback(a);
       this.provider.requireVerified(proof);
-      await tx.payHereAttempt.update({
+      const updated = await tx.payHereAttempt.update({
         where: { id: a.id },
         data: { providerPaymentId: proof.paymentId, state, reviewRequired },
       });
+      // The final persistence operation can wait too. Withdrawal here must
+      // abort the same receipt/journal/event transaction, not merely hide ACK.
+      this.requireAttempt(updated);
+      this.provider.requireVerified(proof);
+      this.callback(updated);
     });
     this.provider.requireVerified(proof);
     this.callback(original);
