@@ -1,3 +1,18 @@
+# Member 2 Step 3.2 Crew assignment-handoff status
+
+Snapshot: baseline origin/main eb949a0, after merged #365-#374. Candidate contract hardening only; not live assignment transport approval.
+
+- [x] Strict internal work/outcome/confirmation schemas; byte-limited duplicate-key-safe parsing; exact owner/worker/request/role/shift/revision binding.
+- [x] Post-lock and final pre-COMMIT local authorization checks; bounded transport waits; original-operation-only reconciliation; no replacement submission or invitation-as-assignment fallback.
+- [x] Verify95 Crew unit/HTTP/contract/PostgreSQL cases, build/types/lint/syntax/links/whitespace. Production audit completed:3 inherited high dependency findings; lockfile unchanged, no clean-audit claim.
+- [ ] Members 2/4 accept actual shift-to-Job/accepted-offer mapping, revision mapping, scoped producer/service/worker-consent grants and authoritative Contract transport. Default transport and mutation host remain denied.
+- [ ] Learning accepting delegation/custody bridge and protected local freshness/revocation/restore authority.
+- [ ] Reviewed provisioning, budgets, joint native verification and explicit activation approval. All protected defaults and nine-role provisioning stay unchanged.
+
+[Exact handoff contract and evidence](../api/member2-crew-assignment-handoff-v1.md). Formal acceptance, implementation evidence and runtime activation are separate checkpoints.
+
+## Earlier snapshots (historical, retained)
+
 # Member 2 Step 3 current checklist
 
 Snapshot: 23 December 2026, baseline origin/main 69271ec (#365-#373 merged). This bounded increment separates implementation from live activation.

@@ -137,6 +137,54 @@ test('durable assignment coordination with PostgreSQL',async t=>{
       await assert.rejects(()=>new CrewAssignments(uncertainPool,authority,transport).process(owner,f.operationId),status(503));
       assert.equal((await service.process(owner,f.operationId)).status,'CONFIRMED');assert.equal(calls,1);
     });
+    await t.test('changed persisted role, shift or cancelled state blocks unattempted dispatch',async()=>{
+      for(const mode of ['role','shift','state']){
+        const f=await fixture();let calls=0;const service=new CrewAssignments(pool,authority,{async submit(work){calls++;return confirmation(work);}});await prepare(service,f);
+        if(mode==='role')await pool.query("UPDATE crew_staffing_request SET roles='[]'::jsonb WHERE id=$1",[f.requestId]);
+        if(mode==='shift')await pool.query("UPDATE crew_staffing_request SET shift_revision='new-shift-revision' WHERE id=$1",[f.requestId]);
+        if(mode==='state')await pool.query("UPDATE crew_staffing_request SET state='CANCELLED' WHERE id=$1",[f.requestId]);
+        await assert.rejects(()=>service.process(owner,f.operationId),status(mode==='state'?409:403));assert.equal(calls,0);assert.equal((await row(f)).attempted,false);assert.equal((await row(f)).revision,1);
+      }
+    });
+    await t.test('expired, revoked and wrong-role authority never claims or submits',async()=>{
+      for(const mode of ['expired','revoked','role']){
+        const f=await fixture();let calls=0;
+        const service=new CrewAssignments(pool,authority,{async submit(work){calls++;return confirmation(work);}});await prepare(service,f);
+        // Explicit independent grant-policy fixture, never installed at startup.
+        const grant={expiresAt:Date.now()+10000,revoked:false,role:'PUBLISHER'};
+        if(mode==='expired')grant.expiresAt=Date.now()-1;if(mode==='revoked')grant.revoked=true;if(mode==='role')grant.role='WORKER';
+        const scoped={...authority,async require(proof,action,resource,tx){if(proof!==owner||grant.expiresAt<=Date.now()||grant.revoked||grant.role!=='PUBLISHER'||resource!==f.requestId)throw new ForbiddenException();return authority.require(proof,action,resource,tx);}};
+        await assert.rejects(()=>new CrewAssignments(pool,scoped,{async submit(){calls++;}}).process(owner,f.operationId),status(403));
+        assert.equal(calls,0);assert.equal((await row(f)).attempted,false);assert.equal((await row(f)).revision,1);
+      }
+    });
+    await t.test('cross-account, cross-request and unaccepted state deny without handoff writes',async()=>{
+      const service=new CrewAssignments(pool,authority),a=await fixture(),b=await fixture(false);
+      await assert.rejects(()=>service.prepare(owner,a.operationId,a.requestId,b.invitationId),status(409));assert.equal(await row(a),undefined);
+      await assert.rejects(()=>prepare(service,b),status(409));assert.equal(await row(b),undefined);
+      await prepare(service,a);await assert.rejects(()=>service.process(worker,a.operationId),status(403));assert.equal((await row(a)).attempted,false);
+      const deniedAuthority={...authority,async require(){return false;}};
+      await assert.rejects(()=>new CrewAssignments(pool,deniedAuthority).process(owner,a.operationId),status(503));assert.equal((await row(a)).attempted,false);
+    });
+    await t.test('revocation while waiting for invitation lock rolls preparation back',async()=>{
+      const f=await fixture(),holder=await pool.connect(),application='crew_wait_'+randomUUID().replaceAll('-','');
+      await holder.query('BEGIN');await holder.query('SELECT id FROM crew_invitation WHERE id=$1 FOR UPDATE',[f.invitationId]);
+      const waitingPool={async connect(){const tx=await pool.connect();await tx.query("SELECT set_config('application_name',$1,false)",[application]);return tx;}};
+      const service=new CrewAssignments(waitingPool,authority);const attempted=prepare(service,f);const failed=assert.rejects(()=>attempted,status(403));
+      try{let blocked=false;for(let i=0;i<100;i++){const r=await pool.query("SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock'",[application]);if(r.rows.length){blocked=true;break;}await new Promise(r=>setTimeout(r,10));}assert.equal(blocked,true);denied='PREPARE_ASSIGNMENT';await holder.query('COMMIT');await failed;assert.equal(await row(f),undefined);assert.equal((await pool.query('SELECT 1 FROM crew_operation WHERE operation_id=$1',[f.operationId])).rowCount,0);}finally{denied=null;await holder.query('ROLLBACK');holder.release();}
+    });
+    await t.test('final authority failure after inserts rolls back all prepare records',async()=>{
+      const f=await fixture();let checks=0;
+      const final={...authority,async require(proof,action,...rest){if(action==='PREPARE_ASSIGNMENT'&&++checks===3)throw new ForbiddenException();return authority.require(proof,action,...rest);}};
+      await assert.rejects(()=>prepare(new CrewAssignments(pool,final),f),status(403));assert.equal(await row(f),undefined);
+      for(const table of ['crew_operation','crew_audit','crew_assignment_history'])assert.equal((await pool.query('SELECT 1 FROM '+table+' WHERE operation_id=$1',[f.operationId])).rowCount,0);
+    });
+    await t.test('timed out submit and late receipt retain original UNKNOWN and retry lookup only',async()=>{
+      const f=await fixture();let release,calls=0,lookups=0;const transport={async submit(work){calls++;return new Promise(r=>{release=()=>r(confirmation(work));});},async lookup(){lookups++;return null;}};
+      const service=new CrewAssignments(pool,authority,transport,20);await prepare(service,f);assert.equal((await service.process(owner,f.operationId)).status,'UNKNOWN');
+      release();await new Promise(r=>setImmediate(r));assert.equal((await row(f)).status,'UNKNOWN');assert.equal((await row(f)).confirmation,null);
+      assert.equal((await service.process(owner,f.operationId)).status,'UNKNOWN');assert.equal(calls,1);assert.equal(lookups,1);
+    });
     await t.test('revision exhaustion denies dispatch before a transport call',async()=>{
       const f=await fixture();let calls=0;const service=new CrewAssignments(pool,authority,{async submit(){calls++;}});
       await prepare(service,f);
