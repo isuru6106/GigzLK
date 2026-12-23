@@ -1,8 +1,30 @@
 # Member 3 progress and evidence record
 
-Updated December 20, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
+Updated December 22, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
+
+## PayHere webhook final-write verification - review candidate
+
+Baseline `4fe01f45491157968c895ab8a2b2cdba38ac3daf`, after #365?#370; branch
+`fix/member3-payhere-webhook-verification`. [Exact change and acceptance limits](../../services/payment/PAYHERE.md#webhook-final-write-authorization-verification--december-22-2026).
+The final attempt UPDATE now rechecks configuration/proof/callback registration
+inside the transaction before commit. Three deterministic real-PostgreSQL barriers
+reproduced committed effects on the pre-fix build, then passed with full rollback
+after the correction. Same-order retries recover exactly once. Existing provider
+signature/record binding, replay/order/rollback coverage remains in force; HTTP
+errors conceal sensitive fixture details. Live funding and business authority
+still deny. No merchant credentials or public callback route were installed.
+
+This is the only focused vertical in this PR. Notification delivery/retry/dead-letter
+review and Chat relay acceptance remain follow-ups with the relay default false.
+All46 IDs/checkbox states and33 checked foundations remain unchanged.
+
+Executed:154 unit,55 HTTP,31 focused PayHere PostgreSQL cases passed. Broader
+persistence passed138 cases across six suites using isolated fixture runs; the
+outbox suite required its own empty schema and passed8 after the initial combined
+run correctly refused nonempty state. Build/typecheck/lint/syntax/diff checks
+passed. No local Kafka broker or real PayHere integration was exercised.
 
 ## SEND authorization consolidation - review candidate
 

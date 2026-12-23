@@ -191,3 +191,52 @@ review, explicit activation and actual sandbox evidence.
   Owned resources stop in finally; only generated ignored test data is retained.
 - All callbacks are synthetic; actual PayHere browser/domain/notify integration,
   Merchant API capability, legal escrow and worker payouts remain unverified.
+
+## Webhook final-write authorization verification ? December 22, 2026
+
+Focused review candidate on main `4fe01f45491157968c895ab8a2b2cdba38ac3daf`
+(after #365?#370), branch `fix/member3-payhere-webhook-verification`.
+The existing [official Checkout notification contract](https://support.payhere.lk/api-%26-mobile-sdk/checkout-api)
+was rechecked: merchant/order/amount/currency/status are verified before any
+callback persistence. Exact LKR minor units and internal attempt/payment binding,
+durable duplicate receipts and out-of-order chargeback handling remain unchanged.
+No checksum format or cryptographic primitive was changed.
+
+The final attempt UPDATE is now followed by current pinned configuration,
+verified-proof provenance and independent callback-registration checks **inside**
+the same serializable transaction. If that UPDATE waits while authority/profile/
+merchant configuration changes, the callback rolls back its receipt, balanced
+sandbox journal, disabled event and state together. A post-commit error alone
+would suppress ACK while leaving effects committed; that was insufficient.
+The existing final ACK checks remain. Cross-service revocation atomicity beyond
+this local synchronous callback authority is not claimed.
+
+Three deterministic PostgreSQL tests pause after the actual final UPDATE, revoke
+one of those inputs, then release it. All three failed against the pre-fix code
+and now assert no committed receipt/journal/event/provider ID/state change.
+They retry the original callback/order after restoring test authority and assert
+one effect only. A malformed/signature/duplicate-field regression asserts no
+effects; existing signed amount/currency/merchant/order mismatch, replay/conflict,
+concurrency, out-of-order and injected-persistence rollback cases are rerun.
+HTTP verification checks reject invalid proof before mocked downstream dispatch
+and return only no-store409/503 error codes on malformed/unavailable requests,
+without fixture secret, recipient or token-bearing error detail.
+
+All signatures/callbacks and authority ports in these tests are synthetic. No
+merchant account, secret, public callback route, external delivery or paid funding
+was activated. PayHere COLLECTED is sandbox collection evidence only: it cannot
+set live Payment fundedAt/releasedAt or authorize escrow release. Existing
+provider limitations, merchant/domain acceptance, reconciliation and retention
+requirements above remain open. Notification bounded-delivery/dead-letter/leakage
+review and Chat durable redaction-relay acceptance are separate follow-ups; no
+Notification/Chat source/config or relay flag is changed by this milestone.
+
+Verification for this focused change on December22,2026:154 unit tests,55 HTTP
+tests and31 PayHere PostgreSQL cases passed. Broader persistence verification
+passed130 cases across five suites (including those31), then8 outbox repository
+cases in a fresh owned schema:138 PostgreSQL cases total across six suites.
+The first combined run refused a nonempty outbox fixture; the existing guard was
+retained, with no user/shared data deleted. Build, full source/test typecheck,
+ESLint, compiled-JS syntax and git diff --check passed. Kafka broker integration
+was not run locally: no Kafka code changed and no shared broker was used. Existing
+Payment CI still runs its broker test; hosted results are reported separately.
