@@ -35,7 +35,16 @@ export class UserProfileWriteAuthority implements MarketplaceWriteAuthority {
     const signal = AbortSignal.timeout(3000);
     let eligible: boolean;
     try {
-      const assertion = await this.assertion(signal);
+      // Assertion work may ignore abort; bound this caller without dispatching
+      // after timeout, and consume both late resolution and late rejection.
+      const assertion = await new Promise<string>((resolve, reject) => {
+        const abort = () => reject(unavailable());
+        const work = Promise.resolve().then(() => this.assertion(signal));
+        work.then(value => { signal.removeEventListener('abort', abort); resolve(value); },
+          error => { signal.removeEventListener('abort', abort); reject(error); });
+        if (signal.aborted) abort();
+        else signal.addEventListener('abort', abort, { once: true });
+      });
       signal.throwIfAborted();
       if (assertion.length > 4096 ||
           !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(assertion)) throw unavailable();
@@ -45,6 +54,9 @@ export class UserProfileWriteAuthority implements MarketplaceWriteAuthority {
           'Content-Type': 'application/json', 'Accept-Encoding': 'identity' },
         body: JSON.stringify({ accountId, kind }),
       });
+      if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '') ||
+          (response.headers.get('content-encoding') ?? 'identity') !== 'identity' ||
+          !(response.headers.get('cache-control') ?? '').split(',').some(value => value.trim().toLowerCase() === 'no-store')) throw unavailable();
       const reader = response.body?.getReader();
       if (!reader) throw unavailable();
       const chunks: Buffer[] = [];
@@ -64,10 +76,11 @@ export class UserProfileWriteAuthority implements MarketplaceWriteAuthority {
         reader.releaseLock();
       }
       const body = parseStrictJsonObject(Buffer.concat(chunks));
-      if (response.status !== 200 || body.accountId !== accountId || body.kind !== kind ||
+      if (response.status !== 200 || Object.keys(body).sort().join() !== 'accountId,eligible,kind,revision' ||
+          body.accountId !== accountId || body.kind !== kind ||
           typeof body.eligible !== 'boolean' ||
           !(body.revision === null || (typeof body.revision === 'number' &&
-            Number.isSafeInteger(body.revision) && body.revision > 0)) ||
+            Number.isSafeInteger(body.revision) && body.revision > 0 && body.revision <= 2147483647)) ||
           (body.eligible && body.revision === null)) throw unavailable();
       signal.throwIfAborted();
       eligible = body.eligible;
