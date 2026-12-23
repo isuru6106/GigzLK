@@ -1,3 +1,4 @@
+import { verifyAssignmentBody } from './assignment-contract';
 import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
@@ -32,7 +33,7 @@ export async function bootstrap() {
       logger: false,
       bodyParser: false,
     });
-    app.useBodyParser("json", { limit: "2mb" });
+    app.useBodyParser("json", { limit: "2mb", verify: verifyAssignmentBody });
     app.useGlobalFilters(new DomainErrors());
     app.enableShutdownHooks();
     await app.listen(port, process.env.HOST ?? "127.0.0.1");
