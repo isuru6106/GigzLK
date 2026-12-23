@@ -136,5 +136,5 @@ test('additive redaction migration backfills previously retained moderation with
 test('redaction relay default authority denies before any database acquisition or publish',async()=>{
   const {ChatRedactionHandoff}=require('../dist/redaction-handoff');let connections=0;
   const pool={async connect(){connections++;throw Error('No DB should be touched')}};
-  await assert.rejects(new ChatRedactionHandoff(pool).runOnce(),/authority unavailable/);assert.equal(connections,0);
+  await assert.rejects(new ChatRedactionHandoff(pool).runOnce(),/Redaction relay unavailable/);assert.equal(connections,0);
 });

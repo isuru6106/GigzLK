@@ -4,7 +4,29 @@ Updated December 23, 2026. Exact backend tracking scope: **Payment/PayHere/Ledge
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
-## Step 2.2 Notification boundary - review candidate
+## Step 2.3 Chat redaction relay readiness - review candidate
+
+Baseline `77367ce` after merged #372; branch `fix/member3-chat-redaction-relay`.
+[Readiness and remaining approval gates](../deployment/member3-chat-redaction-relay-readiness-v1.md).
+Publication waits now time out with rollback/cancellation, and late callbacks
+cannot settle durable custody. A separate reference-only Redis event requires
+positive node acknowledgements and default-denying relay readiness. Recipients
+receive only validated current tombstones after fresh identity/history checks.
+Raw SQL/provider failures become fixed errors without payload logging.
+
+Executed:30 core tests (including PostgreSQL),20 Socket.IO/runtime tests,1 browser
+host test and the two-party rehearsal passed. Build/typecheck/lint/syntax checks
+passed. Tests include OFF/malformed flags before SQL, late completion, concurrent
+out-of-order work, duplicate tombstones, settlement rollback, unredacted projection
+denial, missing-ack timeout and flag revocation during authority/recipient waits.
+These use owned PostgreSQL/Redis and synthetic authority, not live provider
+acceptance. `CHAT_REDACTION_RELAY_ENABLED=false` and all other protected defaults
+remain unchanged. P3-CHT-01/02 remain unchecked; all 46 IDs/checkbox states and
+33/13 completed/remaining counts are unchanged. CI/review/merge are not inferred
+from local verification. Joint policy, pool/timeout, all-node rollout and real
+Auth/Contract/publication-adapter acceptance remain prerequisites.
+
+## Step 2.2 Notification boundary - merged #372
 
 Baseline `8f338ff` after merged #371; branch `fix/member3-notification-boundary`.
 [Boundary and acceptance limits](../api/member3-notification-boundary-v1.md).

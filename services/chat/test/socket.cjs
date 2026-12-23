@@ -55,6 +55,7 @@ const authority = {
 async function node(
   auth = authority,
   service = (a) => new ChatService(pool, a),
+  relayReady = () => { assert.equal(healthy, true); },
 ) {
   const redis = await connectSocketRedis(process.env.CHAT_TEST_REDIS_URL);
   const server = createServer((req, res) => {
@@ -66,6 +67,7 @@ async function node(
     service,
     [origin],
     () => healthy && redis.ready(),
+    () => { assert.equal(healthy && redis.ready(), true); relayReady(); }, // Synthetic relay authority only.
   );
   gateway.io.adapter(redis.adapter);
   server.listen(0, "127.0.0.1");
@@ -219,13 +221,19 @@ test("committed redaction crosses two Redis nodes, reconnect history masks old t
     assert.equal(await relay.runOnce(),1);
     const [event]=await target;assert.equal(event.message.body,null);assert.equal(event.message.deleted,true);
     assert.equal(JSON.stringify(event).includes('Retained private fixture'),false);
+    const repeated=once(publisher,'chat:message');
+    await nodes[0].gateway.invalidateConversation({conversationId:room,sequence:sent.sequence});
+    const [replayed]=await repeated;assert.deepEqual(replayed,event);
+    assert.equal(await relay.runOnce(),0,'replayed transport does not reopen settled custody');
+    const rejected=await nodes[0].gateway.io.serverSideEmitWithAck('internal:chat:redaction',{conversationId:room,sequence:sent.sequence,body:'Unapproved fixture text'});
+    assert.ok(rejected.length>0);assert.ok(rejected.every(value=>JSON.stringify(value)==='{"ok":false}'));
     publisher.disconnect();
     const replacement=await connected(nodes[1],'publisher');assert.equal((await ack(replacement,'chat:join',{conversationId:room})).ok,true);
     assert.equal((await read())[0].body,null);replacement.disconnect();
     // A revoked member cannot receive even the redacted identity/metadata.
     const revoked=await connected(nodes[1],'publisher');await ack(revoked,'chat:join',{conversationId:room});
     let leaked=false;revoked.on('chat:message',()=>{leaked=true});permitted.set('publisher',false);
-    const disconnected=once(revoked,'disconnect');await nodes[0].gateway.invalidateConversation({conversationId:room,sequence:sent.sequence});
+    const disconnected=once(revoked,'disconnect');await assert.rejects(nodes[0].gateway.invalidateConversation({conversationId:room,sequence:sent.sequence}),/Redaction transport unavailable/);
     await disconnected;assert.equal(leaked,false);
     await once(client(nodes[1],'publisher'),'connect_error');
   }finally{permitted.set('publisher',true);worker.disconnect();publisher.disconnect();await app.close()}
@@ -431,6 +439,59 @@ test('relay flag disabled during publication authority wait makes zero invalidat
     const pending=await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1 AND sequence=$2::bigint',[id,message.sequence]);
     assert.deepEqual(pending.rows,[{published_at:null}],'original handoff must remain pending');
   }finally{release();if(work)await work;await host.gateway.close()}
+});
+
+
+test('redaction refuses an unredacted projection with zero body events or raw error details', async () => {
+  const a=await authority.admit({handshake:{auth:{proof:'worker'}}}),chat=new ChatService(pool,a);
+  const id=await chat.open('unsafe-redaction-projection'),m=await chat.send(id,randomUUID(),'Private fixture body fixture@example.test');
+  const worker=await connected(nodes[0],'worker');await ack(worker,'chat:join',{conversationId:id});
+  const messages=[];worker.on('chat:message',event=>messages.push(event));
+  await assert.rejects(nodes[0].gateway.invalidateConversation({conversationId:id,sequence:m.sequence}),{message:'Redaction transport unavailable'});
+  assert.deepEqual(messages,[]);worker.disconnect();
+});
+
+test('remote projection failure returns a content-free negative ack and retains durable custody',async()=>{
+  const {ChatRedactionHandoff}=require('../dist/redaction-handoff');
+  const a=await authority.admit({handshake:{auth:{proof:'worker'}}}),chat=new ChatService(pool,{...a,async requireModeration(){}});
+  const id=await chat.open('remote-redaction-failure'),m=await chat.send(id,randomUUID(),'Private retained fixture');await chat.softDelete(id,m.sequence,randomUUID(),'POLICY');
+  let failure=false;const remote=await node(authority,b=>{const real=new ChatService(pool,b);return {send:real.send.bind(real),async history(...args){if(failure)throw Error('fixture@example.test Cookie=private-token');return real.history(...args)}}});
+  const recipient=await connected(remote,'publisher');await ack(recipient,'chat:join',{conversationId:id});
+  const events=[];recipient.on('chat:message',e=>events.push(e));failure=true;
+  const relay=new ChatRedactionHandoff(pool,{assertReady(){},publish:ref=>nodes[0].gateway.invalidateConversation(ref)});
+  await assert.rejects(relay.runOnce(),{message:'Redaction relay unavailable'});
+  assert.deepEqual(events,[]);
+  assert.equal((await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1',[id])).rows[0].published_at,null);
+  failure=false;const pending=(await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n;assert.equal(await relay.runOnce(),pending);recipient.disconnect();
+});
+
+
+test('receiver flag revocation during history lookup denies before emission and preserves pending custody',async()=>{
+  const {ChatRedactionHandoff}=require('../dist/redaction-handoff');
+  const a=await authority.admit({handshake:{auth:{proof:'worker'}}}),chat=new ChatService(pool,{...a,async requireModeration(){}});
+  const id=await chat.open('receiver-flag-wait'),m=await chat.send(id,randomUUID(),'Private withheld fixture');await chat.softDelete(id,m.sequence,randomUUID(),'POLICY');
+  let resume,enter,armed=false;const held=new Promise(r=>{resume=r}),entered=new Promise(r=>{enter=r}),env={CHAT_REDACTION_RELAY_ENABLED:'true'};
+  const remote=await node(authority,b=>{const real=new ChatService(pool,b);return {send:real.send.bind(real),async history(...args){if(armed&&args[0]===id){enter();await held;}return real.history(...args)}}},()=>{assert.equal(env.CHAT_REDACTION_RELAY_ENABLED,'true')});
+  const recipient=await connected(remote,'publisher');await ack(recipient,'chat:join',{conversationId:id});const events=[];recipient.on('chat:message',e=>events.push(e));armed=true;
+  const relay=new ChatRedactionHandoff(pool,{assertReady(){},publish:ref=>nodes[0].gateway.invalidateConversation(ref)});
+  const running=relay.runOnce();const denial=assert.rejects(running,{message:'Redaction relay unavailable'});
+  try{await Promise.race([entered,running.then(()=>{throw Error('Expected recipient barrier')},()=>{throw Error('Relay failed before recipient barrier')})]);env.CHAT_REDACTION_RELAY_ENABLED='false';resume();await denial;
+    assert.deepEqual(events,[]);assert.equal((await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1',[id])).rows[0].published_at,null);
+  }finally{resume();await denial;armed=false;env.CHAT_REDACTION_RELAY_ENABLED='true';recipient.disconnect()}
+  const count=(await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n;assert.equal(await relay.runOnce(),count);
+});
+
+test('missing remote acknowledgement times out without settling and recovery replays the original tombstone',async()=>{
+  const {ChatRedactionHandoff}=require('../dist/redaction-handoff');
+  const a=await authority.admit({handshake:{auth:{proof:'worker'}}}),chat=new ChatService(pool,{...a,async requireModeration(){}});
+  const id=await chat.open('remote-redaction-timeout'),m=await chat.send(id,randomUUID(),'Retained timeout fixture');await chat.softDelete(id,m.sequence,randomUUID(),'POLICY');
+  const namespace=nodes[1].gateway.io.sockets,listeners=namespace.listeners('internal:chat:redaction');
+  namespace.removeAllListeners('internal:chat:redaction');namespace.on('internal:chat:redaction',()=>{});
+  const publisher={assertReady(){},publish:ref=>nodes[0].gateway.invalidateConversation(ref)};
+  try{await assert.rejects(new ChatRedactionHandoff(pool,publisher).runOnce(),{message:'Redaction relay unavailable'});
+    assert.equal((await pool.query('SELECT published_at FROM chat_redaction_handoff WHERE conversation_id=$1',[id])).rows[0].published_at,null);
+  }finally{namespace.removeAllListeners('internal:chat:redaction');for(const listener of listeners)namespace.on('internal:chat:redaction',listener)}
+  assert.equal(await new ChatRedactionHandoff(pool,publisher).runOnce(),1);
 });
 
 test("Redis client loss locks operations without writing another message", async () => {
