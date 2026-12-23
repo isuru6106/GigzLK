@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 22, 2026. Exact backend ownership:
+Updated December 23, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -32,11 +32,18 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current PayHere webhook verification candidate: `fix/member3-payhere-webhook-verification`,
+Current Step 2.2 Notification boundary candidate: `fix/member3-notification-boundary`,
+baseline `8f338ff` after #371. [Bounded delivery and hygiene evidence](../api/member3-notification-boundary-v1.md)
+records the provider deadline/uncertainty boundary, exact recipient acknowledgement,
+opaque SMTP correlation and retry/replay/rollback regressions. Verification is
+isolated; provider/Kafka interoperability and P3-NOT-01/02/03 remain pending.
+All 46 IDs, 33 checked foundations and 13 unchecked packages are unchanged.
+
+Previous PayHere webhook verification merged in [#371](https://github.com/isuru6106/GigzLK/pull/371): `fix/member3-payhere-webhook-verification`,
 baseline `4fe01f4` after #370. [Final-write transaction evidence](../../services/payment/PAYHERE.md#webhook-final-write-authorization-verification--december-22-2026)
 adds pre-commit authority/config checks and real rollback/retry regressions.
-No live/provider/deployment checkbox is newly completed. Notification boundaries
-and Chat relay readiness remain separate follow-ups; relay stays false.
+No live/provider/deployment checkbox is newly completed. Chat relay readiness
+remains a separate follow-up; relay stays false.
 
 Previous SEND optimization candidate: `perf/member3-chat-send-authorization`,
 baseline `13b453b` after #360. [Fresh authorization and TLS latency evidence](../deployment/member3-chat-send-authorization-v1.md)

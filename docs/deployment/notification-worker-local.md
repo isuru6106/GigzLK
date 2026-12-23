@@ -37,6 +37,8 @@ Keep the worker stopped while running database integration tests.
 - Uses a 60-second claim and checks ownership before dispatch.
 - Simulates delivery without sending email.
 - Retries definite retryable failures, up to five total attempts.
+- Bounds each provider wait with a ten-second timer. Timeout, malformed result or
+  late completion remains uncertain and never permits an automatic resend.
 - Does not automatically resend uncertain deliveries.
 - Recovers expired sending claims as uncertain delivery.
 - Checks cancellation immediately before dispatch.
@@ -45,6 +47,11 @@ Keep the worker stopped while running database integration tests.
 - Processes recovery and metadata cleanup in batches of up to 100 per cycle.
 
 Cancellation is best effort once delivery begins.
+
+[Step 2.2 boundary evidence](../api/member3-notification-boundary-v1.md) records
+the exact fixture tests, terminal failure/recovery semantics and remaining live
+acceptance. `FAILED` is a local terminal state, not an approved Kafka DLQ;
+`SENT` is SMTP acceptance, not proof of recipient delivery.
 
 ## Current limitations
 

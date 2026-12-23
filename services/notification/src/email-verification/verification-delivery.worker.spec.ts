@@ -283,4 +283,90 @@ describe('VerificationDeliveryWorker', () => {
     expect(delivery.send).not.toHaveBeenCalled();
     expect(repository.recordResult).not.toHaveBeenCalled();
   });
+
+  it('bounds an unresponsive provider and ignores late acceptance without resending', async () => {
+    jest.useFakeTimers();
+    try {
+      let accept!: (
+        result: Awaited<ReturnType<VerificationDelivery['send']>>,
+      ) => void;
+      delivery.send.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            accept = resolve;
+          }),
+      );
+      const running = worker().runOnce();
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(delivery.send).toHaveBeenCalledTimes(1);
+      expect(repository.recordResult).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await running).toBe('RECORDED');
+      expect(repository.recordResult).toHaveBeenCalledWith(
+        notificationId,
+        claimId,
+        { outcome: 'MAY_HAVE_BEEN_SENT' },
+      );
+      accept({ outcome: 'ACCEPTED', providerReference: 'late-fixture' });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(repository.recordResult).toHaveBeenCalledTimes(1);
+      expect(delivery.send).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    null,
+    undefined,
+    { outcome: 'NOT_SENT', retryable: 'true' },
+    { outcome: 'ACCEPTED', providerReference: '' },
+    { outcome: 'ACCEPTED', providerReference: 'unsafe\r\nreference' },
+    {
+      outcome: 'ACCEPTED',
+      providerReference: 'fixture',
+      recipientEmail,
+      verificationUrl,
+    },
+    { outcome: 'UNRECOGNIZED' },
+  ])(
+    'quarantines malformed provider result case %# instead of retrying or reporting success',
+    async (result) => {
+      delivery.send.mockResolvedValue(
+        result as Awaited<ReturnType<VerificationDelivery['send']>>,
+      );
+      expect(await worker().runOnce()).toBe('RECORDED');
+      expect(repository.recordResult).toHaveBeenCalledWith(
+        notificationId,
+        claimId,
+        { outcome: 'MAY_HAVE_BEEN_SENT' },
+      );
+    },
+  );
+
+  it('does not emit payload or provider error details to console', async () => {
+    const logs = [
+      jest.spyOn(console, 'info'),
+      jest.spyOn(console, 'warn'),
+      jest.spyOn(console, 'error'),
+      jest.spyOn(console, 'log'),
+    ];
+    try {
+      delivery.send.mockRejectedValue(
+        new Error(
+          `${recipientEmail} ${verificationUrl} Cookie: fixture-private`,
+        ),
+      );
+      expect(await worker().runOnce()).toBe('RECORDED');
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+      expect(repository.recordResult).toHaveBeenCalledWith(
+        notificationId,
+        claimId,
+        { outcome: 'MAY_HAVE_BEEN_SENT' },
+      );
+    } finally {
+      for (const log of logs) log.mockRestore();
+    }
+  });
 });

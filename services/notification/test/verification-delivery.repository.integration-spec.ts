@@ -6,7 +6,10 @@ import { VerificationDeliveryRepository } from '../src/email-verification/verifi
 import { VerificationNotificationRepository } from '../src/email-verification/verification-notification.repository';
 import { VerificationPayloadCrypto } from '../src/email-verification/verification-payload.crypto';
 import { VerificationRequestFingerprint } from '../src/email-verification/verification-request.fingerprint';
-import { LocalVerificationDelivery } from '../src/email-verification/verification-delivery';
+import {
+  LocalVerificationDelivery,
+  type VerificationDelivery,
+} from '../src/email-verification/verification-delivery';
 import { VerificationDeliveryWorker } from '../src/email-verification/verification-delivery.worker';
 
 describe('Verification delivery repository with PostgreSQL', () => {
@@ -547,6 +550,166 @@ describe('Verification delivery repository with PostgreSQL', () => {
       await delivery.cancel(callerId, id);
 
       expect(await delivery.canDispatch(id, owned.claimId)).toBe(false);
+    });
+  });
+
+  function workerWith(provider: VerificationDelivery) {
+    return new VerificationDeliveryWorker(
+      delivery,
+      new VerificationPayloadCrypto(
+        'test-encryption',
+        new Map([['test-encryption', Buffer.alloc(32, 1)]]),
+      ),
+      provider,
+    );
+  }
+
+  it('concurrent workers and an identical submission replay send only once', async () => {
+    await withNotification(async (id) => {
+      let sends = 0;
+      const provider: VerificationDelivery = {
+        send: () => {
+          sends++;
+          return Promise.resolve({
+            outcome: 'ACCEPTED',
+            providerReference: 'synthetic-boundary',
+          });
+        },
+      };
+      const results = await Promise.all([
+        workerWith(provider).runOnce(),
+        workerWith(provider).runOnce(),
+      ]);
+      expect(results.sort()).toEqual(['IDLE', 'RECORDED']);
+      const stored = await database.verificationNotification.findUniqueOrThrow({
+        where: { id },
+      });
+      const replay = await acceptance.accept(
+        callerId,
+        {
+          requestId: stored.requestId,
+          recipientEmail: 'synthetic@example.test',
+          verificationUrl:
+            'https://marketplace.example.test/verify-email#synthetic-token',
+          expiresAt: stored.expiresAt.toISOString(),
+          templateId: 'email-verification-v1',
+        },
+        stored.requestId,
+      );
+      expect(replay.created).toBe(false);
+      expect(replay.notification.notificationId).toBe(id);
+      expect(await workerWith(provider).runOnce()).toBe('IDLE');
+      expect(sends).toBe(1);
+    });
+  });
+
+  it('runs all five definite failure attempts, then terminally fails without another send', async () => {
+    await withNotification(async (id) => {
+      let sends = 0;
+      const worker = workerWith({
+        send: () => {
+          sends++;
+          return Promise.resolve({ outcome: 'NOT_SENT', retryable: true });
+        },
+      });
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        await database.$executeRaw`UPDATE "VerificationNotification" SET "nextAttemptAt"=clock_timestamp()-INTERVAL '1 second' WHERE "id"=${id}::uuid`;
+        expect(await worker.runOnce()).toBe('RECORDED');
+        const row = await database.verificationNotification.findUniqueOrThrow({
+          where: { id },
+          include: { payload: true },
+        });
+        expect(row.attempts).toBe(attempt);
+        expect(row.status).toBe(attempt === 5 ? 'FAILED' : 'RETRY_WAIT');
+        expect(row.payload === null).toBe(attempt === 5);
+      }
+      expect(await worker.runOnce()).toBe('IDLE');
+      expect(sends).toBe(5);
+    });
+  });
+
+  it('persists malformed provider results as uncertain, with no automatic retry or payload echo', async () => {
+    await withNotification(async (id) => {
+      let sends = 0;
+      const worker = workerWith({
+        send: () => {
+          sends++;
+          return Promise.resolve({
+            outcome: 'ACCEPTED',
+            providerReference: 'fixture',
+            recipientEmail: 'synthetic@example.test',
+            token: 'fixture-private-token',
+          } as Awaited<ReturnType<VerificationDelivery['send']>>);
+        },
+      });
+      expect(await worker.runOnce()).toBe('RECORDED');
+      expect(await worker.runOnce()).toBe('IDLE');
+      const stored = await database.verificationNotification.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(stored).toMatchObject({
+        status: 'DELIVERY_UNKNOWN',
+        deliveryOutcome: 'MAY_HAVE_BEEN_SENT',
+        providerReference: null,
+        attempts: 1,
+      });
+      expect(JSON.stringify(stored)).not.toContain('synthetic@example.test');
+      expect(JSON.stringify(stored)).not.toContain('fixture-private-token');
+      expect(sends).toBe(1);
+    });
+  });
+
+  it('rolls back a failed result write and recovers uncertainty without another provider call', async () => {
+    await withNotification(async (id) => {
+      const name = `boundary_${randomUUID().replaceAll('-', '')}`;
+      let sends = 0;
+      const worker = workerWith({
+        send: () => {
+          sends++;
+          return Promise.resolve({
+            outcome: 'ACCEPTED',
+            providerReference: 'synthetic-boundary',
+          });
+        },
+      });
+      await database.$executeRawUnsafe(
+        `CREATE FUNCTION "${name}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."id"='${id}'::uuid AND NEW."status"='SENT' THEN RAISE EXCEPTION 'synthetic persistence failure'; END IF; RETURN NEW; END $$`,
+      );
+      try {
+        await database.$executeRawUnsafe(
+          `CREATE TRIGGER "${name}" BEFORE UPDATE ON "VerificationNotification" FOR EACH ROW EXECUTE FUNCTION "${name}"()`,
+        );
+        await expect(worker.runOnce()).rejects.toThrow();
+        const row = await database.verificationNotification.findUniqueOrThrow({
+          where: { id },
+          include: { payload: true },
+        });
+        expect(row).toMatchObject({
+          status: 'SENDING',
+          deliveryOutcome: 'NOT_SENT',
+          providerReference: null,
+          attempts: 1,
+        });
+        expect(row.payload).not.toBeNull();
+      } finally {
+        await database.$executeRawUnsafe(
+          `DROP TRIGGER IF EXISTS "${name}" ON "VerificationNotification"`,
+        );
+        await database.$executeRawUnsafe(`DROP FUNCTION "${name}"()`);
+      }
+      expect(await worker.runOnce()).toBe('IDLE');
+      await database.$executeRaw`UPDATE "VerificationNotification" SET "claimExpiresAt"=clock_timestamp()-INTERVAL '1 second' WHERE "id"=${id}::uuid`;
+      expect(await worker.runOnce()).toBe('IDLE');
+      expect(
+        await database.verificationNotification.findUniqueOrThrow({
+          where: { id },
+        }),
+      ).toMatchObject({
+        status: 'DELIVERY_UNKNOWN',
+        deliveryOutcome: 'MAY_HAVE_BEEN_SENT',
+        attempts: 1,
+      });
+      expect(sends).toBe(1);
     });
   });
 });

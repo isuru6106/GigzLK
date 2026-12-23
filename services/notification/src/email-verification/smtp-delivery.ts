@@ -144,6 +144,7 @@ export class SmtpVerificationDelivery implements VerificationDelivery {
     } catch {
       return { outcome: 'NOT_SENT', retryable: false };
     }
+    const messageId = `<${reset ? 'password-reset' : 'verification'}-${createHash('sha256').update(input.notificationId).digest('hex')}@notification.invalid>`;
     try {
       const result = await this.sender.sendMail({
         from: this.from,
@@ -153,21 +154,23 @@ export class SmtpVerificationDelivery implements VerificationDelivery {
           : 'Verify your GigZLK email',
         text: `${label}: ${target.href}\nExpires: ${input.expiresAt.toISOString()}`,
         html: `<p>${label}: <a href="${escapeHtml(target.href)}">${reset ? 'Reset password' : 'Verify email'}</a></p><p>Expires: ${escapeHtml(input.expiresAt.toISOString())}</p>`,
-        messageId: `<${reset ? 'password-reset' : 'verification'}-${createHash('sha256').update(input.notificationId).digest('hex')}@notification.invalid>`,
+        messageId,
         signal: AbortSignal.timeout(10000),
         disableFileAccess: true,
         disableUrlAccess: true,
       });
       // SMTP acceptance is not recipient delivery. Ambiguous outcomes are never a safe resend.
       if (
-        result.accepted?.length === 1 &&
-        !result.rejected?.length &&
+        Array.isArray(result.accepted) &&
+        result.accepted.length === 1 &&
+        result.accepted[0] === input.recipientEmail &&
+        Array.isArray(result.rejected) &&
+        result.rejected.length === 0 &&
         typeof result.messageId === 'string' &&
-        result.messageId.length <= 128 &&
-        !result.messageId.includes('\r') &&
-        !result.messageId.includes('\n')
+        /^[\x21-\x7E]{1,128}$/.test(result.messageId)
       )
-        return { outcome: 'ACCEPTED', providerReference: result.messageId };
+        // Store only our opaque correlation ID, never provider-echoed text/PII.
+        return { outcome: 'ACCEPTED', providerReference: messageId };
       return { outcome: 'MAY_HAVE_BEEN_SENT' };
     } catch {
       // Do not inspect/log raw provider errors: they can include message/recipient/secrets.
