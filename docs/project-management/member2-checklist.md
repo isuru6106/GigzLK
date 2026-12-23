@@ -1,3 +1,18 @@
+# Member 2 Step 3.3 Learning bridge status
+
+Baseline origin/main18d3c12, including #365-#376. Receiving bridge implementation/readiness only; normal and production activation remain denied.
+
+- [x] Add strict retained BFF ticket/delegation/custody bridge to existing LearningReadAdmission, with mandatory native Auth verifier and durable original-invocation admission ports.
+- [x] Add bounded lookup/capacity handling and protected-local-control owner/epoch/revision/freshness checks; current independent authority remains a mandatory synchronous host input, never application self-attestation.
+- [x] Verify162 Learning tests (33 focused bridge),10 native integration,975 Auth unit and95 HTTP; builds/types/lint/syntax/links/whitespace passed. Learning production audit retains3 inherited high findings; dependency files unchanged.
+- [ ] Review/install actual encrypted BFF custody/issuance and durable receiving grant/replay registrations. Test providers are fixtures, not production approval.
+- [ ] Designate/provide and accept independently protected local revocation/freshness/restore authority and rollback/reconciliation procedures.
+- [ ] Agree budgets/keys/TLS and provision/audit reviewed005 with separate owner/runtime identities; run joint BFF/Auth/Learning verification and obtain explicit activation approval.
+
+[Exact bridge exports/ports and remaining gates](../api/member2-learning-read-authority-v1.md#step-33-receiving-bridge-baseline-main18d3c12). Crew dependencies/boundaries, nine-role defaults and protected flags are unchanged.
+
+## Earlier snapshots (historical, retained)
+
 # Member 2 Step 3.2 Crew assignment-handoff status
 
 Snapshot: baseline origin/main eb949a0, after merged #365-#374. Candidate contract hardening only; not live assignment transport approval.
