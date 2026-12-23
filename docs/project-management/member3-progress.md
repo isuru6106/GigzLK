@@ -1,10 +1,32 @@
 # Member 3 progress and evidence record
 
-Updated December 22, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
+Updated December 23, 2026. Exact backend tracking scope: **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews**. The [primary checklist](member3-remaining-tasks.md)
 is the only counted work queue. This record has no duplicate milestone checkboxes,
 parallel totals or effort-based completion percentage.
 
-## PayHere webhook final-write verification - review candidate
+## Step 2.2 Notification boundary - review candidate
+
+Baseline `8f338ff` after merged #371; branch `fix/member3-notification-boundary`.
+[Boundary and acceptance limits](../api/member3-notification-boundary-v1.md).
+The worker bounds provider waits at ten seconds and treats timeout, exceptions,
+malformed responses and late outcomes as uncertain, without automatic resend.
+SMTP acknowledgement binds the intended recipient and records only a locally
+generated opaque Message-ID. No raw provider payload/error is added to logs.
+Existing encrypted purpose-specific emails, retry limits and fail-closed runtime
+gates remain in place.
+
+Executed:150 unit,27 HTTP and54 PostgreSQL tests passed; simulation-worker and
+abrupt-exit inbox-recovery process smokes passed. Build/typecheck/non-mutating
+lint/syntax passed. PostgreSQL covers concurrent worker/replay suppression, all
+five attempts and transaction rollback after acceptance. SMTP uses a loopback
+fixture only; no real provider, shared Mailpit or live Kafka integration was
+exercised. P3-NOT-01/02/03 and all 46 IDs/checkbox states remain unchanged.
+CI/review/merge and live acceptance are not claimed by these local test results.
+The inherited Notification runtime audit initially failed on Prisma's `mysql2`;
+a Notification-only `3.25.0` pin fixes the advisory. The final audit reports zero
+vulnerabilities; Payment's dependency overrides are unchanged.
+
+## PayHere webhook final-write verification - merged #371
 
 Baseline `4fe01f45491157968c895ab8a2b2cdba38ac3daf`, after #365?#370; branch
 `fix/member3-payhere-webhook-verification`. [Exact change and acceptance limits](../../services/payment/PAYHERE.md#webhook-final-write-authorization-verification--december-22-2026).
@@ -16,8 +38,9 @@ signature/record binding, replay/order/rollback coverage remains in force; HTTP
 errors conceal sensitive fixture details. Live funding and business authority
 still deny. No merchant credentials or public callback route were installed.
 
-This is the only focused vertical in this PR. Notification delivery/retry/dead-letter
-review and Chat relay acceptance remain follow-ups with the relay default false.
+This historical verification was scoped to Payment. Notification boundary work
+is recorded separately above; Chat relay acceptance remains a follow-up with the
+relay default false.
 All46 IDs/checkbox states and33 checked foundations remain unchanged.
 
 Executed:154 unit,55 HTTP,31 focused PayHere PostgreSQL cases passed. Broader

@@ -2,6 +2,7 @@ import type {
   VerificationDelivery,
   VerificationDeliveryResult,
 } from './verification-delivery';
+import { boundedVerificationDelivery } from './verification-delivery';
 import { VerificationDeliveryRepository } from './verification-delivery.repository';
 import { VerificationPayloadCrypto } from './verification-payload.crypto';
 
@@ -109,7 +110,7 @@ export class VerificationDeliveryWorker {
       };
     } else {
       try {
-        result = await this.delivery.send({
+        result = await boundedVerificationDelivery(this.delivery, {
           notificationId: notification.id,
           recipientEmail: payload.recipientEmail,
           ...(notification.templateId === 'password-reset-v1'

@@ -136,6 +136,50 @@ describe('explicit SMTP delivery', () => {
       }),
     ).toEqual({ outcome: 'NOT_SENT', retryable: false });
   });
+  it('rejects foreign/ambiguous recipient acknowledgements and stores no provider-echoed PII', async () => {
+    const sendMail = jest.fn().mockResolvedValue({
+      accepted: ['foreign@example.test'],
+      rejected: [],
+      messageId: 'fixture',
+    });
+    const delivery = new SmtpVerificationDelivery(
+      { sendMail },
+      'sender@example.test',
+    );
+    expect(await delivery.send(input)).toEqual({
+      outcome: 'MAY_HAVE_BEEN_SENT',
+    });
+    sendMail.mockResolvedValue({
+      accepted: [input.recipientEmail],
+      rejected: [],
+      messageId: '',
+    });
+    expect(await delivery.send(input)).toEqual({
+      outcome: 'MAY_HAVE_BEEN_SENT',
+    });
+    sendMail.mockResolvedValue({
+      accepted: [input.recipientEmail],
+      messageId: 'fixture',
+    });
+    expect(await delivery.send(input)).toEqual({
+      outcome: 'MAY_HAVE_BEEN_SENT',
+    });
+    sendMail.mockResolvedValue({
+      accepted: [input.recipientEmail],
+      rejected: [],
+      messageId: input.recipientEmail,
+    });
+    const result = await delivery.send(input);
+    expect(result).toEqual({
+      outcome: 'ACCEPTED',
+      providerReference: expect.stringMatching(
+        /^<verification-[0-9a-f]{64}@notification\.invalid>$/,
+      ) as unknown,
+    });
+    expect(JSON.stringify(result)).not.toContain(input.recipientEmail);
+    expect(JSON.stringify(result)).not.toContain(input.verificationUrl);
+  });
+
   it('delivers only to an explicitly selected loopback SMTP fixture', async () => {
     let wire = '';
     const sockets = new Set<Socket>();
