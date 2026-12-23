@@ -16,6 +16,7 @@ const {validateServiceAssertion}=require('../../../auth/dist/service-auth/assert
 const {sessionControlFixture}=require('../../../auth/scripts/session-control-fixture.cjs');
 const {HttpException}=require('../../node_modules/@nestjs/common');
 const {createLearningSessionClient}=require('../../dist/auth-session-client');
+const {createLearningDelegationBridge}=require('../../dist/delegation-bridge');
 const {createLearningReadAuthority}=require('../../dist/auth-read-authority');
 const {createLearningReadHost,requireLearningReadRole}=require('../../dist/read-host');
 const {LearningModule}=require('../../dist/learning.module');
@@ -30,7 +31,7 @@ test('Learning read admission uses registered BFF delegation and current native 
  const serviceKeys=generateKeyPairSync('rsa',{modulusLength:2048}),accessKeys=generateKeyPairSync('rsa',{modulusLength:2048}),bffKeys=generateKeyPairSync('rsa',{modulusLength:2048});
  const schema='learning_auth_'+randomUUID().replaceAll('-',''),role='gigzlk_learning_read_runtime';
  const account=randomUUID(),course=randomUUID(),lesson=randomUUID();let db,authApp,learningApp,releaseControl,owner,scoped,restricted,registry,runtimeCreated=false,bridgeProvisioned=false;
- let localCurrent=true,localSessionRevoked=false,sessionLookups=0;const custody=new Map(),denied=new Set(),evidence=[];
+ let localCurrent=true,localSessionRevoked=false,sessionLookups=0;const bridgeCustody=new Map(),custody=new Map(),denied=new Set(),evidence=[];
  const write=(name,text)=>{const file=join(directory,name);writeFileSync(file,text,{flag:'wx',mode:0o600});return file;};
  try{
   process.env.NODE_ENV='test';for(const k of ['AUTH_OPERATIONS_SERVICE_ISSUER','AUTH_MARKETPLACE_SERVICE_ISSUER','AUTH_MARKETPLACE_BFF_ISSUER','AUTH_ADMIN_BFF_ISSUER'])delete process.env[k];
@@ -62,11 +63,16 @@ test('Learning read admission uses registered BFF delegation and current native 
   // Fixture authorizer lives in a separate Auth DB schema and never stores raw
   // credentials. Only this test operator owns it; Learning runtime has no access.
   registry=new Pool({connectionString:authUrl.href});await registry.query('CREATE SCHEMA '+schema);
-  await registry.query('CREATE TABLE '+schema+'.invocation(issuer text,invocation_id text,binding jsonb,consumed_at timestamptz,PRIMARY KEY(issuer,invocation_id))');
+  await registry.query('CREATE TABLE '+schema+'.invocation(issuer text,invocation_id text,binding jsonb,association jsonb,consumed_at timestamptz,PRIMARY KEY(issuer,invocation_id))');
   const registration={id:'bff-learning-read-v1',version:1,issuer:bff,subject:bff,audience:learningAudience,authAudience,callerScope:'marketplace-learning-read-v1',restoreEpoch:randomUUID(),preflightMs:3000};
   const path=suffix=>'/api/v1/learning/courses/'+course+(suffix??'');
   const invoke=async(suffix='',patch={},key=bffKeys)=>{const proof=signed(bff,learningAudience,key,'bff-v1');const now=Date.now();const binding={invocationId:proof.jti,registrationId:registration.id,registrationVersion:registration.version,callerIssuer:bff,callerSubject:bff,serviceAudience:learningAudience,callerScope:registration.callerScope,delegationId:'operator-'+proof.jti,delegationVersion:1,restoreEpoch:registration.restoreEpoch,method:'GET',path:path(suffix),courseId:course,learnerId:account,sessionId:session.sessionId,actions:[suffix?'READ_PROGRESS':'READ','DISCLOSE'],issuedAt:now,expiresAt:now+15000,accessExpiresAt:access.accessExpiresAt.getTime(),...patch};
-    custody.set(proof.jti,access.accessToken);await registry.query('INSERT INTO '+schema+'.invocation VALUES($1,$2,$3::jsonb,NULL)',[bff,proof.jti,JSON.stringify(binding)]);return proof;};
+    const {preflightMs,...registrationTicket}=registration;
+    const originalBinding={callerIssuer:bff,serviceAudience:authAudience,application:'MARKETPLACE',contextBinding:randomUUID(),operationId:randomUUID(),bffEpoch:randomUUID(),selectionGeneration:1,operationFence:1,admission:{namespaceId:randomUUID(),epoch:randomUUID(),attemptComponent:randomUUID(),attemptId:randomUUID()}};
+    const ticket={invocationId:proof.jti,registration:registrationTicket,binding:originalBinding,authenticatedContextId:randomUUID(),authenticatedEpoch:randomUUID(),method:binding.method,path:binding.path,courseId:binding.courseId,actions:binding.actions,learnerId:binding.learnerId,sessionId:binding.sessionId,accessExpiresAt:binding.accessExpiresAt,sessionExpiresAt:session.sessionExpiresAt.getTime(),issuedAt:binding.issuedAt,expiresAt:binding.expiresAt};
+    const association={ticket,delegationId:binding.delegationId,delegationVersion:binding.delegationVersion};
+    bridgeCustody.set(proof.jti,{binding:originalBinding,authenticatedContextId:ticket.authenticatedContextId,authenticatedEpoch:ticket.authenticatedEpoch,learnerId:account,sessionId:session.sessionId,state:'ENABLED',accessToken:access.accessToken,accessExpiresAt:ticket.accessExpiresAt,sessionExpiresAt:ticket.sessionExpiresAt});
+    custody.set(proof.jti,access.accessToken);await registry.query('INSERT INTO '+schema+'.invocation(issuer,invocation_id,binding,association,consumed_at) VALUES($1,$2,$3::jsonb,$4::jsonb,NULL)',[bff,proof.jti,JSON.stringify(binding),JSON.stringify(association)]);return proof;};
   const admission={assertCurrent(){if(!localCurrent)throw Error('Fixture protected control revoked');},
    async admit(request,target,signal){signal.throwIfAborted();const headers=[];for(let i=0;i<request.rawHeaders.length;i+=2)if(request.rawHeaders[i].toLowerCase()==='authorization')headers.push(request.rawHeaders[i+1]);
     if(headers.length!==1||!/^Bearer [A-Za-z0-9_.-]+$/.test(headers[0]))throw new HttpException({code:'SERVICE_AUTH_INVALID'},401);
@@ -88,6 +94,29 @@ test('Learning read admission uses registered BFF delegation and current native 
   });
   await t.test('registered BFF invocation returns only safe published-course summary through SELECT-only runtime',async()=>{
     const result=await request(await invoke());assert.equal(result.status,200);assert.deepEqual(await result.json(),{id:course,revision:3,state:'PUBLISHED',title:'Native authorised summary',publishedRevision:3,lessons:[{id:lesson}]});assert.ok(evidence.length);assert.equal(Object.hasOwn(evidence[0],'accessToken'),false);
+  });
+  await t.test('new bridge composes native Auth validation, retained SQL admission, custody and restricted read locks',async()=>{
+    const stamp=Date.now();let revision=1,independent=true;const control=()=>({authorityId:'fixture-external',restoreEpoch:registration.restoreEpoch,revision,issuedAt:stamp,expiresAt:stamp+30000,state:'CURRENT'});
+    const bridge=createLearningDelegationBridge(env,registration,{authorityId:'fixture-external',maxControlAgeMs:30000,maxInFlight:2,maxRetained:16},{
+      verifyServiceAssertion(token,expected){return validateServiceAssertion(token,new Map([[bff,{...expected,keys:new Map([['bff-v1',bffKeys.publicKey]])}]]));},
+      async consumeInvocation(v,target,signal){signal.throwIfAborted();const result=await registry.query('UPDATE '+schema+".invocation SET consumed_at=clock_timestamp() WHERE issuer=$1 AND invocation_id=$2 AND consumed_at IS NULL AND binding->>'path'=$3 RETURNING association",[v.issuer,v.jti,target.path]);if(result.rows.length!==1)throw Error('Missing/consumed invocation');return result.rows[0].association;},
+      async readCustody(a){return bridgeCustody.get(a.ticket.invocationId);},readLocalControl:control,
+      assertIndependentCurrent(c){if(!independent||c.revision!==revision)throw Error('Independent fixture fenced');},
+      requireCurrent(a,action){if(denied.has(action)||a.ticket.learnerId!==account)throw Error('Delegation revoked');},
+    });
+    const readPorts=createLearningReadAuthority(env,registration,bridge,lookup),host=createLearningReadHost(env,restricted,readPorts);
+    const app=await NestFactory.create(LearningModule.withPool(restricted,host),{logger:false,abortOnError:false});app.useGlobalFilters(new DomainErrors());await app.listen(0,'127.0.0.1');
+    try{
+      for(const suffix of ['','/progress']){const proof=await invoke(suffix);const response=await fetch((await app.getUrl())+path(suffix),{headers:{Authorization:'Bearer '+proof.token}});assert.equal(response.status,200);}
+      const req=async p=>fetch((await app.getUrl())+path(),{headers:{Authorization:'Bearer '+p.token}});
+      const original=await invoke();assert.equal((await req(original)).status,200);assert.equal((await req(original)).status,401);
+      const foreign=await invoke('',{learnerId:randomUUID()});assert.equal((await req(foreign)).status,503);
+      const corrupt=await invoke();bridgeCustody.get(corrupt.jti).authenticatedEpoch=randomUUID();assert.equal((await req(corrupt)).status,503);
+      const invalidKeys=generateKeyPairSync('rsa',{modulusLength:2048});assert.equal((await req(await invoke('',{},invalidKeys))).status,401);
+      independent=false;const failed=await req(await invoke());assert.equal(failed.status,503);assert.deepEqual(await failed.json(),{code:'DOMAIN_UNAVAILABLE'});independent=true;
+      revision=2;bridge.assertCurrent();revision=1;assert.throws(()=>bridge.assertCurrent(),e=>e.getStatus()===503);
+      await requireLearningReadRole(restricted);
+    }finally{await app.close();}
   });
   await t.test('browser headers, forged signatures, changed delegation and replay do not grant read authority',async()=>{
     const before=sessionLookups;
