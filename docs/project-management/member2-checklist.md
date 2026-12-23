@@ -1,3 +1,18 @@
+# Member 2 Step 3 current checklist
+
+Snapshot: 23 December 2026, baseline origin/main 69271ec (#365-#373 merged). This bounded increment separates implementation from live activation.
+
+- [x] Inspect Job/Worker role contracts, Crew candidate handoff, nine-role defaults and merged Learning delegation/freshness/restore references.
+- [x] Tighten exact account/kind eligibility response schema and authority-lookup deadline; no new role, grant, endpoint or default activation.
+- [x] Verify 102 Marketplace tests, 9 Marketplace runtime, 3 User tests, 9 User runtime and 1 native eligibility integration; builds/types/lint/syntax/links/audits/whitespace passed. Learning readiness was source-reviewed, not activated.
+- [ ] Review actual Crew offer/acceptance/assignment handoff and string/integer revision mapping with Member 4; denied AssignmentTransport remains unchanged.
+- [ ] Supply and jointly review Learning receiving invocation/delegation/custody bridge plus protected local revocation/freshness/restore authority and measured budgets. Merged core/BFF code is not live approval.
+- [ ] Provision/audit reviewed Learning 005 lock bridge with separate owner/runtime identities in the approved environment, then run joint native BFF/Auth/Learning verification and obtain explicit activation approval.
+
+[Exact contract, boundaries and evidence](../api/member2-step3-job-worker-readiness-v1.md). Source review of readiness is not a new live test. All production/unconfigured gates and unrelated workstreams remain unchanged.
+
+## Earlier snapshots (historical; dates and open statuses below retained)
+
 # Member 2 delivery checklist
 
 Owner: Member 2 ? Auth, User, Job, Application and Contract.

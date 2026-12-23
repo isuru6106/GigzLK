@@ -13,7 +13,12 @@ const { UserProfileWriteAuthority } = require('../dist/user-profile-write-author
 
 test('Marketplace eligibility observes User profile withdrawal through HTTP and PostgreSQL', async () => {
   assert.equal(new URL(process.env.USER_TEST_DATABASE_URL).pathname, '/gigzlk_user_test');
-  const pool = new Pool({ connectionString: process.env.USER_TEST_DATABASE_URL });
+  const url = new URL(process.env.USER_TEST_DATABASE_URL);
+  const admin = new Pool({ connectionString: url.href });
+  const schema = 'eligibility_' + randomUUID().replaceAll('-', '');
+  await admin.query('CREATE SCHEMA ' + schema);
+  url.searchParams.set('options', '-c search_path=' + schema);
+  const pool = new Pool({ connectionString: url.href });
   let app;
   try {
     await pool.query(readFileSync('../user/migrations/001_profiles.sql', 'utf8'));
@@ -63,8 +68,29 @@ test('Marketplace eligibility observes User profile withdrawal through HTTP and 
     await profiles.save(principal, 'PUBLISHER', { ...state, expectedRevision: 1, state: 'WITHDRAWN' });
     await assert.rejects(() => authority.requireWrite(principal, 'PUBLISH_JOB'), denied);
     await authority.requireWrite(principal, 'SUBMIT_APPLICATION');
+    // Eligibility belongs to the exact account and kind, not the caller's role
+    // label or another user's active profile, and never grants Crew dispatch.
+    const other = { accountId: randomUUID(), audience: 'MARKETPLACE' };
+    await assert.rejects(() => authority.requireWrite(other, 'SUBMIT_APPLICATION'), denied);
+    await assert.rejects(() => authority.requireWrite(other, 'PUBLISH_JOB'), denied);
+    await profiles.save(other, 'PUBLISHER', state);
+    await authority.requireWrite(other, 'PUBLISH_JOB');
+    await authority.requireWrite(other, 'REVIEW_APPLICATIONS');
+    await assert.rejects(() => authority.requireWrite(other, 'SUBMIT_APPLICATION'), denied);
+    const before = await pool.query('SELECT count(*) AS count FROM user_service_assertion_replay');
+    await assert.rejects(() => authority.requireWrite(principal, 'DISPATCH_ASSIGNMENT'),
+      e => e.getStatus() === 503 && e.getResponse().code === 'USER_UNAVAILABLE');
+    const after = await pool.query('SELECT count(*) AS count FROM user_service_assertion_replay');
+    assert.equal(after.rows[0].count, before.rows[0].count);
+    await profiles.save(principal, 'WORKER', { ...state, expectedRevision: 1, state: 'WITHDRAWN' });
+    await assert.rejects(() => authority.requireWrite(principal, 'SUBMIT_APPLICATION'), denied);
+    // Retained-history operations bypass only profile eligibility, never Auth
+    // or the persisted application/job participant boundary.
+    for (const operation of ['READ_OWN_JOBS','READ_APPLICATIONS','WITHDRAW_APPLICATION'])
+      await authority.requireWrite(principal, operation);
   } finally {
     await app?.close();
     await pool.end();
+    try { await admin.query('DROP SCHEMA ' + schema + ' CASCADE'); } finally { await admin.end(); }
   }
 });
