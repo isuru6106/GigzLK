@@ -13,6 +13,7 @@ import {
   SendSchema,
   NotificationPushSchema,
   SocketEvents,
+  MessageSchema,
 } from "./transport-schemas";
 
 export interface SocketAuthority {
@@ -52,6 +53,7 @@ export class ChatSocketGateway {
     service: (authority: ChatAuthority) => Service,
     origins: readonly string[],
     private readonly healthy: () => boolean,
+    private readonly redactionReady: () => void = () => { throw Error("Redaction transport unavailable"); },
   ) {
     this.io = new Server(server, {
       path: "/socket.io",
@@ -282,8 +284,33 @@ export class ChatSocketGateway {
       const parsed = NotificationPushSchema.safeParse(input);
       if (parsed.success) void this.pushLocal(parsed.data);
     });
+    // A distinct reference-only, acknowledged path cannot fall back to ordinary text.
+    this.io.on("internal:chat:redaction", (input: unknown, reply: Reply) => {
+      void (async () => {
+        try {
+          if (!input || typeof input !== "object" || Array.isArray(input) ||
+              Object.keys(input).sort().join(",") !== "conversationId,sequence")
+            throw Error("Redaction transport unavailable");
+          const ref = input as Record<string, unknown>;
+          const { conversationId } = JoinSchema.parse({conversationId:ref.conversationId});
+          if (typeof ref.sequence !== "string" || !/^[1-9][0-9]{0,18}$/.test(ref.sequence) || BigInt(ref.sequence)>9223372036854775807n)
+            throw Error("Redaction transport unavailable");
+          this.redactionReady();
+          await this.deliverConversation(conversationId, ref.sequence, () => {
+            this.redactionReady();
+            if (!this.healthy()) throw Error("Redaction transport unavailable");
+          });
+          this.redactionReady();
+          if (!this.healthy()) throw Error("Redaction transport unavailable");
+          if (typeof reply === "function") reply({ok:true});
+        } catch {
+          if (typeof reply === "function") reply({ok:false});
+        }
+      })();
+    });
   }
-  private async deliverConversation(conversationId: string, sequence: string) {
+  private async deliverConversation(conversationId: string, sequence: string, redaction?: () => void) {
+    redaction?.();
     if (!this.healthy()) return;
     for (const [id, binding] of this.bindings) {
       const socket = this.io.sockets.sockets.get(id);
@@ -294,12 +321,20 @@ export class ChatSocketGateway {
           conversationId,
           (BigInt(sequence) - 1n).toString(),
         );
-        const message = rows.find((row) => row.sequence === sequence);
+        const found = rows.find((row) => row.sequence === sequence);
+        const message = redaction ? MessageSchema.parse(found && {
+          ...found,
+          created_at: found.created_at instanceof Date ? found.created_at.toISOString() : found.created_at,
+        }) : found;
+        if (redaction && (!message || message.body !== null || message.deleted !== true))
+          throw Error("Redaction projection unavailable");
         await this.current(binding);
+        redaction?.();
         if (message && socket.connected)
           socket.emit(SocketEvents.message, { conversationId, message });
       } catch {
         socket.disconnect(true);
+        if (redaction) throw Error("Redaction transport unavailable");
       }
     }
   }
@@ -314,14 +349,22 @@ export class ChatSocketGateway {
   }
   // Trusted durable-redaction handoff, not a client event. Recipients receive
   // only their freshly authorized DB projection, never a supplied message body.
-  async invalidateConversation(reference: { conversationId: string; sequence: string }): Promise<void> {
-    const { conversationId } = JoinSchema.parse({conversationId: reference.conversationId});
-    const sequence = reference.sequence;
-    if (!/^[1-9][0-9]{0,18}$/.test(sequence) || BigInt(sequence)>9223372036854775807n || !this.healthy())
-      throw Error("Redaction transport unavailable");
-    this.io.serverSideEmit("internal:chat:available", {conversationId,sequence});
-    await this.deliverConversation(conversationId,sequence);
-    if (!this.healthy()) throw Error("Redaction transport unavailable");
+  async invalidateConversation(reference: { conversationId: string; sequence: string }, assertCurrent: () => void = () => {}): Promise<void> {
+    try {
+      const check = () => { this.redactionReady(); assertCurrent(); if (!this.healthy()) throw Error("Redaction transport unavailable"); };
+      check();
+      const { conversationId } = JoinSchema.parse({conversationId: reference.conversationId});
+      const sequence = reference.sequence;
+      if (!/^[1-9][0-9]{0,18}$/.test(sequence) || BigInt(sequence)>9223372036854775807n || !this.healthy())
+        throw Error("Redaction transport unavailable");
+      await this.deliverConversation(conversationId,sequence,check);
+      check();
+      const responses: unknown[] = await this.io.serverSideEmitWithAck("internal:chat:redaction", {conversationId,sequence});
+      check();
+      if (responses.some(value => !value || typeof value !== "object" ||
+          Object.keys(value).length !== 1 || !("ok" in value) || value.ok !== true))
+        throw Error("Redaction transport unavailable");
+    } catch { throw Error("Redaction transport unavailable"); }
   }
   // Trusted application composition only, not a client event or HTTP publish API.
   async push(notification: unknown): Promise<number> {

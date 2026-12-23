@@ -172,22 +172,26 @@ export function createPhase3ChatGateway(server:ConstructorParameters<typeof Chat
   ready:()=>boolean,ports?:ChatSessionPorts){
   const composition=phase3ChatComposition(env,ports);
   const publication=ports?.requireRedactionPublication?.bind(ports);
+  const redactionReady=()=>{
+    if(!composition || env.CHAT_REDACTION_RELAY_ENABLED!=='true' || !publication || !ready())throw Error('Chat relay unavailable');
+    composition.assertCurrent();
+  };
   const gateway=new ChatSocketGateway(server,composition?.socketAuthority??new DeniedSocketAuthority(),
-    pinned=>composition?composition.service(pool,pinned):new ChatService(pool,pinned),(env.CHAT_SOCKET_ORIGINS??'').split(',').filter(Boolean),ready);
+    pinned=>composition?composition.service(pool,pinned):new ChatService(pool,pinned),(env.CHAT_SOCKET_ORIGINS??'').split(',').filter(Boolean),ready,redactionReady);
   return Object.freeze({gateway,httpAuthority:composition?.httpAuthority??{forRequest:()=>new UnavailableChatAuthority()},
-    redactions:new ChatRedactionHandoff(pool,{assertReady(){
-      if(!composition || env.CHAT_REDACTION_RELAY_ENABLED!=='true' || !publication || !ready())throw Error('Chat relay unavailable');
-      composition.assertCurrent();
-    },async publish(ref){
-      if(!composition || env.CHAT_REDACTION_RELAY_ENABLED!=='true' || !publication || !ready())throw Error('Chat relay unavailable');
+    redactions:new ChatRedactionHandoff(pool,{assertReady:redactionReady,async publish(ref,signal){
+      redactionReady();signal.throwIfAborted();
       const c=new AbortController(),timer=setTimeout(()=>c.abort(),2000);
-      try{await Promise.race([publication(c.signal),new Promise<never>((_resolve,reject)=>c.signal.addEventListener('abort',()=>reject(Error('Chat relay unavailable')),{once:true}))]);
+      const abort=()=>c.abort();signal.addEventListener('abort',abort,{once:true});
+      if(signal.aborted)c.abort();
+      try{await Promise.race([Promise.resolve().then(()=>{c.signal.throwIfAborted();return publication!(c.signal)}),new Promise<never>((_resolve,reject)=>c.signal.addEventListener('abort',()=>reject(Error('Chat relay unavailable')),{once:true}))]);
         // Authority may wait while the operator revokes relay enablement. Deny
         // before either local or cross-node invalidation; custody then rolls back.
-        if(env.CHAT_REDACTION_RELAY_ENABLED!=='true')throw Error('Chat relay unavailable');
-        c.signal.throwIfAborted();composition.assertCurrent();if(!ready())throw Error('Chat relay unavailable');
-        if(env.CHAT_REDACTION_RELAY_ENABLED!=='true')throw Error('Chat relay unavailable');
-        await gateway.invalidateConversation(ref);
-      }finally{clearTimeout(timer);c.abort()}
+        c.signal.throwIfAborted();redactionReady();clearTimeout(timer);
+        // Re-evaluate the live flag after every recipient/transport wait too.
+        await gateway.invalidateConversation(ref,()=>{
+          signal.throwIfAborted();redactionReady();
+        });
+      }finally{signal.removeEventListener('abort',abort);clearTimeout(timer);c.abort()}
     }})});
 }

@@ -196,6 +196,12 @@ worker timer or accepting moderation/handshake policy is installed. Publication
 is not delivery; reconnect/missed-event recovery requires full authorized history.
 See [contract, bounds and open dependencies](../../docs/api/member3-step-c-chat-recovery-v1.md).
 
+[Step 2.3 relay readiness](../../docs/deployment/member3-chat-redaction-relay-readiness-v1.md)
+adds bounded publication, acknowledged reference-only Redis invalidation and
+tombstone-only recipient projection. Failure preserves pending custody; replay
+cannot restore text. `CHAT_REDACTION_RELAY_ENABLED=false` remains unchanged and
+the readiness tests do not approve enabling it.
+
 When running beside Marketplace on3012, explicitly set Chat PORT=3015 (the
 example uses3015). The executable default remains3012 for compatibility. This
 port selection neither installs socket admission nor enables the redaction relay.

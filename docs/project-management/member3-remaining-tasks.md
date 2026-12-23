@@ -32,7 +32,15 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current Step 2.2 Notification boundary candidate: `fix/member3-notification-boundary`,
+Current Step 2.3 Chat relay readiness candidate: `fix/member3-chat-redaction-relay`,
+baseline `77367ce` after #372. [Relay readiness and rollout gates](../deployment/member3-chat-redaction-relay-readiness-v1.md)
+records bounded publication, default-denying acknowledged Redis custody and
+tombstone-only projections with replay/timeout/flag-race regressions.
+`CHAT_REDACTION_RELAY_ENABLED=false` remains unchanged. P3-CHT-01/02, all 46 IDs,
+33 checked foundations and 13 unchecked packages remain unchanged; no activation
+or live authority acceptance is claimed.
+
+Previous Step 2.2 Notification boundary merged in [#372](https://github.com/isuru6106/GigzLK/pull/372): `fix/member3-notification-boundary`,
 baseline `8f338ff` after #371. [Bounded delivery and hygiene evidence](../api/member3-notification-boundary-v1.md)
 records the provider deadline/uncertainty boundary, exact recipient acknowledgement,
 opaque SMTP correlation and retry/replay/rollback regressions. Verification is
@@ -43,7 +51,7 @@ Previous PayHere webhook verification merged in [#371](https://github.com/isuru6
 baseline `4fe01f4` after #370. [Final-write transaction evidence](../../services/payment/PAYHERE.md#webhook-final-write-authorization-verification--december-22-2026)
 adds pre-commit authority/config checks and real rollback/retry regressions.
 No live/provider/deployment checkbox is newly completed. Chat relay readiness
-remains a separate follow-up; relay stays false.
+is recorded above; relay enablement remains a separate pending approval.
 
 Previous SEND optimization candidate: `perf/member3-chat-send-authorization`,
 baseline `13b453b` after #360. [Fresh authorization and TLS latency evidence](../deployment/member3-chat-send-authorization-v1.md)

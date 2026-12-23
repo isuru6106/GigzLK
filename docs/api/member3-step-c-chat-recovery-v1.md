@@ -59,20 +59,29 @@ Bounded batches use `FOR UPDATE SKIP LOCKED`; concurrent workers do not publish
 the same pending row concurrently. Publisher failure or readiness loss rolls
 back acknowledgement and preserves the original reference for retry. Partial
 publication followed by rollback can replay earlier references: tombstones are
-idempotent. Publisher adapters must bound their own I/O; a blocked callback retains
-its batch locks until it finishes or the database session is terminated.
+idempotent. Publication now has a five-second wait bound and a cancellation signal;
+timeouts roll back custody and late completion cannot settle it. Non-cooperative
+callbacks remain counted as outstanding until they settle. Database waits require
+their separately reviewed host bounds.
 
 The existing gateway's trusted `invalidateConversation` method emits only
-`internal:chat:available {conversationId,sequence}` through the existing Redis
-adapter and refetches locally. Each receiving node uses each recipient's pinned
+`internal:chat:redaction {conversationId,sequence}` through the existing Redis
+adapter, requires positive node acknowledgements and refetches locally. Unlike
+ordinary SEND invalidation, this path requires canonical tombstones and independent
+relay readiness on receivers. Each receiving node uses each recipient's pinned
 authority and authoritative history before `chat:message`; stale room membership
 is never disclosure authority. Redis must be healthy before/after publication.
 No new external event or client-supplied moderation action exists.
 
-Queue `published_at` means the configured publication callback completed, **not**
-broker durability, remote-node receipt, client receipt or user delivery. Redis
+Queue `published_at` means the configured publication callback completed; the
+gateway callback now awaits currently discovered node processing acknowledgements.
+It does **not** mean broker durability, offline-node receipt, client receipt or
+user delivery. Redis
 pub/sub and Socket.IO remain non-durable. Missed references recover from history.
 Accepted callback implementations and runtime scheduling remain integration gates.
+See [Step 2.3 readiness, exact fixture evidence and enablement prerequisites](../deployment/member3-chat-redaction-relay-readiness-v1.md).
+`CHAT_REDACTION_RELAY_ENABLED=false` remains the default; readiness is not rollout
+approval.
 
 ## Wire and browser recovery
 
