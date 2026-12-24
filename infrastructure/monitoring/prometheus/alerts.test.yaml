@@ -1,0 +1,132 @@
+# Offline fixtures only; no production thresholds or activation approval.
+rule_files:
+  - alerts.json
+evaluation_interval: 1m
+tests:
+  - name: healthy target and quiet dependencies
+    interval: 1m
+    input_series:
+      - series: 'up{job="learning",instance="learning:3013"}'
+        values: '1+0x10'
+      - series: 'gigzlk_http_responses_total{job="learning",code="AUTH_UNAVAILABLE"}'
+        values: '0+0x10'
+      - series: 'gigzlk_db_pool_waiting{job="learning",instance="learning:3013"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LearningAuthUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LearningPoolWaiting
+        exp_alerts: []
+
+  - name: down target waits two minutes and clears on recovery
+    interval: 1m
+    input_series:
+      - series: 'up{job="learning",instance="learning:3013"}'
+        values: '0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LearningScrapeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: learning
+              instance: learning:3013
+              severity: warning
+            exp_annotations:
+              summary: Learning monitoring target unavailable
+      - eval_time: 3m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+
+  - name: absent target waits two minutes
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LearningScrapeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: learning
+              severity: warning
+            exp_annotations:
+              summary: Learning monitoring target unavailable
+
+  - name: disappeared target alerts after staleness and clears when it returns
+    interval: 1m
+    input_series:
+      - series: 'up{job="learning",instance="learning:3013"}'
+        values: '1 1 stale _ _ 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: LearningScrapeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: learning
+              severity: warning
+            exp_annotations:
+              summary: Learning monitoring target unavailable
+      - eval_time: 5m
+        alertname: LearningScrapeUnavailable
+        exp_alerts: []
+
+  - name: Auth errors respect hold and clear after the rate window drains
+    interval: 1m
+    input_series:
+      - series: 'up{job="learning",instance="learning:3013"}'
+        values: '1+0x10'
+      - series: 'gigzlk_http_responses_total{job="learning",code="AUTH_UNAVAILABLE"}'
+        values: '0 1 2 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LearningAuthUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LearningAuthUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Learning Auth dependency unavailable
+      - eval_time: 8m
+        alertname: LearningAuthUnavailable
+        exp_alerts: []
+
+  - name: pool waiting respects hold and clears immediately on recovery
+    interval: 1m
+    input_series:
+      - series: 'up{job="learning",instance="learning:3013"}'
+        values: '1+0x5'
+      - series: 'gigzlk_db_pool_waiting{job="learning",instance="learning:3013"}'
+        values: '0 1 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LearningPoolWaiting
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LearningPoolWaiting
+        exp_alerts:
+          - exp_labels:
+              job: learning
+              instance: learning:3013
+              severity: warning
+            exp_annotations:
+              summary: Learning database pool has waiting requests
+      - eval_time: 4m
+        alertname: LearningPoolWaiting
+        exp_alerts: []
