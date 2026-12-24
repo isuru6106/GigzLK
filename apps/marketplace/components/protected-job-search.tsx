@@ -7,7 +7,10 @@ import {
 import type { Outputs } from "../../../packages/bff/service-contracts";
 import { protectedSearch } from "../lib/protected-search";
 import { ListingCard } from "./marketplace/discovery";
-import { jobCatalogues, jobCatalogueVersion } from '../../../packages/bff/job-catalogues';
+import {
+  jobCatalogues,
+  jobCatalogueVersion,
+} from "../../../packages/bff/job-catalogues";
 const sorts = [
   ["id_asc", "Listing ID ascending (default)"],
   ["id_desc", "Listing ID descending"],
@@ -26,7 +29,14 @@ export function ProtectedJobSearch() {
   const cursor = useRef<string | undefined>(undefined),
     selectors = useRef("");
   return (
-    <section id="protected-search" className="stack">
+    <section
+      id="protected-search"
+      className="stack"
+      aria-busy={loading}
+      data-read-state={
+        loading ? "loading" : problem ? "invalid" : (result?.kind ?? "idle")
+      }
+    >
       <h2>Protected listing search</h2>
       <p>
         Requires current session and discovery permission. No anonymous
@@ -76,7 +86,12 @@ export function ProtectedJobSearch() {
                 : undefined;
           } catch (error) {
             setProblem(
-              error instanceof Error ? error.message : "Check search fields.",
+              error instanceof Error &&
+                /^(Unknown (category|location|shiftType)|Invalid|Unsupported|Duplicate|Unknown query)/.test(
+                  error.message,
+                )
+                ? "Unknown category, location, shift type or invalid search fields (400 INVALID_REQUEST)."
+                : "Check search fields (400 INVALID_REQUEST).",
             );
             cursor.current = undefined;
           } finally {
@@ -110,11 +125,32 @@ export function ProtectedJobSearch() {
         </label>
         <fieldset className="stack" style={{ minWidth: 0 }}>
           <legend>Canonical filters — {jobCatalogueVersion}</legend>
-          <p>All selected fields must match. Population is not yet available in the normal service; unavailable filters return an error, never unfiltered results.</p>
-          {(['category','location','shiftType'] as const).map(field => <div className="field" key={field}>
-            <label htmlFor={'catalogue-'+field}>{field === 'category' ? 'Category' : field === 'location' ? 'Location (district)' : 'Shift type'}</label>
-            <select id={'catalogue-'+field} name={field}><option value="">Any {field === 'shiftType' ? 'shift type' : field}</option>{jobCatalogues[field].map(entry => <option key={entry.value} value={entry.value}>{entry.label}</option>)}</select>
-          </div>)}
+          <p>
+            All selected fields must match. Population is not yet available in
+            the normal service; unavailable filters return an error, never
+            unfiltered results.
+          </p>
+          {(["category", "location", "shiftType"] as const).map((field) => (
+            <div className="field" key={field}>
+              <label htmlFor={"catalogue-" + field}>
+                {field === "category"
+                  ? "Category"
+                  : field === "location"
+                    ? "Location (district)"
+                    : "Shift type"}
+              </label>
+              <select id={"catalogue-" + field} name={field}>
+                <option value="">
+                  Any {field === "shiftType" ? "shift type" : field}
+                </option>
+                {jobCatalogues[field].map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
         </fieldset>
         <button className="button" disabled={loading}>
           Search protected listings
@@ -125,6 +161,7 @@ export function ProtectedJobSearch() {
           </button>
         )}
       </form>
+      {loading && <p role="status">Loading protected listings?</p>}
       {problem && <p role="alert">{problem}</p>}
       {result && result.kind !== "success" && (
         <p role="status">

@@ -24,6 +24,7 @@ import {
   formatLkrMinor,
   type DiscoveryQuery,
 } from "../../lib/discovery";
+import {readFailure} from '../../lib/feature-read';
 
 export function ListingCard({ job }: { job: JobView }) {
   return (
@@ -56,7 +57,7 @@ export function ListingCard({ job }: { job: JobView }) {
     </article>
   );
 }
-function ReadState({ kind, detail }: { kind: string; detail?: string }) {
+function ReadState({ kind, detail }: { kind: Exclude<BrowserResult<unknown>['kind'],'success'>; detail?: string }) {
   return (
     <div className="read-state" role="status">
       <AlertCircle size={25} />
@@ -79,6 +80,7 @@ function ReadState({ kind, detail }: { kind: string; detail?: string }) {
                 ? "Use a keyword of up to 120 characters and a valid result cursor."
                 : "Service unavailable. No sample data has been substituted.")}
       </p>
+      <p className="fineprint">{readFailure(kind)}</p>
       {kind === "unauthorized" && (
         <Link
           prefetch={false}

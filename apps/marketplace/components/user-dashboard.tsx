@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { dashboardGate } from "../lib/session-ui";
 import { SessionStatus, useSession } from "./session-provider";
+import { FeatureNavigation } from "./feature-reads";
 export function UserDashboard({
   workspace,
 }: {
@@ -36,6 +37,7 @@ export function UserDashboard({
           {worker ? "Employer workspace" : "Worker workspace"}
         </Link>
       </nav>
+      <FeatureNavigation />
       <SessionStatus />
       {dashboardGate(state, workspace) === "role-unverified" && (
         <section className="card" role="status">
