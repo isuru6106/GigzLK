@@ -5,7 +5,7 @@
       "rules": [
         {
           "alert": "LearningScrapeUnavailable",
-          "expr": "up{job=\"learning\"} == 0",
+          "expr": "(up{job=\"learning\"} == 0) or absent(up{job=\"learning\"})",
           "for": "2m",
           "labels": {
             "severity": "warning"
