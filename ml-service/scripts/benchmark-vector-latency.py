@@ -191,14 +191,16 @@ def run(args, loader=load_encoder, clock=time.perf_counter_ns, rss=memory):
                 row = [rng.uniform(-1, 1) for _ in range(384)]
                 norm = math.sqrt(sum(v * v for v in row))
                 matrix.append([v / norm for v in row])
-            score = lambda: [sum(a * b for a, b in zip(row, query, strict=True)) for row in matrix]
+            def score():
+                return [sum(a * b for a, b in zip(row, query, strict=True)) for row in matrix]
             implementation = "stdlib_python_float"
         else:
             import numpy as np
             matrix = np.random.default_rng(args.seed).standard_normal((count, 384)).astype(np.float32)
             matrix /= np.linalg.norm(matrix, axis=1, keepdims=True)
             query = np.asarray(query, dtype=np.float32)
-            score = lambda: matrix @ query
+            def score():
+                return matrix @ query
             implementation = "numpy_float32"
         for _ in range(args.warmup):
             score()
