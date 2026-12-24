@@ -1,12 +1,65 @@
-'use client';
-import { useRef, useState } from 'react';
-import { createBrowserServices } from '../../../packages/bff/browser';
+"use client";
+import { useState } from "react";
+import { useAdminSession } from "./admin-session";
+import { adminPanelsLocked } from "../lib/admin-session";
+import {
+  adminReadContracts,
+  type AdminReadOperation,
+} from "../lib/admin-read-contracts";
 export function ServiceLookup() {
-  const client = useRef(createBrowserServices()), [status, setStatus] = useState('No authorised records loaded.'), [busy, setBusy] = useState(false), [operation, setOperation] = useState<'contracts.assignment' | 'disputes.read' | 'disputes.history'>('contracts.assignment');
-  return <section className="card stack"><h2>Authorised service lookup</h2><p>Requires separate Admin custody, MFA and service-specific Admin permission. Marketplace credentials are never reused.</p><form className="stack" onSubmit={async event => {
-    event.preventDefault(); if (busy) return; setBusy(true); const data = new FormData(event.currentTarget);
-    try { const result = await client.current.call(operation, { id: String(data.get('assignmentId')).trim() });
-      setStatus(result.kind === 'success' ? Array.isArray(result.value) ? `${result.value.length} authorised history entries. Private notes are excluded.` : 'acceptedContractRevision' in result.value ? `Accepted contract revision ${result.value.acceptedContractRevision}; assignment revision ${result.value.revision}.` : `${result.value.state}; version ${result.value.revision}. Decisions and Payment execution remain separate.` : result.kind === 'unauthorized' ? 'Admin sign-in required.' : result.kind === 'forbidden' ? 'Admin permission denied.' : 'Service unavailable. No records have been disclosed.');
-    } catch { setStatus('Check the assignment reference.'); } finally { setBusy(false); }
-  }}><label htmlFor="admin-operation">Record type</label><select id="admin-operation" value={operation} onChange={e => setOperation(e.target.value as typeof operation)}><option value="contracts.assignment">Assignment</option><option value="disputes.read">Dispute summary</option><option value="disputes.history">Dispute history</option></select><label htmlFor="admin-assignment">{operation === 'contracts.assignment' ? 'Assignment ID' : 'Case ID'}</label><input id="admin-assignment" name="assignmentId" required pattern="[0-9a-f-]{36}" /><button className="button" disabled={busy}>{busy ? 'Checking…' : operation === 'contracts.assignment' ? 'Look up assignment' : 'Look up dispute'}</button></form><p role="status">{status}</p></section>;
+  const { state } = useAdminSession(),
+    [operation, setOperation] = useState<AdminReadOperation>(
+      "contracts.assignment",
+    );
+  const contract = adminReadContracts[operation],
+    locked = adminPanelsLocked(state);
+  return (
+    <section className="card stack" aria-label="Admin read contracts">
+      <h2>Authorised service lookup</h2>
+      <p>
+        Existing read contracts require separate current Admin audience, MFA,
+        resource permission and final disclosure. No accepting Admin host is
+        attached.
+      </p>
+      <label className="field">
+        Record type
+        <select
+          value={operation}
+          onChange={(e) => {
+            if (Object.hasOwn(adminReadContracts, e.target.value))
+              setOperation(e.target.value as AdminReadOperation);
+          }}
+        >
+          {Object.entries(adminReadContracts).map(([key, value]) => (
+            <option key={key} value={key}>
+              {value.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        <code>GET {contract.path}</code>
+      </p>
+      <p>{contract.fields}</p>
+      <form className="stack" onSubmit={(e) => e.preventDefault()}>
+        <label className="field">
+          {operation === "contracts.assignment" ? "Assignment ID" : "Case ID"}
+          <input disabled={locked} autoComplete="off" />
+        </label>
+        <button className="button" disabled={locked}>
+          {operation === "contracts.assignment"
+            ? "Look up assignment"
+            : "Look up dispute"}
+        </button>
+      </form>
+      <p role="status">
+        Admin role/MFA unverified: lookup locked. No authorised records loaded.
+        This is not an empty-result confirmation.
+      </p>
+      <p>
+        Case decisions, Payment execution and Notification delivery remain
+        separate.
+      </p>
+    </section>
+  );
 }
