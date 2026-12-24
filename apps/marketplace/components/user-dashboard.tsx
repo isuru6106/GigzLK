@@ -1,0 +1,81 @@
+"use client";
+import Link from "next/link";
+import { dashboardGate } from "../lib/session-ui";
+import { SessionStatus, useSession } from "./session-provider";
+export function UserDashboard({
+  workspace,
+}: {
+  workspace: "worker" | "publisher";
+}) {
+  const { state } = useSession();
+  const worker = workspace === "worker";
+  return (
+    <div className="stack">
+      <div className="page-head">
+        <p className="eyebrow">
+          {worker ? "Worker" : "Employer / Client"} workspace
+        </p>
+        <h1>{worker ? "Your worker dashboard" : "Your employer dashboard"}</h1>
+        <p>
+          Current session and resource permissions are required before account
+          records can appear.
+        </p>
+      </div>
+      <nav
+        aria-label={
+          worker
+            ? "Worker workspace navigation"
+            : "Employer workspace navigation"
+        }
+      >
+        <Link prefetch={false} href="/jobs">
+          Find work
+        </Link>
+        {" · "}
+        <Link prefetch={false} href={worker ? "/publisher" : "/worker"}>
+          {worker ? "Employer workspace" : "Worker workspace"}
+        </Link>
+      </nav>
+      <SessionStatus />
+      {dashboardGate(state, workspace) === "role-unverified" && (
+        <section className="card" role="status">
+          <h2>Dashboard permissions unavailable</h2>
+          <p>
+            The session response does not disclose your role.{" "}
+            {worker ? "Worker" : "Publisher"} permission cannot be verified
+            here. No account records or actions have been loaded.
+          </p>
+        </section>
+      )}
+      <div className="grid">
+        {(worker
+          ? ["Profile", "Applications and offers", "Contracts and schedules"]
+          : ["Business profile", "Job listings", "Applications and contracts"]
+        ).map((title) => (
+          <section className="card" key={title}>
+            <span className="badge warning">Permission required</span>
+            <h2>{title}</h2>
+            <p>No records loaded. This is not a confirmed empty account.</p>
+          </section>
+        ))}
+      </div>
+      <section className="card">
+        <h2>Coming in later steps</h2>
+        <ul>
+          <li>
+            Learning: requires configured live providers and current disclosure
+            authority.
+          </li>
+          <li>
+            Payments: live checkout remains gated; no transaction has been
+            started.
+          </li>
+          <li>
+            Chat and notifications: relay / inbox integration remains gated.
+          </li>
+          <li>AI matching: unavailable until reviewed domain attachment.</li>
+        </ul>
+      </section>
+    </div>
+  );
+}

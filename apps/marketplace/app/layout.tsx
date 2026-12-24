@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
+import { SessionProvider } from "../components/session-provider";
 import { MarketplaceHeader } from "../components/marketplace/header";
 import "./globals.css";
 import { publicOrigin } from "../lib/public-site";
@@ -38,14 +39,16 @@ export default function Layout({
         <a className="skip" href="#main">
           Skip to content
         </a>
-        <MarketplaceHeader />
-        <div className="project-notice">
-          <span>Development preview</span> Live accounts, applications and
-          payments remain unavailable.
-        </div>
-        <main id="main" className="wrap">
-          {children}
-        </main>
+        <SessionProvider>
+          <MarketplaceHeader />
+          <div className="project-notice">
+            <span>Development preview</span> Account access depends on reviewed
+            service availability. Production payments remain gated.
+          </div>
+          <main id="main" className="wrap">
+            {children}
+          </main>
+        </SessionProvider>
         <footer className="market-footer">
           <div className="market-container">
             <div className="footer-grid">

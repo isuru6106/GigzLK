@@ -7,7 +7,7 @@ import { AuthAdmissionController, browserAdmissionStore, unavailableState, type 
 export function AuthAdmissionUnavailable() {
   return <section className="card section" aria-label="Session recovery">
     <h2>Session recovery unavailable</h2>
-    <p role="status">Session cancellation and recovery are not connected. Sign-in remains unavailable until the reviewed connection is ready.</p>
+    <p role="status">Session cancellation and recovery controls are unavailable. An unresolved sign-in must not be replaced.</p>
     <button className="button" disabled>Cancel pending sign-in</button>
     <button className="button" disabled>Start a new sign-in</button>
   </section>;
