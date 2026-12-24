@@ -11,7 +11,7 @@ export class DatabaseService implements OnModuleDestroy {
   readonly pool: Pool;
 
   constructor() {
-    const connectionString = process.env.DATABASE_URL;
+    let connectionString = process.env.DATABASE_URL;
 
     if (!connectionString) {
       throw new Error('DATABASE_URL is required');
@@ -22,6 +22,11 @@ export class DatabaseService implements OnModuleDestroy {
       if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
         throw new Error();
       }
+      // PrismaPg serializes timestamp clock text assuming a UTC session. URL
+      // options override pg Pool options: preserve them and enforce UTC last.
+      const options = [url.searchParams.get('options'), '-c TimeZone=UTC'];
+      url.searchParams.set('options', options.filter(Boolean).join(' '));
+      connectionString = url.toString();
     } catch {
       throw new Error('DATABASE_URL must be a PostgreSQL URL');
     }
