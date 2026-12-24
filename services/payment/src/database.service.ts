@@ -14,11 +14,18 @@ export class DatabaseService
       throw new Error('DATABASE_URL is required');
     }
 
-    const schema =
-      new URL(connectionString).searchParams.get('schema') ?? 'public';
+    const url = new URL(connectionString);
+    const schema = url.searchParams.get('schema') ?? 'public';
+    // Match pg: last URL options wins; absent/empty falls back to PGOPTIONS.
+    const options = (
+      url.searchParams.getAll('options').at(-1) ||
+      process.env.PGOPTIONS ||
+      ''
+    ).trim();
+    url.searchParams.set('options', `${options} -c TimeZone=UTC`.trim());
 
     super({
-      adapter: new PrismaPg({ connectionString }, { schema }),
+      adapter: new PrismaPg({ connectionString: url.href }, { schema }),
     });
   }
 

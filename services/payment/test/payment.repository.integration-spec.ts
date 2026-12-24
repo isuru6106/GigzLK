@@ -91,6 +91,118 @@ describe('Payment repository with PostgreSQL', () => {
     }
   }, 30_000);
 
+  it('preserves effective startup options across pooled connections and reads exact UTC instants', async () => {
+    const savedUrl = process.env.DATABASE_URL,
+      savedOptions = process.env.PGOPTIONS;
+    try {
+      for (const variant of ['duplicate', 'absent', 'empty', 'single']) {
+        const url = new URL(savedUrl!);
+        const effective =
+          '-c search_path=' +
+          schemaName +
+          ' -c application_name=payment_timezone -c TimeZone=Asia/Colombo';
+        process.env.PGOPTIONS =
+          variant === 'single' || variant === 'duplicate'
+            ? '-c search_path=ignored_environment'
+            : '  ' + effective + '  ';
+        if (variant === 'duplicate') {
+          url.searchParams.set('options', '-c search_path=shadowed');
+          url.searchParams.append('options', effective);
+        } else if (variant === 'single')
+          url.searchParams.set('options', effective);
+        else if (variant === 'empty') url.searchParams.set('options', '');
+        else url.searchParams.delete('options');
+        process.env.DATABASE_URL = url.href;
+        const pool = new DatabaseService();
+        try {
+          const sessions = await Promise.all(
+            Array.from({ length: 3 }, () =>
+              pool.$transaction(async (tx) => {
+                const [row] = await tx.$queryRaw<
+                  Array<{
+                    zone: string;
+                    schema: string;
+                    app: string;
+                    instant: Date;
+                    pid: number;
+                  }>
+                >`SELECT current_setting('TimeZone') AS zone,current_schema() AS schema,current_setting('application_name') AS app,'2026-12-24T12:34:56.789Z'::timestamptz AS instant,pg_backend_pid() AS pid`;
+                await tx.$queryRaw`SELECT 1 FROM pg_sleep(0.1)`;
+                return row;
+              }),
+            ),
+          );
+          expect(new Set(sessions.map((s) => s.pid)).size).toBeGreaterThan(1);
+          for (const row of sessions) {
+            expect(row.zone).toBe('UTC');
+            expect(row.schema).toBe(schemaName);
+            expect(row.app).toBe('payment_timezone');
+            expect(row.instant.toISOString()).toBe('2026-12-24T12:34:56.789Z');
+          }
+        } finally {
+          await pool.$disconnect();
+        }
+      }
+    } finally {
+      if (savedUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = savedUrl;
+      if (savedOptions === undefined) delete process.env.PGOPTIONS;
+      else process.env.PGOPTIONS = savedOptions;
+    }
+  });
+
+  it('preserves approval, hold and release instants without weakening held-payment eligibility', async () => {
+    const payment = await repository.createForAssignment(randomUUID(), 10000);
+    await repository.markFunded(payment.id);
+    const caller = randomUUID(),
+      approvals = new PaymentApprovalRepository(database);
+    const key = {
+      ownerScope: 'synthetic-timezone-fixture',
+      holdReference: randomUUID(),
+    };
+    const createdAt = new Date('2026-12-24T12:34:56.789Z');
+    const hold = await database.paymentHold.create({
+      data: {
+        ...key,
+        paymentId: payment.id,
+        binding: { fixture: 'timezone-only' },
+        createdAt,
+      },
+    });
+    expect(hold.createdAt.toISOString()).toBe(createdAt.toISOString());
+    const funded = await database.payment.findUniqueOrThrow({
+      where: { id: payment.id },
+    });
+    await expect(
+      approvals.approve(payment.id, caller, randomUUID(), funded.version),
+    ).rejects.toThrow();
+    const removedAt = new Date(createdAt.getTime() + 1000);
+    const removed = await database.paymentHold.update({
+      where: { ownerScope_holdReference: key },
+      data: { removedAt },
+    });
+    expect(removed.removedAt?.toISOString()).toBe(removedAt.toISOString());
+    await approvals.approve(payment.id, caller, randomUUID(), funded.version);
+    await new PaymentReleaseService(database).release(
+      payment.id,
+      caller,
+      randomUUID(),
+    );
+    const stored = await database.payment.findUniqueOrThrow({
+      where: { id: payment.id },
+    });
+    const [epochs] = await database.$queryRaw<
+      Array<{ funded: number; approved: number; released: number }>
+    >`SELECT (extract(epoch FROM "fundedAt")*1000)::float8 AS funded,(extract(epoch FROM "approvedAt")*1000)::float8 AS approved,(extract(epoch FROM "releasedAt")*1000)::float8 AS released FROM "Payment" WHERE id=${payment.id}::uuid`;
+    expect(stored.fundedAt?.getTime()).toBe(epochs.funded);
+    expect(stored.approvedAt?.getTime()).toBe(epochs.approved);
+    expect(stored.releasedAt?.getTime()).toBe(epochs.released);
+    const event = await database.outboxEvent.findFirstOrThrow({
+      where: { aggregateId: payment.id },
+    });
+    expect(event.occurredAt.getTime()).toBe(stored.releasedAt?.getTime());
+  });
+
   const fixturePath = process.env.MEMBER3_COMPLETION_FIXTURE;
   if (fixturePath) {
     it('rehearses Operations completion through Payment approval and release', async () => {
