@@ -11,7 +11,8 @@ const { MarketplaceSessionStateService } = require('../dist/sessions/marketplace
 const { sessionControlFixture } = require('../scripts/session-control-fixture.cjs');
 
 test('Auth owns UTC sessions independently of the PostgreSQL default and caller URL options', async t => {
-  const original = process.env.DATABASE_URL, url = new URL(original);
+  const original = process.env.DATABASE_URL, originalPgOptions = process.env.PGOPTIONS, url = new URL(original);
+  delete process.env.PGOPTIONS;
   assert.equal(url.pathname, '/gigzlk_auth_ci');
   assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
   assert.equal(url.searchParams.has('options'), false, 'baseline must not mask the database timezone');
@@ -20,10 +21,19 @@ test('Auth owns UTC sessions independently of the PostgreSQL default and caller 
   const baseline = new Pool({ connectionString: original });
   try {
     assert.equal((await baseline.query('SHOW TimeZone')).rows[0].TimeZone, expected);
-    for (const options of [null, '-c TimeZone=Asia/Colombo -c application_name=auth_timezone_regression']) {
-      await t.test(options === null ? 'database default' : 'explicit conflicting URL option', async () => {
+    const scenarios = [
+      { name: 'database default', options: [], pgOptions: undefined, application: '' },
+      { name: 'single URL options override environment and conflicting timezone', options: ['-c TimeZone=Asia/Colombo -c application_name=url_single -c search_path=public'], pgOptions: '-c application_name=ignored_environment -c search_path=pg_catalog', application: 'url_single' },
+      { name: 'last duplicate URL options wins without dropping search_path', options: ['-c application_name=ignored_first -c search_path=pg_catalog', '-c TimeZone=Asia/Colombo -c application_name=url_last -c search_path=public'], pgOptions: '-c application_name=ignored_environment', application: 'url_last' },
+      { name: 'empty last URL options falls back to PGOPTIONS like pg', options: ['-c application_name=ignored_first', ''], pgOptions: '-c application_name=empty_options -c search_path=public', application: 'empty_options' },
+      { name: 'trimmed PGOPTIONS survives when URL has no options', options: [], pgOptions: '  -c TimeZone=Asia/Colombo -c application_name=environment_options -c search_path=public  ', application: 'environment_options' },
+    ];
+    for (const scenario of scenarios) {
+      await t.test(scenario.name, async () => {
         const target = new URL(original);
-        if (options !== null) target.searchParams.set('options', options);
+        for (const option of scenario.options) target.searchParams.append('options', option);
+        if (scenario.pgOptions === undefined) delete process.env.PGOPTIONS;
+        else process.env.PGOPTIONS = scenario.pgOptions;
         process.env.DATABASE_URL = target.href;
         const database = new DatabaseService();
         let releaseControl, accountId;
@@ -33,9 +43,9 @@ test('Auth owns UTC sessions independently of the PostgreSQL default and caller 
           let initialIds;
           try {
             initialIds = await Promise.all(first.map(async client => {
-              const row = (await client.query("SELECT pg_backend_pid() AS id, current_setting('TimeZone') AS zone, current_setting('application_name') AS application")).rows[0];
+              const row = (await client.query("SELECT pg_backend_pid() AS id, current_setting('TimeZone') AS zone, current_setting('application_name') AS application, current_setting('search_path') AS search_path")).rows[0];
               assert.equal(row.zone, 'UTC');
-              if (options !== null) assert.equal(row.application, 'auth_timezone_regression');
+              if (scenario.application) { assert.equal(row.application, scenario.application); assert.equal(row.search_path, 'public'); }
               return row.id;
             }));
             assert.equal(new Set(initialIds).size, 5);
@@ -96,9 +106,10 @@ test('Auth owns UTC sessions independently of the PostgreSQL default and caller 
           if (accountId) { await database.client.authSession.deleteMany({ where: { accountId } }); await database.client.account.deleteMany({ where: { id: accountId } }); }
           if (releaseControl) await releaseControl();
           await database.onModuleDestroy();
+          delete process.env.PGOPTIONS;
         }
       });
     }
     assert.equal((await baseline.query('SHOW TimeZone')).rows[0].TimeZone, expected, 'test must leave the database timezone unchanged');
-  } finally { process.env.DATABASE_URL = original; await baseline.end(); }
+  } finally { process.env.DATABASE_URL = original; if (originalPgOptions === undefined) delete process.env.PGOPTIONS; else process.env.PGOPTIONS = originalPgOptions; await baseline.end(); }
 });

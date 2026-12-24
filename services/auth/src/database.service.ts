@@ -22,9 +22,13 @@ export class DatabaseService implements OnModuleDestroy {
       if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
         throw new Error();
       }
-      // PrismaPg serializes timestamp clock text assuming a UTC session. URL
-      // options override pg Pool options: preserve them and enforce UTC last.
-      const options = [url.searchParams.get('options'), '-c TimeZone=UTC'];
+      // PrismaPg serializes timestamp clock text assuming a UTC session.
+      // Match pg: last URL options wins; empty/absent values inherit PGOPTIONS.
+      // Preserve effective settings and enforce UTC last on every connection.
+      const startupOptions =
+        url.searchParams.getAll('options').at(-1) ||
+        process.env.PGOPTIONS?.trim();
+      const options = [startupOptions, '-c TimeZone=UTC'];
       url.searchParams.set('options', options.filter(Boolean).join(' '));
       connectionString = url.toString();
     } catch {
