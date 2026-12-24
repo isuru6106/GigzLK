@@ -34,6 +34,11 @@ export function openLocalNotificationAdmission(env: NodeJS.ProcessEnv) {
     url.searchParams.get('options') !== '-c search_path=' + schema
   )
     throw Error('Restricted local Notification authority URL required');
+  // Append only our trusted setting after validating the exact search_path.
+  url.searchParams.set(
+    'options',
+    '-c search_path=' + schema + ' -c TimeZone=UTC',
+  );
   const database = new PrismaClient({
     adapter: new PrismaPg(
       {
