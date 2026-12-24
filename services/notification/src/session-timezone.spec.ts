@@ -13,6 +13,7 @@ jest.mock('./generated/prisma/client', () => ({
 
 describe('Notification connection startup timezone', () => {
   const originalUrl = process.env.DATABASE_URL;
+  const originalOptions = process.env.PGOPTIONS;
   const schema = 'mailpit_' + 'a'.repeat(32);
   const url = new URL(
     'postgresql://local_e2e_notification_authority@127.0.0.1/gigzlk_notification_test',
@@ -30,6 +31,8 @@ describe('Notification connection startup timezone', () => {
   afterEach(() => {
     if (originalUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalUrl;
+    if (originalOptions === undefined) delete process.env.PGOPTIONS;
+    else process.env.PGOPTIONS = originalOptions;
     jest.clearAllMocks();
   });
   function adapterUrl() {
@@ -39,6 +42,7 @@ describe('Notification connection startup timezone', () => {
     return new URL(config.connectionString);
   }
   it('sets UTC in startup options without dropping existing schema/search_path options', () => {
+    process.env.PGOPTIONS = '-c search_path=ignored_environment';
     const input = new URL(url);
     input.searchParams.set(
       'options',
@@ -52,6 +56,39 @@ describe('Notification connection startup timezone', () => {
     expect(adapterUrl().searchParams.get('schema')).toBe(schema);
     expect(process.env.DATABASE_URL).toBe(input.href);
   });
+  it('preserves the last duplicate URL options and discards only the shadowed value', () => {
+    const input = new URL(url);
+    input.searchParams.set('options', '-c search_path=shadowed');
+    const effective =
+      '-c search_path=' +
+      schema +
+      ' -c application_name=notification_fixture -c TimeZone=Asia/Colombo';
+    input.searchParams.append('options', effective);
+    process.env.DATABASE_URL = input.href;
+    process.env.PGOPTIONS = '-c search_path=ignored_environment';
+    new DatabaseService();
+    expect(adapterUrl().searchParams.getAll('options')).toEqual([
+      effective + ' -c TimeZone=UTC',
+    ]);
+    expect(adapterUrl().searchParams.get('schema')).toBe(schema);
+  });
+  it.each([false, true])(
+    'preserves trimmed PGOPTIONS for absent/empty URL options case %#',
+    (empty) => {
+      const input = new URL(url);
+      if (empty) input.searchParams.set('options', '');
+      else input.searchParams.delete('options');
+      const effective =
+        '-c search_path=' + schema + ' -c TimeZone=Asia/Colombo';
+      process.env.PGOPTIONS = '  ' + effective + '  ';
+      process.env.DATABASE_URL = input.href;
+      new DatabaseService();
+      expect(adapterUrl().searchParams.get('options')).toBe(
+        effective + ' -c TimeZone=UTC',
+      );
+      expect(process.env.PGOPTIONS).toBe('  ' + effective + '  ');
+    },
+  );
   it('adds UTC only after exact authorizer search_path validation', async () => {
     const host = openLocalNotificationAdmission({
       ...env,

@@ -17,10 +17,13 @@ export class DatabaseService
 
     const url = new URL(connectionString);
     const schema = url.searchParams.get('schema') ?? 'public';
-    url.searchParams.set(
-      'options',
-      `${url.searchParams.get('options') ?? ''} -c TimeZone=UTC`.trim(),
-    );
+    // Match pg: last URL options wins; absent/empty falls back to PGOPTIONS.
+    const options = (
+      url.searchParams.getAll('options').at(-1) ||
+      process.env.PGOPTIONS ||
+      ''
+    ).trim();
+    url.searchParams.set('options', `${options} -c TimeZone=UTC`.trim());
 
     super({
       adapter: new PrismaPg({ connectionString: url.href }, { schema }),

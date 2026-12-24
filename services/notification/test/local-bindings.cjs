@@ -36,10 +36,13 @@ function connect(name) {
   assert.equal(u.hostname, '127.0.0.1');
   const schema = u.searchParams.get('schema');
   assert.match(schema, /^mailpit_[a-f0-9]{32}$/);
-  u.searchParams.set(
-    'options',
-    `${u.searchParams.get('options') ?? ''} -c TimeZone=UTC`.trim(),
-  );
+  // Match pg's last URL value, then its absent/empty PGOPTIONS fallback.
+  const options = (
+    u.searchParams.getAll('options').at(-1) ||
+    process.env.PGOPTIONS ||
+    ''
+  ).trim();
+  u.searchParams.set('options', `${options} -c TimeZone=UTC`.trim());
   return new PrismaClient({
     adapter: new PrismaPg({ connectionString: u.href }, { schema }),
   });
