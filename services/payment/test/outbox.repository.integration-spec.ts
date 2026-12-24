@@ -66,6 +66,61 @@ describe('Outbox repository with PostgreSQL', () => {
     }
   }
 
+  it('preserves UTC event, claim and retry Dates with active and expired ownership fencing', async () => {
+    await withEvent(async (eventId) => {
+      const instant = new Date('2026-12-24T12:34:56.789Z');
+      await database.outboxEvent.update({
+        where: { eventId },
+        data: {
+          occurredAt: instant,
+          nextAttemptAt: new Date(Date.now() + 3600000),
+        },
+      });
+      const saved = await database.outboxEvent.findUniqueOrThrow({
+        where: { eventId },
+      });
+      expect(saved.occurredAt.toISOString()).toBe(instant.toISOString());
+      expect(await repository.claimNext()).toBeNull();
+      await database.$executeRaw`UPDATE "OutboxEvent" SET "nextAttemptAt"=clock_timestamp()-INTERVAL '1 second' WHERE "eventId"=${eventId}::uuid`;
+      const first = await repository.claimNext();
+      expect(first?.eventId).toBe(eventId);
+      const [lease] = await database.$queryRaw<
+        Array<{ until: number; now: number }>
+      >`SELECT (extract(epoch FROM "claimExpiresAt")*1000)::float8 AS until,(extract(epoch FROM clock_timestamp())*1000)::float8 AS now FROM "OutboxEvent" WHERE "eventId"=${eventId}::uuid`;
+      expect(first?.claimExpiresAt?.getTime()).toBe(lease.until);
+      expect(lease.until).toBeGreaterThan(lease.now);
+      // Stored timestamptz(3) may round statement_timestamp up by a fraction of a millisecond.
+      expect(lease.until).toBeLessThanOrEqual(lease.now + 60001);
+      expect(await repository.claimNext()).toBeNull();
+      expect(await repository.recordFailure(eventId, first!.claimId!)).toBe(
+        true,
+      );
+      const retry = await database.outboxEvent.findUniqueOrThrow({
+        where: { eventId },
+      });
+      const [deadline] = await database.$queryRaw<
+        Array<{ next: number; now: number }>
+      >`SELECT (extract(epoch FROM "nextAttemptAt")*1000)::float8 AS next,(extract(epoch FROM clock_timestamp())*1000)::float8 AS now FROM "OutboxEvent" WHERE "eventId"=${eventId}::uuid`;
+      expect(retry.nextAttemptAt.getTime()).toBe(deadline.next);
+      expect(deadline.next).toBeGreaterThan(deadline.now);
+      expect(await repository.claimNext()).toBeNull();
+      await database.$executeRaw`UPDATE "OutboxEvent" SET "nextAttemptAt"=clock_timestamp()-INTERVAL '1 second' WHERE "eventId"=${eventId}::uuid`;
+      const second = await repository.claimNext();
+      await database.$executeRaw`UPDATE "OutboxEvent" SET "claimExpiresAt"=clock_timestamp()-INTERVAL '1 second' WHERE "eventId"=${eventId}::uuid`;
+      expect(await repository.markPublished(eventId, second!.claimId!)).toBe(
+        false,
+      );
+      expect(await repository.recordFailure(eventId, second!.claimId!)).toBe(
+        false,
+      );
+      const recovered = await repository.claimNext();
+      expect(recovered?.claimId).not.toBe(second?.claimId);
+      expect(await repository.markPublished(eventId, recovered!.claimId!)).toBe(
+        true,
+      );
+    });
+  });
+
   it('allows only one concurrent claim of an event', async () => {
     await withEvent(async (eventId) => {
       const results = await Promise.all([
