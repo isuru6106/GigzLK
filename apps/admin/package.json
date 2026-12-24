@@ -12,7 +12,8 @@
     "start": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "playwright test"
+    "test": "npm run test:unit && playwright test",
+    "test:unit": "node --test tests/unit/*.unit.mjs"
   },
   "dependencies": {
     "next": "16.5.0",
