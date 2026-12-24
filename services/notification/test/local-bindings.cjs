@@ -27,12 +27,22 @@ const {
 const {
   phase3NotificationAuth,
 } = require('../dist/src/email-verification/phase3-composition');
+const {
+  openLocalNotificationAdmission,
+} = require('../dist/src/email-verification/local-admission-host');
 function connect(name) {
   const u = new URL(process.env[name]);
   assert.equal(u.pathname, '/gigzlk_notification_test');
   assert.equal(u.hostname, '127.0.0.1');
   const schema = u.searchParams.get('schema');
   assert.match(schema, /^mailpit_[a-f0-9]{32}$/);
+  // Match pg's last URL value, then its absent/empty PGOPTIONS fallback.
+  const options = (
+    u.searchParams.getAll('options').at(-1) ||
+    process.env.PGOPTIONS ||
+    ''
+  ).trim();
+  u.searchParams.set('options', `${options} -c TimeZone=UTC`.trim());
   return new PrismaClient({
     adapter: new PrismaPg({ connectionString: u.href }, { schema }),
   });
@@ -112,8 +122,17 @@ test('local Notification bindings and exact #352 API/worker LOGIN separation', a
     ),
     apiDelivery = new VerificationDeliveryRepository(api),
     workerDelivery = new VerificationDeliveryRepository(worker);
-  let id;
+  let id, host;
   try {
+    for (const client of [api, worker, owner, authority]) {
+      const [session] =
+        await client.$queryRaw`SELECT current_setting('TimeZone') AS zone,current_schema() AS schema`;
+      assert.equal(session.zone, 'UTC');
+      assert.equal(
+        session.schema,
+        new URL(process.env.LOCAL_TEST_OWNER_URL).searchParams.get('schema'),
+      );
+    }
     await owner.$executeRaw`INSERT INTO notification_local_control(id,enabled,epoch,max_replays) VALUES(1,true,${epoch}::uuid,1000) ON CONFLICT(id) DO UPDATE SET enabled=true,epoch=EXCLUDED.epoch`;
     await owner.$executeRaw`INSERT INTO notification_local_producer(issuer,subject,audience,caller_id,kid,public_key,revision,expires_at) VALUES(${issuer},'fixture-auth',${audience},${caller},'fixture',${publicKey.export({ format: 'pem', type: 'spki' }).toString()},1,clock_timestamp()+interval '1 hour')`;
     for (const operation of [
@@ -123,7 +142,11 @@ test('local Notification bindings and exact #352 API/worker LOGIN separation', a
       'CANCEL_NOTIFICATION',
     ])
       await owner.$executeRaw`INSERT INTO notification_local_grant(issuer,operation,revision,expires_at) VALUES(${issuer},${operation},1,clock_timestamp()+interval '1 hour')`;
-    const ports = createLocalNotificationAdmission(env, authority),
+    host = openLocalNotificationAdmission({
+      ...env,
+      NOTIFICATION_AUTHORITY_DATABASE_URL: process.env.LOCAL_TEST_AUTHORITY_URL,
+    });
+    const ports = host.ports,
       auth = phase3NotificationAuth(env, ports),
       signal = new AbortController().signal;
     await t.test(
@@ -148,6 +171,9 @@ test('local Notification bindings and exact #352 API/worker LOGIN separation', a
         await zoned.current(zonedAdmission, 'READ_NOTIFICATION', signal);
         assert.ok(Number.isSafeInteger(zonedAdmission.expiresAt));
         assert.ok(zonedAdmission.expiresAt <= Date.now() + 25000);
+        const [deadline] =
+          await authority.$queryRaw`SELECT expires_at,(extract(epoch FROM expires_at)*1000)::float8 AS epoch FROM notification_local_grant WHERE issuer=${issuer} AND operation='READ_NOTIFICATION'`;
+        assert.equal(deadline.expires_at.getTime(), Math.floor(deadline.epoch));
         await owner.$executeRaw`UPDATE notification_local_grant SET expires_at=clock_timestamp()+interval '1 hour' WHERE issuer=${issuer} AND operation='READ_NOTIFICATION'`;
         const now = Math.floor(Date.now() / 1000);
         await assert.rejects(
@@ -324,6 +350,7 @@ test('local Notification bindings and exact #352 API/worker LOGIN separation', a
       },
     );
   } finally {
+    await host?.close();
     await owner.verificationNotification.deleteMany({
       where: { callerId: caller },
     });
