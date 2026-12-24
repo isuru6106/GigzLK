@@ -71,6 +71,9 @@ export function MarketplaceHeader() {
           <Link prefetch={false} href="/jobs">
             Find Work
           </Link>
+          <Link prefetch={false} href="/services">
+            Services
+          </Link>
           <Link prefetch={false} href="/publisher">
             Hire Talent
           </Link>

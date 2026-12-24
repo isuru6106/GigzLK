@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Discovery } from "../../components/marketplace/discovery";
@@ -14,6 +15,11 @@ export default function Jobs() {
         <h1>Find work that fits.</h1>
         <p>Explore the details. Choose your direction.</p>
       </section>
+      <p>
+        <Link href="/search" prefetch={false}>
+          Use protected category, district and shift filters
+        </Link>
+      </p>
       <Suspense fallback={<p role="status">Preparing search…</p>}>
         <Discovery />
       </Suspense>
