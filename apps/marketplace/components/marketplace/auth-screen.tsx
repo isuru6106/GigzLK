@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LockKeyhole, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { AuthAdmissionUnavailable } from "../auth-admission";
 import { safeReturn } from "../../lib/discovery";
-import { Phase3AccountFlow } from '../phase3-account-flow';
+import { Phase3AccountFlow } from "../phase3-account-flow";
 export function AuthScreen({
   kind,
   returnTo,
@@ -12,10 +12,10 @@ export function AuthScreen({
 }) {
   const login = kind === "login";
   const title = login
-    ? "Sign-in is not connected yet."
+    ? "Sign in to GigZLK"
     : kind === "register"
-      ? "Your next chapter is worth waiting for."
-      : "Password recovery is unavailable.";
+      ? "Create your account"
+      : "Reset your password";
   return (
     <section className="auth-layout">
       <aside className="auth-brand-panel">
@@ -48,24 +48,20 @@ export function AuthScreen({
               : "Account help"}
         </p>
         <h1>{title}</h1>
-        <div className="auth-notice" role="status">
-          <strong>
-            {login
-              ? "Live authentication unavailable"
+        <p>
+          Account actions require a confirmed secure browser context. If
+          authentication is unavailable, no protected data is shown. Credentials
+          are submitted only to the same-origin BFF.
+        </p>
+        <Phase3AccountFlow
+          action={
+            kind === "login"
+              ? "LOGIN"
               : kind === "register"
-                ? "Registration is not connected"
-                : "No reset email has been sent"}
-          </strong>
-          <p>
-            {login
-              ? "Browser session delivery and recovery require reviewed custody. This preview cannot create or access an account."
-              : kind === "register"
-                ? "A strict BFF registration contract exists, but pre-auth continuity, CSRF and payload authority remain unavailable. No credentials are collected here."
-                : "Password-reset BFF contracts exist but accepting custody and email delivery remain unavailable. Please do not share your password or verification token."}
-          </p>
-        </div>
-        <p>No credentials are collected or stored on this screen.</p>
-        <Phase3AccountFlow action={kind==='login'?'LOGIN':kind==='register'?'REGISTER':'REQUEST_PASSWORD_RESET'}/>
+                ? "REGISTER"
+                : "REQUEST_PASSWORD_RESET"
+          }
+        />
         <Link
           prefetch={false}
           className="market-button"

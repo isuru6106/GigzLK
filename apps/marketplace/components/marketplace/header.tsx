@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { SessionControls } from "../session-provider";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { Menu, X, ArrowUpRight, Search } from "lucide-react";
@@ -76,9 +77,7 @@ export function MarketplaceHeader() {
           <Link prefetch={false} href="/#how-it-works">
             How It Works
           </Link>
-          <Link prefetch={false} href="/login">
-            Sign In
-          </Link>
+          <SessionControls />
           <Link
             prefetch={false}
             className="market-button small"

@@ -12,9 +12,9 @@ test('browse, filter, empty state, details and disconnected workspace', async ({
   await page.getByRole('searchbox', {name:'Search opportunities',exact:true}).fill('no-such-sample');
   await expect(page.getByRole('status')).toContainText('No matching samples');
   await Promise.all([page.waitForURL('**/worker'), page.getByRole('link', { name: 'For workers' }).click()]);
-  await expect(page.getByRole('status')).toContainText('Account services are disconnected');
+  await expect(page.getByText(/Authentication is temporarily unavailable/)).toBeVisible();
   await Promise.all([page.waitForURL('**/publisher'), page.getByRole('link', { name: 'For publishers',exact:true }).click()]);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your publisher workspace');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your employer dashboard');
 });
 test('keyboard navigation and responsive page have no horizontal overflow', async ({ page }) => {
   await page.goto('/jobs/samples');
@@ -23,7 +23,7 @@ test('keyboard navigation and responsive page have no horizontal overflow', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   if(await page.getByRole('button',{name:'Open menu'}).isVisible()) await page.getByRole('button',{name:'Open menu'}).click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link', { name: 'Sign In',exact:true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('not connected');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to GigZLK');
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });
 test('recommendations preserve null, zero, semantic order and known mismatch filters', async ({ page }, testInfo) => {
