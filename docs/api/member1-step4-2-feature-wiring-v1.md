@@ -77,6 +77,10 @@ relay acceptance. Local command results are recorded below after verification.
   were used; no retries or focused rerun were needed. No axe-scan or
   filter-assertion timeout occurred in this run. Step 4.1's recorded historical
   timing sensitivity is not erased by this successful run.
+- After extending response synchronization to the existing canonical-filter
+  regressions, their focused desktop/mobile run passed **6/6**. Typecheck and
+  lint passed again. This was verification of changed test assertions, not a
+  retry of a failed full-suite case; runtime source/build were unchanged.
 - `git diff --check`: passed. No changes to backend services, SQL/migrations,
   infrastructure/CI/TLS or ML code. Root edits, stashes and other worktrees
   were preserved; temporary logs, screenshots/traces and compiled test artifacts
