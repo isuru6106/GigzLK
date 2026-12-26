@@ -8,7 +8,7 @@ export function UserDashboard({
 }: {
   workspace: "worker" | "publisher";
 }) {
-  const { state } = useSession();
+  const { state,profileFacts } = useSession();
   const worker = workspace === "worker";
   return (
     <div className="stack">
@@ -39,7 +39,7 @@ export function UserDashboard({
       </nav>
       <FeatureNavigation />
       <SessionStatus />
-      {dashboardGate(state, workspace) === "role-unverified" && (
+      {dashboardGate(state, workspace,profileFacts) === "role-unverified" && (
         <section className="card" role="status">
           <h2>Dashboard permissions unavailable</h2>
           <p>
@@ -49,6 +49,7 @@ export function UserDashboard({
           </p>
         </section>
       )}
+      {dashboardGate(state,workspace,profileFacts)==='profile-verified'&&<section className="card" role="status"><h2>Active profile verified</h2><p>{worker?'Worker':'Publisher'} profile revision {profileFacts?.profiles.find(p=>p.kind===workspace.toUpperCase())?.revision}. This is profile eligibility only; dashboard records and resource actions remain unavailable.</p></section>}
       <div className="grid">
         {(worker
           ? ["Profile", "Applications and offers", "Contracts and schedules"]

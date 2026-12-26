@@ -277,3 +277,33 @@ test('an unconfigured/invalid origin or unsupported method never reaches login',
 // Ensures the metadata adapter type remains separate from credentials.
 const historicalExample: Outcome = { attemptId: binding.admission.attemptId, attemptState: 'CANCELLED', session: null };
 assert.equal('accessToken' in historicalExample, false);
+
+test('current Auth account selects exact User profile facts; no resource/Admin authority is disclosed',async()=>{
+  for(const kind of ['WORKER','PUBLISHER'] as const){
+    const h=harness();h.model.seed();const account='11111111-1111-4111-8111-111111111111';let reads=0,checks=0;
+    h.deps.auth.current=async()=>{checks++;return {status:'ACTIVE',audience:'marketplace',sessionId:access.sessionId,accountId:account};};
+    h.deps.profileFacts={assertCurrent(){},async read(id,signal){assert.equal(id,account);assert.equal(signal.aborted,false);reads++;return {version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind,revision:7}]};}};
+    const result=await createAuthHandlers(h.deps,origin).session(new Request(origin+'/api/v1/auth/session',{headers:{'x-role':'ADMIN','x-mfa':'true','x-account-id':'other'}}));
+    assert.equal(result.status,200);assert.deepEqual(await result.json(),{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind,revision:7}]}});assert.equal(reads,1);assert.equal(checks,2);
+  }
+});
+test('invalid profile facts and unavailable providers never turn session success into profile permission',async()=>{
+  for(const fact of [{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'ADMIN',revision:1}]},{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[],mfa:true},{version:'wrong',profiles:[]}]){
+    const h=harness();h.model.seed();h.deps.auth.current=async()=>({status:'ACTIVE',audience:'marketplace',sessionId:access.sessionId,accountId:'11111111-1111-4111-8111-111111111111'});
+    h.deps.profileFacts={assertCurrent(){},async read(){return fact as never;}};assert.equal((await h.api.session(new Request(origin))).status,503);
+  }
+});
+test('revocation or local disabling during profile lookup withholds all captured facts',async()=>{
+  for(const failure of ['revoked','expired','disabled','account'] as const){const h=harness();h.model.seed();let checks=0;
+    h.deps.auth.current=async()=>({status:++checks>1&&failure==='revoked'?'INVALID':'ACTIVE',audience:'marketplace',sessionId:access.sessionId,accountId:checks>1&&failure==='account'?'22222222-2222-4222-8222-222222222222':'11111111-1111-4111-8111-111111111111'});
+    h.deps.profileFacts={assertCurrent(){},async read(){if(failure==='disabled')h.model.selection=null;if(failure==='expired')h.model.selection={...h.model.selection!,accessExpiresAt:now};return {version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:1}]};}};
+    const result=await h.api.session(new Request(origin));assert.notEqual(result.status,200);assert.equal(Object.hasOwn(result,'profileFacts'),false);
+  }
+});
+
+test('final profile-disclosure revocation withholds facts after successful Auth revalidation',async()=>{
+ const h=harness();h.model.seed();let checks=0,current=true;
+ h.deps.auth.current=async()=>{if(++checks>1)current=false;return {status:'ACTIVE',audience:'marketplace',sessionId:access.sessionId,accountId:'11111111-1111-4111-8111-111111111111'};};
+ h.deps.profileFacts={assertCurrent(){if(!current)throw Error('Private grant failure');},async read(){return {version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:1}]};}};
+ const result=await h.api.session(new Request(origin));assert.deepEqual(result,{status:503,code:'AUTH_UNAVAILABLE'});
+});

@@ -6,7 +6,7 @@ import type { Credentials, Dependencies } from './ports.ts';
 const noStore = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 // A fresh response is constructed; no Auth headers, cookies, Date or error
 // objects can pass through. No identifiers or credentials are browser fields.
-function response(result: Result) { return Response.json({ code: result.code }, { status: result.status, headers: noStore }); }
+function response(result: Result) { return Response.json({ code: result.code,...(result.status===200&&result.code==='AUTHENTICATED'&&result.profileFacts?{profileFacts:result.profileFacts}:{}) }, { status: result.status, headers: noStore }); }
 function safeOrigin(configured: string | undefined): string | null {
   try {
     if (!configured) return null;

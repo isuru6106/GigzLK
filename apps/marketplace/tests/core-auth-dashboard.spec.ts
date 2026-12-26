@@ -246,3 +246,12 @@ test("cross-tab invalidation fences late session hydration", async ({
     page.getByRole("heading", { name: "Dashboard permissions unavailable" }),
   ).toHaveCount(0);
 });
+
+test('verified Marketplace profile facts render only minimal metadata and clear after session denial',async({page})=>{
+ let revoked=false;await page.route('**/api/v1/auth/session',r=>r.fulfill({status:revoked?401:200,headers:{'Cache-Control':'no-store'},json:revoked?{code:'SESSION_INVALID'}:{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:4}]}}}));
+ await page.goto('/worker');await expect(page.getByRole('heading',{name:'Active profile verified'})).toBeVisible();await expect(page.getByText(/Worker profile revision 4/)).toBeVisible();await expect(page.getByText('No records loaded. This is not a confirmed empty account.')).toHaveCount(3);
+ revoked=true;await page.getByRole('button',{name:'Check current session'}).click();await expect(page.getByText(/Your session has expired/)).toBeVisible();await expect(page.getByRole('heading',{name:'Active profile verified'})).toHaveCount(0);await expect(page.getByText(/Worker profile revision 4/)).toHaveCount(0);
+});
+test('Admin and MFA fields cannot forge Marketplace profile facts or dashboard access',async({page})=>{
+ await page.route('**/api/v1/auth/session',r=>r.fulfill({status:200,headers:{'Cache-Control':'no-store'},json:{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'ADMIN',revision:1}]},mfa:true}}));await page.goto('/publisher');await expect(page.getByText(/Authentication is temporarily unavailable/)).toBeVisible();await expect(page.getByRole('heading',{name:'Active profile verified'})).toHaveCount(0);await expect(page.getByRole('button',{name:'Sign out'})).toHaveCount(0);
+});

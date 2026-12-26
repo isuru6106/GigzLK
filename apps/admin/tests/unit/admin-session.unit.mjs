@@ -100,3 +100,7 @@ test("network failure is a fixed unavailable state, not an empty or successful s
   await c.refresh();
   assert.equal(c.snapshot(), "unavailable");
 });
+
+test('legitimate Marketplace profile facts never unlock Admin panels',async()=>{
+ const c=createAdminSessionController(async()=>Response.json({code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:1},{kind:'PUBLISHER',revision:2}]}},{headers:{'Cache-Control':'no-store'}}));await c.refresh();assert.equal(c.snapshot(),'role-unverified');assert.equal(adminPanelsLocked(c.snapshot()),true);
+});
