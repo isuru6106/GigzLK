@@ -3,18 +3,47 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 const execute = promisify(execFile);
-const exec = (file, args, options = {}) => execute(file, args, {
+const defaultExec = (file, args, options = {}) => execute(file, args, {
   timeout: 120000, maxBuffer: 2000000, windowsHide: true, ...options,
 });
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const container = 'gigzlk-profile-facts-' + randomUUID(), password = randomBytes(24).toString('hex');
-let started = false, phase = 'cluster startup';
+const ownershipLabel = 'io.gigzlk.profile-facts-run';
+
+export async function cleanupOwnedContainer(exec, ownership) {
+  let inspected;
+  try {
+    const { stdout } = await exec('docker', ['inspect', '--type', 'container', '--format',
+      '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Config.Labels}}}', ownership.name]);
+    inspected = JSON.parse(stdout);
+  } catch (error) {
+    // Missing is benign (including Docker's own --rm). An inspection failure
+    // grants no deletion authority and must not hide a potentially live resource.
+    const missing = error?.code === 1 && typeof error.stderr === 'string' &&
+      ['No such object: ', 'No such container: '].some(prefix => error.stderr.trim().endsWith(prefix + ownership.name));
+    return missing ? 'missing' : 'inspect-failed';
+  }
+  if (!inspected || inspected.name !== '/' + ownership.name ||
+      typeof inspected.id !== 'string' || !/^[0-9a-f]{64}$/.test(inspected.id) ||
+      !inspected.labels || inspected.labels[ownershipLabel] !== ownership.runId) return 'refused';
+  try {
+    // Remove the inspected immutable ID, not a name that could be replaced
+    // between inspect and rm. Never enumerate or delete by a shared prefix.
+    await exec('docker', ['rm', '-f', inspected.id]);
+    return 'removed';
+  } catch { return 'remove-failed'; }
+}
+
+export async function runNativeProfileFactsTests(exec = defaultExec, report = console.error) {
+// Identity and ownership exist BEFORE invoking Docker, including timeout paths.
+const ownership = Object.freeze({ name: 'gigzlk-profile-facts-' + randomUUID(), runId: randomUUID() });
+const container = ownership.name, password = randomBytes(24).toString('hex');
+let passed = true, phase = 'cluster startup';
 try {
-  await exec('docker', ['run', '--rm', '-d', '--name', container, '-e', 'POSTGRES_PASSWORD=' + password,
+  await exec('docker', ['run', '--rm', '-d', '--name', container, '--label', ownershipLabel + '=' + ownership.runId, '-e', 'POSTGRES_PASSWORD=' + password,
     '-e', 'POSTGRES_DB=gigzlk_bff_local', '-p', '127.0.0.1::5432', 'postgres:17-bookworm']);
-  started = true;
   for (let i = 0; i < 60; i++) {
     try { await exec('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']); break; }
     catch { if (i === 59) throw Error(); await new Promise(resolve => setTimeout(resolve, 500)); }
@@ -45,8 +74,18 @@ try {
   phase = 'joint native Auth/User/restricted BFF';
   await run(['--conditions=react-server', '--test', 'server/auth/local-host.integration.ts'], root + 'apps/marketplace');
 } catch {
-  console.error('Native profile-facts verification failed at ' + phase);
-  process.exitCode = 1;
+  report('Native profile-facts verification failed at ' + phase);
+  passed = false;
 } finally {
-  if (started) await exec('docker', ['rm', '-f', container]);
+  const cleanup = await cleanupOwnedContainer(exec, ownership);
+  if (!['removed', 'missing'].includes(cleanup)) {
+    report('Native profile-facts cleanup ' + cleanup);
+    passed = false;
+  }
+}
+return passed;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  process.exitCode = await runNativeProfileFactsTests() ? 0 : 1;
 }
