@@ -78,9 +78,20 @@ async function instance(options) {
     let failure;
     try {
       if (container) {
-        const label = command('docker', ['inspect', '--format', '{{index .Config.Labels "gigzlk.learning-drill"}}', container]);
-        if (label !== name) throw Error('UNSAFE_CLEANUP');
-        command('docker', ['rm', '-f', '-v', container]);
+        let label;
+        try {
+          label = command('docker', ['inspect', '--format', '{{index .Config.Labels "gigzlk.learning-drill"}}', container]);
+        } catch (error) {
+          // A failed run may never create anything. Only an exact not-found
+          // response permits skipping removal; daemon/inspection failures deny cleanup.
+          const missing = ['Error: No such object: ' + container,
+            'Error response from daemon: No such container: ' + container];
+          if (error.status !== 1 || !missing.includes(error.stderr?.toString().trim())) throw error;
+        }
+        if (label !== undefined) {
+          if (label !== name) throw Error('UNSAFE_CLEANUP');
+          command('docker', ['rm', '-f', '-v', container]);
+        }
       }
       if (started) command(binary('pg_ctl'), ['-D', path.join(directory, 'data'), '-m', 'fast', '-w', 'stop']);
     } catch { failure = Error('CLEANUP_FAILED'); }
@@ -95,11 +106,13 @@ async function instance(options) {
     if (options.engine === 'docker') {
       const endpoint = process.env.DOCKER_HOST || command('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
       if (!/^(npipe:|unix:)/.test(endpoint)) throw Error('LOCAL_DOCKER_REQUIRED');
-      container = command('docker', ['run', '-d', '--pull=never', '--name', name,
+      // Track ownership before run: creation can succeed even if start/CLI fails.
+      container = name;
+      const id = command('docker', ['run', '-d', '--pull=never', '--name', name,
         '--label', 'gigzlk.learning-drill=' + name, '-e', 'POSTGRES_PASSWORD',
         '--network', 'none', 'postgres:17-bookworm'], undefined,
       childEnv({ POSTGRES_PASSWORD: password }));
-      if (!/^[0-9a-f]{64}$/.test(container)) throw Error('INVALID_CONTAINER');
+      if (!/^[0-9a-f]{64}$/.test(id)) throw Error('INVALID_CONTAINER');
       let ready = false;
       for (let attempt = 0; attempt < 60; attempt++) {
         try { sql('postgres', 'SELECT 1;'); ready = true; break; } catch { await new Promise(resolve => setTimeout(resolve, 500)); }
