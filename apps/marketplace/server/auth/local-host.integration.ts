@@ -759,6 +759,12 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
       const response=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(response.status,200);assert.deepEqual(await response.json(),{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:2},{kind:'PUBLISHER',revision:3}]}});assert.match(profileAccount,/^[0-9a-f-]{36}$/);
       enabled=false;const denied=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(denied.status,503);assert.deepEqual(await denied.json(),{code:'AUTH_UNAVAILABLE'});
     });
+    if (process.env.PROFILE_FACTS_NATIVE_INTEGRATION === 'true') {
+      await t.test('joint native Auth/User profile-facts host binding', async (native) => {
+        const { nativeProfileFactsIntegration } = await import('./profile-facts-native.integration.ts');
+        await nativeProfileFactsIntegration(native, options);
+      });
+    }
     await t.test(
       "authenticated context discloses only CSRF; Chat resolves current native identity",
       async () => {
