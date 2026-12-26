@@ -11,6 +11,10 @@ export interface UserHttpAuthority {
   authenticate(request: IncomingMessage): Promise<UserPrincipal>;
   // Must independently authenticate and authorize the service for eligibility lookup.
   requireEligibilityRead(request: IncomingMessage): Promise<void>;
+  // Optional, separately scoped host binding. Service identity alone is not
+  // delegated account authority. The wrapper must check before AND after read.
+  withEligibilityAccount?<T>(request: IncomingMessage, accountId: string,
+    read: () => Promise<T>): Promise<T>;
 }
 const authorityToken = Symbol('UserHttpAuthority');
 
@@ -62,7 +66,10 @@ class UserController {
         !Object.hasOwn(input, 'kind')) throw new BadRequestException('Invalid eligibility request');
     const body = input as { accountId: unknown; kind: unknown };
     if (typeof body.accountId !== 'string') throw new BadRequestException('Invalid account reference');
-    return this.profiles.eligibility(body.accountId, profileKind(body.kind));
+    const accountId = body.accountId, kind = profileKind(body.kind);
+    const read = () => this.profiles.eligibility(accountId, kind);
+    return this.authority.withEligibilityAccount
+      ? this.authorize(() => this.authority.withEligibilityAccount!(request, accountId, read)) : read();
   }
 }
 
