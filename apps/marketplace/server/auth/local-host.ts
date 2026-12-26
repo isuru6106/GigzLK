@@ -367,6 +367,7 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
         deadline = 0,
         reservedId: string | undefined;
       const dependencies: Dependencies = {
+        ...(o.profileFacts?{profileFacts:o.profileFacts}:{}),
         now: Date.now,
         newAttemptComponent: randomUUID,
         callerIssuer: o.callerIssuer,
@@ -558,6 +559,7 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
               status: "ACTIVE",
               audience: r.audience,
               sessionId: r.sessionId,
+              accountId: r.accountId,
             };
           },
           lookup: denied,

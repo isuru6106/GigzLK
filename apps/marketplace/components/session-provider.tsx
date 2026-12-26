@@ -1,4 +1,5 @@
 "use client";
+import type {MarketplaceProfileFacts} from '../../../packages/bff/marketplace-profile-facts.ts';
 import {
   createContext,
   useCallback,
@@ -18,12 +19,14 @@ import { browserPhase3Client, phase3BrowserFence } from "../lib/phase3-browser";
 
 const SessionContext = createContext<{
   state: SessionState;
+  profileFacts:MarketplaceProfileFacts|null;
   refresh(): void;
   logout(): Promise<void>;
 } | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [state, setState] = useState<SessionState>("loading");
+  const [profileFacts,setProfileFacts]=useState<MarketplaceProfileFacts|null>(null);
   const generation = useRef(0),
     active = useRef<AbortController | undefined>(undefined),
     signingOut = useRef(false);
@@ -33,6 +36,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const refresh = useCallback(() => {
     active.current?.abort();
+    setProfileFacts(null);
     const version = ++generation.current;
     if (signingOut.current) return;
     // No persisted authenticated state, including after BFCache or cross-tab changes.
@@ -48,9 +52,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setState("unavailable");
       return;
     }
-    void readSession(fetch.bind(globalThis), controller.signal).then((next) => {
-      if (generation.current === version && !controller.signal.aborted)
-        setState(next);
+    let captured:MarketplaceProfileFacts|null=null;
+    void readSession(fetch.bind(globalThis), controller.signal,facts=>{captured=facts;}).then((next) => {
+      if (generation.current === version && !controller.signal.aborted){
+        setState(next);setProfileFacts(next==='authenticated'?captured:null);
+      }
     });
   }, []);
   const logout = useCallback(async () => {
@@ -58,6 +64,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     signingOut.current = true;
     ++generation.current;
     active.current?.abort();
+    setProfileFacts(null);
     setState("loading");
     // Other tabs hide protected state before any potentially uncertain mutation.
     try {
@@ -95,6 +102,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       else {
         ++generation.current;
         active.current?.abort();
+    setProfileFacts(null);
         setState("loading");
       }
     };
@@ -113,7 +121,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh, cancel, pathname]);
   return (
-    <SessionContext.Provider value={{ state, refresh, logout }}>
+    <SessionContext.Provider value={{ state, profileFacts:state==='authenticated'?profileFacts:null, refresh, logout }}>
       {children}
     </SessionContext.Provider>
   );

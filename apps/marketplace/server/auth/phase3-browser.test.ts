@@ -39,3 +39,7 @@ test('reconciliation is existing-cookie read only and never releases unresolved 
 test('cross-tab ownership replacement invalidates a late bootstrap response without clearing the new owner',async()=>{
   const f=fixture();f.options.fetcher=async()=>{f.values.set(phase3BrowserFence,JSON.stringify({version:1,state:'UNCERTAIN',owner:'independent-new-owner'}));return Response.json({csrfToken:'a'.repeat(43)});};assert.equal((await f.client().prepare()).kind,'pending');assert.match(f.values.get(phase3BrowserFence)!,/independent-new-owner/);
 });
+
+test('strict optional profile facts do not break login cookie confirmation or accept Admin claims',async()=>{
+ for(const bad of [false,true]){const f=fixture(),base=f.options.fetcher;f.options.fetcher=async(path,init)=>String(path).endsWith('/auth/session')?Response.json({code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:bad?'ADMIN':'WORKER',revision:1}]}},{headers:{'Cache-Control':'no-store'}}):base(path,init);const client=f.client();await client.prepare();assert.equal((await client.submit('LOGIN',{email:'synthetic@example.test',password:'not-a-real-password'})).kind,bad?'pending':'success');}
+});

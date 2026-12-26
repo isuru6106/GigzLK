@@ -1,3 +1,4 @@
+import {authenticatedSessionFacts} from '../../../packages/bff/marketplace-profile-facts.ts';
 // Browser UI coordination only. IDs/flags never grant server custody or permission.
 import { strictJson } from "../../../packages/bff/service-contracts.ts";
 export const phase3BrowserFence = "gigzlk.phase3.browser.v1";
@@ -278,10 +279,11 @@ export function createPhase3Browser(options: Phase3BrowserOptions) {
           const confirmed = await request("/api/v1/auth/session", {}, owner);
           if (
             confirmed.response.status !== 200 ||
-            Object.keys(confirmed.body).length !== 1 ||
             confirmed.body.code !== "AUTHENTICATED"
           )
             throw Error("Cookie receipt pending");
+          const facts=authenticatedSessionFacts(confirmed.body);
+          if(facts&&!(confirmed.response.headers.get('cache-control')??'').split(',').some(v=>v.trim().toLowerCase()==='no-store'))throw Error('Cookie receipt pending');
           o.storage.setItem(generationKey, o.owner());
           prepared = undefined;
           return { kind: "success", code: "AUTHENTICATED" };

@@ -1,8 +1,9 @@
+import {profileFacts,type MarketplaceProfileFacts} from '../../../../packages/bff/marketplace-profile-facts.ts';
 import 'server-only';
 import { snapshotAdmissionRecovery } from './admission-recovery.ts';
 import type { Access, AdmissionBinding, AdmissionCancellation, Binding, Claim, Credentials, Dependencies, Grant, PreAdmissionBinding, Selection } from './ports.ts';
 
-export type Result = Readonly<{ status: number; code: string }>;
+export type Result = Readonly<{ status: number; code: string; profileFacts?: MarketplaceProfileFacts }>;
 const unavailable = (): Result => ({ status: 503, code: 'AUTH_UNAVAILABLE' });
 const unconfirmed = (): Result => ({ status: 503, code: 'SIGN_IN_UNCONFIRMED' });
 const pending = (): Result => ({ status: 202, code: 'BFF_ACCESS_DISABLED_AUTH_REVOCATION_PENDING' });
@@ -151,11 +152,23 @@ export class MarketplaceAuth {
       const current = await this.deps.auth.current(grant.binding, selected.accessToken);
       if (current.status !== 'ACTIVE' || current.audience !== 'marketplace' || current.sessionId !== selected.sessionId)
         return { status: 401, code: 'SESSION_UNAVAILABLE' };
+      let facts:MarketplaceProfileFacts|undefined;
+      if(this.deps.profileFacts){
+        if(typeof current.accountId!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(current.accountId))return unavailable();
+        const initial:unknown=this.deps.profileFacts.assertCurrent();if(initial!==undefined){if(typeof (initial as {then?:unknown})?.then==='function')void Promise.resolve(initial).catch(()=>{});return unavailable();}
+        const accountId=current.accountId;
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1500);
+        try{const work=this.deps.profileFacts.read(accountId,controller.signal);facts=profileFacts(await new Promise<MarketplaceProfileFacts>((resolve,reject)=>{const stop=()=>reject(Error('Unavailable'));work.then(v=>{controller.signal.removeEventListener('abort',stop);resolve(v);},()=>{controller.signal.removeEventListener('abort',stop);stop();});controller.signal.addEventListener('abort',stop,{once:true});}));}
+        finally{clearTimeout(timer);controller.abort();}
+        const checked=await this.deps.auth.current(grant.binding,selected.accessToken);
+        if(checked.status!=='ACTIVE'||checked.audience!=='marketplace'||checked.sessionId!==selected.sessionId||checked.accountId!==accountId)return {status:401,code:'SESSION_UNAVAILABLE'};
+      }
       // Do not return success if local logout/fencing happened during Auth IO.
       const latest = await this.deps.store.select(grant);
       if (!this.validSelection(grant, latest) || latest.sessionId !== selected.sessionId ||
         latest.accessToken !== selected.accessToken) return { status: 401, code: 'SESSION_UNAVAILABLE' };
-      return { status: 200, code: 'AUTHENTICATED' };
+      if(facts){const result:unknown=this.deps.profileFacts!.assertCurrent();if(result!==undefined){if(typeof (result as {then?:unknown})?.then==='function')void Promise.resolve(result).catch(()=>{});return unavailable();}}
+      return { status: 200, code: 'AUTHENTICATED',...(facts?{profileFacts:facts}:{}) };
     } catch { return unavailable(); }
   }
 

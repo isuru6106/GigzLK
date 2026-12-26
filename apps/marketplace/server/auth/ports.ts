@@ -1,3 +1,4 @@
+import type {MarketplaceProfileFactsPort} from './marketplace-profile-facts.ts';
 import 'server-only';
 // Shared server-only proof schema for joint issuer/verifier review. This export
 // installs no accepting Authority implementation or browser proof field.
@@ -140,7 +141,7 @@ export interface AuthPort {
   // verificationClaim is transient and passed separately, never to the store.
   login(binding: Binding, verificationClaim: string, credentials: Credentials): Promise<Access | 'INVALID_CREDENTIALS'>;
   current(binding: Binding, accessToken: string): Promise<{
-    audience: 'marketplace'; sessionId: string; status: 'ACTIVE' | 'INVALID';
+    audience: 'marketplace'; sessionId: string; status: 'ACTIVE' | 'INVALID'; accountId?: string;
   }>;
   lookup(binding: Binding): Promise<Outcome>;
   cancel(binding: Binding): Promise<{ attemptId: string; status: 'AUTH_ATTEMPT_CANCELLED' }>;
@@ -149,6 +150,7 @@ export interface AuthPort {
   cancelAdmission(binding: AdmissionBinding, authorization?: AdmissionRecoveryAuthorization): Promise<AdmissionCancellation | AdmissionRecoveryPending>;
 }
 export interface Dependencies {
+  profileFacts?: MarketplaceProfileFactsPort;
   authority: Authority;
   store: CustodyStore;
   auth: AuthPort;

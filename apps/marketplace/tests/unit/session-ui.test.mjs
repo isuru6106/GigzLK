@@ -136,3 +136,14 @@ test("fixed sign-in denial is displayed without releasing original-operation own
   assert.match(accountFailureMessage("FORBIDDEN"), /Access denied/);
   assert.ok(!accountFailureMessage("private-token").includes("private-token"));
 });
+
+test('versioned Marketplace profile facts are exact, bounded and never Admin/MFA authority',async()=>{
+ const profileFacts={version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:4}]};
+ assert.equal(sessionResult(200,{code:'AUTHENTICATED',profileFacts}),'authenticated');
+ assert.equal(dashboardGate('authenticated','worker',profileFacts),'profile-verified');assert.equal(dashboardGate('authenticated','publisher',profileFacts),'role-unverified');
+ for(const extra of [{roles:['ADMIN']},{mfa:true},{audience:'admin'},{records:[]}])assert.equal(sessionResult(200,{code:'AUTHENTICATED',profileFacts,...extra}),'unavailable');
+ for(const bad of [{...profileFacts,profiles:[{kind:'ADMIN',revision:1}]},{...profileFacts,profiles:[{kind:'WORKER',revision:1,mfa:true}]},{...profileFacts,profiles:[{kind:'WORKER',revision:1},{kind:'WORKER',revision:2}]}])assert.equal(sessionResult(200,{code:'AUTHENTICATED',profileFacts:bad}),'unavailable');
+ let captured;assert.equal(await readSession(async()=>Response.json({code:'AUTHENTICATED',profileFacts},{headers:{'Cache-Control':'no-store'}}),undefined,f=>{captured=f;}),'authenticated');assert.deepEqual(captured,profileFacts);
+ assert.equal(await readSession(async()=>Response.json({code:'AUTHENTICATED',profileFacts})),'unavailable');
+ assert.equal(sessionResult(401,{code:'SESSION_INVALID',profileFacts}),'unavailable');
+});

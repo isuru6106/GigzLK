@@ -1,3 +1,4 @@
+import {profileFacts as parseProfileFacts,authenticatedSessionFacts,type MarketplaceProfileFacts} from '../../../packages/bff/marketplace-profile-facts.ts';
 import { strictJson } from "../../../packages/bff/service-contracts.ts";
 // Browser-safe presentation only. A session confirmation contains no role grant.
 export type SessionState =
@@ -41,11 +42,14 @@ export function sessionResult(status: number, body: unknown): SessionState {
     !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
-    Object.keys(body).length !== 1
+    (Object.keys(body).length !== 1 && Object.keys(body).sort().join() !== "code,profileFacts")
   )
     return "unavailable";
   const code = (body as { code?: unknown }).code;
-  if (status === 200 && code === "AUTHENTICATED") return "authenticated";
+  if (status === 200 && code === "AUTHENTICATED") {
+    try { authenticatedSessionFacts(body);return 'authenticated'; } catch {return 'unavailable';}
+  }
+  if(Object.keys(body).join()!=='code')return 'unavailable';
   if (
     status === 401 &&
     ["SESSION_UNAVAILABLE", "SESSION_INVALID", "SESSION_EXPIRED"].includes(
@@ -61,6 +65,7 @@ export function sessionResult(status: number, body: unknown): SessionState {
 export async function readSession(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
+  capture?: (facts:MarketplaceProfileFacts|null)=>void,
 ): Promise<SessionState> {
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -109,7 +114,12 @@ export async function readSession(
           reader.releaseLock();
         }
         controller.signal.throwIfAborted();
-        return sessionResult(response.status, strictJson(source));
+        const body=strictJson(source),state=sessionResult(response.status,body);
+        if(state==='authenticated' && Object.hasOwn(body as object,'profileFacts')){
+          if(!(response.headers.get('cache-control')??'').split(',').some(v=>v.trim().toLowerCase()==='no-store'))return 'unavailable' as const;
+          capture?.(parseProfileFacts((body as {profileFacts:unknown}).profileFacts));
+        }else capture?.(null);
+        return state;
       })(),
       new Promise<SessionState>((resolve) => {
         timer = setTimeout(() => {
@@ -130,8 +140,9 @@ export async function readSession(
 export function dashboardGate(
   state: SessionState,
   workspace: "worker" | "publisher",
-): "hidden" | "role-unverified" {
+  facts?:MarketplaceProfileFacts|null,
+): "hidden" | "role-unverified" | "profile-verified" {
   // Neither path choice nor AUTHENTICATED supplies Worker/Publisher authority.
-  void workspace;
+  if(state==='authenticated'&&facts?.profiles.some(p=>p.kind===workspace.toUpperCase()))return 'profile-verified';
   return state === "authenticated" ? "role-unverified" : "hidden";
 }

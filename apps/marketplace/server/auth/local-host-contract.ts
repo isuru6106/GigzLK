@@ -1,3 +1,4 @@
+import type {MarketplaceProfileFactsPort} from './marketplace-profile-facts.ts';
 import "server-only";
 import type { Pool } from "pg";
 import type {
@@ -123,6 +124,7 @@ export type LocalHostOptions = Readonly<{
   ingress(request: Request): Promise<unknown>; // Verified trusted ingress IP evidence.
   business?(): Promise<BffDependencies>;
   learning?: LearningReadOptions;
+  profileFacts?: MarketplaceProfileFactsPort;
   settlementMarginMs: number;
 }>;
 export type LocalSelected = Readonly<{

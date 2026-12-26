@@ -89,7 +89,8 @@ export function createPhase3Bff(config:BffPhase3Config,bindings?:Phase3BffBindin
       const b=await gate();if(!b.auth)return json(503,'AUTH_UNAVAILABLE');
       const raw=await b.auth(request,b.proofs);local(b.assertCurrent.bind(b));
       const scope={delivery:raw.delivery,dependencies:{...raw.dependencies,
-        authority:guarded(raw.dependencies.authority,b.assertCurrent.bind(b)),store:guarded(raw.dependencies.store,b.assertCurrent.bind(b)),auth:guarded(raw.dependencies.auth,b.assertCurrent.bind(b))}};
+        ...(raw.dependencies.profileFacts?{profileFacts:guarded(raw.dependencies.profileFacts,b.assertCurrent.bind(b))}:{}),
+          authority:guarded(raw.dependencies.authority,b.assertCurrent.bind(b)),store:guarded(raw.dependencies.store,b.assertCurrent.bind(b)),auth:guarded(raw.dependencies.auth,b.assertCurrent.bind(b))}};
       if(action==='session'){if(request.method!=='GET')return json(405,'METHOD_NOT_ALLOWED');await scope.delivery.confirm(request);local(b.assertCurrent.bind(b));const result=await createAuthHandlers(scope.dependencies,config.origin).session(request);local(b.assertCurrent.bind(b));return result;}
       if(action==='logout'){const result=await createAuthHandlers(scope.dependencies,config.origin).logout(request);local(b.assertCurrent.bind(b));return result;}
       if(request.method!=='POST'||request.headers.get('origin')!==config.origin||![null,'same-origin'].includes(request.headers.get('sec-fetch-site')))return json(request.method!=='POST'?405:403,request.method!=='POST'?'METHOD_NOT_ALLOWED':'ORIGIN_DENIED');

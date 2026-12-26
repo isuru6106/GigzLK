@@ -753,6 +753,12 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
         );
       },
     );
+    await t.test('configured profile facts use current native account and retain encrypted custody fencing',async()=>{
+      let enabled=true,profileAccount='';const profileHost=await createLocalAcceptingBffHost({...options,profileFacts:{assertCurrent(){if(!enabled)throw Error('Profile grant unavailable');},async read(accountId,signal){assert.equal(signal.aborted,false);if(!enabled)throw Error('Private User failure');profileAccount=accountId;return {version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:2},{kind:'PUBLISHER',revision:3}]};}}});
+      const profileGraph=createPhase3Bff({enabled:true,origin},profileHost.bindings);
+      const response=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(response.status,200);assert.deepEqual(await response.json(),{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:2},{kind:'PUBLISHER',revision:3}]}});assert.match(profileAccount,/^[0-9a-f-]{36}$/);
+      enabled=false;const denied=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(denied.status,503);assert.deepEqual(await denied.json(),{code:'AUTH_UNAVAILABLE'});
+    });
     await t.test(
       "authenticated context discloses only CSRF; Chat resolves current native identity",
       async () => {
