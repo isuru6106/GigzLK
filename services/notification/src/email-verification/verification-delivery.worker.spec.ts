@@ -32,15 +32,15 @@ describe('VerificationDeliveryWorker', () => {
     send: jest.fn<VerificationDelivery['send']>(),
   };
 
-  function notification() {
+  function notification(id = notificationId, ownedClaim = claimId) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 60_000);
     const encrypted = encryption.encrypt(
       JSON.stringify({ recipientEmail, verificationUrl }),
-      { notificationId, callerId },
+      { notificationId: id, callerId },
     );
     return {
-      id: notificationId,
+      id,
       callerId,
       requestId: 'abcdef00-0000-4000-8000-000000000003',
       fingerprint: 'a'.repeat(64),
@@ -56,13 +56,13 @@ describe('VerificationDeliveryWorker', () => {
       attempts: 1,
       nextAttemptAt: now,
       cancellationRequested: false,
-      claimId,
+      claimId: ownedClaim,
       claimExpiresAt: new Date(now.getTime() + 60_000),
       providerReference: null,
       createdAt: now,
       updatedAt: now,
       payload: {
-        notificationId,
+        notificationId: id,
         ...encrypted,
         ciphertext: Buffer.from(encrypted.ciphertext),
         nonce: Buffer.from(encrypted.nonce),
@@ -368,5 +368,111 @@ describe('VerificationDeliveryWorker', () => {
     } finally {
       for (const log of logs) log.mockRestore();
     }
+  });
+
+  it('reserves capacity before asynchronous maintenance or concurrent claims', async () => {
+    let resume!: () => void;
+    repository.recoverUnavailable.mockImplementationOnce(
+      () =>
+        new Promise<number>((resolve) => {
+          resume = () => resolve(0);
+        }),
+    );
+    const instance = worker(),
+      first = instance.runOnce();
+    expect(await instance.runOnce()).toBe('IDLE');
+    expect(repository.recoverUnavailable).toHaveBeenCalledTimes(1);
+    expect(repository.claimNext).not.toHaveBeenCalled();
+    resume();
+    expect(await first).toBe('RECORDED');
+    expect(repository.claimNext).toHaveBeenCalledTimes(1);
+    expect(delivery.send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['resolve', 'reject'] as const)(
+    'keeps capacity after timeout until late %s, without another claim or overwritten outcome',
+    async (late) => {
+      jest.useFakeTimers();
+      try {
+        let resolve!: (
+            result: Awaited<ReturnType<VerificationDelivery['send']>>,
+          ) => void,
+          reject!: (error: Error) => void;
+        const held = new Promise<
+          Awaited<ReturnType<VerificationDelivery['send']>>
+        >((yes, no) => {
+          resolve = yes;
+          reject = no;
+        });
+        const nextId = 'abcdef00-0000-4000-8000-000000000004',
+          nextClaim = 'abcdef00-0000-4000-8000-000000000005';
+        repository.claimNext
+          .mockReset()
+          .mockResolvedValueOnce(notification())
+          .mockResolvedValueOnce(notification(nextId, nextClaim))
+          .mockResolvedValue(null);
+        delivery.send
+          .mockReset()
+          .mockImplementationOnce(() => held)
+          .mockResolvedValue({
+            outcome: 'ACCEPTED',
+            providerReference: 'next-fixture',
+          });
+        const instance = worker(),
+          first = instance.runOnce();
+        await jest.advanceTimersByTimeAsync(9999);
+        expect(await instance.runOnce()).toBe('IDLE');
+        expect(repository.claimNext).toHaveBeenCalledTimes(1);
+        expect(repository.recordResult).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(await first).toBe('RECORDED');
+        expect(repository.recordResult).toHaveBeenLastCalledWith(
+          notificationId,
+          claimId,
+          { outcome: 'MAY_HAVE_BEEN_SENT' },
+        );
+        expect(
+          await Promise.all([instance.runOnce(), instance.runOnce()]),
+        ).toEqual(['IDLE', 'IDLE']);
+        expect(repository.claimNext).toHaveBeenCalledTimes(1);
+        expect(delivery.send).toHaveBeenCalledTimes(1);
+        expect(repository.recoverUnavailable.mock.calls.length).toBeGreaterThan(
+          1,
+        );
+        if (late === 'resolve')
+          resolve({ outcome: 'ACCEPTED', providerReference: 'late-fixture' });
+        else reject(new Error('Synthetic late rejection'));
+        await jest.advanceTimersByTimeAsync(0);
+        expect(repository.recordResult).toHaveBeenCalledTimes(1);
+        expect(delivery.send).toHaveBeenCalledTimes(1);
+        expect(await instance.runOnce()).toBe('RECORDED');
+        expect(repository.recordResult).toHaveBeenLastCalledWith(
+          nextId,
+          nextClaim,
+          { outcome: 'ACCEPTED', providerReference: 'next-fixture' },
+        );
+        expect(
+          repository.recordResult.mock.calls.filter(
+            (call) => call[0] === notificationId,
+          ),
+        ).toHaveLength(1);
+        expect(await instance.runOnce()).toBe('IDLE');
+        expect(delivery.send).toHaveBeenCalledTimes(2);
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it('releases the reservation after a claim failure', async () => {
+    repository.claimNext
+      .mockRejectedValueOnce(new Error('Synthetic claim failure'))
+      .mockResolvedValue(null);
+    const instance = worker();
+    await expect(instance.runOnce()).rejects.toThrow('Synthetic claim failure');
+    expect(await instance.runOnce()).toBe('IDLE');
+    expect(repository.claimNext).toHaveBeenCalledTimes(2);
+    expect(delivery.send).not.toHaveBeenCalled();
   });
 });

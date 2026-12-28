@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 23, 2026. Exact backend ownership:
+Updated December 28, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -32,7 +32,19 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current Step 2.3 Chat relay readiness candidate: `fix/member3-chat-redaction-relay`,
+Current Notification worker-capacity candidate:
+`feat/member3-bound-notification-worker-inflight`, baseline `7151557` after #389.
+[Bounded outstanding provider work](../api/member3-notification-boundary-v1.md#worker-capacity-hardening--december-28-2026)
+reserves a worker before claiming, retains capacity for an unsettled timed-out
+send, and releases capacity only on late settlement without rewriting uncertainty
+or resending. Unit/PostgreSQL regressions cover concurrent entry, queued attempts
+remaining zero, late resolve/reject and normal next-job recovery. This is isolated
+per-worker hardening, not provider acceptance or a distributed rate limit.
+Business-event/recipient authorities and live providers remain denied. Both
+protected flags, all 46 IDs and 33/13 checked/unchecked counts remain unchanged;
+P3-NOT-01/02/03 still require contract, provider and operational acceptance.
+
+Previous Step 2.3 Chat relay readiness candidate: `fix/member3-chat-redaction-relay`,
 baseline `77367ce` after #372. [Relay readiness and rollout gates](../deployment/member3-chat-redaction-relay-readiness-v1.md)
 records bounded publication, default-denying acknowledged Redis custody and
 tombstone-only projections with replay/timeout/flag-race regressions.
