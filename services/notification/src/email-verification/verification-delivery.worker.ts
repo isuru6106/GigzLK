@@ -1,5 +1,6 @@
 import type {
   VerificationDelivery,
+  VerificationDeliveryInput,
   VerificationDeliveryResult,
 } from './verification-delivery';
 import { boundedVerificationDelivery } from './verification-delivery';
@@ -7,6 +8,8 @@ import { VerificationDeliveryRepository } from './verification-delivery.reposito
 import { VerificationPayloadCrypto } from './verification-payload.crypto';
 
 export class VerificationDeliveryWorker {
+  private running = false;
+  private providerPending = false;
   constructor(
     private readonly repository: VerificationDeliveryRepository,
     private readonly encryption: VerificationPayloadCrypto,
@@ -14,9 +17,38 @@ export class VerificationDeliveryWorker {
   ) {}
 
   async runOnce(): Promise<'IDLE' | 'RECORDED' | 'CLAIM_LOST'> {
-    await this.repository.recoverUnavailable();
-    await this.repository.deleteExpiredMetadata();
+    // Reserve before the first await, including concurrent runOnce callers.
+    if (this.running) return 'IDLE';
+    this.running = true;
+    try {
+      await this.repository.recoverUnavailable();
+      await this.repository.deleteExpiredMetadata();
+      // Maintenance may continue, but never claim/consume attempts while a send
+      // has timed out without actually settling at the provider boundary.
+      if (this.providerPending) return 'IDLE';
+      return await this.processOnce();
+    } finally {
+      this.running = false;
+    }
+  }
 
+  private trackDelivery(input: VerificationDeliveryInput) {
+    this.providerPending = true;
+    return Promise.resolve()
+      .then(() => this.delivery.send(input))
+      .then(
+        (result) => {
+          this.providerPending = false;
+          return result;
+        },
+        (error) => {
+          this.providerPending = false;
+          throw error;
+        },
+      );
+  }
+
+  private async processOnce(): Promise<'IDLE' | 'RECORDED' | 'CLAIM_LOST'> {
     const notification = await this.repository.claimNext();
 
     if (!notification) {
@@ -110,17 +142,20 @@ export class VerificationDeliveryWorker {
       };
     } else {
       try {
-        result = await boundedVerificationDelivery(this.delivery, {
-          notificationId: notification.id,
-          recipientEmail: payload.recipientEmail,
-          ...(notification.templateId === 'password-reset-v1'
-            ? {
-                templateId: 'password-reset-v1' as const,
-                resetUrl: payload.link,
-              }
-            : { verificationUrl: payload.link }),
-          expiresAt: notification.expiresAt,
-        });
+        result = await boundedVerificationDelivery(
+          { send: (input) => this.trackDelivery(input) },
+          {
+            notificationId: notification.id,
+            recipientEmail: payload.recipientEmail,
+            ...(notification.templateId === 'password-reset-v1'
+              ? {
+                  templateId: 'password-reset-v1' as const,
+                  resetUrl: payload.link,
+                }
+              : { verificationUrl: payload.link }),
+            expiresAt: notification.expiresAt,
+          },
+        );
       } catch {
         // A thrown provider error does not prove the email was not sent.
         result = {

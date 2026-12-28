@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DatabaseService } from '../src/database.service';
 import { VerificationDeliveryRepository } from '../src/email-verification/verification-delivery.repository';
 import { VerificationNotificationRepository } from '../src/email-verification/verification-notification.repository';
@@ -712,4 +712,155 @@ describe('Verification delivery repository with PostgreSQL', () => {
       expect(sends).toBe(1);
     });
   });
+
+  it('reserves one worker before a real PostgreSQL claim under concurrent runOnce calls', async () => {
+    await withNotification(async (firstId) =>
+      withNotification(async (nextId) => {
+        await database.$executeRaw`UPDATE "VerificationNotification" SET "createdAt"=clock_timestamp()-INTERVAL '2 seconds' WHERE id=${firstId}::uuid`;
+        let enter!: () => void, resume!: () => void;
+        const entered = new Promise<void>((resolve) => {
+            enter = resolve;
+          }),
+          held = new Promise<void>((resolve) => {
+            resume = resolve;
+          });
+        const original = delivery.claimNext.bind(delivery);
+        const claim = jest
+          .spyOn(delivery, 'claimNext')
+          .mockImplementationOnce(async () => {
+            enter();
+            await held;
+            return original();
+          });
+        const sent: string[] = [];
+        const instance = workerWith({
+          send(input) {
+            sent.push(input.notificationId);
+            return Promise.resolve({
+              outcome: 'ACCEPTED',
+              providerReference: 'synthetic-capacity',
+            });
+          },
+        });
+        const first = instance.runOnce();
+        try {
+          await entered;
+          expect(
+            await Promise.all([instance.runOnce(), instance.runOnce()]),
+          ).toEqual(['IDLE', 'IDLE']);
+          expect(claim).toHaveBeenCalledTimes(1);
+          expect(
+            await database.verificationNotification.findUniqueOrThrow({
+              where: { id: nextId },
+            }),
+          ).toMatchObject({ status: 'QUEUED', attempts: 0, claimId: null });
+          resume();
+          expect(await first).toBe('RECORDED');
+          expect(sent).toEqual([firstId]);
+          expect(await instance.runOnce()).toBe('RECORDED');
+          expect(sent).toEqual([firstId, nextId]);
+        } finally {
+          resume();
+          await first.catch(() => {});
+          claim.mockRestore();
+        }
+      }),
+    );
+  });
+
+  it.each(['resolve', 'reject'] as const)(
+    'retains timed-out capacity until late %s, leaving the next PostgreSQL job untouched',
+    async (late) => {
+      await withNotification(async (firstId) =>
+        withNotification(async (nextId) => {
+          await database.$executeRaw`UPDATE "VerificationNotification" SET "createdAt"=clock_timestamp()-INTERVAL '2 seconds' WHERE id=${firstId}::uuid`;
+          let resolve!: (
+              result: Awaited<ReturnType<VerificationDelivery['send']>>,
+            ) => void,
+            reject!: (error: Error) => void;
+          const held = new Promise<
+            Awaited<ReturnType<VerificationDelivery['send']>>
+          >((yes, no) => {
+            resolve = yes;
+            reject = no;
+          });
+          const sent: string[] = [];
+          const instance = workerWith({
+            send(input) {
+              sent.push(input.notificationId);
+              return input.notificationId === firstId
+                ? held
+                : Promise.resolve({
+                    outcome: 'ACCEPTED',
+                    providerReference: 'synthetic-next',
+                  });
+            },
+          });
+          const first = instance.runOnce();
+          try {
+            expect(await first).toBe('RECORDED'); // Exercise the real ten-second boundary, not a replacement timeout.
+            const original =
+              await database.verificationNotification.findUniqueOrThrow({
+                where: { id: firstId },
+              });
+            expect(original).toMatchObject({
+              status: 'DELIVERY_UNKNOWN',
+              deliveryOutcome: 'MAY_HAVE_BEEN_SENT',
+              attempts: 1,
+              claimId: null,
+              providerReference: null,
+            });
+            expect(
+              await Promise.all([instance.runOnce(), instance.runOnce()]),
+            ).toEqual(['IDLE', 'IDLE']);
+            expect(
+              await database.verificationNotification.findUniqueOrThrow({
+                where: { id: nextId },
+              }),
+            ).toMatchObject({ status: 'QUEUED', attempts: 0, claimId: null });
+            expect(
+              await database.verificationPayload.findUnique({
+                where: { notificationId: nextId },
+              }),
+            ).not.toBeNull();
+            expect(sent).toEqual([firstId]);
+            if (late === 'resolve')
+              resolve({
+                outcome: 'ACCEPTED',
+                providerReference: 'synthetic-late',
+              });
+            else reject(new Error('Synthetic late provider rejection'));
+            await new Promise<void>((done) => setImmediate(done));
+            expect(
+              await database.verificationNotification.findUniqueOrThrow({
+                where: { id: firstId },
+              }),
+            ).toEqual(original);
+            expect(sent).toEqual([firstId]);
+            expect(await instance.runOnce()).toBe('RECORDED');
+            expect(
+              await database.verificationNotification.findUniqueOrThrow({
+                where: { id: nextId },
+              }),
+            ).toMatchObject({
+              status: 'SENT',
+              deliveryOutcome: 'ACCEPTED',
+              attempts: 1,
+            });
+            expect(
+              await database.verificationNotification.findUniqueOrThrow({
+                where: { id: firstId },
+              }),
+            ).toEqual(original);
+            expect(await instance.runOnce()).toBe('IDLE');
+            expect(sent).toEqual([firstId, nextId]);
+          } finally {
+            resolve({ outcome: 'MAY_HAVE_BEEN_SENT' });
+            await first.catch(() => {});
+          }
+        }),
+      );
+    },
+    30000,
+  );
 });

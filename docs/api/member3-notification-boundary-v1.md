@@ -1,7 +1,9 @@
 # Notification delivery boundary — Step 2.2
 
-Status: isolated verification candidate, December 23, 2026. Baseline `8f338ff`
-(main after #371). No live provider interoperability or activation is accepted.
+Status: isolated foundation; worker-capacity review candidate, December 28, 2026,
+on baseline `7151557` (main after #389). Earlier Step 2.2 evidence below retains
+its original baseline `8f338ff` after #371. No live provider interoperability or
+activation is accepted.
 
 ## Delivery and recovery
 
@@ -30,6 +32,41 @@ Status: isolated verification candidate, December 23, 2026. Baseline `8f338ff`
   Expired requests cannot be revived by replay. Missing/foreign recovery lookup
   never proves non-delivery or permits a new token/operation.
 
+## Worker capacity hardening — December 28, 2026
+
+Review candidate on `7151557` (main after #389): each worker instance reserves
+one iteration synchronously before maintenance or claiming. A timed-out send
+retains dispatch capacity until its actual provider promise settles. Further
+iterations return `IDLE` before `claimNext`, preserving eligible queued jobs and
+their attempt counts. Existing cancellation/expiry/recovery and retention
+maintenance still runs; saturation does not suspend those policies.
+
+Late resolution or rejection releases capacity only. It cannot overwrite the
+saved uncertain outcome, record another result or resend the original job.
+Rejections remain observed by the existing bounded delivery chain. Failures
+before dispatch and completed iterations release their iteration reservation.
+After capacity is released, the next eligible job requires an explicit next
+`runOnce()`; no callback starts more work automatically.
+
+This is a per-instance bound, not a distributed/provider-wide limit or proof of
+SMTP cancellation. A promise that never settles keeps that worker's dispatch
+blocked; operational recovery still needs independent provider/recovery policy.
+Restarting a process never proves the original email was not sent.
+
+[Worker unit tests](../../services/notification/src/email-verification/verification-delivery.worker.spec.ts)
+use deterministic barriers/fake timers. [PostgreSQL tests](../../services/notification/test/verification-delivery.repository.integration-spec.ts)
+exercise the actual ten-second boundary and verify queued attempts remain zero,
+late resolve/reject cannot rewrite uncertainty, and the next job recovers normally.
+All authority inputs/providers are fixtures. Business-event profiles and
+`RecipientInboxAuthority` remain denied; P3-NOT-01/02/03 and live provider
+interoperability remain open. Neither protected flag is changed.
+
+Current local verification: 163 unit tests, 27 synthetic HTTP tests and 59
+PostgreSQL tests (25 delivery, 9 acceptance, 6 reset, 2 timezone, 12 intake,
+5 recipient) passed, plus both packaged worker/inbox process smokes.
+Build/typecheck/lint/syntax/diff checks passed; runtime audit found no
+vulnerabilities. These fixture results do not establish live interoperability.
+
 ## Payload and log handling
 
 - SMTP success requires exactly the intended recipient in `accepted`, an explicit
@@ -52,7 +89,7 @@ Status: isolated verification candidate, December 23, 2026. Baseline `8f338ff`
   unchanged. No real keys, recipient data, shared Mailpit or external SMTP calls
   were used for this verification.
 
-## Executed verification
+## Earlier Step 2.2 verification (December 23, 2026)
 
 All verification below uses synthetic identities/payloads and owned disposable
 PostgreSQL schemas. SMTP protocol coverage uses a loopback fixture, not a real
