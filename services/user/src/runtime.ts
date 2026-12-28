@@ -46,6 +46,7 @@ export async function createUserApp(config: ReturnType<typeof runtimeConfig>, co
     };
     const authority = enabled ? (current(), composition!.create(pool)) : undefined;
     const authenticate = authority?.authenticate.bind(authority), eligibility = authority?.requireEligibilityRead.bind(authority);
+    const scopedEligibility = authority?.withEligibilityAccount?.bind(authority);
     app = await NestFactory.create({
       module: RuntimeModule,
       imports: [UserHttpModule.withOptions({ pool, authority: {
@@ -57,6 +58,15 @@ export async function createUserApp(config: ReturnType<typeof runtimeConfig>, co
           if (enabled) { current(); await eligibility!(request); current(); return; }
           throw new ServiceUnavailableException({ code: 'AUTH_UNAVAILABLE', message: 'Service authorization is not enabled' });
         },
+        ...(scopedEligibility ? {
+          async withEligibilityAccount<T>(request: import('node:http').IncomingMessage,
+            accountId: string, read: () => Promise<T>): Promise<T> {
+            current();
+            const result = await scopedEligibility(request, accountId, read);
+            current();
+            return result;
+          },
+        } : {}),
       } })],
       controllers: [HealthController],
       providers: [

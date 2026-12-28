@@ -43,3 +43,111 @@ Passed:309 BFF tests,24 Marketplace UI-contract tests,29 admission UI tests,11 A
 The initial User fixture had expired during a pause; it was replaced with fresh task-owned PostgreSQL. The first custody attempt shared an extra database and correctly failed the cross-database role audit; the repository's dedicated isolated runner passed without changing any audit or privileges. Initial browser attempts had no installed Chromium; the locked browser was installed in OS-temp and the full focused18-case rerun passed. These setup failures are not relabelled as application-test success. Hosted checks are reported for the published revision. Temporary test resources/artifacts are removed after verification.
 
 Contract sources: [marketplace-profile-facts.ts](../../packages/bff/marketplace-profile-facts.ts), [marketplace-profile-facts.ts](../../apps/marketplace/server/auth/marketplace-profile-facts.ts), [marketplace-profile-facts.integration.ts](../../apps/marketplace/server/auth/marketplace-profile-facts.integration.ts), [session-ui.ts](../../apps/marketplace/lib/session-ui.ts), [phase3-browser.ts](../../apps/marketplace/lib/phase3-browser.ts).
+
+## Follow-up: scoped User host composition after #387
+
+Baseline: origin/main `d95460d`. The browser schema above is unchanged. The
+[host binding](../../services/user/src/profile-facts-host-binding.ts) exports
+`createUserProfileFactsHostBinding(env, registration, ports, limits?)`, returning
+the existing `UserRuntimeComposition` accepted by
+[`createUserApp(config, composition)`](../../services/user/src/runtime.ts).
+An operator must explicitly compose both factories. `services/user/src/main.ts`
+remains unchanged and deny-only; importing the factory installs nothing.
+
+The factory requires `CORE_SPINE_RUNTIME_PROFILE=REVIEWED_NON_PRODUCTION` and
+`NODE_ENV=test` or `development`. An actual production process also denies even
+if supplied a development configuration object. No staging/production enable
+profile, default provider, key loader, provisioned grant or new environment
+variable is introduced. Production remains disabled.
+
+The registration is the existing `TrustedMarketplaceService`: exact issuer,
+subject, User service audience and registered RSA public-key map. It is copied;
+the [existing receiver](../../services/user/src/user-service-authority.ts) still
+checks signature, route, timing and durable replay. Auth service and User service
+audiences remain separate. No new assertion claims or HTTP headers are authority.
+
+The additional required server-owned ports are:
+
+| Port | Required accepting host behavior |
+| --- | --- |
+| `assertCurrent(): void` | Synchronously validate this exact registration/key set, disclosure permission and independent restore/control authority. Missing, revoked, stale, asynchronous or unavailable authority denies. Key rotation requires a newly reviewed binding; removing a key from a caller-owned map cannot mutate an installed snapshot. |
+| `resolveSession(request, signal)` | Resolve an independently authorized **original invocation-to-custody association**, bound to this verified assertion. Validate native Auth and the current server-owned encrypted custody selection. Never derive authority from requested `accountId`, browser role/MFA/actor headers, or knowledge of a session ID. Return `{accountId, sessionId, audience:"MARKETPLACE", requireCurrent(signal)}`. |
+| Returned `requireCurrent(signal)` | Revalidate that same immutable invocation/account/session/custody association, including current native Auth. It must not select a new account/session or rely on shared mutable request state. |
+
+The User controller executes the existing service proof check, validates the
+request, and uses the optional `withEligibilityAccount` wrapper only when this
+composition supplies it. The wrapper snapshots one session evidence object,
+requires exact requested-account equality, checks session authority before SQL,
+then checks it again after the actual profile read and before disclosure.
+The runtime rechecks composition authority around that wrapper. This composition
+denies all general own/discoverable profile routes, rather than adding their user
+permissions. Existing unrelated User compositions retain their prior behavior.
+
+Wrong account returns `403 PROFILE_FACTS_DENIED`; absent/malformed/unavailable
+host authority returns fixed `503 AUTH_UNAVAILABLE`. Authoritative 401/403/503
+denials are preserved internally. The existing BFF provider maps failed User
+lookups to unavailable, never empty facts, and retains its independent final
+native Auth/custody/disclosure checks. An absent BFF provider still produces only
+`{"code":"AUTHENTICATED"}`. Profile withdrawal is an authoritative omission, not
+a dependency failure or permission grant.
+
+The scoped read wrapper defaults to 1500ms and four concurrent underlying reads;
+hosts can select smaller positive limits, never larger. Its timeout covers host
+session resolution, SQL and disclosure revalidation. The existing User pool
+separately bounds initial service replay persistence; the BFF's existing 1500ms
+overall sign/two-read deadline remains authoritative. Aborted work cannot start
+late SQL or disclose success, and capacity remains retained until underlying work
+settles. No retries, cleanup, new SQL locks, migration or ACL changes are added.
+These are bounded non-production limits, not measured production budgets.
+
+### Joint evidence and remaining gates
+
+Run after building Auth and User:
+
+```text
+node apps/marketplace/scripts/run-native-profile-facts-tests.mjs
+```
+
+The runner owns one fresh PostgreSQL 17 container, ephemeral credentials, Auth
+migrations and extra test databases. It removes the container in `finally`.
+It runs User tests and the existing restricted BFF custody suite with the new
+[native joint fixture](../../apps/marketplace/server/auth/profile-facts-native.integration.ts).
+Auth performs real access-token signature, durable service replay and session
+state checks over HTTP; User uses its real runtime, signature/replay and SQL reads
+through a separate restricted LOGIN; BFF uses the audited direct restricted LOGIN
+and real encrypted custody/receipt transitions. Happy-path facts, cross-account
+and browser-header spoofing, withdrawn profiles, User/BFF disclosure revocation,
+native session expiry/revocation, unavailable dependencies and absent binding are
+covered. Separate Admin isolation tests continue to deny Marketplace profile
+facts as Admin/MFA authority.
+
+Fixture limits are deliberate: account/session issuance and custody admission
+associations are operator-seeded; invocation registration and protected-current
+authority are explicit disposable fixtures. The test does **not** exercise browser
+password login, approve a production delegation wire proof, establish durable
+production invocation registration, or validate production Auth DB privileges.
+It replaces the earlier synthetic Auth session lookup for this joint slice only.
+
+Before deployment, Members 1/2/4 must review/provision the actual assertion-to-
+custody association provider, trusted registration/key owner, key/grant/session
+revocation propagation, independent restore source, HTTPS and aggregate budgets.
+Point-in-time disclosure checks do not guarantee atomic cross-service revocation.
+Dashboard record/action contracts, Admin/MFA, nine-role defaults, protected ML/Chat
+gates and `005_read_locks.sql` remain outside this increment and unchanged.
+
+Follow-up verification: 21 User unit/HTTP/PostgreSQL/runtime cases (including nine
+new host-binding tests), 46 restricted BFF integration cases (including the joint
+native Auth/User group and real Next startup), 975 Auth unit, 95 Auth HTTP, 309 BFF
+unit and 11 Admin isolation tests passed. User/Auth/Marketplace builds and
+typechecks, core-spine and Marketplace lint, Auth authored-source lint, CJS/MJS
+syntax, documentation links and whitespace passed. Auth's additional unrestricted
+lint attempt found 28 leading-newline formatting errors in newly generated,
+ignored Prisma files; authored-source lint excludes that generated directory and
+passes without editing tracked Auth sources or changing lint configuration.
+
+Initial integration setup correctly failed the BFF foreign-database CONNECT
+audit until the disposable runner revoked PUBLIC access on its additional test
+databases. An initial Next startup smoke failed with task-owned dependencies
+linked outside Turbopack's project root; local dependency installation resolved
+it. The final complete rerun passed without weakening the audit or skipping the
+startup smoke. Those setup failures are not reported as successful runs.
