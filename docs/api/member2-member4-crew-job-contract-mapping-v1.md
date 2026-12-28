@@ -1,0 +1,211 @@
+# Crew shift-to-Job/Contract and revision mapping v1
+
+Status: **PROPOSED_FOR_JOINT_REVIEW**. No owner sign-off, service registration,
+runtime activation or production approval is implied. Baseline: `origin/main`
+`18005b67e526f1dd47003411f53ebabee1cf1bdf` (after #391).
+This document supplements, rather than replaces, the existing
+[Crew handoff candidate](member2-crew-assignment-handoff-v1.md).
+`[OPEN]` means an unresolved prerequisite; consumers must deny, not guess.
+
+## Implemented sources and denied attachment
+
+- [Crew staffing](../../services/crew-dispatch/src/staffing.ts): `StaffingCommand`,
+  `CrewStaffing`, `CrewAuthority` and persisted reservations.
+- [Wire schema](../../services/crew-dispatch/src/assignment-contract.ts):
+  `assignmentWorkSchema`, `assignmentConfirmationSchema`, `assignmentOutcomeSchema`,
+  `exactAssignmentJson`, `parseAssignmentOutcome`, `boundedAssignmentCall`.
+- [Coordinator](../../services/crew-dispatch/src/assignments.ts): `CrewAssignments`
+  and default-denying `AssignmentTransport.submit` / `lookup`.
+- [Crew routes](../../services/crew-dispatch/src/http.controller.ts),
+  [module](../../services/crew-dispatch/src/crew.module.ts),
+  [startup](../../services/crew-dispatch/src/main.ts) and
+  [read composition](../../services/crew-dispatch/src/reviewed-composition.ts).
+  Startup supplies no accepting composition. Even the optional read composition
+  does not attach assignment authority/transport: the module constructs
+  `new CrewAssignments(pool)` with denying defaults. Selecting a runtime profile
+  is not permission. Replacing transport alone cannot enable assignments.
+- [Marketplace Job/Application](../../services/marketplace/src/marketplace.ts)
+  and [Offers](../../services/marketplace/src/offers.ts): authoritative parties,
+  revisions and accepted-offer snapshots.
+- [Contract source](../../services/contract/src/contracts.ts): `AcceptedOfferSource`,
+  `Contracts`; [HTTP journal](../../services/contract/src/handoff-journal.ts),
+  [HTTP binding](../../services/contract/src/cross-service-wire.ts) and
+  [cross-service routes](../../services/contract/src/cross-service-http.module.ts).
+
+## Canonical identities: known fields versus missing associations
+
+| Source | Existing exact fields / persisted representation | Meaning and required mapping |
+| --- | --- | --- |
+| Crew staffing request | `crew_staffing_request.id`, `owner_id`, `shift_id`, `shift_revision`, `roles`, integer `revision`, `state` | `requestId` identifies staffing, not a Job or Contract. `shiftId` is the stored UUID reference; `shiftRevision` is stored text. `[OPEN]` authoritative shift owner/source, timing/eligibility and current version verification. |
+| Crew invitation | `crew_invitation.id`, `request_id`, `role_id`, `worker_id`, `state`, `expires_at`, `recipient_snapshot` | Invitation binds a worker and a role to one staffing request. `roleId` is a local staffing role UUID, not an Auth role. Accepted state is `ACCEPTED_PENDING_ASSIGNMENT`, not Contract acceptance. |
+| Crew handoff work | `callerScope`, `operationId`, `requestId`, `invitationId`, `requesterId`, `workerId`, `roleId`, `shiftId`, `shiftRevision` | Exactly these nine fields; no Job/Application/Offer reference is on this wire. Do not add fields to it by convention. `[OPEN]` independently authorized durable association resolving this tuple to the owner records below. |
+| Marketplace Job | `marketplace_job.id`, `publisher_id`, integer `revision`, `state` | `jobId` must resolve from the approved association, never by equating it to `shiftId`. Search metadata `shiftType` is a category, not a shift identity/version. |
+| Marketplace Application | `id`, `job_id`, `applicant_id`, `job_revision`, integer `revision`, `state` | The same worker must be the persisted applicant for that exact Job. `[OPEN]` how staffing consent obtains/selects the Application and its accepted Offer; no implicit Application creation. |
+| Marketplace Offer | `id`, `jobId`, `applicationId`, `publisherId`, `workerId`, `jobRevision`, `applicationRevision`, integer `revision`, `state`, `acceptedAt` | Source is `Offers.acceptedOffer(offerId)` via retained `marketplace_contract_handoff.payload`. Owner resolves acceptance; Crew cannot supply accepted terms/parties. `[OPEN]` exact immutable association to the staffing tuple and accepted-offer revision. |
+| Contract | `accepted_contract.id`, `assignment_id`, `source_offer_id`, `publisher_id`, `worker_id`, `payload` | Contract owns generated `contractId` and `assignmentId`; both are distinct identities, neither is an invitation/shift/request ID. `source_offer_id` is unique. Snapshot payload carries `jobId`, `applicationId`, `jobRevision`, `applicationRevision`, `offerRevision` and accepted parties/terms. |
+| Crew confirmation | `assignmentId`, `contractId`, `assignmentRevision`, `acceptedContractRevision` | Exactly these four fields. The first two come from authoritative Contract evidence; both revision fields are opaque strings on the Crew wire. `[OPEN]` reviewed provenance/encoding described below. |
+
+Table references: unchanged [Crew 001](../../services/crew-dispatch/migrations/001_staffing.sql),
+[Crew 003](../../services/crew-dispatch/migrations/003_assignment_coordination.sql),
+[Contract 001](../../services/contract/migrations/001_accepted_contract.sql).
+There is no ratified shift-to-Job foreign key/source in these paths. Scheduling
+names elsewhere must not be treated as the missing ownership proof. Member 2 must
+coordinate any authoritative shift dependency with its actual owner before sign-off.
+
+### Revision domains stay separate
+
+- Crew wire UUIDs are canonical lowercase hyphenated strings. `callerScope` is
+  1..255 characters; `shiftRevision`, `assignmentRevision` and
+  `acceptedContractRevision` are opaque strings of 1..100 characters, untrimmed,
+  nonempty, without control characters. Compare exact bytes/text; do not order,
+  increment, parse as numbers or coerce them. Staffing input text normalization
+  is not evidence of an authoritative external version.
+- Staffing `revision`, group `crewRevision` and assignment-operation `revision`
+  are separate local integer concurrency counters. They are not `shiftRevision`
+  or Contract revisions. `expectedRevision` on an invitation batch is the
+  staffing counter, not the Job revision.
+- Marketplace Job/Application/Offer revisions are integer owner versions.
+  Native `Contracts` currently projects numeric `revision: 1` and
+  `acceptedContractRevision: 1` for immutable accepted records; these are not
+  Crew opaque tokens. Contract HTTP `HandoffBinding` is exactly
+  `{offerId, offerRevision, contractRevision}` with positive integer revisions
+  up to 2147483647; journal submission currently requires `contractRevision === 1`.
+- `[OPEN]` Member 2 must define the explicit, versioned association/encoding that
+  authenticates those numeric owner versions as the two opaque Crew tokens.
+  Recommendation: owner-produced equality tokens tied to the exact immutable
+  assignment/accepted snapshot, with independent provenance checks. Do not use
+  `String(1)`, an assumed identity, a hash alone, or a locally fabricated token
+  as authority. Token format, signing/verification, freshness and rotation are
+  unapproved; no new DTO fields or token issuer are established here.
+
+## Existing paths and limits of reuse
+
+| Existing route / port | Actual input or scope | Limitation |
+| --- | --- | --- |
+| `POST /api/v1/crew/staffing/commands` | Strict `StaffingCommand`; UUID `Idempotency-Key` | Existing Crew-local command route, not a Job/Contract mapping source. |
+| `POST /api/v1/crew/assignments` | Exactly `{requestId, invitationId}`; UUID `Idempotency-Key` becomes `operationId` | Prepares local coordination only. No browser-supplied actor, worker, shift or confirmation. |
+| `GET /api/v1/crew/assignments/:operationId` | Original caller scope plus exact operation | Returns local `operationId`, `status`, `confirmation`, integer `revision`; not an independently accepted assignment lookup grant. |
+| `POST /api/v1/crew/assignments/:operationId/reconcile` | Exactly `{}` | Can submit once or look up attempted work; the current transport/authority deny. |
+| `AssignmentTransport.submit(work, signal?)` / `lookup(work, signal?)` | Existing internal object ports | `[OPEN]` no accepting Crew receiver route, issuer/audience, action registration or deployed adapter exists. Do not invent a URL. |
+| `POST /internal/contracts/handoff/accepted-offer` | `HandoffBinding` plus UUID `Idempotency-Key`; `ACCEPTED_OFFER_HANDOFF` | Existing accepted-offer flow, not a Crew dispatch grant or compatible `AssignmentWork` receiver. |
+| `GET /internal/contracts/handoff/results/:requestKey` | `READ_HANDOFF_RESULT` | Existing Contract journal recovery; `[OPEN]` durable mapping from Crew operation/scope to this caller-scoped key. |
+| `GET /internal/v1/contracts/assignments/:assignmentId` | Separate `READ_ASSIGNMENT` service scope | Existing exact-ID lookup, not creation, worker consent or delegated Crew dispatch permission. |
+| `GET /internal/contracts/assignments/:assignmentId/membership` | `READ_ASSIGNMENT_MEMBERSHIP`, `X-Contract-Revision` | Read-only policy input; never a mutation grant. |
+
+The [Crew membership client](../../services/crew-dispatch/src/consumer-clients.ts)
+`createMembershipInputs` uses bounded Auth/session and Contract membership reads.
+It supplies policy inputs only, not the missing mapping, assignment acceptance or
+action authority. Do not reuse Operations lookup registration for Crew writes.
+HTTP receiver success `RECORDED`/`UNKNOWN` in `HandoffJournal` is not the Crew
+`CONFIRMED`/`PENDING`/`UNKNOWN`/`REJECTED` vocabulary. `[OPEN]` approve exact
+translation and authoritative negative-result evidence before implementing it.
+
+## Ownership, consent and revocation decisions
+
+These are proposed implementation acceptance requirements, not new live grants:
+
+1. Resolve native account/session, caller namespace and original delegation from
+   independently verified server context. Browser headers, profile facts, group
+   membership and a selected workspace establish none of them.
+2. Crew request owner alone prepares/dispatches the existing owner flow, subject
+   to exact `ATTEMPT`, `PREPARE_ASSIGNMENT`, `DISPATCH_ASSIGNMENT`,
+   `RECORD_ASSIGNMENT_OUTCOME`, `LOOKUP_ASSIGNMENT`, `DISCLOSE_ASSIGNMENT` checks.
+   Match the persisted invitation's worker/role/request and stored shift/version.
+   `[OPEN]` require owner equality to Marketplace publisher, or approve an exact
+   scoped delegation; a different owner is denied until that choice is ratified.
+3. Only the invited worker may locally `ACCEPT`/`DECLINE`; owners can cancel an
+   unresolved invitation. Local ACCEPT reserves capacity; it cannot accept an
+   Offer or create a Contract. Native Marketplace Offer acceptance separately
+   requires the persisted worker, current Job/Application/Offer bindings,
+   expected revision and independent authority. Crew may not impersonate it.
+4. Unaccepted invitation/request cancellation follows `CrewStaffing`. Request
+   cancellation currently conflicts if accepted reservations exist. `[OPEN]`
+   accepted-reservation release, post-dispatch revocation and Contract cancellation
+   policy: keep denied; never delete confirmed history or free capacity merely
+   because a response was lost. Authority revocation stops new dispatch/disclosure;
+   it does not prove that an already submitted downstream transaction aborted.
+5. Perform remote mapping/session reads before SQL locks; capture immutable
+   invocation evidence. Revalidate local current action/resource/revocation and
+   protected restore/freshness authority after lock waits, before writes/COMMIT,
+   immediately before network dispatch, and before final disclosure. No network
+   calls inside locked callbacks; no mutable-authority cache across awaits.
+   Roll back uncommitted writes on denial; preserve confirmed commits even if
+   subsequent disclosure is withheld. Checks are not an atomic distributed lease.
+6. Stale/rebound shift, Job, Offer, parties or token association fails closed;
+   never silently refresh the original operation onto a newer shift/version.
+   `[OPEN]` distinguish current dispatch eligibility from historical lookup
+   authority so revocation permits only separately authorized recovery.
+
+## Idempotency, uncertainty and sanitized errors
+
+Existing Crew coordination binds `(callerScope, operationId)` and immutable work.
+The same operation/binding recovers its result; changed bindings conflict. One
+assignment operation per invitation, a unique confirmed assignment identity,
+immutable history, lease token/DB expiry and monotonic local revision fencing are
+already present. Existing dispatch commits `attempted=true`, `UNKNOWN` and a
+60-second lease before network IO. Once attempted, subsequent calls use lookup
+only, including crash/lost-ACK recovery. An uncertain claim COMMIT prevents send.
+
+The adapter must keep the original work/namespace and the approved downstream
+idempotency association durably; never issue a replacement key after timeout or
+UNKNOWN. Only owner-confirmed, exactly bound evidence can become `CONFIRMED`.
+`lookup` null/malformed/mismatched output becomes UNKNOWN; it does not authorize
+resend. Existing transport deadline is 3000ms, configurable only 1..3000ms.
+Late outcomes cannot rewrite the recorded result; late rejections are observed.
+This is not provider cancellation or an aggregate in-flight quota. `[OPEN]`
+approve aggregate budgets, retained recovery capacity and non-settling-call policy.
+
+For any future HTTP adapter: `parseAssignmentOutcome` requires strict UTF-8/JSON,
+duplicate-key rejection, exact schemas/work echo and an 8192-byte response cap;
+enforce the cap while streaming, reject redirects/compression and independently
+verify caller/audience/action/resource proof. Object-port equality is not proof.
+
+| HTTP | Current boundary / proposed alignment |
+| --- | --- |
+| 400 | Crew `INVALID_REQUEST`: malformed schema/ID/duplicate key. Do not classify invalid input as an authorization grant. |
+| 401 | `[OPEN]` agree fixed `SESSION_INVALID` for an authoritative invalid/expired/revoked session. Current `DomainErrors` does **not** map a 401 to this code: it preserves status but emits `DOMAIN_UNAVAILABLE`. A future adapter must explicitly align/test this, not claim it already exists. |
+| 403 | Crew `FORBIDDEN`: authenticated caller lacks the exact action or ownership/delegation; never reveal foreign account details. |
+| 404 | Crew `NOT_FOUND` if thrown; proposed foreign/missing mapping resources must be concealed equally. Current coordinator often uses 409 for missing local operations; no existing 404 mapping source is claimed. |
+| 409 | Crew `CONFLICT`: changed original binding, stale version, lost/active claim or invalid lifecycle. Pending/unknown evidence is not a fresh-operation permission. |
+| 503 | Crew `DOMAIN_UNAVAILABLE`: missing mapping/authority, timeout, invalid upstream evidence or storage failure. Internal parser/deadline code `ASSIGNMENT_UNAVAILABLE` is not forwarded as raw provider detail. |
+
+Source: [DomainErrors](../../services/crew-dispatch/src/http-boundary.ts).
+Keep fixed codes, no-store, and no raw upstream messages, SQL, credentials,
+cookies, tokens or PII in responses/logs. Current Contract endpoints have their
+own fixed codes; `[OPEN]` agree a per-status allowlist without relaying their bodies.
+Do not turn service-proof failure into a false user-session revocation claim.
+
+## Next PR split and approval checklist
+
+**PR A — Member 2: authoritative mapping contract/source.** Review this proposal
+with the shift owner. Resolve each `[OPEN]`: immutable shift/Job/Application/
+accepted-Offer/Contract association, parties and delegation, both opaque token
+domains, scoped issuer/audience/actions, idempotency-key association, negative/
+uncertain outcomes and historical recovery. Extend the actual owner source and
+its durable mapping only in a separate scoped PR; an HTTP path/schema must be
+specified and approved there, not inferred from the existing Contract receiver.
+Require exact replay vs changed binding, wrong worker/owner/job/shift, stale
+versions, post-lock/pre-COMMIT revocation and lost-ACK native PostgreSQL/HTTP tests.
+Do not reopen worker acceptance or widen lookup grants to implement dispatch.
+
+**PR B — Member 4: reviewed adapter and explicit Crew attachment, after PR A.**
+Implement an `AssignmentTransport` against that approved source; reuse strict
+schemas, bounded calls, immutable work and lookup-only recovery. Explicitly wire
+both assignment authority and transport through `CrewModule` in an opt-in
+composition; keep normal `main.ts` startup denied. Test missing bindings, exact
+proof scopes, timeout/late settlement, retained capacity, rejection/uncertainty,
+cross-request/party/shift mismatch, lease loss and final-disclosure denial.
+Run existing `test/assignment-contract.cjs` and `test/assignments.cjs`, HTTP tests,
+build/typecheck/lint and new joint native integration before any local acceptance.
+
+- [ ] Member 2: approve owner mapping/source, revision provenance and scoped actions.
+- [ ] Member 4: approve adapter, attachment, aggregate budgets and recovery semantics.
+- [ ] Shift owner / Members 2+4: approve shift freshness, consent/revocation policy.
+- [ ] Joint: independently protected restore authority, restricted-role provisioning,
+  migration review if required, native E2E and separate activation sign-off.
+
+This PR changes only this document. Existing migrations, including
+`005_read_locks.sql`, nine-role defaults, Admin/MFA panels, production User binding,
+Crew dispatch defaults, marketplace metadata flags, `DOMAIN_ATTACHMENT_READY=False`
+and `CHAT_REDACTION_RELAY_ENABLED=false` remain unchanged. Approval of this design
+alone cannot enable the denied Crew transport or authorize production deployment.
