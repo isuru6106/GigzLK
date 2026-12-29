@@ -141,13 +141,31 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
     "consume",
     "requirePayload",
   ]);
-  async function nativeCurrent(selected: LocalSelected) {
+  const nativeSession = o.receivers.session.bind(o.receivers);
+  async function nativeCurrent(selected: LocalSelected, dashboardSession = false) {
     custody.assertCurrent();
     await o.requireReceiver("SESSION");
-    const current = await receivers.session(
-      await bounded(o.assertion),
-      selected.accessToken,
-    );
+    const assertion = await bounded(o.assertion);
+    const current = await bounded(async () => {
+      try { return await nativeSession(assertion, selected.accessToken); }
+      catch (error) {
+        // Only this trusted native receiver may classify a dashboard session
+        // rejection. Assertion, custody and policy failures are outside the catch.
+        if (dashboardSession) {
+          let invalid = false;
+          try {
+            const fault = error as Error & {getStatus?:()=>number;getResponse?:()=>unknown};
+            if (error instanceof Error && typeof fault.getStatus === 'function' && typeof fault.getResponse === 'function' && fault.getStatus() === 401) {
+              const body = fault.getResponse();
+              invalid = !!body && typeof body === 'object' && !Array.isArray(body) && Object.hasOwn(body, 'code') && (body as {code:unknown}).code === 'SESSION_INVALID';
+            }
+          } catch { /* Unreadable native error metadata is unavailable. */ }
+          if (invalid) throw new DashboardError(401);
+          throw Error('Native session unavailable');
+        }
+        throw error;
+      }
+    });
     custody.assertCurrent();
     if (
       current.status !== "ACTIVE" ||
@@ -162,10 +180,10 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
       throw Error("Session unavailable");
     return current;
   }
-  async function current(request: Request, confirmed = true) {
+  async function current(request: Request, confirmed = true, dashboardSession = false) {
     const selector = cookie(request, localCookieNames.session),
       first = await custody.selected(selector, confirmed);
-    const native = await nativeCurrent(first),
+    const native = await nativeCurrent(first, dashboardSession),
       last = await custody.selected(selector, confirmed);
     if (
       !sameBinding(first.binding, last.binding) ||
@@ -195,7 +213,7 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
   const bindings: Phase3BffBindings = {
     dashboardRead: o.dashboardRecords?createDashboardRecords(o.dashboardRecords,async(request,budget)=>{
       budget.assertCurrent();if(!readLocalCookie(request,localCookieNames.session))throw new DashboardError(401);
-      const value=await current(request);budget.assertCurrent();return {accountId:value.native.accountId,selected:value.selected,sessionExpiresAt:Math.min(value.selected.sessionExpiresAt,value.native.sessionExpiresAt.getTime())};
+      const value=await current(request,true,true);budget.assertCurrent();return {accountId:value.native.accountId,selected:value.selected,sessionExpiresAt:Math.min(value.selected.sessionExpiresAt,value.native.sessionExpiresAt.getTime())};
     },phase3Origin):undefined,
     preauthPool: o.pool,
     preauthOptions: {

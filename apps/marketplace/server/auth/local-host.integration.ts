@@ -24,6 +24,7 @@ import { opaqueSelector } from "./local-custody.ts";
 import { signedControlFixture } from "./local-control-fixture.mjs";
 import type { LocalHostOptions } from "./local-host-contract.ts";
 import type { LearningReadTicket } from "../upstreams/learning-read-business.ts";
+import {dashboardSelection,readDashboard} from '../../lib/dashboard-records.ts';
 const nonce = process.env.BFF_LOCAL_HOST_ISOLATED_RUN,
   url = process.env.BFF_LOCAL_HOST_TEST_DATABASE_URL;
 if (!nonce || !/^[0-9a-f]{16}$/.test(nonce) || !url)
@@ -758,6 +759,46 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
       const profileGraph=createPhase3Bff({enabled:true,origin},profileHost.bindings);
       const response=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(response.status,200);assert.deepEqual(await response.json(),{code:'AUTHENTICATED',profileFacts:{version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:2},{kind:'PUBLISHER',revision:3}]}});assert.match(profileAccount,/^[0-9a-f-]{36}$/);
       enabled=false;const denied=await profileGraph.auth(req('/api/v1/auth/session','GET',signedIn.cookies),'session');assert.equal(denied.status,503);assert.deepEqual(await denied.json(),{code:'AUTH_UNAVAILABLE'});
+    });
+    await t.test('dashboard host translates only native authoritative session rejection to re-authentication',async()=>{
+      const nativeFault=(code='SESSION_INVALID',status=401)=>Object.assign(new Error('Private native detail'),{getStatus:()=>status,getResponse:()=>({code,message:'Private native detail'})});
+      let mode='',nativeChecks=0,nativeReads=0;
+      const server=createServer((_request,response)=>{nativeReads++;response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({items:[],nextCursor:null}));});
+      await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+      try{
+        const host=await createLocalAcceptingBffHost({...options,
+          async assertion(){if(mode==='assertion')throw nativeFault();return options.assertion();},
+          async requireReceiver(action){if(mode==='receiver-authority')throw nativeFault();return options.requireReceiver(action);},
+          receivers:{...options.receivers,async session(...args){nativeChecks++;
+            if(mode==='expired'||mode==='revoked'||mode==='final-session'&&nativeChecks===3)throw nativeFault();
+            if(mode==='service-proof')throw nativeFault('SERVICE_AUTH_INVALID');
+            if(mode==='service-permission')throw nativeFault('SERVICE_ACCESS_DENIED',403);
+            if(mode==='storage')throw nativeFault('AUTH_UNAVAILABLE',503);
+            if(mode==='wrong-status')throw nativeFault('SESSION_INVALID',403);
+            if(mode==='unexpected')throw Object.assign(new Error('Private unexpected detail'),{status:401,code:'SESSION_INVALID'});
+            if(mode==='untyped')throw {getStatus:()=>401,getResponse:()=>({code:'SESSION_INVALID'})};
+            return options.receivers.session(...args);
+          }},
+          dashboardRecords:{origin:'http://127.0.0.1:'+(server.address() as {port:number}).port,allowDisposableLoopback:true,maxInFlight:1,authority:{
+            assertCurrent(){if(mode==='record-authority')throw nativeFault();},
+            async authorize(ticket){return {ticket,grantId:randomUUID(),grantVersion:1};},requireCurrent(){},async requireAssociation(){},async requireDisclosure(){},
+          }},
+        });
+        const graph=createPhase3Bff({enabled:true,origin},host.bindings),path='/api/v1/applications/me';
+        for(mode of ['expired','revoked','final-session','service-proof','service-permission','storage','wrong-status','unexpected','untyped','assertion','receiver-authority','record-authority','custody']){
+          control.publish();nativeChecks=0;nativeReads=0;
+          const custodyFault=mode==='custody'?t.mock.method(host.custody,'selected',async()=>{throw nativeFault();}):undefined;
+          try{
+            const response=await graph.dashboard(req(path,'GET',signedIn.cookies)),expected=['expired','revoked','final-session'].includes(mode)?401:503;
+            assert.equal(response.status,expected,mode);assert.deepEqual(await response.clone().json(),expected===401?{code:'SESSION_INVALID'}:{code:'AUTH_UNAVAILABLE',recovery:'PENDING'});
+            assert.equal(response.headers.get('cache-control'),'no-store');
+            const result=await readDashboard(dashboardSelection(new URL(origin+path)),new AbortController().signal,async()=>response);
+            assert.deepEqual(result,{kind:expected===401?'unauthorized':'unavailable'},mode);
+            assert.equal(nativeReads,mode==='final-session'?1:0,mode);
+            assert.equal(nativeChecks,mode==='final-session'?3:['assertion','receiver-authority','record-authority','custody'].includes(mode)?0:1,mode);
+          }finally{custodyFault?.mock.restore();}
+        }
+      }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
     });
     if (process.env.PROFILE_FACTS_NATIVE_INTEGRATION === 'true') {
       await t.test('joint native Auth/User profile-facts host binding', async (native) => {
