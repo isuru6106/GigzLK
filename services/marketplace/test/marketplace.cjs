@@ -238,7 +238,11 @@ test('publishes and accepts applications with exact retries and authorization ch
       assert.equal(ownNext.body.nextCursor, null);
       const strangerId = randomUUID();
       assert.deepEqual((await getAs('/applications/me', strangerId)).body.items, []);
-      assert.deepEqual((await getAs('/jobs/' + job.id + '/applications', strangerId)).body.items, []);
+      const hiddenApplications = await getAs('/jobs/' + job.id + '/applications', strangerId);
+      const missingApplications = await getAs('/jobs/' + randomUUID() + '/applications', strangerId);
+      assert.equal(hiddenApplications.status, 404);
+      assert.equal(missingApplications.status, 404);
+      assert.deepEqual(hiddenApplications.body, missingApplications.body);
       const publisherApplications = await getAs('/jobs/' + job.id + '/applications', caller);
       assert.equal(publisherApplications.body.items[0].message, command.message);
       const applicationId = publisherApplications.body.items[0].id;

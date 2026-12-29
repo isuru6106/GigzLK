@@ -476,27 +476,39 @@ export class ApplicationManagement {
   async listOwn(principal: MarketplacePrincipal, limit = 20, after?: string) {
     const applicantId = accountId(principal);
     this.pagination(limit, after);
-    const result = await this.pool.query<SubmittedApplication>(
+    let result;
+    try { result = await this.pool.query<SubmittedApplication>(
       `SELECT ${applicationColumns} FROM marketplace_application
        WHERE applicant_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
        ORDER BY id LIMIT $3`,
       [applicantId, after ?? null, limit + 1],
-    );
+    ); } catch {
+      throw new ServiceUnavailableException({ code: 'MARKETPLACE_UNAVAILABLE', message: 'Application list is unavailable.' });
+    }
     return this.page(result.rows, limit);
   }
 
   async listForJob(principal: MarketplacePrincipal, jobId: string, limit = 20, after?: string) {
     const publisherId = accountId(principal);
     this.pagination(limit, after);
-    if (!uuidPattern.test(jobId)) throw new BadRequestException('Invalid job ID');
-    const result = await this.pool.query<SubmittedApplication>(
-      `SELECT ${applicationColumns} FROM marketplace_application
-       WHERE job_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
-       AND EXISTS (SELECT 1 FROM marketplace_job j WHERE j.id = job_id AND j.publisher_id = $3)
-       ORDER BY id LIMIT $4`,
+    if (typeof jobId !== 'string' || !uuidPattern.test(jobId)) throw new BadRequestException('Invalid job ID');
+    let result;
+    try { result = await this.pool.query<{ [K in keyof SubmittedApplication]: SubmittedApplication[K] | null }>(
+      // One statement/snapshot proves ownership independently of page contents.
+      // An owned empty page has one null sentinel; foreign/missing jobs have none.
+      `SELECT a.* FROM marketplace_job j LEFT JOIN LATERAL (
+         SELECT ${applicationColumns} FROM marketplace_application
+         WHERE job_id = j.id AND ($2::uuid IS NULL OR id > $2::uuid)
+         ORDER BY id LIMIT $4
+       ) a ON true
+       WHERE j.id = $1::uuid AND j.publisher_id = $3::uuid
+       ORDER BY a.id NULLS LAST`,
       [jobId, after ?? null, publisherId, limit + 1],
-    );
-    return this.page(result.rows, limit);
+    ); } catch {
+      throw new ServiceUnavailableException({ code: 'MARKETPLACE_UNAVAILABLE', message: 'Application list is unavailable.' });
+    }
+    if (!result.rows.length) throw new NotFoundException({ code: 'APPLICATION_NOT_FOUND', message: 'Application is unavailable.' });
+    return this.page(result.rows.filter((row): row is SubmittedApplication => row.id !== null), limit);
   }
 
   async transition(
@@ -529,7 +541,7 @@ export class ApplicationManagement {
 
   private pagination(limit: number, after?: string) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
-        (after !== undefined && !uuidPattern.test(after))) throw new BadRequestException('Invalid pagination');
+        (after !== undefined && (typeof after !== 'string' || !uuidPattern.test(after)))) throw new BadRequestException('Invalid pagination');
   }
 
   private page(rows: SubmittedApplication[], limit: number) {
