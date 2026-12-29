@@ -133,6 +133,20 @@ async function instance(options) {
     }
     sql('postgres', `CREATE DATABASE ${SOURCE};`);
     return { directory, runtimePassword, sql, cleanup,
+      nativeConnection(database, user = RUNTIME) {
+        if (options.engine !== 'native' || ![SOURCE, TARGET].includes(database) || ![RUNTIME, 'postgres'].includes(user))
+          throw Error('OWNED_NATIVE_CONNECTION_REQUIRED');
+        return { host: '127.0.0.1', port, database, user,
+          password: user === RUNTIME ? runtimePassword : password,
+          ssl: false, options: '-c search_path=public -c TimeZone=UTC',
+          max: 2, connectionTimeoutMillis: 2000, query_timeout: 3000, statement_timeout: 3000 };
+      },
+      restartNative() {
+        if (options.engine !== 'native') throw Error('OWNED_NATIVE_CONNECTION_REQUIRED');
+        command(binary('pg_ctl'), ['-D', path.join(directory, 'data'), '-m', 'fast', '-w', 'restart',
+          '-l', path.join(directory, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port}`]);
+        assert.equal(path.resolve(sql('postgres', "SELECT current_setting('data_directory');")), path.resolve(directory, 'data'));
+      },
       createTarget() { sql('postgres', `CREATE DATABASE ${TARGET};`); },
       backup() {
         const file = options.engine === 'docker' ? '/tmp/learning.dump' : path.join(directory, 'learning.dump');
@@ -232,4 +246,4 @@ async function cli(restore) {
   try { await run(parse(process.argv.slice(2)), restore); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { MIGRATIONS, parse, plan, childEnv, safeTemp, snapshot, verify, run, cli };
+module.exports = { MIGRATIONS, parse, plan, childEnv, safeTemp, snapshot, verify, run, cli, instance };
