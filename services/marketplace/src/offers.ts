@@ -209,12 +209,18 @@ export class Offers {
 
   async read(principal: MarketplacePrincipal, offerId: string) {
     const accountId = actor(principal);
-    if (!uuid.test(offerId)) throw new BadRequestException('Invalid offer');
-    const offer = (await this.pool.query<Offer>(
-      `SELECT ${columns} FROM marketplace_offer WHERE id = $1 AND (publisher_id = $2 OR worker_id = $2)`,
-      [offerId, accountId],
-    )).rows[0];
-    if (!offer) throw new NotFoundException('Offer unavailable');
+    if (typeof offerId !== 'string' || !uuid.test(offerId)) throw new BadRequestException('Invalid offer');
+    let rows: Offer[];
+    try {
+      ({ rows } = await this.pool.query<Offer>(
+        `SELECT ${columns} FROM marketplace_offer WHERE id = $1::uuid AND (publisher_id = $2::uuid OR worker_id = $2::uuid)`,
+        [offerId.toLowerCase(), accountId],
+      ));
+    } catch {
+      throw new ServiceUnavailableException({ code: 'MARKETPLACE_UNAVAILABLE', message: 'Offer lookup is unavailable.' });
+    }
+    const offer = rows[0];
+    if (!offer) throw new NotFoundException({ code: 'OFFER_NOT_FOUND', message: 'Offer is unavailable.' });
     return { ...offer, expired: offer.state === 'PENDING' && Date.now() >= offer.expiresAt.getTime() };
   }
 
