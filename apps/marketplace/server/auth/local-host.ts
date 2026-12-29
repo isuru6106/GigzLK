@@ -23,6 +23,8 @@ import type {
   BrowserAccountPorts,
 } from "./account-http.ts";
 import { sameBinding } from "./orchestrator.ts";
+import {createDashboardRecords} from '../upstreams/dashboard-records.ts';
+import {DashboardError} from '../../lib/dashboard-records.ts';
 import {
   bindLearningReadBusiness,
   createLearningReadBinding,
@@ -191,6 +193,10 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
     ? createLearningReadBinding(o.learning, o.callerIssuer, o.serviceAudience)
     : undefined;
   const bindings: Phase3BffBindings = {
+    dashboardRead: o.dashboardRecords?createDashboardRecords(o.dashboardRecords,async(request,budget)=>{
+      budget.assertCurrent();if(!readLocalCookie(request,localCookieNames.session))throw new DashboardError(401);
+      const value=await current(request);budget.assertCurrent();return {accountId:value.native.accountId,selected:value.selected,sessionExpiresAt:Math.min(value.selected.sessionExpiresAt,value.native.sessionExpiresAt.getTime())};
+    },phase3Origin):undefined,
     preauthPool: o.pool,
     preauthOptions: {
       profile: "REVIEWED_NON_PRODUCTION",

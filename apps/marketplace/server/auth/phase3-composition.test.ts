@@ -52,6 +52,13 @@ test('session only succeeds after delivery confirmation and authoritative curren
 test('register/reset missing receiver and account/protected-search bindings remain unavailable',async()=>{
   const f=fixture();for(const action of ['REGISTER','REQUEST_PASSWORD_RESET','CONFIRM_PASSWORD_RESET'] as const)assert.equal((await f.graph().account(login(),action)).status,503);await assert.rejects(()=>f.graph().business());
 });
+
+test('profile facts and successful session confirmation alone never install dashboard authority',async()=>{
+  const f=fixture();const prior=f.h.deps.auth.current;f.h.deps.auth.current=async(...args)=>({...await prior(...args),accountId:'11111111-1111-4111-8111-111111111111'});f.h.deps.profileFacts={assertCurrent(){},async read(){return {version:'GIGZLK_MARKETPLACE_PROFILE_FACTS_V1',profiles:[{kind:'WORKER',revision:1},{kind:'PUBLISHER',revision:2}]};}};
+  const session=await f.graph().auth(new Request(phase3Origin+'/api/v1/auth/session'),'session');assert.equal(session.status,200);
+  assert.equal((await session.json()).profileFacts.profiles.length,2);
+  for(const path of ['publisher/jobs','applications/me','offers']){const response=await f.graph().dashboard(new Request(phase3Origin+'/api/v1/'+path));assert.equal(response.status,503);assert.deepEqual(await response.json(),{code:'AUTH_UNAVAILABLE',recovery:'PENDING'});}
+});
 test('restore denial after authoritative session cleanup withholds disclosure',async()=>{
   const f=fixture();f.h.deps.auth.current=async()=>{f.setReady(false);return {status:'ACTIVE',audience:'marketplace',sessionId:'synthetic-session'};};const response=await f.graph().auth(new Request(phase3Origin+'/api/v1/auth/session'),'session');assert.equal(response.status,503);assert.equal(response.headers.get('set-cookie'),null);
 });
