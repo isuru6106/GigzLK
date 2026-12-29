@@ -19,7 +19,7 @@ const columns = `id AS "contractId", assignment_id AS "assignmentId", source_off
   'CONTRACT_ACCEPTED' AS state, 1 AS revision, 1 AS "acceptedContractRevision",
   payload AS terms`;
 
-function snapshot(value: unknown, offerId: string) {
+export function acceptedOfferSnapshot(value: unknown, offerId: string) {
   if (!value || typeof value !== 'object') throw new ConflictException('Accepted offer unavailable');
   const input = value as Record<string, unknown>;
   for (const field of ['id', 'jobId', 'applicationId', 'publisherId', 'workerId']) {
@@ -59,7 +59,7 @@ export class Contracts {
     if (!uuid.test(offerId)) throw new BadRequestException('Invalid offer');
     offerId=offerId.toLowerCase();
     await this.authority.requireOperation(proof,'RECORD_ACCEPTANCE',offerId);
-    const accepted=snapshot(await this.source.resolveAcceptedOffer(offerId),offerId);
+    const accepted=acceptedOfferSnapshot(await this.source.resolveAcceptedOffer(offerId),offerId);
     return Object.freeze({offerId,offerRevision:accepted.offerRevision as number,payload:JSON.stringify(accepted)});
   }
   async recordAcceptedOffer(proof: unknown, offerId: string) {
@@ -67,7 +67,7 @@ export class Contracts {
     offerId = offerId.toLowerCase();
     await this.authority.requireOperation(proof, 'RECORD_ACCEPTANCE', offerId);
     // Resolve independently. Callers cannot supply parties, prices or acceptance state.
-    const accepted = snapshot(await this.source.resolveAcceptedOffer(offerId), offerId);
+    const accepted = acceptedOfferSnapshot(await this.source.resolveAcceptedOffer(offerId), offerId);
     const payload = JSON.stringify(accepted);
     if (this.acceptanceAuthority) return this.recordGuarded(offerId, accepted.offerRevision as number, payload);
     const inserted = await this.pool.query(
