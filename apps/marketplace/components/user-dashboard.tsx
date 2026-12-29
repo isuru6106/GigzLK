@@ -3,12 +3,13 @@ import Link from "next/link";
 import { dashboardGate } from "../lib/session-ui";
 import { SessionStatus, useSession } from "./session-provider";
 import { FeatureNavigation } from "./feature-reads";
+import { DashboardRecords } from "./dashboard-records";
 export function UserDashboard({
   workspace,
 }: {
   workspace: "worker" | "publisher";
 }) {
-  const { state,profileFacts } = useSession();
+  const { state, profileFacts } = useSession();
   const worker = workspace === "worker";
   return (
     <div className="stack">
@@ -39,21 +40,47 @@ export function UserDashboard({
       </nav>
       <FeatureNavigation />
       <SessionStatus />
-      {dashboardGate(state, workspace,profileFacts) === "role-unverified" && (
+      {dashboardGate(state, workspace, profileFacts) === "role-unverified" && (
         <section className="card" role="status">
           <h2>Dashboard permissions unavailable</h2>
           <p>
             The session response does not disclose your role.{" "}
-            {worker ? "Worker" : "Publisher"} permission cannot be verified
-            here. No account records or actions have been loaded.
+            {worker ? "Worker" : "Publisher"} permission cannot be verified from
+            profile metadata. Each record read requires separate server
+            authorization.
           </p>
         </section>
       )}
-      {dashboardGate(state,workspace,profileFacts)==='profile-verified'&&<section className="card" role="status"><h2>Active profile verified</h2><p>{worker?'Worker':'Publisher'} profile revision {profileFacts?.profiles.find(p=>p.kind===workspace.toUpperCase())?.revision}. This is profile eligibility only; dashboard records and resource actions remain unavailable.</p></section>}
+      {dashboardGate(state, workspace, profileFacts) === "profile-verified" && (
+        <section className="card" role="status">
+          <h2>Active profile verified</h2>
+          <p>
+            {worker ? "Worker" : "Publisher"} profile revision{" "}
+            {
+              profileFacts?.profiles.find(
+                (p) => p.kind === workspace.toUpperCase(),
+              )?.revision
+            }
+            . This is profile metadata only, never record authorization or a
+            revocation lease.
+          </p>
+        </section>
+      )}
+      {state === "authenticated" && (
+        <DashboardRecords key={workspace} workspace={workspace} />
+      )}
       <div className="grid">
         {(worker
-          ? ["Profile", "Applications and offers", "Contracts and schedules"]
-          : ["Business profile", "Job listings", "Applications and contracts"]
+          ? [
+              "Profile editing unavailable",
+              "Contracts and schedules locked",
+              "Admin / MFA unavailable",
+            ]
+          : [
+              "Business profile editing unavailable",
+              "Contracts and schedules locked",
+              "Admin / MFA unavailable",
+            ]
         ).map((title) => (
           <section className="card" key={title}>
             <span className="badge warning">Permission required</span>
