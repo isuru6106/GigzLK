@@ -209,3 +209,104 @@ This PR changes only this document. Existing migrations, including
 Crew dispatch defaults, marketplace metadata flags, `DOMAIN_ATTACHMENT_READY=False`
 and `CHAT_REDACTION_RELAY_ENABLED=false` remain unchanged. Approval of this design
 alone cannot enable the denied Crew transport or authorize production deployment.
+
+## Isolated Member 2 owner-source validator (follow-up)
+
+Baseline: `origin/main 782d60e` (after #392-#395). There is no newer team sign-off.
+The owner confirmed that shift ownership, durable association, opaque revision
+provenance and Crew caller registration remain `[OPEN]`. **No approval decision
+above is resolved or implicitly selected by this increment.**
+
+[`CrewOwnerSource`](../../services/contract/src/crew-owner-source.ts) is an internal,
+read-only validator, not PR A's complete mapping implementation. It is not imported
+or attached by normal Contract startup, an HTTP module, CrewModule or an assignment
+transport. Its default `DeniedCrewOwnerAuthority` and owner-snapshot source deny.
+No endpoint, registration/action grant, environment flag, new persistence, migration,
+assignment creation or production accepting provider is added.
+
+The in-process candidate ports are deliberately not an approved external contract:
+
+- `read(proof, work)` snapshots the existing exact nine-field Crew work tuple.
+  It does not accept caller-supplied Job/Offer/Contract IDs, parties or tokens as
+  additional work fields. Raw-wire duplicate-key/UTF-8/size validation remains at
+  the existing Crew boundary; an object port does not claim to validate raw JSON.
+- A future reviewed `CrewOwnerAuthority.resolve` must independently authenticate
+  native caller/session and produce an original, authorized association plus a
+  synchronous current-authority check. Parsing/equality, identifiers, membership,
+  profile facts or a fabricated local association grant no authority. The actual
+  shift/publisher owner-or-delegation rule is **not implemented or approved** by
+  this port. Default resolution denies; the accepting provider remains absent.
+- Candidate association fields reference existing owner concepts: original work,
+  existing `{offerId, offerRevision, contractRevision}` handoff binding, Job and
+  Application IDs/revisions, and Publisher/Worker account IDs. The validator
+  copies/freezes these and grant ID/version per request; the local check receives
+  that immutable evidence explicitly. A future provider must enforce exact caller,
+  requester/owner/delegation, shift/version, role/invitation/consent and revocation/
+  restore authority. This is not a wire proof, signed token format, registration,
+  persisted association schema or approval of an in-memory production registry.
+- The existing `AcceptedOfferSource` supplies the owner snapshot. The pure
+  `acceptedOfferSnapshot` parser is shared with `Contracts`; parsing itself grants
+  nothing. Expected Job/Application/Offer versions and native parties must match.
+  The existing `accepted_contract` row must match the exact canonical accepted
+  snapshot and parties. No query creates or repairs a missing Contract.
+- Output is original work/handoff plus native assignment metadata: actual
+  `assignmentId`, `contractId`, `CONTRACT_ACCEPTED`, numeric `revision` and
+  `acceptedContractRevision`. Numeric versions retain the current native value 1.
+  There is **no** `AssignmentOutcome`, `CONFIRMED` status or opaque Crew confirmation
+  token. Member 4 cannot treat this object as the denied transport's confirmation.
+
+Only an authority-confirmed absence yields internal `404 NOT_FOUND`. Missing or
+unavailable authority yields `503 DOMAIN_UNAVAILABLE`, never permission to replace
+an operation. Changed original work, parties, expected versions or retained native
+snapshot yields `409 CONFLICT`; no silent rebinding or revision refresh occurs.
+Separately verified invalid user session yields `401 SESSION_INVALID`, and denied/
+revoked resource authority yields `403 FORBIDDEN`. Service-proof/permission failures
+and unclassified 401s become unavailable rather than falsely revoking a user
+session. Every provider error body is replaced with fixed metadata-free codes.
+These are internal exception projections, **not newly mounted HTTP responses**.
+Crew's `DomainErrors` 401 projection gap remains `[OPEN]` for the reviewed adapter/
+boundary follow-up; this source PR changes no Member 4 runtime files.
+
+Local checks run after authority/owner-source awaits and after SQL acquisition/waits,
+before disclosure. There are no writes, held-lock callbacks or COMMIT path here;
+PR A's future writer ordering/fencing requirements remain open. The read is bounded
+at 3000ms (configurable 1..3000) with four retained in-process permits. Timed-out
+work cannot resume into SQL/disclosure; permits remain occupied until underlying
+work settles. These candidate bounds are not accepted aggregate/production budgets.
+Exact read retries return the same retained owner IDs without writes. This is
+read-only idempotence, **not** a durable Crew-operation/downstream-key journal.
+
+### Evidence and remaining approval checklist
+
+The new [source tests](../../services/contract/test/crew-owner-source.cjs) use real
+Contract PostgreSQL storage and a generated restricted SELECT-only LOGIN. Native
+accepted records are seeded through `Contracts`; shift/grant/Marketplace source
+associations are explicitly synthetic operator fixtures, not a real shift owner
+or live caller registration. Tests cover exact retries, wrong work/parties/versions,
+401/403/404/409/503, denied defaults, bounded late work and SQL-lock-wait revocation
+of grant A while independent grant B remains valid. No assignment count increases
+during reads. Existing acceptance/replay/runtime tests remain required.
+
+| Decision | Follow-up status |
+| --- | --- |
+| Authoritative shift owner, timing, eligibility, current version | `[OPEN]` unchanged; no source selected |
+| Durable work-to-Job/Application/accepted-Offer association and consent selection | `[OPEN]` unchanged; no association writer/store |
+| Requester/Publisher ownership or exact scoped delegation | `[OPEN]` unchanged; accepting authority absent |
+| Both opaque Crew revision-token formats/provenance/rotation | `[OPEN]` unchanged; no tokens emitted |
+| Crew receiver path, proof, issuer/audience/action registration and per-status translation/401 alignment | `[OPEN]` unchanged; no HTTP receiver/adapter attached |
+| Durable downstream idempotency-key association, negative/uncertain result translation and historical grants | `[OPEN]` unchanged; no submission/recovery mutation |
+| Accepted-reservation cancellation/release and post-dispatch revocation | `[OPEN]` unchanged; no lifecycle change |
+| Aggregate budgets, retained recovery capacity, non-settling-call policy, independent restore authority/provisioning and joint E2E/activation | `[OPEN]` unchanged; local bounds/fixtures are not approval |
+
+Implemented readiness only: exact existing owner-record comparison, fixed local
+errors, immutable per-request evidence, SELECT-only native reads and bounded
+default-denying ports. No `[OPEN]` team decision is marked approved. Member 4's
+assignment transport/authority remains denied until its separate reviewed follow-up;
+even that follow-up cannot bypass the outstanding PR A source/provenance approvals.
+
+Verification for this isolated increment: 33 Contract tests (including 10 owner-source
+cases) and nine runtime/default-deny tests passed on disposable PostgreSQL 17.
+Build, typecheck, repository-convention Contract lint, CJS syntax, documentation
+links and whitespace checks passed. The test container and generated role/schema
+were removed. No tests are represented as a live shift-owner/Marketplace/Crew
+HTTP composition, and no activation or production provisioning was performed.
