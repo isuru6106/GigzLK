@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test --test-concurrency=1 test/assignment-http.cjs test/domain-outbox.cjs test/acceptance-boundary.cjs test/crew-owner-source.cjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/assignment-http.cjs test/domain-outbox.cjs test/acceptance-boundary.cjs test/crew-owner-source.cjs test/crew-schema-proposal.cjs",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
     "test:runtime": "npm run build && node --test test/runtime.cjs"
