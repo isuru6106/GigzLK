@@ -38,7 +38,13 @@ test('Learning read admission uses registered BFF delegation and current native 
   process.env.AUTH_LEARNING_SERVICE_ISSUER=learning;process.env.AUTH_ACCESS_TOKEN_ISSUER=authAudience;process.env.AUTH_ACCESS_SIGNING_KID='access-v1';
   process.env.AUTH_ACCESS_PRIVATE_KEY_FILE=write('access-private.pem',accessKeys.privateKey.export({type:'pkcs8',format:'pem'}));
   process.env.AUTH_ACCESS_PUBLIC_KEY_FILE=write('access-public.pem',accessKeys.publicKey.export({type:'spki',format:'pem'}));
-  process.env.AUTH_ASSERTION_KEYS_FILE=write('assertion-keys.json',JSON.stringify([{issuer:learning,subject:learning,audience:authAudience,keys:[{kid:'learning-v1',pem:serviceKeys.publicKey.export({type:'spki',format:'pem'})}]}]));
+  // Exercise the checked-in, public-key-only Auth receiver template rather than
+  // maintaining an independent registration shape in this integration fixture.
+  const registrationTemplate=JSON.parse(readFileSync(join(__dirname,'../../../auth/config/examples/learning-assertion-keys.template.json'),'utf8'));
+  assert.deepEqual(registrationTemplate.map(({issuer,subject,audience})=>({issuer,subject,audience})),[{issuer:learning,subject:learning,audience:authAudience}]);
+  assert.equal(registrationTemplate[0].keys[0].pem,'REPLACE_WITH_REVIEWED_PUBLIC_PEM');
+  registrationTemplate[0].keys=[{kid:'learning-v1',pem:serviceKeys.publicKey.export({type:'spki',format:'pem'})}];
+  process.env.AUTH_ASSERTION_KEYS_FILE=write('assertion-keys.json',JSON.stringify(registrationTemplate));
   db=new DatabaseService();releaseControl=await sessionControlFixture(db);
   await db.client.account.create({data:{id:account,email:'learning-'+account+'@example.invalid',emailNormalized:'learning-'+account+'@example.invalid',passwordHash:'TEST_ONLY_NOT_A_CREDENTIAL',status:'ACTIVE',emailVerifiedAt:new Date()}});
   const authenticatedAt=new Date(Date.now()-1000),session=await new MarketplaceSessionService(db).createForAccount(account,authenticatedAt,1,1);
@@ -91,6 +97,65 @@ test('Learning read admission uses registered BFF delegation and current native 
     await assert.rejects(()=>wrongAudience.check(access.accessToken,new AbortController().signal),e=>e.getStatus()===503&&e.getResponse().code==='AUTH_UNAVAILABLE');
     const receiver=authApp.get(require('../../../auth/dist/service-auth/internal-auth-http.service').InternalAuthHttpService);
     for(const route of ['login','refresh','logout','logout-all'])await assert.rejects(()=>receiver.execute({method:'POST',originalUrl:'/internal/v1/auth/'+route,rawHeaders:['Authorization','Bearer '+signed(learning,authAudience,serviceKeys,'learning-v1').token]},()=>assert.fail('Learning must not gain mutation authority'),'marketplace'),e=>e.getStatus()===403&&e.getResponse().code==='SERVICE_ACCESS_DENIED');
+  });
+  await t.test('unregistered Learning signing key and kid cannot reach native session lookup',async()=>{
+    const rogue=generateKeyPairSync('rsa',{modulusLength:2048});
+    for(const [keys,kid] of [[rogue,'learning-v1'],[serviceKeys,'unregistered-key']]){
+      const proof=signed(learning,authAudience,keys,kid);
+      const response=await fetch(authOrigin+'/internal/v1/auth/session/check',{method:'POST',headers:{Authorization:'Bearer '+proof.token,'Content-Type':'application/json'},body:JSON.stringify({accessToken:access.accessToken})});
+      assert.equal(response.status,401);assert.equal((await response.json()).code,'SERVICE_AUTH_INVALID');
+      assert.equal(await db.client.serviceAssertionReplay.count({where:{issuer:learning,jti:proof.jti}}),0);
+    }
+  });
+  await t.test('session revoked during native replay lock wait is rejected after admission settles',async()=>{
+    const blockerPool=new Pool({connectionString:authUrl.href}),blocker=await blockerPool.connect();
+    let response;
+    try{
+      await blocker.query('BEGIN');
+      await blocker.query('LOCK TABLE "ServiceAssertionReplay" IN SHARE MODE');
+      const pid=(await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      const proof=signed(learning,authAudience,serviceKeys,'learning-v1');
+      response=fetch(authOrigin+'/internal/v1/auth/session/check',{method:'POST',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+proof.token,'Content-Type':'application/json'},body:JSON.stringify({accessToken:access.accessToken})});
+      // Consume possible timeout rejection even if the observation assertion fails.
+      void response.catch(()=>{});
+      const until=Date.now()+2500;let waiting=false;
+      while(Date.now()<until){
+        const rows=await blockerPool.query("SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%ServiceAssertionReplay%'",[pid]);
+        if(rows.rowCount){waiting=true;break;}
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      assert.equal(waiting,true,'must observe an actual PostgreSQL replay lock wait');
+      await db.client.authSession.update({where:{id:session.sessionId},data:{revokedAt:new Date()}});
+      await blocker.query('COMMIT');
+      const result=await response;assert.equal(result.status,401);assert.equal((await result.json()).code,'SESSION_INVALID');
+      assert.equal(await db.client.serviceAssertionReplay.count({where:{issuer:learning,jti:proof.jti}}),1);
+    }finally{
+      try{await blocker.query('ROLLBACK');}finally{blocker.release();await blockerPool.end();}
+      if(response)await response.catch(()=>{});
+      // Restore only this disposable fixture session for the following subtests.
+      await db.client.authSession.update({where:{id:session.sessionId},data:{revokedAt:null}});
+    }
+    assert.equal((await sessions.check(access.accessToken,new AbortController().signal)).status,'ACTIVE');
+  });
+  await t.test('local registration withdrawal during native lookup withholds otherwise active session facts',async()=>{
+    const blockerPool=new Pool({connectionString:authUrl.href}),blocker=await blockerPool.connect();let lookup;
+    try{
+      await blocker.query('BEGIN');await blocker.query('LOCK TABLE "ServiceAssertionReplay" IN SHARE MODE');
+      const pid=(await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      lookup=sessions.check(access.accessToken,new AbortController().signal);void lookup.catch(()=>{});
+      const until=Date.now()+1500;let waiting=false;
+      while(Date.now()<until){
+        if((await blockerPool.query("SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%ServiceAssertionReplay%'",[pid])).rowCount){waiting=true;break;}
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      assert.equal(waiting,true,'must observe native lookup before withdrawing local registration');
+      localCurrent=false;await blocker.query('COMMIT');
+      await assert.rejects(()=>lookup,e=>e.getStatus()===503&&e.getResponse().code==='AUTH_UNAVAILABLE');
+    }finally{
+      try{await blocker.query('ROLLBACK');}finally{blocker.release();await blockerPool.end();}
+      if(lookup)await lookup.catch(()=>{});localCurrent=true;
+    }
+    assert.equal((await sessions.check(access.accessToken,new AbortController().signal)).status,'ACTIVE');
   });
   await t.test('registered BFF invocation returns only safe published-course summary through SELECT-only runtime',async()=>{
     const result=await request(await invoke());assert.equal(result.status,200);assert.deepEqual(await result.json(),{id:course,revision:3,state:'PUBLISHED',title:'Native authorised summary',publishedRevision:3,lessons:[{id:lesson}]});assert.ok(evidence.length);assert.equal(Object.hasOwn(evidence[0],'accessToken'),false);
