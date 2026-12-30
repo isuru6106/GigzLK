@@ -1,0 +1,33 @@
+﻿require('reflect-metadata');
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {createLearningIndependentControlAdapter:create,learningControlCheckpoint:checkpoint}=require('../dist/independent-control');
+const denied=e=>e.getStatus?.()===503&&JSON.stringify(e.getResponse())==='{"code":"AUTH_UNAVAILABLE"}';
+// DISPOSABLE FIXTURE ONLY: NOT an authenticated/atomic production storage provider.
+// Separate checkpoint file models independently protected storage outside app restore.
+function fixture(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'learning-control-fixture-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const data=path.join(dir,'control.json'),anchor=path.join(dir,'independent-checkpoint.json');
+ const settings={authorityId:'synthetic-control',restoreEpoch:randomUUID(),maxControlAgeMs:30000};
+ let time=100000;
+ const store={readVerified(){if(!fs.existsSync(data)||!fs.existsSync(anchor))throw Error('PRIVATE_STORAGE_DETAILS');return {record:JSON.parse(fs.readFileSync(data)),checkpoint:JSON.parse(fs.readFileSync(anchor))};},
+ compareAndSwap(expected,next,c){const actual=fs.existsSync(anchor)?JSON.parse(fs.readFileSync(anchor)):null;if(JSON.stringify(actual)!==JSON.stringify(expected))return false;fs.writeFileSync(data,JSON.stringify(next));fs.writeFileSync(anchor,JSON.stringify(c));return true;}};
+ const adapter=()=>create(settings,store,()=>time);
+ const record=(revision=1,state='CURRENT')=>({...settings,revision,state,issuedAt:time,expiresAt:time+20000});
+ const clean=(revision=1,state='CURRENT')=>{const {maxControlAgeMs,...r}=record(revision,state);return r;};
+ return {adapter,store,clean,data,anchor,setTime(v){time=v;},settings};
+}
+test('valid control and exact bridge assertion; frozen projection',t=>{const f=fixture(t),a=f.adapter();a.update(null,f.clean());const c=a.readLocalControl();assert.ok(Object.isFrozen(c));a.assertIndependentCurrent(c);assert.throws(()=>a.assertIndependentCurrent({...c,revision:2}),denied);});
+test('missing store and missing checkpoint deny without initialization fallback',t=>{const f=fixture(t);assert.throws(()=>f.adapter().readLocalControl(),denied);fs.writeFileSync(f.data,JSON.stringify(f.clean()));assert.throws(()=>f.adapter().readLocalControl(),denied);});
+test('revision rollback stays denied after adapter restart',t=>{const f=fixture(t),a=f.adapter();const old=f.clean();a.update(null,old);a.update(checkpoint(old),f.clean(2));fs.writeFileSync(f.data,JSON.stringify(old));assert.throws(()=>a.readLocalControl(),denied);assert.throws(()=>f.adapter().readLocalControl(),denied);});
+test('revocation durable across restart and terminal within epoch',t=>{const f=fixture(t),a=f.adapter(),r=f.clean();a.update(null,r);const revoked=f.clean(2,'REVOKED');a.update(checkpoint(r),revoked);assert.throws(()=>a.readLocalControl(),denied);const restarted=f.adapter();assert.throws(()=>restarted.readLocalControl(),denied);assert.throws(()=>restarted.update(checkpoint(revoked),f.clean(3)),denied);});
+test('restart recovers current record without replacing it; stale writer cannot overwrite',t=>{const f=fixture(t),a=f.adapter(),r=f.clean();a.update(null,r);const b=f.adapter();assert.deepEqual(b.readLocalControl(),r);b.update(checkpoint(r),f.clean(2));assert.throws(()=>a.update(checkpoint(r),f.clean(2)),denied);assert.throws(()=>f.adapter().update(null,r),denied);});
+test('expiry, future time, malformed and mismatched records deny',async t=>{for(const patch of [{authorityId:'foreign'},{restoreEpoch:randomUUID()},{issuedAt:100001},{expiresAt:99999},{revision:0},{extra:true}])await t.test(JSON.stringify(patch),t=>{const f=fixture(t),r={...f.clean(),...patch};fs.writeFileSync(f.data,JSON.stringify(r));fs.writeFileSync(f.anchor,JSON.stringify({revision:r.revision,digest:'0'.repeat(64)}));assert.throws(()=>f.adapter().readLocalControl(),denied);});const f=fixture(t),a=f.adapter();a.update(null,f.clean());f.setTime(130001);assert.throws(()=>a.readLocalControl(),denied);});
+test('old captured snapshot denied after update/revocation (post-wait check)',async t=>{const f=fixture(t),a=f.adapter(),r=f.clean();a.update(null,r);const captured=a.readLocalControl();let resume;const pending=new Promise(resolve=>{resume=resolve;}).then(()=>a.assertIndependentCurrent(captured));a.update(checkpoint(r),f.clean(2,'REVOKED'));resume();await assert.rejects(pending,denied);});
+test('same-revision tampering fails digest and storage errors stay sanitized',t=>{const f=fixture(t),a=f.adapter(),r=f.clean();a.update(null,r);fs.writeFileSync(f.data,JSON.stringify({...r,expiresAt:r.expiresAt+1}));assert.throws(()=>a.readLocalControl(),denied);const b=create(f.settings,{readVerified(){throw Error('PRIVATE_SENTINEL');},compareAndSwap(){return false;}},()=>100000);assert.throws(()=>b.readLocalControl(),denied);});
+test('asynchronous stores denied, including late rejection',async t=>{const f=fixture(t),unhandled=[];const listener=e=>unhandled.push(e);process.on('unhandledRejection',listener);try{const a=create(f.settings,{readVerified(){return Promise.reject(Error('PRIVATE_SENTINEL'));},compareAndSwap(){return false;}},()=>100000);assert.throws(()=>a.readLocalControl(),denied);await new Promise(r=>setImmediate(r));assert.deepEqual(unhandled,[]);}finally{process.removeListener('unhandledRejection',listener);}});
+test('verified checkpoints do not excuse wrong epoch, authority or time',async t=>{for(const patch of [{authorityId:'foreign'},{restoreEpoch:randomUUID()},{issuedAt:100001},{expiresAt:99999}])await t.test(JSON.stringify(patch),t=>{const f=fixture(t),r={...f.clean(),...patch};fs.writeFileSync(f.data,JSON.stringify(r));fs.writeFileSync(f.anchor,JSON.stringify(checkpoint(r)));assert.throws(()=>f.adapter().readLocalControl(),denied);});});
+test('uncertain durable update is reconciled on restart, never replaced',t=>{const f=fixture(t),original=f.store.compareAndSwap;f.store.compareAndSwap=(expected,next,c)=>{original(expected,next,c);throw Error('PRIVATE_COMMIT_UNCERTAIN');};const a=f.adapter(),r=f.clean();assert.throws(()=>a.update(null,r),denied);assert.deepEqual(f.adapter().readLocalControl(),r);assert.throws(()=>f.adapter().update(null,r),denied);});
+test('revision skips and malformed operator updates never reach storage',t=>{const f=fixture(t),a=f.adapter(),r=f.clean();a.update(null,r);assert.throws(()=>a.update(checkpoint(r),f.clean(3)),denied);assert.throws(()=>a.update(checkpoint(r),{...f.clean(2),extra:'PRIVATE_SENTINEL'}),denied);assert.deepEqual(a.readLocalControl(),r);});
