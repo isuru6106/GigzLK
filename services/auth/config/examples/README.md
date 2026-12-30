@@ -23,6 +23,35 @@ durable replay admission remain required. Current local registration/resource
 checks follow admission; repeated disclosure checks do not consume replay twice.
 No new individual-assertion revocation protocol is introduced.
 
+## Learning session-check registration
+
+`learning-assertion-keys.template.json` is an unrendered, public-key-only example
+for the existing `AUTH_LEARNING_SERVICE_ISSUER` slot. Its placeholder is invalid
+until an operator supplies a reviewed RSA public PEM (at least 2048 bits), chooses
+the registered `kid`, and mounts it using `AUTH_ASSERTION_KEYS_FILE`. It is not
+loaded automatically and changes no production defaults.
+
+- Issuer and subject: `urn:gigzlk:local:service:learning`.
+- Receiving assertion audience: `urn:gigzlk:local:auth`.
+- Only permitted operation: `POST /internal/v1/auth/session/check`, JSON
+  `{ "accessToken": "<server-held delegated token>" }`.
+- Delegated user-token audience: `marketplace`, separately verified by Auth.
+- Fresh 30-second RS256 service proof and durable one-use replay admission.
+  Session results are identity/validity facts, never Learning resource grants.
+
+The native Learning integration test renders this exact template with temporary
+test-only keys. It verifies unknown keys/kids, audience separation, mutation
+permission denial, real session expiry/revocation and revocation during a replay
+lock wait. Learning's independent local registration check also withholds facts
+if withdrawn during the native lookup. That callback remains a fixture in these
+tests; it is not a deployed revocation feed or restore authority.
+
+Auth currently snapshots this key file at service construction. Removing a key
+from a file does **not** hot-revoke running replicas; operator rotation/quiescing
+and independently current Learning registration/freshness checks remain deployment
+prerequisites. Do not infer immediate cluster-wide revocation from a passing test.
+See [Member 2 Phase 2 review](../../../../docs/api/member2-phase2-learning-cross-service-review-v1.md).
+
 Marketplace BFF/backend, Contract, Payment, Chat/Notification/Reviews/Dispute,
 Learning/Crew/ML each require their own approved receiving registration and current
 resource/delegation policy. Unapproved combinations remain disabled, not wildcard

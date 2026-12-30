@@ -1,0 +1,8 @@
+[
+  {
+    "issuer": "urn:gigzlk:local:service:learning",
+    "subject": "urn:gigzlk:local:service:learning",
+    "audience": "urn:gigzlk:local:auth",
+    "keys": [{ "kid": "learning-reviewed-test", "pem": "REPLACE_WITH_REVIEWED_PUBLIC_PEM" }]
+  }
+]
