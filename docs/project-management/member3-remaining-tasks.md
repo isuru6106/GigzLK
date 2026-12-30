@@ -32,7 +32,18 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current Notification worker-capacity candidate:
+Current isolated Reviews sentiment/Inbox authority foundation:
+`feat/member3-reviews-and-inbox-phase2`, baseline `cb18649` after #406.
+[Candidate source/approval and durable withdrawal mechanics](../api/member3-review-sentiment-disclosure-v1.md#gated-foundation-implementation-not-ratification)
+are implemented behind default-denying authority and unchanged HTTP security.
+Member 4's field/language/withdrawal requirements remain proposals; no newer joint
+ratification was supplied. [Inbox sign-offs](../api/member3-recipient-inbox-authority-signoffs-v1.md)
+separate Member 2 resource/identity and producer policy from Member 4 broker
+acceptance. No live provider, Inbox authority, ML source or protected gate opens.
+All 46 IDs and 33/13 completion counts remain unchanged; fixture mechanics do not
+complete P3-REV-02 or P3-NOT-01/02/03. Actual verification is recorded in the PR.
+
+Previous Notification worker-capacity candidate:
 `feat/member3-bound-notification-worker-inflight`, baseline `7151557` after #389.
 [Bounded outstanding provider work](../api/member3-notification-boundary-v1.md#worker-capacity-hardening--december-28-2026)
 reserves a worker before claiming, retains capacity for an unsettled timed-out

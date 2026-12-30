@@ -19,7 +19,7 @@ nothing. No existing endpoint, service registration or permission is claimed her
 
 ## Proposed source and minimal fields
 
-**Endpoint concept for review, not mounted:**
+**Endpoint concept for review; candidate controller declared but HTTP security denied:**
 `GET /internal/v1/reviews/{reviewId}/ml-source?purpose=sentiment`.
 Exact-ID retrieval only; no listing, batch export, direct Reviews DB access or
 reuse of participant-facing projection permissions. A future authenticated ML
@@ -125,9 +125,82 @@ end-to-end contract exists, live analysis remains blocked.
   durable withdrawal delivery/discovery, purge/recompute and restoration evidence;
   then implement and jointly test source/consumer adapters and race recovery.
 
-This document adds no code, routes, migrations, credentials or authority.
+This contract grants no accepting routes, credentials or runtime authority.
 `DOMAIN_ATTACHMENT_READY = False`, `CHAT_REDACTION_RELAY_ENABLED=false`,
 Learning `005_read_locks.sql`, default-denying Crew sources and denied Crew
 transport remain unchanged. Implementation, provisioning, approvals and explicit
 activation authorization are required; Phase 4 E2E alone cannot authorize opening
 a protected gate.
+
+## Gated foundation implementation (not ratification)
+
+Follow-up baseline `cb18649`, after #406. The merged Member 4 review remains
+**joint ratification pending**; no newer policy approval was supplied. The
+[Member 4 candidate](member4-review-sentiment-ml-review-v1.md), including its
+retention windows and withdrawal mapping, is not promoted to accepted policy.
+
+[ReviewSentimentSource](../../services/reviews/src/main/java/lk/gigzlk/reviews/ReviewSentimentSource.java)
+implements candidate per-review source/approval mechanics. Explicit approver
+ports must independently verify exact review/owner/revision/policy and the
+fingerprint of the PII-safe approved bytes. There is no PII detector, owner-party
+mapping, approving issuer or result-reader grant installed. Synthetic tests only
+supply these assertions. Current text validation is conservative: nonblank,
+1-10,000 Unicode code points, no NUL or unpaired surrogates, required source-attested
+English language/subtag matching Member 4's candidate grammar. Missing/non-English
+language denies before any raw Review text retrieval; no inference/translation or
+alternate model is used. Payloads contain only text/language, canonically encoded.
+Native authoring text is never automatically projected or exported.
+
+The separate [authority](../../services/reviews/src/main/java/lk/gigzlk/reviews/ReviewSentimentAuthority.java)
+always denies runtime admission. The declared exact-ID GET controller remains
+blocked by unchanged HTTP security, even with a bearer token. Approval, withdrawal,
+discovery and acknowledgement have no accepting HTTP handlers. No ML adapter,
+consumer, registration, runtime flag escape hatch or result-read path is installed.
+
+[Migration V4](../../services/reviews/src/main/resources/db/migration/V4__sentiment_source_foundation.sql)
+adds isolated owner-side approval records, monotonic source fences, immutable
+payload-free change records and consumer-scoped acknowledgements. Old migrations
+are unchanged. Approval records bind original ID, projected bytes/fingerprint,
+source revision, owner, policy, actor, expiry and code reference; retries must
+match and still be current. A superseded/withdrawn approval cannot reactivate by
+retry. Policy/projection replacement requires a new approval and expected revision.
+Persisted projection text stays in the restricted Reviews owner database; no extra
+ML text copy or new retention window is approved. Production storage privileges,
+retention and privacy adequacy still need review before any real data use.
+
+Every native moderation transition on an initialized source invalidates approval
+and appends a purge notice in the same transaction, including hide then republish.
+Explicit withdrawal/deletion and DB-clock expiry also invalidate candidate access;
+deleted source fences are sticky. Native Reviews has no delete lifecycle; the
+explicit candidate deleted fence does not implement or grant Review deletion.
+The candidate withdrawal-to-empty-HIDDEN mapping is fixture behavior only, pending
+joint ratification. No source/notice is invented to claim an unknown review purged.
+
+Discovery repeatedly returns each original event until that consumer acknowledges
+it: there is no timestamp/global-sequence cursor that could skip late commits.
+It also persists expiry invalidation using current DB time under the review lock.
+Acknowledgement means consumer acceptance only, **not proof of completed purge**.
+Unavailability leaves original notices pending; no Kafka publication, automatic
+acknowledgement, numeric TTL or deletion/restore-fence expiry is introduced.
+
+Source reads revalidate current identity/resource permission after lock waits and
+again in a final locked disclosure check; changed revision/eligibility denies the
+assembled snapshot. This is a candidate local point-in-time boundary, not agreed
+cross-service revocation/commit coordination. Joint Member 4 purge/recompute,
+dependent-output recovery, restoration/freshness and race testing still block
+all live `PRIVATE_ML_APPROVED` disclosure. `review-lexicon-v1` is provenance
+for Member 4's sentiment processor, not an E5 model or permission for embedding.
+No result/model processing or approval of the proposed 24-hour/7-day TTLs is added.
+
+Inbox acceptance remains separately tracked in
+[exact authority sign-offs](member3-recipient-inbox-authority-signoffs-v1.md).
+
+Executed isolated verification: Maven Wrapper `verify` passed **47 tests** with
+zero failures/errors/skips against disposable PostgreSQL, including **13** new
+sentiment cases. They exercise canonical exact projection/idempotent retry,
+policy advancement/conflicts, missing approval attestation, malformed/unsupported
+inputs, native hide/republish and sticky deletion, repeated original-event
+acknowledgements, expiry, competing approvals, post-lock revocation, rollback of
+native invalidation and hide during the first source commit-response wait.
+Runtime tests confirm the new source URL stays denied with/without bearer proof.
+These fixtures do not supply joint live authority, purge/restore or privacy approval.
