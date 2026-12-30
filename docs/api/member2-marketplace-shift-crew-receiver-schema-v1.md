@@ -159,6 +159,33 @@ All proposed responses are no-store; no raw DB/provider details are forwarded.
 
 ## Remaining work and verification boundary
 
+### Member 1 receiving-contract review / original-operation ownership
+
+Member 1 records **design-level non-objection** to the proposed exact POST/GET
+receiver shapes and receiver-specific action separation above. This is not joint
+ratification: Members 2 and 4 must explicitly approve the exact receiving schema,
+durable writer/operation association, resource/delegation and historical-result
+semantics. In particular, negative-result translations remain OPEN. No receiving
+grant, caller registration or accepting transport is approved by this review.
+
+BFF accepts only the existing browser request/invitation selectors and retains
+the server-verified caller/account and original operation. It does not write
+shift/Job/Offer associations, issue owner revision tokens, impersonate a Worker,
+or convert invitation acceptance into accepted Offer consent. Crew retains its
+original nine-field work; Contract owns its immutable receiving association.
+Retries use fresh service assertions with the same original business operation
+and exact delegation scope; missing/uncertain lookup never authorizes replacement
+or a second dispatch. Fresh eligibility and historical disclosure are separate.
+
+Learning invocation/delegation receipts are a separate BFF-owned namespace and
+confer no Crew/Contract authority. Marketplace listing closure and Auth admission
+cancellation likewise cannot confirm Crew assignment. Browser callers cannot
+choose issuer, subject, audiences, account/session, owner revisions or grants.
+Only trusted native user-session invalidity becomes `401 SESSION_INVALID`;
+service-proof and unclassified upstream 401 failures stay sanitized unavailable.
+Default-denying `CrewOwnerSource`, `AssignmentTransport.submit/lookup`, all
+protected flags and activation requirements remain unchanged.
+
 This PR defines candidate DDL/validation/design only. The actual internal owner
 writer, association ingestion/orchestration, snapshot business schema, lifecycle,
 requester/delegation/consent policy, historical recovery, capacity/retention,

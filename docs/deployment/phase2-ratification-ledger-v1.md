@@ -37,6 +37,20 @@ This is the recorded division of responsibility, **not acceptance of live adapte
 | Member 2 | Auth caller registration, authoritative session validation and revocation | Reviewed issuer/audience/key/session-check scope and current session evidence; session validity is not READ/READ_PROGRESS/DISCLOSE authority |
 | Member 4 | Learning resource authorization, durable replay, independent freshness/restore integration and provisioning | Current learner/course/action and disclosure checks, independently protected rollback-resistant control source, least-privilege provisioning and joint failure/recovery tests |
 
+Member 1 implementation candidate:
+[`learning-invocation.ts`](../../apps/marketplace/server/auth/learning-invocation.ts)
+coordinates reserve-before-issuance and association-before-credential-release;
+`LocalBffCustody` retains exact non-secret invocation/account/session/binding
+receipts alongside the existing encrypted custody and confirmed cookie receipts.
+The explicit [receipt DDL](../../apps/marketplace/server/auth/learning-invocation.sql)
+is not loaded by normal startup or migration scripts. Missing table/privileges
+deny Learning. No runtime grants or accepting defaults are installed.
+Logout creates an immediate negative local fence and durably disables/deletes
+custody; held Learning reads and server-only custody resolution recheck it.
+See the [Member 1 handoff](../api/member1-learning-invocation-custody-v1.md) for
+uncertain outcomes, restricted-LOGIN test boundaries and remaining owner approvals.
+This is implementation evidence for review, not acceptance of live authority.
+
 Member 1/2/4 must accept the composed boundaries and explicit activation separately.
 Existing [Learning read authority](../api/member2-learning-read-authority-v1.md),
 [read host/provisioning](member4-learning-read-host-v1.md) and

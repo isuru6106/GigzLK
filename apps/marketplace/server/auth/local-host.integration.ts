@@ -68,7 +68,7 @@ const setup = async () => {
   await owner.query(
     "CREATE SCHEMA bff_phase3; SET search_path=bff_phase3,pg_catalog",
   );
-  for (const file of ["postgres-preauth-context.sql", "local-custody.sql"])
+  for (const file of ["postgres-preauth-context.sql", "local-custody.sql", "learning-invocation.sql"])
     await owner.query(
       await readFile(new URL("./" + file, import.meta.url), "utf8"),
     );
@@ -86,6 +86,8 @@ const setup = async () => {
         `GRANT UPDATE(${plan.update.join(",")}) ON bff_phase3.${table} TO ${role}`,
       );
   }
+  // Explicit disposable-only provisioning; normal migration/role packets unchanged.
+  await owner.query(`GRANT SELECT,INSERT ON bff_learning_invocation TO ${role}; GRANT UPDATE(delegation_id,delegation_version) ON bff_learning_invocation TO ${role}`);
   await owner.query(
     "UPDATE bff_preauth_control SET enabled=true,restore_epoch=$1,retained_limit=1000",
     [control.epoch],
@@ -181,15 +183,15 @@ let learningIssues = 0,
   learningDisclosureRevoked = false,
   learningStatus = 200,
   learningForeign = false,
-  learningAfterRead: () => void = () => {};
+  learningAfterRead: () => void | Promise<void> = () => {};
 const learningHeaders: Record<string, unknown>[] = [];
-const learningServer = createServer((request, response) => {
+const learningServer = createServer(async (request, response) => {
   learningCalls++;
   learningHeaders.push({ ...request.headers });
   const ticket = learningGrants.get(request.headers.authorization ?? "");
   response.setHeader("content-type", "application/json");
   response.statusCode = learningStatus;
-  learningAfterRead();
+  await learningAfterRead();
   response.end(
     JSON.stringify(
       learningStatus !== 200
@@ -1010,6 +1012,21 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
                 assert.equal(headers["x-learner-id"], undefined);
                 assert.equal(headers["x-role"], undefined);
               }
+              const tickets=[...learningGrants.values()];
+              const ticket=tickets[tickets.length-1];
+              const retained=await host.custody.learningInvocation(ticket);
+              assert.ok(retained);
+              const resolved=await host.learning.readCustody(retained,new AbortController().signal);
+              assert.equal(resolved.learnerId,ticket.learnerId);
+              assert.equal(resolved.sessionId,ticket.sessionId);
+              const cancelled=new AbortController();cancelled.abort();const nativeBefore=sessionCalls;
+              await assert.rejects(host.learning.readCustody(retained,cancelled.signal));
+              assert.equal(sessionCalls,nativeBefore);
+              await assert.rejects(host.custody.reserveLearningInvocation(ticket),/retained/);
+              await assert.rejects(host.custody.learningInvocation({...ticket,learnerId:randomUUID()}));
+              assert.equal((await owner.query("SELECT count(*)::int AS n FROM bff_learning_invocation WHERE delegation_id IS NOT NULL")).rows[0].n,tickets.length);
+              const stored=JSON.stringify((await owner.query("SELECT ticket,delegation_id,delegation_version FROM bff_learning_invocation")).rows);
+              assert.equal(stored.includes(resolved.accessToken),false);
             },
           );
           await t.test(
@@ -1059,6 +1076,49 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
               }
             },
           );
+          await t.test("Learning reservation COMMIT lost acknowledgement retains original SQL receipt and forbids re-issuance",async()=>{
+            control.publish();
+            const original=[...learningGrants.values()].at(-1)!;
+            const ticket={...original,invocationId:randomBytes(16).toString('hex')};
+            const connect=pool.connect.bind(pool);
+            pool.connect=(async()=>{
+              const c=await connect(),query=c.query.bind(c);
+              let inserted=false;
+              c.query=(async(...args:unknown[])=>{
+                const result=await (query as (...args:unknown[])=>Promise<unknown>)(...args);
+                if(typeof args[0]==='string' && args[0].startsWith('INSERT INTO bff_learning_invocation')) inserted=true;
+                if(args[0]==='COMMIT' && inserted) throw Error('Injected lost COMMIT acknowledgement');
+                return result;
+              }) as typeof c.query;
+              return c;
+            }) as typeof pool.connect;
+            try {await assert.rejects(host.custody.reserveLearningInvocation(ticket),/lost COMMIT/);}
+            finally {pool.connect=connect;}
+            assert.equal((await owner.query("SELECT count(*)::int AS n FROM bff_learning_invocation WHERE invocation_id=$1",[ticket.invocationId])).rows[0].n,1);
+            assert.equal(await host.custody.learningInvocation(ticket),undefined);
+            assert.throws(()=>host.custody.assertLearningCurrent(ticket));
+            await assert.rejects(host.custody.reserveLearningInvocation(ticket));
+          });
+          await t.test("missing Learning receipt provisioning denies before issuer dispatch",async()=>{
+            control.publish();
+            const before=learningIssues;
+            await owner.query("ALTER TABLE bff_learning_invocation RENAME TO bff_learning_invocation_unavailable");
+            try {
+              const response=await get();
+              assert.equal(response.status,503);
+              assert.deepEqual(await response.json(),{code:'AUTH_UNAVAILABLE',recovery:'PENDING'});
+              assert.equal(learningIssues,before);
+            } finally {await owner.query("ALTER TABLE bff_learning_invocation_unavailable RENAME TO bff_learning_invocation");}
+          });
+          await t.test("authoritative native session revocation fences retained Learning custody immediately",async()=>{
+            control.publish();
+            const ticket=[...learningGrants.values()].at(-1)!,retained=await host.custody.learningInvocation(ticket);
+            assert.ok(retained);
+            const revoked=await createLocalAcceptingBffHost({...options,receivers:{...options.receivers,async session(){throw Object.assign(Error('native session rejection'),{getStatus:()=>401,getResponse:()=>({code:'SESSION_INVALID'})});}}});
+            await assert.rejects(revoked.learning.readCustody(retained,new AbortController().signal));
+            assert.throws(()=>revoked.custody.assertLearningCurrent(ticket));
+            await assert.rejects(revoked.custody.learningSelected(ticket));
+          });
           await t.test(
             "unauthenticated/revoked sessions and missing independent Learning authority never issue credentials",
             async () => {
@@ -1115,6 +1175,25 @@ test("direct restricted LOGIN real PostgreSQL local custody and BFF HTTP", async
               }
             },
           );
+          await t.test("logout during a Learning response immediately fences disclosure and encrypted receiving custody",async()=>{
+            control.publish();
+            const reader=await login();
+            await graph.auth(req("/api/v1/auth/session","GET",reader.cookies),"session");
+            const context=await graph.context(req("/api/v1/client-context","GET",reader.cookies));
+            const csrf=(await context.json()).csrfToken;
+            let loggedOut:Promise<Response>|undefined;
+            learningAfterRead=async()=>{loggedOut=graph.auth(req("/api/v1/auth/logout","POST",reader.cookies,undefined,csrf),"logout");await loggedOut;};
+            try {
+              assert.equal((await get(reader.cookies)).status,503);
+              assert.equal((await loggedOut!).status,202);
+              const ticket=[...learningGrants.values()].at(-1)!;
+              assert.throws(()=>host.custody.assertLearningCurrent(ticket));
+              await assert.rejects(host.custody.learningSelected(ticket));
+              const calls=learningCalls;
+              assert.equal((await get(reader.cookies)).status,503);
+              assert.equal(learningCalls,calls);
+            } finally {learningAfterRead=()=>{};}
+          });
         } finally {
           businessDependencies = undefined;
           learningStatus = 200;

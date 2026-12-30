@@ -25,9 +25,11 @@ import type {
 import { sameBinding } from "./orchestrator.ts";
 import {createDashboardRecords} from '../upstreams/dashboard-records.ts';
 import {DashboardError} from '../../lib/dashboard-records.ts';
+import { coordinateLearningInvocations, learningTicketSnapshot } from "./learning-invocation.ts";
 import {
   bindLearningReadBusiness,
   createLearningReadBinding,
+  type LearningReadEvidence,
 } from "../upstreams/learning-read-business.ts";
 
 const denied = async (): Promise<never> => {
@@ -149,6 +151,15 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
     const current = await bounded(async () => {
       try { return await nativeSession(assertion, selected.accessToken); }
       catch (error) {
+        // Negative-only local propagation of authoritative native revocation.
+        // Service-proof/unclassified failures do not claim user-session invalidity.
+        try {
+          const fault=error as {getStatus?:()=>number;getResponse?:()=>unknown};
+          if(error instanceof Error && fault.getStatus?.()===401) {
+            const body=fault.getResponse?.();
+            if(body && typeof body==='object' && !Array.isArray(body) && Object.hasOwn(body,'code') && (body as {code:unknown}).code==='SESSION_INVALID') custody.fenceLearningSession(selected);
+          }
+        } catch { /* Missing/untrusted metadata still denies the current read. */ }
         // Only this trusted native receiver may classify a dashboard session
         // rejection. Assertion, custody and policy failures are outside the catch.
         if (dashboardSession) {
@@ -208,7 +219,7 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
     return context;
   }
   const learning = o.learning
-    ? createLearningReadBinding(o.learning, o.callerIssuer, o.serviceAudience)
+    ? createLearningReadBinding({...o.learning,authority:coordinateLearningInvocations(custody,o.learning.authority)}, o.callerIssuer, o.serviceAudience)
     : undefined;
   const bindings: Phase3BffBindings = {
     dashboardRead: o.dashboardRecords?createDashboardRecords(o.dashboardRecords,async(request,budget)=>{
@@ -631,6 +642,44 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
   return Object.freeze({
     bindings: Object.freeze(bindings),
     custody,
+    // Trusted receiving-host port only. It is not mounted, serialized to the
+    // browser, or a substitute for Member 4's verified admission/replay check.
+    learning: Object.freeze({
+      async readCustody(evidence:LearningReadEvidence, signal:AbortSignal) {
+        evidence=Object.freeze({ticket:learningTicketSnapshot(evidence.ticket),delegationId:evidence.delegationId,delegationVersion:evidence.delegationVersion});
+        const check=()=>{
+          signal.throwIfAborted();
+          custody.assertLearningCurrent(evidence.ticket);
+          if(!learning) throw Error("Learning authority unavailable");
+          const local=(work:()=>void)=>{
+            const result:unknown=work();
+            if(result!==undefined) {
+              if(typeof (result as {then?:unknown})?.then==='function') void Promise.resolve(result).catch(()=>{});
+              throw Error("Learning local authority unavailable");
+            }
+          };
+          local(()=>learning.assertCurrent());
+          for(const action of evidence.ticket.actions) {
+            local(()=>learning.requireCurrent(evidence,action));
+          }
+        };
+        check();
+        const retained=await custody.learningInvocation(evidence.ticket);
+        check();
+        if(!retained || retained.delegationId!==evidence.delegationId || retained.delegationVersion!==evidence.delegationVersion) throw Error("Learning association unavailable");
+        const selected=await custody.learningSelected(retained.ticket);
+        check();
+        const native=await nativeCurrent(selected);
+        check();
+        if(native.accountId!==retained.ticket.learnerId || native.sessionExpiresAt.getTime()<retained.ticket.expiresAt) throw Error("Learning account changed");
+        const last=await custody.learningSelected(retained.ticket);
+        if(last.accessToken!==selected.accessToken) throw Error("Learning custody changed");
+        const sessionExpiresAt=Math.min(last.sessionExpiresAt,native.sessionExpiresAt.getTime());
+        if(last.accessExpiresAt!==retained.ticket.accessExpiresAt || sessionExpiresAt!==retained.ticket.sessionExpiresAt) throw Error("Learning session bounds changed");
+        check();
+        return Object.freeze({binding:last.binding, authenticatedContextId:last.authenticatedContextId, authenticatedEpoch:last.authenticatedEpoch,learnerId:native.accountId,sessionId:last.sessionId,state:"ENABLED" as const,accessToken:last.accessToken,accessExpiresAt:last.accessExpiresAt,sessionExpiresAt});
+      },
+    }),
     chat: Object.freeze({
       async resolveCookie(selector: string, signal: AbortSignal) {
         signal.throwIfAborted();
