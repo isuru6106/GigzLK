@@ -23,6 +23,9 @@ import type {
   LocalSelected,
 } from "./local-host-contract.ts";
 import { WireError } from "../../../../packages/bff/service-contracts.ts";
+import { isDeepStrictEqual } from "node:util";
+import { learningTicketSnapshot } from "./learning-invocation.ts";
+import type { LearningReadTicket, LearningReadEvidence } from "../upstreams/learning-read-business.ts";
 export const localCookieNames = Object.freeze({
   preauth: "gigzlk-preauth",
   session: "gigzlk-session",
@@ -68,6 +71,9 @@ type Row = {
 export class LocalBffCustody {
   private readonly key: Buffer;
   private readonly uncertain = new Set<string>();
+  // Negative-only local fence: never substitutes for durable custody/native
+  // session checks or Member 4's current independent authority.
+  private readonly learningFences = new Set<string>();
   readonly pool: Pool;
   private readonly o: Pick<
     LocalHostOptions,
@@ -772,6 +778,7 @@ export class LocalBffCustody {
     }
   }
   async disable(binding: Binding) {
+    this.learningFences.add(binding.operationId);
     await this.tx(binding.contextBinding, async (c) => {
       const row = await this.row(c, binding.operationId);
       if (!sameBinding(this.binding(row), binding))
@@ -786,6 +793,70 @@ export class LocalBffCustody {
           [binding.operationId],
         );
       } else if (row.state !== "DISABLED") throw Error("Disable pending");
+    });
+  }
+  fenceLearningSession(value: LocalSelected) {
+    this.learningFences.add(value.binding.operationId);
+  }
+  assertLearningCurrent(ticket: LearningReadTicket) {
+    this.checkLearning(ticket);
+  }
+  private checkLearning(ticket:LearningReadTicket, reconciliation=false) {
+    this.assertCurrent();
+    if (this.learningFences.has(ticket.binding.operationId) ||
+        this.uncertain.has(ticket.binding.contextBinding) ||
+        (!reconciliation && this.uncertain.has("learning:"+ticket.invocationId)) ||
+        ticket.expiresAt<=Date.now()) throw Error("Learning custody fenced");
+  }
+  private async learningCustody(c:PoolClient, ticket:LearningReadTicket, reconciliation=false) {
+    this.checkLearning(ticket,reconciliation);
+    const row=await this.row(c,ticket.binding.operationId);
+    await this.context(c,{contextId:ticket.authenticatedContextId,epoch:ticket.authenticatedEpoch,parentOperationId:ticket.binding.operationId});
+    const selected=this.open(row);
+    if(!sameBinding(selected.binding,ticket.binding) || selected.authenticatedContextId!==ticket.authenticatedContextId || selected.authenticatedEpoch!==ticket.authenticatedEpoch || selected.sessionId!==ticket.sessionId || selected.accessExpiresAt<ticket.expiresAt || selected.sessionExpiresAt<ticket.expiresAt || ticket.issuedAt>await this.clock(c) || ticket.expiresAt<=await this.clock(c))
+      throw Error("Learning custody association unavailable");
+    this.checkLearning(ticket,reconciliation);
+    return selected;
+  }
+  async learningSelected(original:LearningReadTicket):Promise<LocalSelected> {
+    const ticket=learningTicketSnapshot(original);
+    return this.tx("learning:"+ticket.invocationId,c=>this.learningCustody(c,ticket));
+  }
+  async reserveLearningInvocation(original:LearningReadTicket) {
+    const ticket=learningTicketSnapshot(original);
+    await this.tx("learning:"+ticket.invocationId,async c=>{
+      await this.learningCustody(c,ticket);
+      const capacity=(await c.query("SELECT max_records>(SELECT count(*) FROM bff_learning_invocation) AS available FROM bff_local_control WHERE id=1")).rows[0];
+      if(capacity?.available!==true) throw Error("Learning receipt capacity unavailable");
+      // No automatic retry, even for an identical duplicate. Resolve the retained
+      // original receipt; never repeat an issuer after an uncertain acknowledgement.
+      const inserted=await c.query("INSERT INTO bff_learning_invocation(invocation_id,operation_id,ticket) VALUES($1,$2::uuid,$3::jsonb) ON CONFLICT DO NOTHING",[ticket.invocationId,ticket.binding.operationId,JSON.stringify(ticket)]);
+      if(inserted.rowCount!==1) throw Error("Original Learning invocation retained");
+      this.assertLearningCurrent(ticket);
+    });
+  }
+  async associateLearningInvocation(evidence:LearningReadEvidence) {
+    const ticket=learningTicketSnapshot(evidence.ticket), id=evidence.delegationId, version=evidence.delegationVersion;
+    await this.tx("learning:"+ticket.invocationId,async c=>{
+      await this.learningCustody(c,ticket);
+      const row=(await c.query("SELECT ticket,delegation_id,delegation_version FROM bff_learning_invocation WHERE invocation_id=$1 FOR UPDATE",[ticket.invocationId])).rows[0];
+      if(!row || !isDeepStrictEqual(row.ticket,ticket) || row.delegation_id!==null || !/^[\x21-\x7e]{1,255}$/.test(id) || !Number.isSafeInteger(version) || version<1 || version>2147483647)
+        throw Error("Original Learning receipt unavailable");
+      this.assertLearningCurrent(ticket);
+      await c.query("UPDATE bff_learning_invocation SET delegation_id=$2,delegation_version=$3 WHERE invocation_id=$1",[ticket.invocationId,id,version]);
+    });
+  }
+  // Read-only reconciliation: no credentials, retry authorization or replay
+  // consumption. Caller must separately check current resource/disclosure grants.
+  async learningInvocation(original:LearningReadTicket):Promise<LearningReadEvidence|undefined> {
+    const ticket=learningTicketSnapshot(original);
+    return this.tx("learning-reconcile:"+ticket.invocationId,async c=>{
+      await this.learningCustody(c,ticket,true);
+      const row=(await c.query("SELECT ticket,delegation_id,delegation_version FROM bff_learning_invocation WHERE invocation_id=$1 FOR UPDATE",[ticket.invocationId])).rows[0];
+      if(!row || !isDeepStrictEqual(row.ticket,ticket)) throw Error("Original Learning receipt unavailable");
+      this.checkLearning(ticket,true);
+      if(row.delegation_id===null) return undefined;
+      return Object.freeze({ticket,delegationId:row.delegation_id as string,delegationVersion:row.delegation_version as number});
     });
   }
   asSelection(value: LocalSelected): Selection {
