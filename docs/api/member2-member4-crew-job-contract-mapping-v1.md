@@ -11,18 +11,21 @@ This document supplements, rather than replaces, the existing
 
 ## Current joint-review decision record
 
-Documentation reconciliation baseline: `origin/main b3bb66b` (after #399).
+Documentation reconciliation baseline: `origin/main 031b701` (after #400).
+Individual positions are also recorded in the
+[Phase 2 ratification ledger](../deployment/phase2-ratification-ledger-v1.md).
 The statuses below distinguish design agreement from proposals and implemented
 behavior. They supersede the earlier all-open review snapshot; no new table,
 endpoint, token issuer, registration or accepting provider is implemented here.
 
-### Decision 1 — Shift Owner `[PROPOSED / UNIMPLEMENTED]`
+### Decision 1 — Shift Owner `[MEMBER 2 DESIGN APPROVED; MEMBER 1 NO BFF OBJECTION / UNIMPLEMENTED]`
 
 Member 1's position: neither the BFF nor Operations `work_schedule` supplies shift
-authority. Member 2 proposes **Marketplace** as authoritative owner, with a new
-`marketplace_shift` table linked to its Job and proposed lookup
-`GET /internal/v1/marketplace/shifts/:shiftId`. **Both the table and endpoint are
-new, unimplemented proposals awaiting joint acceptance**, not existing contracts.
+authority. Member 2 approves **Marketplace** as authoritative owner at design level,
+with a new `marketplace_shift` table linked to its Job and lookup
+`GET /internal/v1/marketplace/shifts/:shiftId`; Member 1 records no BFF objection.
+**Both table and endpoint remain new and unimplemented**, not existing contracts
+or approval to provision/activate them. Detailed implementation review remains open.
 Operations retains schedule execution ownership. There is no implicit
 `schedule → shift` conversion or authority derived from matching identifiers.
 Shift timing, eligibility, version validation and owner-authorized lifecycle
@@ -39,23 +42,26 @@ selection and lifecycle rules still require review and implementation.
 `CrewOwnerSource` remains a read-only validator; it neither writes this association
 nor supplies the missing authority.
 
-### Decision 3 — Revision-Token Provenance `[PROPOSED — EXACT FORMAT]`
+### Decision 3 — Revision-Token Provenance `[MEMBER 2 FORMAT APPROVED; MEMBER 1 PRINCIPLE APPROVED / NO BFF OBJECTION]`
 
 Member 1 approves the principle: opaque equality references are **not credentials
 or permissions**. `v1.<owner>.<opaque-id-or-sig>` was illustrative only, not an
-approved encoding. Member 2 proposes independently generated **32-byte random
+approved encoding. Member 2 approves independently generated **32-byte random
 values**, encoded as canonical, unpadded base64url, with these exact prefixes:
 
-| Reference | Proposed format | Proposed issuer |
+| Reference | Member 2 design-approved format | Member 2 design-approved issuer |
 | --- | --- | --- |
 | Shift revision | `gzs1.<43 characters>` | Marketplace |
 | Assignment revision | `gza1.<43 characters>` | Contract |
 | Accepted Contract revision | `gzc1.<43 characters>` | Contract |
 
 The suffix is the canonical base64url encoding of the 32 bytes; the prefix is
-separate. The exact format/issuers are **proposed**, not implemented or jointly
-ratified by this update. Immutable record/snapshot/native-version binding must
-be persisted and validated through authenticated, authorized owner lookup.
+separate. Member 1 records no BFF objection to this exact format; this does not
+broaden Member 1's principle approval into provisioning or runtime approval.
+Formats/issuers are **Member 2 design-approved, unimplemented**; complete joint
+implementation/provisioning acceptance is not recorded. Immutable
+record/snapshot/native-version binding must be persisted and validated through
+authenticated, authorized owner lookup.
 Possession, equality, randomness or encoding alone grants nothing. Current
 eligibility, historical disclosure and independent freshness/restore fencing
 require separate checks; token persistence, supersession/rotation and recovery
@@ -80,7 +86,8 @@ Auth registration grants **session-check only** and does not register Contract
 authority. Each receiver must independently validate audience, keys and permitted
 actions. Crew-local assignment action names do not implicitly become Contract
 permissions; existing membership permissions cannot authorize dispatch.
-Receiver-specific method/path/resource definitions remain `[OPEN]`, as do key
+Contract receiver-specific method/path/resource definitions remain `[OPEN]` pending
+the receiving schema and durable operation association, as do key
 provisioning, caller registration, recovery authority and activation approval.
 
 No scoped agreement above authorizes accepting `AssignmentTransport.submit/lookup`,
@@ -150,14 +157,15 @@ coordinate any authoritative shift dependency with its actual owner before sign-
   Crew opaque tokens. Contract HTTP `HandoffBinding` is exactly
   `{offerId, offerRevision, contractRevision}` with positive integer revisions
   up to 2147483647; journal submission currently requires `contractRevision === 1`.
-- Decision 3 proposes an exact encoding above; `[OPEN]` joint acceptance and
-  implementation must define the explicit, versioned association/provenance that
+- Decision 3 records Member 2 format approval and Member 1's scoped position above;
+  `[OPEN]` the reviewed implementation must define the explicit, versioned
+  association/provenance that
   authenticates those numeric owner versions as the two opaque Crew tokens.
   Recommendation: owner-produced equality tokens tied to the exact immutable
   assignment/accepted snapshot, with independent provenance checks. Do not use
   `String(1)`, an assumed identity, a hash alone, or a locally fabricated token
-  as authority. Exact format and issuers remain proposed, while owner lookup
-  verification, freshness and rotation remain unapproved implementation details;
+  as authority. Exact format and issuers have Member 2 design approval, while owner
+  lookup verification, freshness and rotation remain unapproved implementation details;
   no new DTO fields or functioning token issuer are established here.
 
 ## Existing paths and limits of reuse
@@ -372,10 +380,10 @@ during reads. Existing acceptance/replay/runtime tests remain required.
 
 | Decision | Follow-up status |
 | --- | --- |
-| Authoritative shift owner, timing, eligibility, current version | Decision 1 `[PROPOSED / UNIMPLEMENTED]`: Marketplace table/lookup proposed; joint acceptance and implementation remain open |
+| Authoritative shift owner, timing, eligibility, current version | Decision 1: Member 2 design approved, Member 1 no BFF objection; Marketplace table/lookup unimplemented; timing/lifecycle/provisioning acceptance remains open |
 | Durable work-to-Job/Application/accepted-Offer association and consent selection | Decision 2 `[APPROVED — DESIGN DIRECTION]`; schema, creation authority, consent/lifecycle review and writer/store remain open |
 | Requester/Publisher ownership or exact scoped delegation | `[OPEN]` unchanged; accepting authority absent |
-| Shift and both opaque Crew confirmation revision-token formats/provenance/rotation | Decision 3 `[PROPOSED — EXACT FORMAT]`; owner binding/provisioning review remains open; no tokens emitted |
+| Shift and both opaque Crew confirmation revision-token formats/provenance/rotation | Decision 3: Member 2 exact format approved, Member 1 principle approved/no BFF objection; owner binding/provisioning review remains open; no tokens emitted |
 | Crew receiver path, proof, issuer/audience/action registration and per-status translation/401 alignment | Decision 4 `[401/503 APPROVED; REGISTRATION PROPOSED]`; method/path/resource grants and boundary implementation remain open; no HTTP receiver/adapter attached |
 | Durable downstream idempotency-key association, negative/uncertain result translation and historical grants | `[OPEN]` unchanged; no submission/recovery mutation |
 | Accepted-reservation cancellation/release and post-dispatch revocation | `[OPEN]` unchanged; no lifecycle change |
