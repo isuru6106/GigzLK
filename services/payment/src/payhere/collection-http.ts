@@ -5,6 +5,7 @@ import {
   Param,
   Req,
   Injectable,
+  Optional,
   HttpException,
   HttpCode,
   Header,
@@ -12,7 +13,11 @@ import {
 import type { Request } from 'express';
 import { visit } from 'jsonc-parser';
 import { DatabaseService } from '../database.service';
-import { PayHereCollectionAuthority, validId } from './collection.ports';
+import {
+  PayHereSandboxHostBindings,
+  sandboxCollectionAuthority,
+  validId,
+} from './collection.ports';
 import { PayHereCheckout, CollectionConflict } from './payhere.provider';
 import { PayHereCollectionService } from './collection.service';
 type RawRequest = Request & { rawBody?: Buffer };
@@ -53,17 +58,26 @@ function body(request: RawRequest, keys: string[]) {
 }
 @Injectable()
 export class PayHereHttpFactory {
-  constructor(private readonly database: DatabaseService) {}
-  // Credentials alone never activate collection: admission/callback ports deny.
-  forRequest(_request: Request): PayHereCollectionService {
-    void _request;
+  constructor(
+    private readonly database: DatabaseService,
+    @Optional() private readonly sandboxHost?: PayHereSandboxHostBindings,
+  ) {}
+  // Explicit reviewed host ports are still required; flags/credentials grant nothing.
+  forRequest(request: Request): PayHereCollectionService {
+    const provider = new PayHereCheckout(process.env);
     return new PayHereCollectionService(
       this.database,
-      new PayHereCollectionAuthority(),
-      new PayHereCheckout(process.env),
+      sandboxCollectionAuthority(
+        process.env,
+        provider,
+        this.sandboxHost,
+        request,
+      ),
+      provider,
     );
   }
 }
+
 @Controller('internal/v1/payments/payhere')
 export class PayHereCollectionController {
   constructor(private readonly factory: PayHereHttpFactory) {}
