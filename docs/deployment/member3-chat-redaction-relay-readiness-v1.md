@@ -14,18 +14,35 @@ conversation/sequence pair. Original content stays in its restricted retained
 table. No body, token, recipient address or moderation reason enters a handoff.
 
 [The relay](../../services/chat/src/redaction-handoff.ts) retains `FOR UPDATE SKIP
-LOCKED`, batches of 1–100 (default 25) and fresh readiness checks after locking,
-publication and before commit. Each publication callback now has a five-second
-deadline and an `AbortSignal`. Failure, timeout or unavailable settlement rolls
-back `published_at`. A late callback cannot settle custody, and the same relay
-instance refuses another callback while its timed-out callback is still running.
-SQL/provider details are replaced with a fixed internal error and are not logged.
+LOCKED`, batches of 1-100 (default 25) and fresh readiness checks after locking,
+publication and before commit. Each entire run has one five-second deadline,
+including pool acquisition, SQL, publication, settlement and rollback. Work cannot
+reset that budget. Publication receives an `AbortSignal`; trusted publishers must
+observe it before side effects after waits. Arbitrary non-cooperative external
+work cannot be forcibly cancelled, and the same relay instance refuses another
+callback while a previous timed-out callback remains outstanding.
 
-The deadline bounds the publication wait, not database connection acquisition,
-every SQL query, or cancellation of arbitrary non-cooperative external code.
-Trusted publishers must observe the signal before side effects after waits.
-Failed rollback discards the connection. Database recovery never converts an
-unconfirmed publication into success.
+When the deadline expires, the relay aborts publication and discards the held
+connection instead of returning an unknown transaction to the pool. A queued
+acquisition that completes late also discards its connection. Late SQL resolution
+or rejection cannot resume publication, settlement or cleanup. Before the deadline,
+ordinary failures attempt rollback within the remaining budget; failed or timed-out
+rollback discards the connection. SQL/provider details remain a fixed internal
+error and are never logged.
+
+**A timed-out COMMIT is an uncertain outcome, not proof of rollback.** The server
+may have committed before its response was lost. Recovery uses only the original
+immutable `{conversationId,sequence}` handoff: a subsequent invocation reads durable
+custody on a fresh connection. An already published row is not re-published; an
+unpublished row may replay the same tombstone reference. No replacement handoff,
+new identity, manual reopening, or success inferred from timeout is allowed. If
+state is unavailable or still locked, leave recovery unresolved. Disconnecting
+is containment, not a claim that the server transaction rolled back.
+
+The deadline bounds relay caller waits; it is not a server-side statement timeout
+or a distributed rollback guarantee. Pool sizing, server statement/lock limits,
+resource monitoring and stuck acquisition scheduling still require deployment
+review. No runtime pool configuration or accepting authority is installed here.
 
 Concurrent workers may publish different sequences out of order. Partial
 publication followed by transaction failure can replay a reference. Publication
@@ -62,7 +79,7 @@ signal and current flag/readiness are checked before gateway side effects after
 waits. Existing local bindings/startup deliberately require the relay flag false;
 this PR does not relax them or install accepting publication policy.
 
-## Executed isolated verification
+## Historical Step 2.3 isolated verification
 
 - **30 core tests passed**, including real PostgreSQL moderation/custody and
   concurrency/replay/settlement rollback cases.
@@ -81,6 +98,24 @@ this PR does not relax them or install accepting publication policy.
   acknowledgements; identity/publication inputs remain synthetic. No live Auth,
   Contract or production publication interoperability is accepted by these tests.
 
+## Bounded DB deadline regression verification
+
+The follow-up on baseline `50adab7` exercises blocked connection acquisition,
+BEGIN, selection, settlement UPDATE, COMMIT and rollback. Deterministic fixture
+clocks cover late resolution/rejection, discard instead of reuse, no continuation
+SQL/publication and a shared SQL/publication budget. All accepting publishers in
+these tests are explicitly fixtures, not registered production authority.
+
+Real PostgreSQL tests deliberately withhold the COMMIT response after both known
+server outcomes (commit and abort). The caller reports unavailable in both cases;
+a later run reconciles durable custody via the same original references, skipping
+committed receipts and replaying only still-pending tombstones. These are response-
+loss fixtures, not live network fault or provider interoperability acceptance.
+Executed on disposable PostgreSQL/Redis: **46 core tests** (including **21 relay
+tests**) and **20 Socket.IO/runtime tests** passed. Build, typecheck, lint,
+JavaScript syntax and whitespace checks passed. No live authority or relay flag
+activation was exercised.
+
 ## Required before any enablement
 
 1. Members 2/3/4 approve exact moderation/publication grants, assignment/lifecycle
@@ -89,7 +124,7 @@ this PR does not relax them or install accepting publication policy.
 2. Member 4 reviews all-node relay gates, Redis discovery/ACL/isolation, timeout and
    retry scheduling, monitoring, reconnect recovery and outage/restart acceptance.
    A receiver still default-denying prevents positive settlement.
-3. Provision/review DB pool and statement/connection bounds for the relay's held
+3. Provision/review DB pool capacity and server statement/connection bounds for the relay's held
    transaction plus recipient history queries. A shared single-connection pool
    cannot service both concurrently; no runtime pool/default is changed here.
 4. Jointly test real session/Contract/publication adapters, cancellation during
