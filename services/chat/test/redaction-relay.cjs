@@ -15,7 +15,7 @@ function fixturePool() {
   let released = 0;
   return { statements, get released() { return released; }, async connect() { return {
     async query(sql) { statements.push(sql); return { rows: sql.startsWith('SELECT') ? [{ conversation_id: reference.conversationId, sequence: reference.sequence }] : [], rowCount: 1 }; },
-    release() { released++; },
+    release(discard) { released++; statements.push(discard ? "DISCARD" : "RELEASE"); },
   }; } };
 }
 
@@ -39,7 +39,7 @@ test('relay OFF, missing and malformed flags deny before SQL, publication or tra
   }
 });
 
-test('publisher timeout rolls back, aborts custody, bounds outstanding work and ignores late completion', async t => {
+test('publisher timeout discards transaction, aborts custody, bounds outstanding work and ignores late completion', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pool = fixturePool(), entered = deferred(), held = deferred();
   let signal, calls = 0;
@@ -51,7 +51,8 @@ test('publisher timeout rolls back, aborts custody, bounds outstanding work and 
   t.mock.timers.tick(4999); assert.equal(signal.aborted, false);
   t.mock.timers.tick(1); await denied;
   assert.equal(signal.aborted, true); assert.equal(pool.released, 1);
-  assert.ok(pool.statements.includes('ROLLBACK'));
+  assert.ok(pool.statements.includes('DISCARD'));
+  assert.equal(pool.statements.includes('ROLLBACK'), false, 'Expired budget cannot start cleanup SQL');
   assert.equal(pool.statements.some(s => s.startsWith('UPDATE') || s === 'COMMIT'), false);
   await assert.rejects(relay.runOnce()); assert.equal(calls, 1, 'No second non-cooperative callback while the first remains outstanding');
   held.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -67,6 +68,60 @@ test('publisher and SQL failures expose only a fixed error, without logging priv
   await assert.rejects(new ChatRedactionHandoff({ async connect() { throw Error(privateDetail); } }, { assertReady() {}, async publish() {} }).runOnce(), { message: 'Redaction relay unavailable' });
   assert.equal(pool.statements.some(s => s.startsWith('UPDATE')), false);
   assert.deepEqual(logs, []);
+});
+
+// All accepting publishers and SQL controls below are isolated fixtures, not host authority.
+for (const blocked of ['CONNECT', 'BEGIN', 'SELECT', 'UPDATE', 'COMMIT', 'ROLLBACK']) {
+  for (const lateReject of [false, true]) {
+    test('shared deadline discards blocked ' + blocked + ' and ignores late ' + (lateReject ? 'rejection' : 'completion'), async t => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      let resume;
+      const held = new Promise((resolve, reject) => { resume = () => lateReject ? reject(Error('private fixture failure')) : resolve(); });
+      const entered = deferred(), statements = [], releases = [];
+      let publications = 0;
+      const client = {
+        async query(sql) {
+          statements.push(sql);
+          if (blocked === 'ROLLBACK' && sql.startsWith('SELECT')) throw Error('fixture query failure');
+          if (sql.startsWith(blocked)) { entered.resolve(); await held; }
+          return { rows: sql.startsWith('SELECT') ? [{conversation_id: reference.conversationId, sequence: reference.sequence}] : [], rowCount: 1 };
+        },
+        release(discard) { releases.push(discard); },
+      };
+      const pool = { async connect() { if (blocked === 'CONNECT') { entered.resolve(); await held; } return client; } };
+      const relay = new ChatRedactionHandoff(pool, { assertReady() {}, async publish() { publications++; } });
+      const denied = assert.rejects(relay.runOnce(), {message: 'Redaction relay unavailable'});
+      await entered.promise;
+      t.mock.timers.tick(4999); await Promise.resolve(); assert.deepEqual(releases, []);
+      t.mock.timers.tick(1); await denied;
+      assert.deepEqual(releases, blocked === 'CONNECT' ? [] : [true]);
+      const before = statements.slice(), count = publications;
+      resume();
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+      assert.deepEqual(statements, before, 'Late SQL must not resume the transaction');
+      assert.equal(publications, count, 'Late SQL cannot publish');
+      assert.deepEqual(releases, blocked === 'CONNECT' && lateReject ? [] : [true]);
+      if (blocked === 'COMMIT') assert.equal(statements.includes('ROLLBACK'), false, 'Unknown commit must not be called rolled back');
+    });
+  }
+}
+
+test('SQL and publication share one budget; publication cannot reset the elapsed SQL deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sqlEntered = deferred(), sqlHeld = deferred(), publicationEntered = deferred(), publicationHeld = deferred();
+  const releases = []; let signal;
+  const pool = { async connect() { return {
+    async query(sql) {
+      if (sql.startsWith('SELECT')) { sqlEntered.resolve(); await sqlHeld.promise; }
+      return {rows: sql.startsWith('SELECT') ? [{conversation_id: reference.conversationId, sequence: reference.sequence}] : [], rowCount: 1};
+    }, release(discard) { releases.push(discard); },
+  }; } };
+  const relay = new ChatRedactionHandoff(pool, { assertReady() {}, async publish(_ref, current) { signal = current; publicationEntered.resolve(); await publicationHeld.promise; } });
+  const denied = assert.rejects(relay.runOnce()); await sqlEntered.promise;
+  t.mock.timers.tick(4000); sqlHeld.resolve(); await publicationEntered.promise;
+  t.mock.timers.tick(999); assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1); await denied; assert.equal(signal.aborted, true); assert.deepEqual(releases, [true]);
+  publicationHeld.resolve();
 });
 
 async function withDatabase(run) {
@@ -112,5 +167,71 @@ test('PostgreSQL settlement failure preserves pending custody and retries only t
     assert.equal(await relay.runOnce(), 2);
     assert.deepEqual(seen[0], seen[1]);
     assert.equal(await relay.runOnce(), 0);
+  });
+});
+
+for (const committed of [false, true]) {
+  test('PostgreSQL uncertain COMMIT reconciles original custody after ' + (committed ? 'committed' : 'aborted') + ' outcome', async () => {
+    await withDatabase(async pool => {
+      // Fixture withholds only the COMMIT response, after a real server outcome.
+      const entered = deferred(), held = deferred(), seen = [], releases = [];
+      let first = true;
+      const wrapped = { async connect() {
+        const client = await pool.connect();
+        if (!first) return client;
+        first = false;
+        return {
+          async query(sql, values) {
+            if (sql !== 'COMMIT') return client.query(sql, values);
+            await client.query(committed ? 'COMMIT' : 'ROLLBACK');
+            entered.resolve(); await held.promise;
+            return {rows: [], rowCount: 0};
+          },
+          release(discard) { releases.push(discard); client.release(discard); },
+        };
+      } };
+      const fixturePublisher = { assertReady() {}, async publish(ref) { seen.push(ref); } };
+      const relay = new ChatRedactionHandoff(wrapped, fixturePublisher);
+      const running = relay.runOnce(); const denied = assert.rejects(running);
+      await entered.promise;
+      // This test intentionally uses the real five-second deadline, not a fake DB clock.
+      await denied;
+      assert.deepEqual(releases, [true]);
+      const originals = seen.slice(); assert.equal(originals.length, 2);
+      const pending = await pool.query('SELECT conversation_id,sequence::text FROM chat_redaction_handoff WHERE published_at IS NULL ORDER BY sequence');
+      assert.equal(pending.rows.length, committed ? 0 : 2);
+      assert.equal(await relay.runOnce(), committed ? 0 : 2);
+      if (!committed) assert.deepEqual(seen.slice(2), originals, 'Replay retains the exact original reference');
+      held.resolve(); await Promise.resolve(); await Promise.resolve();
+      assert.equal(await relay.runOnce(), 0);
+      assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff')).rows[0].n, 2, 'No replacement custody');
+    });
+  });
+}
+
+test('PostgreSQL blocked SELECT expires within the shared deadline and cannot publish after unlock', async () => {
+  await withDatabase(async pool => {
+    const locker = await pool.connect(), entered = deferred(), releases = [];
+    let publications = 0;
+    try {
+      await locker.query('BEGIN');
+      await locker.query('LOCK TABLE chat_redaction_handoff IN ACCESS EXCLUSIVE MODE');
+      const wrapped = { async connect() {
+        const client = await pool.connect();
+        return {
+          query(sql, values) { if (sql.startsWith('SELECT')) entered.resolve(); return client.query(sql, values); },
+          release(discard) { releases.push(discard); client.release(discard); },
+        };
+      } };
+      const relay = new ChatRedactionHandoff(wrapped, { assertReady() {}, async publish() { publications++; } });
+      const denied = assert.rejects(relay.runOnce(), {message: 'Redaction relay unavailable'});
+      await entered.promise; await denied;
+      assert.deepEqual(releases, [true]);
+      await locker.query('ROLLBACK');
+      assert.equal(publications, 0);
+      assert.equal((await pool.query('SELECT count(*)::int n FROM chat_redaction_handoff WHERE published_at IS NULL')).rows[0].n, 2);
+      assert.equal(await relay.runOnce(), 2);
+      assert.equal(publications, 2);
+    } finally { await locker.query('ROLLBACK'); locker.release(); }
   });
 });
