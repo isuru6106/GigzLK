@@ -166,6 +166,8 @@ def test_timeout_is_forwarded_and_sanitized(tmp_path):
 
     def slow(command, **kwargs):
         assert kwargs["timeout"] == 0.1
+        assert command[2] == "-c"
+        assert "--worker" not in command
         assert kwargs["env"]["HF_HUB_OFFLINE"] == "1"
         assert kwargs["env"]["TRANSFORMERS_OFFLINE"] == "1"
         raise subprocess.TimeoutExpired(command, 0.1, output=b"secret-token")
@@ -214,6 +216,48 @@ def test_invalid_cli(argv):
     with pytest.raises(SystemExit) as error:
         checker.arguments(argv)
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--timeout", "AUDIT_SENTINEL_ONLY"],
+        ["--timeout=C:/AUDIT_SENTINEL_ONLY/private"],
+        ["--AUDIT_SENTINEL_ONLY"],
+        ["--unknown", "C:/AUDIT_SENTINEL_ONLY/private"],
+        ["--model-cache", "cache", "C:/AUDIT_SENTINEL_ONLY/private"],
+        ["--binding-inventory", "//AUDIT_SENTINEL_ONLY/private"],
+        ["--timeout"],
+        ["--worker"],
+        ["--worker", "--help"],
+        ["--worker=AUDIT_SENTINEL_ONLY"],
+        ["--work"],
+    ],
+)
+def test_public_cli_errors_never_echo_values_or_paths(argv):
+    result = subprocess.run(
+        [sys.executable, "-B", str(SCRIPT), *argv],
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert result.stderr.decode().splitlines() == ["INVALID_ARGUMENT"]
+    assert b"AUDIT_SENTINEL_ONLY" not in result.stdout + result.stderr
+    assert str(SCRIPT).encode() not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "code", ["CHECKER_DEADLINE", "CHECKER_UNAVAILABLE", "BINDINGS_MISSING"]
+)
+def test_public_blocked_results_always_exit_two(monkeypatch, capsys, code):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT)])
+    monkeypatch.setattr(checker, "execute", lambda _args: checker.blocked(code))
+    assert checker.main() == 2
+    output = capsys.readouterr()
+    assert json.loads(output.out) == checker.blocked(code)
+    assert output.err == ""
 
 
 def test_cli_offline_json_fixed_evidence_and_no_bytecode(tmp_path):

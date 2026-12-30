@@ -206,13 +206,15 @@ def execute(args, runner=subprocess.run):
     command = [
         sys.executable,
         "-B",
+        "-c",
+        "import runpy, sys; from pathlib import Path; "
+        "module = runpy.run_path(sys.argv[1], run_name='ml_preflight_worker'); "
+        "module['worker'](Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)",
         str(Path(__file__).resolve()),
-        "--worker",
-        "--model-cache",
         str(args.model_cache),
     ]
     if args.binding_inventory:
-        command += ["--binding-inventory", str(args.binding_inventory)]
+        command.append(str(args.binding_inventory))
     env = {
         **os.environ,
         "HF_HUB_OFFLINE": "1",
@@ -237,8 +239,18 @@ def execute(args, runner=subprocess.run):
         return blocked("CHECKER_UNAVAILABLE")
 
 
+class SanitizedParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse's default diagnostics echo untrusted values and paths.
+        self.exit(2, "INVALID_ARGUMENT\n")
+
+
 def arguments(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = SanitizedParser(
+        prog="check-live-attachment-readiness.py",
+        description=__doc__,
+        allow_abbrev=False,
+    )
     default = Path(
         os.environ.get(
             "HF_HUB_CACHE",
@@ -251,7 +263,9 @@ def arguments(argv=None):
     parser.add_argument("--model-cache", type=Path, default=default)
     parser.add_argument("--binding-inventory", type=Path)
     parser.add_argument("--timeout", type=float, default=10)
-    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    argv = sys.argv[1:] if argv is None else argv
+    if any(arg == "--worker" or arg.startswith("--worker=") for arg in argv):
+        parser.error("internal worker is not a CLI option")
     args = parser.parse_args(argv)
     if not 0.1 <= args.timeout <= 30:
         parser.error("timeout must be between 0.1 and 30 seconds")
@@ -261,15 +275,17 @@ def arguments(argv=None):
     return args
 
 
+def worker(cache, inventory=None):
+    """Internal callable, invoked only by execute's supervised Python process."""
+    try:
+        report = inspect(ROOT, cache, inventory)
+    except Exception:
+        report = blocked("CHECKER_UNAVAILABLE")
+    print(json.dumps(report, sort_keys=True))
+
+
 def main():
     args = arguments()
-    if args.worker:
-        try:
-            report = inspect(ROOT, args.model_cache, args.binding_inventory)
-        except Exception:
-            report = blocked("CHECKER_UNAVAILABLE")
-        print(json.dumps(report, sort_keys=True))
-        return 0
     report = execute(args)
     print(json.dumps(report, sort_keys=True))
     return 2  # This inventory checker can never approve live attachment.

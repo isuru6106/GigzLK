@@ -29,7 +29,11 @@ One sanitized JSON object goes to stdout: overall `BLOCKED`, per-check
 tokens, raw exceptions, cookies or account data. Overall exit **2** always means
 attachment remains blocked; do not treat it as a failed installation or retry
 delivery. Component PASS never overrides the overall block. Invalid CLI exits 2
-with argparse usage. The worker is killed/waited after `--timeout` (0.1–30 seconds,
+with only `INVALID_ARGUMENT` on stderr and empty stdout; supplied values/paths are
+never echoed. Public `--worker` (including abbreviated forms) is rejected. The
+supervisor invokes an internal callable through a fixed Python bootstrap, without
+an alternate worker CLI mode. Internal worker exit status is never public approval.
+The worker is killed/waited after `--timeout` (0.1–30 seconds,
 default 10); Python startup/OS process-reaping overhead is outside that budget.
 Filesystem stalls are bounded by this parent process boundary. Inputs read as
 text are capped at 64 KiB. The checker creates no artifacts/containers; tests use
