@@ -1,11 +1,91 @@
 # Crew shift-to-Job/Contract and revision mapping v1
 
-Status: **PROPOSED_FOR_JOINT_REVIEW**. No owner sign-off, service registration,
-runtime activation or production approval is implied. Baseline: `origin/main`
+Status: **PROPOSED_FOR_JOINT_REVIEW**, with the scoped agreements recorded below.
+This **doc-only update records scoped agreements and proposals for joint review**;
+it does **NOT** approve provisioning, accepting transport, runtime activation or
+production deployment. Original baseline: `origin/main`
 `18005b67e526f1dd47003411f53ebabee1cf1bdf` (after #391).
 This document supplements, rather than replaces, the existing
 [Crew handoff candidate](member2-crew-assignment-handoff-v1.md).
 `[OPEN]` means an unresolved prerequisite; consumers must deny, not guess.
+
+## Current joint-review decision record
+
+Documentation reconciliation baseline: `origin/main b3bb66b` (after #399).
+The statuses below distinguish design agreement from proposals and implemented
+behavior. They supersede the earlier all-open review snapshot; no new table,
+endpoint, token issuer, registration or accepting provider is implemented here.
+
+### Decision 1 — Shift Owner `[PROPOSED / UNIMPLEMENTED]`
+
+Member 1's position: neither the BFF nor Operations `work_schedule` supplies shift
+authority. Member 2 proposes **Marketplace** as authoritative owner, with a new
+`marketplace_shift` table linked to its Job and proposed lookup
+`GET /internal/v1/marketplace/shifts/:shiftId`. **Both the table and endpoint are
+new, unimplemented proposals awaiting joint acceptance**, not existing contracts.
+Operations retains schedule execution ownership. There is no implicit
+`schedule → shift` conversion or authority derived from matching identifiers.
+Shift timing, eligibility, version validation and owner-authorized lifecycle
+details remain subject to review.
+
+### Decision 2 — Durable shift → Job/Offer Association `[APPROVED — DESIGN DIRECTION]`
+
+Members 1 and 2 agree on a dedicated, immutable association written by a
+**Member 2 owner-authorized flow**, not by the browser, BFF or Crew. It must
+preserve original operation identity and exact owner revisions, conflict on
+changed bindings, and use local foreign keys where possible. This is approval
+of the design direction only: association schema, creation authority, consent
+selection and lifecycle rules still require review and implementation.
+`CrewOwnerSource` remains a read-only validator; it neither writes this association
+nor supplies the missing authority.
+
+### Decision 3 — Revision-Token Provenance `[PROPOSED — EXACT FORMAT]`
+
+Member 1 approves the principle: opaque equality references are **not credentials
+or permissions**. `v1.<owner>.<opaque-id-or-sig>` was illustrative only, not an
+approved encoding. Member 2 proposes independently generated **32-byte random
+values**, encoded as canonical, unpadded base64url, with these exact prefixes:
+
+| Reference | Proposed format | Proposed issuer |
+| --- | --- | --- |
+| Shift revision | `gzs1.<43 characters>` | Marketplace |
+| Assignment revision | `gza1.<43 characters>` | Contract |
+| Accepted Contract revision | `gzc1.<43 characters>` | Contract |
+
+The suffix is the canonical base64url encoding of the 32 bytes; the prefix is
+separate. The exact format/issuers are **proposed**, not implemented or jointly
+ratified by this update. Immutable record/snapshot/native-version binding must
+be persisted and validated through authenticated, authorized owner lookup.
+Possession, equality, randomness or encoding alone grants nothing. Current
+eligibility, historical disclosure and independent freshness/restore fencing
+require separate checks; token persistence, supersession/rotation and recovery
+rules remain review prerequisites. Do not convert numeric native versions into
+these tokens or fabricate them in Crew/BFF.
+
+### Decision 4 — Crew Caller Registration & Error Boundary `[401/503 APPROVED; REGISTRATION PROPOSED]`
+
+Approved boundary: **verified native user-session invalidity → `401 SESSION_INVALID`**;
+service-proof failures and unclassified upstream `401`s → **sanitized `503`**.
+This records agreement on behavior, not completion of Crew's existing error
+projection gap or permission to trust arbitrary upstream errors.
+
+Member 2 proposes this local-review identity, not a live registration:
+
+- Issuer: `urn:gigzlk:local:service:crew-dispatch`.
+- Subject: `urn:gigzlk:local:service:crew-dispatch`.
+- Separate Auth and Contract audiences; exact audience registration remains for
+  receiver-specific review.
+
+Auth registration grants **session-check only** and does not register Contract
+authority. Each receiver must independently validate audience, keys and permitted
+actions. Crew-local assignment action names do not implicitly become Contract
+permissions; existing membership permissions cannot authorize dispatch.
+Receiver-specific method/path/resource definitions remain `[OPEN]`, as do key
+provisioning, caller registration, recovery authority and activation approval.
+
+No scoped agreement above authorizes accepting `AssignmentTransport.submit/lookup`,
+changes default-denying `CrewOwnerSource`, or substitutes for Member 1/2/4 joint
+implementation/provisioning/negative-test and activation sign-off.
 
 ## Implemented sources and denied attachment
 
@@ -70,13 +150,15 @@ coordinate any authoritative shift dependency with its actual owner before sign-
   Crew opaque tokens. Contract HTTP `HandoffBinding` is exactly
   `{offerId, offerRevision, contractRevision}` with positive integer revisions
   up to 2147483647; journal submission currently requires `contractRevision === 1`.
-- `[OPEN]` Member 2 must define the explicit, versioned association/encoding that
+- Decision 3 proposes an exact encoding above; `[OPEN]` joint acceptance and
+  implementation must define the explicit, versioned association/provenance that
   authenticates those numeric owner versions as the two opaque Crew tokens.
   Recommendation: owner-produced equality tokens tied to the exact immutable
   assignment/accepted snapshot, with independent provenance checks. Do not use
   `String(1)`, an assumed identity, a hash alone, or a locally fabricated token
-  as authority. Token format, signing/verification, freshness and rotation are
-  unapproved; no new DTO fields or token issuer are established here.
+  as authority. Exact format and issuers remain proposed, while owner lookup
+  verification, freshness and rotation remain unapproved implementation details;
+  no new DTO fields or functioning token issuer are established here.
 
 ## Existing paths and limits of reuse
 
@@ -163,7 +245,7 @@ verify caller/audience/action/resource proof. Object-port equality is not proof.
 | HTTP | Current boundary / proposed alignment |
 | --- | --- |
 | 400 | Crew `INVALID_REQUEST`: malformed schema/ID/duplicate key. Do not classify invalid input as an authorization grant. |
-| 401 | `[OPEN]` agree fixed `SESSION_INVALID` for an authoritative invalid/expired/revoked session. Current `DomainErrors` does **not** map a 401 to this code: it preserves status but emits `DOMAIN_UNAVAILABLE`. A future adapter must explicitly align/test this, not claim it already exists. |
+| 401 | Decision 4 approves fixed `SESSION_INVALID` only for verified native invalid/expired/revoked user sessions; service-proof failures and unclassified upstream 401s remain sanitized 503. Current `DomainErrors` does **not** map a 401 to this code: it preserves status but emits `DOMAIN_UNAVAILABLE`. `[OPEN]` a future adapter must explicitly implement/test the approved boundary, not claim it already exists. |
 | 403 | Crew `FORBIDDEN`: authenticated caller lacks the exact action or ownership/delegation; never reveal foreign account details. |
 | 404 | Crew `NOT_FOUND` if thrown; proposed foreign/missing mapping resources must be concealed equally. Current coordinator often uses 409 for missing local operations; no existing 404 mapping source is claimed. |
 | 409 | Crew `CONFLICT`: changed original binding, stale version, lost/active claim or invalid lifecycle. Pending/unknown evidence is not a fresh-operation permission. |
@@ -212,10 +294,11 @@ alone cannot enable the denied Crew transport or authorize production deployment
 
 ## Isolated Member 2 owner-source validator (follow-up)
 
-Baseline: `origin/main 782d60e` (after #392-#395). There is no newer team sign-off.
-The owner confirmed that shift ownership, durable association, opaque revision
-provenance and Crew caller registration remain `[OPEN]`. **No approval decision
-above is resolved or implicitly selected by this increment.**
+Historical implementation baseline: `origin/main 782d60e` (after #392-#395).
+At that increment, shift ownership, durable association, opaque revision
+provenance and Crew caller registration remained `[OPEN]`; no approval was implied
+by the validator. The current decision record above now captures scoped design
+agreements/proposals, without resolving the outstanding implementation approvals.
 
 [`CrewOwnerSource`](../../services/contract/src/crew-owner-source.ts) is an internal,
 read-only validator, not PR A's complete mapping implementation. It is not imported
@@ -289,18 +372,19 @@ during reads. Existing acceptance/replay/runtime tests remain required.
 
 | Decision | Follow-up status |
 | --- | --- |
-| Authoritative shift owner, timing, eligibility, current version | `[OPEN]` unchanged; no source selected |
-| Durable work-to-Job/Application/accepted-Offer association and consent selection | `[OPEN]` unchanged; no association writer/store |
+| Authoritative shift owner, timing, eligibility, current version | Decision 1 `[PROPOSED / UNIMPLEMENTED]`: Marketplace table/lookup proposed; joint acceptance and implementation remain open |
+| Durable work-to-Job/Application/accepted-Offer association and consent selection | Decision 2 `[APPROVED — DESIGN DIRECTION]`; schema, creation authority, consent/lifecycle review and writer/store remain open |
 | Requester/Publisher ownership or exact scoped delegation | `[OPEN]` unchanged; accepting authority absent |
-| Both opaque Crew revision-token formats/provenance/rotation | `[OPEN]` unchanged; no tokens emitted |
-| Crew receiver path, proof, issuer/audience/action registration and per-status translation/401 alignment | `[OPEN]` unchanged; no HTTP receiver/adapter attached |
+| Shift and both opaque Crew confirmation revision-token formats/provenance/rotation | Decision 3 `[PROPOSED — EXACT FORMAT]`; owner binding/provisioning review remains open; no tokens emitted |
+| Crew receiver path, proof, issuer/audience/action registration and per-status translation/401 alignment | Decision 4 `[401/503 APPROVED; REGISTRATION PROPOSED]`; method/path/resource grants and boundary implementation remain open; no HTTP receiver/adapter attached |
 | Durable downstream idempotency-key association, negative/uncertain result translation and historical grants | `[OPEN]` unchanged; no submission/recovery mutation |
 | Accepted-reservation cancellation/release and post-dispatch revocation | `[OPEN]` unchanged; no lifecycle change |
 | Aggregate budgets, retained recovery capacity, non-settling-call policy, independent restore authority/provisioning and joint E2E/activation | `[OPEN]` unchanged; local bounds/fixtures are not approval |
 
 Implemented readiness only: exact existing owner-record comparison, fixed local
 errors, immutable per-request evidence, SELECT-only native reads and bounded
-default-denying ports. No `[OPEN]` team decision is marked approved. Member 4's
+default-denying ports. The scoped approvals above do not approve unresolved
+implementation/provisioning details or runtime acceptance. Member 4's
 assignment transport/authority remains denied until its separate reviewed follow-up;
 even that follow-up cannot bypass the outstanding PR A source/provenance approvals.
 
