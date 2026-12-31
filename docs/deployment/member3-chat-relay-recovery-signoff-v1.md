@@ -47,14 +47,12 @@ registration, TLS topology, broker ACL or offline browser receipt was accepted.
    healthy Redis and authorized tombstone history are verified. Old connections
    latched unhealthy remain denied; reconnect uses fresh composition/admission.
    Do not restore a stale snapshot/browser cache as authoritative history.
-6. **Poisoned reference containment is required; durable quarantine is not yet
-   implemented.** Invalid references, non-tombstone projections and failed
-   authorization deny emission and preserve pending custody. There is no durable
-   dead-letter/quarantine status, retry cap or autonomous relay scheduler here.
-   Before activation, agree owner-controlled quarantine/retry/backoff and recovery
-   procedures so a poison row cannot create an uncontrolled retry loop/starvation.
-   Until then, stop dispatch and escalate; do not delete/settle bad rows, expose
-   their bodies in tickets or invent a replacement reference.
+6. **Isolated durable quarantine is implemented; live adoption remains pending.**
+   The explicitly invoked alternative below retains original custody and stops
+   poison retries. Current startup still uses the unchanged legacy composition.
+   Before activation, ratify policy, restricted privileges, invocation/monitoring
+   and operational escalation. Never delete/settle poison rows, expose bodies in
+   tickets or invent a replacement reference.
 7. Reserve capacity for held relay transactions and recipient-history queries;
    provision independently reviewed pool, statement/lock/connection deadlines.
    Caller deadline is not distributed cancellation or proof server work stopped.
@@ -77,7 +75,7 @@ authorized tooling; it is not a public metric.
 | Run duration/deadline abort/discard/unknown commit | Any deadline/unknown commit alerts; p95 >4s for 5min warns | Existing caller limit is 5s; proposed warning headroom |
 | Pool queued acquisition/history starvation, DB lock/statement timeout | Any starvation/deadline alerts; no capacity increase without review | Fixture capacity/timeout observations only |
 | Expected node inventory vs discovered/healthy nodes | Any unexplained missing node blocks rollout; alert immediately | Independent topology inventory and reconciliation pending |
-| Original-reference replay/conflict/poison recurrence | Three identical failures pause dispatch and require restricted investigation | Proposed recurrence threshold; durable quarantine/retry policy open |
+| Original-reference replay/conflict/poison recurrence | Any quarantine alerts; three identical failures pause dispatch and require restricted investigation | Isolated three-attempt policy below; live policy/monitoring ratification pending |
 | Reconnect history denial/tombstone schema mismatch | Any schema mismatch stops rollout; auth denials monitored without payload | Authorized/revoked baselines and alert routing pending |
 
 ## Immediate stop, rollback and recovery procedure — operator proposal
@@ -133,7 +131,7 @@ Keep P3-CHT-01/02 unchecked in the [primary tracker](../project-management/membe
 Record named approvals with immutable evidence/revision and environment scope;
 do not infer co-signs from merged PRs or prior ownership conversations.
 
-## Verification of this documentation change
+## Historical verification of the #422 documentation change
 
 Local file links and named implementation symbols were checked against baseline
 `874c08f`; merge records for #414, #418 and #420 were verified in Git history.
@@ -142,3 +140,71 @@ pack and the tracker changed; runtime/source, migrations, dependencies and all
 protected gates are byte-for-byte unchanged against the base. Whitespace checks
 passed. No tests or external/broker services were run for this docs-only change;
 the test counts above remain explicitly historical fixture evidence.
+
+## Isolated durable quarantine follow-up — not activation
+
+Branch `feat/member3-chat-poison-quarantine`, baseline `f0ca76c` after #422.
+[QuarantinedRedactionRelay](../../services/chat/src/quarantined-redaction-relay.ts)
+is a separate trusted-host entry point, default-denying with no publisher. It
+is not registered, scheduled or substituted into normal startup. **Do not run it
+alongside ChatRedactionHandoff:** the legacy relay does not consult retry state.
+Adoption requires an independently reviewed exclusive host invocation cutover.
+
+Apply [optional migration 004](../../services/chat/migrations/optional/004_redaction_retry.sql)
+only by explicit operator invocation after migrations 001–003 and backup/privilege
+review; normal startup/migration lists are unchanged. For an approved offline
+database, the SQL file is a separately submitted transaction, not an automatic
+service action. No deployment or shared database migration was performed here.
+Missing optional schema fails closed, without publication.
+
+The table records original conversation/sequence, attempt count, random per-claim
+fencing ID, database-clock last/next attempt times, fixed sanitized reason and
+terminal quarantine time. Claim IDs fence workers, never replace the immutable
+handoff identity. No text, moderation reason, credentials or raw error is stored.
+Retry records reject deletion/truncation, attempt regression and terminal edits.
+
+Candidate policy (synthetic-tested, **not ratified live policy**): one reference
+per invocation; reserve/commit before publication, at most three reservations,
+30-second claim lease, and 1s/2s backoff after first/second publication failure.
+Each invocation retains one five-second deadline across acquisition, SQL,
+publication, settlement and cleanup. Timed-out/uncertain connections are discarded.
+Failed publication can already have emitted tombstones: replay is expected, not
+exactly-once delivery. A fresh process consults original custody and live claim
+fences; expired third reservations quarantine without another publication.
+
+Malformed references quarantine on their first reservation (`INVALID_REFERENCE`).
+Other failed publications use `PUBLICATION_UNAVAILABLE`; crashes/uncertain claims
+that exhaust the lease/attempt budget use `LEASE_EXPIRED`. Readiness loss prevents
+further settlement; the already committed claim remains recoverable. Backoff and
+quarantine are excluded from selection so healthy references can advance.
+Quarantine never marks `published_at`, authorizes disclosure or fabricates receipt.
+There is deliberately no automatic/manual reopen API; escalation and any future
+authorized repair must preserve evidence and undergo separate review.
+
+Late resolve/reject cannot settle a timed-out invocation. One relay instance
+refuses concurrent runs and retains capacity while publication is unsettled.
+Across process replacement, the finite lease cannot forcibly cancel a surviving
+non-cooperative publisher. Publishers must honor cancellation/current authority;
+staging must prove cutover/process fencing, duplicate-safe tombstones and resource
+containment. A lease is not proof that remote work stopped.
+
+[Synthetic PostgreSQL tests](../../services/chat/test/poison-quarantine.cjs) exercise
+bounded exhaustion/backoff, malformed isolation, healthy progress, concurrent
+claims, restart, uncertain claim/settlement commits, revocation and late timeout
+settlement. Run `npm run test:quarantine` with an owned disposable loopback
+`CHAT_TEST_DATABASE_URL` for database `gigzlk_chat`; no dotenv is loaded. The normal
+core test command now includes this suite, which applies optional SQL only to its
+own random schema. All co-signs, real multi-node staging and activation remain
+pending; `CHAT_REDACTION_RELAY_ENABLED=false` is unchanged.
+
+Current isolated verification: **58 tests passed** through the updated exact
+`npm test` command (46 existing core cases plus 12 new quarantine cases), with no
+failures/skips. The first combined run stalled in the unchanged legacy blocked
+SELECT regression until the outer test-runner deadline; a repeat of the exact
+command passed, without changing production deadlines or assertions. Separate
+core (46) and new-suite (12) runs also passed. Build, typecheck, configured source
+lint, CJS syntax, local documentation links and `git diff --check` passed.
+Socket/Redis suites were not rerun; no broker/external endpoint was contacted.
+The optional migration was exercised only in owned disposable PostgreSQL schemas;
+the temporary cluster/artifacts were removed. Historical #414/#422 evidence stays
+separate and does not establish live deployment or policy acceptance.

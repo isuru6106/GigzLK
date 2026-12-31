@@ -12,7 +12,8 @@
     "test:socket": "npm run build && node --test --test-concurrency=1 --test-timeout=20000 test/socket.cjs test/runtime-transport.cjs && node --test --test-concurrency=1 --test-timeout=30000 test/relay-node-recovery.cjs",
     "test:relay-recovery": "npm run build && node --test --test-concurrency=1 --test-timeout=30000 test/relay-node-recovery.cjs",
     "start": "node dist/main.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/chat.cjs test/read-moderation.cjs test/redaction-relay.cjs test/runtime-boundary.cjs test/message-contract.cjs test/phase3-composition.cjs test/local-bindings-config.cjs test/local-startup-config.cjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/chat.cjs test/read-moderation.cjs test/redaction-relay.cjs test/runtime-boundary.cjs test/message-contract.cjs test/phase3-composition.cjs test/local-bindings-config.cjs test/local-startup-config.cjs test/poison-quarantine.cjs",
+    "test:quarantine": "npm run build && node --test --test-concurrency=1 --test-timeout=30000 test/poison-quarantine.cjs",
     "demo:chat": "npm run build && node test/rehearsal.cjs",
     "demo:browser": "npm run build && node demo/server.cjs"
   },

@@ -32,12 +32,21 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current documentation milestone: Chat relay recovery policy and activation
+Current isolated implementation milestone: durable Chat poison quarantine,
+`feat/member3-chat-poison-quarantine`, baseline `f0ca76c` after merged #422.
+[Optional migration, explicit invocation and synthetic policy evidence](../deployment/member3-chat-relay-recovery-signoff-v1.md#isolated-durable-quarantine-follow-up--not-activation)
+record a terminal reference-only quarantine, three reservations, bounded backoff,
+restart/uncertain-commit recovery and healthy-message progress. Normal startup and
+legacy relay are unchanged; exclusive host cutover and live policy ratification
+remain required. No activation, co-sign, target-environment or checklist package
+is completed by this isolated foundation; all 46 IDs and 33/13 totals stay unchanged.
+
+Previous documentation milestone: Chat relay recovery policy and activation
 [joint sign-off pack](../deployment/member3-chat-relay-recovery-signoff-v1.md),
 baseline `874c08f` after #420. Merged [#414](https://github.com/isuru6106/GigzLK/pull/414)
 (`f559d6a`) supplies ten synthetic node-recovery/capacity drills, not live
 multi-node staging/production acceptance. All Member 1/2/4 co-signs remain pending.
-Poison containment is fail-closed; durable quarantine/retry policy, live authority,
+Poison containment is fail-closed; live quarantine/retry ratification, live authority,
 pool sizing, topology inventory, monitoring and rollback drills remain open.
 `CHAT_REDACTION_RELAY_ENABLED=false` remains unchanged; P3-CHT-01/02 stay unchecked.
 
