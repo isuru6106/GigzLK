@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   dashboardSelection,
   dashboardPath,
@@ -27,7 +27,14 @@ const labels: Record<RecordKind, string> = {
   "offers.list": "Offers for this account",
   "offers.read": "Offer detail",
 };
-function RecordCard({ record }: { record: DashboardRecord }) {
+type ReadView = Readonly<{
+  kind: RecordKind;
+  reference: string;
+  limit: number;
+  after?: string;
+  jobId?: string;
+}>;
+function RecordCard({ record, children }: { record: DashboardRecord; children?: ReactNode }) {
   return (
     <article className="card break">
       <h3>
@@ -82,6 +89,7 @@ function RecordCard({ record }: { record: DashboardRecord }) {
           <p>Application state does not establish a Contract or assignment.</p>
         </>
       )}
+      {children && <div className="toolbar">{children}</div>}
     </article>
   );
 }
@@ -105,7 +113,9 @@ export function DashboardRecords({
     [limit, setLimit] = useState(20),
     [busy, setBusy] = useState(false),
     [result, setResult] = useState<DashboardResult>(),
-    [currentAfter, setCurrentAfter] = useState<string | undefined>();
+    [currentAfter, setCurrentAfter] = useState<string | undefined>(),
+    [jobId, setJobId] = useState<string | undefined>(),
+    [history, setHistory] = useState<ReadView[]>([]);
   const serial = useRef(0),
     active = useRef<AbortController | undefined>(undefined),
     working = useRef(false);
@@ -120,12 +130,35 @@ export function DashboardRecords({
     setResult(undefined);
     setBusy(false);
     setCurrentAfter(undefined);
+    setJobId(undefined);
+    setHistory([]);
   }
   const list = !kind.endsWith(".read"),
     needsId = ["applications.job", "applications.read", "offers.read"].includes(
       kind,
     );
-  async function load(after?: string) {
+  const view = (): ReadView => ({ kind, reference, limit, after: currentAfter, jobId });
+  function select(target: ReadView) {
+    cancel();
+    setResult(undefined);
+    setKind(target.kind);
+    setReference(target.reference);
+    setLimit(target.limit);
+    setCurrentAfter(target.after);
+    setJobId(target.jobId);
+    void load(target.after, target);
+  }
+  function navigate(target: ReadView) {
+    setHistory((previous) => [...previous, view()]);
+    select(target);
+  }
+  function back() {
+    const target = history.at(-1);
+    if (!target) return;
+    setHistory((previous) => previous.slice(0, -1));
+    select(target);
+  }
+  async function load(after?: string, target: ReadView = view()) {
     if (working.current) return;
     working.current = true;
     const generation = ++serial.current,
@@ -133,21 +166,29 @@ export function DashboardRecords({
     active.current = controller;
     setBusy(true);
     setResult(undefined);
+    setCurrentAfter(after);
     try {
       const input: Selection = {
-        kind,
-        ...(needsId ? { id: reference } : {}),
+        kind: target.kind,
+        ...(["applications.job", "applications.read", "offers.read"].includes(target.kind) ? { id: target.reference } : {}),
         ...(after ? { after } : {}),
-        limit,
-        list,
+        limit: target.limit,
+        list: !target.kind.endsWith(".read"),
       };
       const selection = dashboardSelection(
         new URL("/api/v1" + dashboardPath(input), location.origin),
       );
       const value = await readDashboard(selection, controller.signal);
       if (serial.current !== generation || controller.signal.aborted) return;
-      setResult(value);
-      setCurrentAfter(after);
+      if (target.jobId && value.kind === "success") {
+        // No owner-job detail endpoint exists. Re-read the original authorized
+        // page, then select only the returned Job. Never fall back to discovery
+        // (which excludes closed Jobs) or an old row if it has disappeared.
+        const record = "items" in value.value
+          ? value.value.items.find((row) => row.id === target.jobId && "title" in row)
+          : undefined;
+        setResult(record ? { kind: "success", value: record } : { kind: "concealed" });
+      } else setResult(value);
     } catch {
       if (serial.current === generation) setResult({ kind: "invalid" });
     } finally {
@@ -159,6 +200,17 @@ export function DashboardRecords({
   }
   const value = result?.kind === "success" ? result.value : undefined,
     page = value && "items" in value ? (value as RecordPage) : undefined;
+  function actions(record: DashboardRecord) {
+    if ("title" in record) return <>
+      {!jobId && <button className="button secondary" onClick={() => navigate({ ...view(), jobId: record.id })}>View job details</button>}
+      <button className="button secondary" onClick={() => navigate({ kind: "applications.job", reference: record.id, limit })}>View applications for this job</button>
+    </>;
+    if ("applicationId" in record) return <>
+      {kind !== "offers.read" && <button className="button secondary" onClick={() => navigate({ kind: "offers.read", reference: record.id, limit })}>View offer details</button>}
+      <button className="button secondary" onClick={() => navigate({ kind: "applications.read", reference: record.applicationId, limit })}>View related application</button>
+    </>;
+    return kind !== "applications.read" && <button className="button secondary" onClick={() => navigate({ kind: "applications.read", reference: record.id, limit })}>View application details</button>;
+  }
   return (
     <section
       className="stack"
@@ -171,11 +223,15 @@ export function DashboardRecords({
         current session, action, persisted ownership and final disclosure
         permission from the BFF. These are read-only views.
       </p>
+      {history.length > 0 && <button className="button secondary" onClick={back}>
+        Back to {history.at(-1)?.jobId ? "published job detail" : labels[history.at(-1)!.kind]}
+      </button>}
+      <p role="status">Viewing: {jobId ? "Published job detail" : labels[kind]}</p>
       <form
         className="stack card"
         onSubmit={(e) => {
           e.preventDefault();
-          void load();
+          void load(currentAfter);
         }}
       >
         <label className="field">
@@ -254,7 +310,7 @@ export function DashboardRecords({
               : `${page.items.length} records in this authorized page. Pagination is not a total or snapshot.`}
           </p>
           {page.items.map((row) => (
-            <RecordCard key={row.id} record={row} />
+            <RecordCard key={row.id} record={row}>{actions(row)}</RecordCard>
           ))}
           <div className="toolbar">
             {currentAfter && (
@@ -276,7 +332,7 @@ export function DashboardRecords({
           </div>
         </>
       )}
-      {value && !page && <RecordCard record={value as DashboardRecord} />}
+      {value && !page && <RecordCard record={value as DashboardRecord}>{actions(value as DashboardRecord)}</RecordCard>}
       {kind.startsWith("offers.") && (
         <p>
           Offers for this account include both participant positions. No
