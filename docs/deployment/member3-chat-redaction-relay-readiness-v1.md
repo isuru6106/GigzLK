@@ -116,6 +116,58 @@ tests**) and **20 Socket.IO/runtime tests** passed. Build, typecheck, lint,
 JavaScript syntax and whitespace checks passed. No live authority or relay flag
 activation was exercised.
 
+## Isolated node-recovery and pool-capacity drills
+
+Local candidate branch `test/member3-chat-relay-node-recovery`, baseline
+`4bb8a57`. Run `npm run test:relay-recovery` in `services/chat` with
+explicit disposable loopback `CHAT_TEST_DATABASE_URL` (database `gigzlk_chat`)
+and `CHAT_TEST_REDIS_URL`. No dotenv file is loaded. The existing
+`test:socket` script also runs these drills after its original transport tests;
+no existing test timeout is increased.
+
+[The fixture suite](../../services/chat/test/relay-node-recovery.cjs) uses actual
+ChatService, HTTP history, Socket.IO Redis adapters and durable relay code.
+Every account/session/action/moderation/publication assertion is synthetic.
+It does not install runtime authority, run polling or change the relay flag.
+Existing handoff/deadline/gateway implementation and migrations are untouched.
+
+Coverage:
+
+- Offline and rolling gateway replacement uses new adapter identity and fresh
+  admission. A settled discovered-node ACK does not mean the offline host or
+  browser received anything; returning hosts fetch current authorized tombstones
+  through the real HTTP history controller. Revoked fixture participants are denied.
+- A loopback TCP fault proxy breaks only this test's Redis connections. Existing
+  Redis composition latches denial and disables automatic reconnect; restoration
+  requires fresh connection/gateway composition and new admission. This is not
+  an actual Redis daemon crash, persistent Redis restore or deployment restart.
+- Missing/negative discovered-node ACKs retain pending custody; recovery settles
+  only the same immutable reference. Competing relay workers and commit-response
+  loss (both real commit and abort outcomes) are exercised across replacement.
+- Fixture pools compare one shared connection (bounded history starvation, pending
+  custody) with three (successful recipient projection) and independent recovery
+  capacity. Those values are test cases, **not production sizing recommendations**.
+- Fixture PostgreSQL `lock_timeout=150ms` and `statement_timeout=350ms`
+  bound a blocked handoff selection and an injected slow recipient-history query.
+  Failure emits no retained text, preserves pending custody, and recovers using
+  the original reference after the fault clears. No runtime DB limits are changed.
+
+Executed local verification: **46 core tests**, **20 existing Socket.IO/runtime
+tests**, and **10 new recovery drills** passed with zero failures/skips. Build,
+typecheck, configured source lint, new CJS syntax and whitespace checks passed.
+The new suite was first run independently and then through the updated
+`test:socket` script. PostgreSQL reported actual `55P03` lock-timeout and
+`57014` statement-timeout denials. Redis outage denied a socket SEND without
+another message row. These are fixture observations, not deployment approval.
+
+Every test owns its schema, gateways, browser fixtures and fault connections;
+cleanup must not stop the Redis/PostgreSQL supplied by someone else's environment.
+These drills do not establish browser comprehension, offline delivery, actual
+process/container rolling orchestration, broker failover, live Auth/Contract/
+publication authority, Redis ACL acceptance or permission to enable any flag.
+`CHAT_REDACTION_RELAY_ENABLED=false` remains the configured default and required
+by existing local accepting host bindings. Joint acceptance below stays open.
+
 ## Required before any enablement
 
 1. Members 2/3/4 approve exact moderation/publication grants, assignment/lifecycle
