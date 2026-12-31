@@ -230,6 +230,74 @@ describe('PayHere sandbox collection with real PostgreSQL; provider callbacks ar
       },
     );
 
+  it('lost database acknowledgement after commit recovers the original callback without a second journal', async () => {
+    const f = await prepared();
+    let loseAck = true;
+    const lostAckDatabase = new Proxy(db, {
+      get(target, key) {
+        if (key === '$transaction')
+          return async <T>(
+            run: (tx: Prisma.TransactionClient) => Promise<T>,
+          ) => {
+            const result = await target.$transaction(run, {
+              isolationLevel: 'Serializable',
+              timeout: 15000,
+            });
+            if (loseAck) {
+              loseAck = false;
+              throw new Error('SYNTHETIC_DATABASE_ACK_LOST');
+            }
+            return result;
+          };
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === 'function'
+          ? (...args: unknown[]): unknown =>
+              Reflect.apply(value, target, args) as unknown
+          : value;
+      },
+    });
+    const uncertain = new PayHereCollectionService(
+      lostAckDatabase,
+      f.auth,
+      f.provider,
+    );
+    const original = notification(f.order);
+    await expect(uncertain.notify(original, formType)).rejects.toThrow(
+      'SYNTHETIC_DATABASE_ACK_LOST',
+    );
+    expect(await counts(f.result.attemptId)).toEqual({
+      receipts: 1,
+      journals: 1,
+      events: 1,
+    });
+    // A fresh service represents restart: use the same order/callback/operation.
+    const restarted = new PayHereCollectionService(
+      db,
+      f.auth,
+      new PayHereCheckout(f.env),
+    );
+    await expect(restarted.notify(original, formType)).resolves.toBe('OK');
+    expect(await counts(f.result.attemptId)).toEqual({
+      receipts: 1,
+      journals: 1,
+      events: 1,
+    });
+    expect((await restarted.lookup(f.operation)).attemptId).toBe(
+      f.result.attemptId,
+    );
+    expect(
+      (await restarted.checkout(f.payment.id, f.operation)).checkout,
+    ).toBeUndefined();
+    expect(
+      await db.payHereAttempt.count({ where: { paymentId: f.payment.id } }),
+    ).toBe(1);
+    const payment = await db.payment.findUniqueOrThrow({
+      where: { id: f.payment.id },
+    });
+    expect(payment.fundedAt).toBeNull();
+    expect(payment.releasedAt).toBeNull();
+  });
+
   it('invalid signature and malformed/duplicate payloads never create a receipt or funded state', async () => {
     const f = await prepared(),
       valid = notification(f.order).toString();
