@@ -53,6 +53,12 @@ jobs:
         run: npm ci
       - name: Build and test lookup transport against PostgreSQL
         run: npm test
+      - name: Build native Marketplace owner sources for Crew chain verification
+        run: |
+          npm ci --prefix ../marketplace
+          npm run build --prefix ../marketplace
+      - name: Verify native shift and accepted snapshot association with owner evidence
+        run: npm run test:crew-native
 
   runtime:
     runs-on: ubuntu-latest
