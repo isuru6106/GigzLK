@@ -1,0 +1,124 @@
+{
+  "global": {
+    "scrape_interval": "15s",
+    "evaluation_interval": "15s"
+  },
+  "scrape_configs": [
+    {
+      "job_name": "learning",
+      "static_configs": [
+        {
+          "targets": [
+            "learning:3013"
+          ]
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB"
+    },
+    {
+      "job_name": "peer-services",
+      "file_sd_configs": [
+        {
+          "files": [
+            "targets/peer-services/*.json"
+          ],
+          "refresh_interval": "30s"
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB",
+      "metric_relabel_configs": [
+        {
+          "action": "labeldrop",
+          "regex": "account_id|source_id|learner_id|user_id|token|cookie|email|path|url"
+        }
+      ]
+    },
+    {
+      "job_name": "ml-worker",
+      "file_sd_configs": [
+        {
+          "files": [
+            "targets/ml-worker/*.json"
+          ],
+          "refresh_interval": "30s"
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB",
+      "metric_relabel_configs": [
+        {
+          "action": "labeldrop",
+          "regex": "account_id|source_id|learner_id|user_id|token|cookie|email|path|url"
+        }
+      ]
+    },
+    {
+      "job_name": "broker",
+      "file_sd_configs": [
+        {
+          "files": [
+            "targets/broker/*.json"
+          ],
+          "refresh_interval": "30s"
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB",
+      "metric_relabel_configs": [
+        {
+          "action": "labeldrop",
+          "regex": "account_id|source_id|learner_id|user_id|token|cookie|email|path|url"
+        }
+      ]
+    },
+    {
+      "job_name": "platform-inventory",
+      "file_sd_configs": [
+        {
+          "files": [
+            "targets/platform-inventory/*.json"
+          ],
+          "refresh_interval": "30s"
+        }
+      ],
+      "metrics_path": "/metrics",
+      "scrape_timeout": "3s",
+      "sample_limit": 1000,
+      "body_size_limit": "128KB",
+      "metric_relabel_configs": [
+        {
+          "action": "labeldrop",
+          "regex": "account_id|source_id|learner_id|user_id|token|cookie|email|path|url"
+        }
+      ]
+    }
+  ],
+  "rule_files": [
+    "alerts.json",
+    "platform-alerts.json"
+  ],
+  "alerting": {
+    "alertmanagers": [
+      {
+        "scheme": "http",
+        "static_configs": [
+          {
+            "targets": [
+              "alertmanager:9093"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

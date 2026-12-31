@@ -14,8 +14,8 @@ publishes no ports and mounts the rule directory read-only:
 
 ```powershell
 $rules = (Resolve-Path infrastructure/monitoring/prometheus).Path
-docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$rules,target=/rules,readonly" --workdir /rules --entrypoint /bin/promtool $prometheusImage check rules alerts.json
-docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$rules,target=/rules,readonly" --workdir /rules --entrypoint /bin/promtool $prometheusImage test rules alerts.test.yaml
+docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$rules,target=/rules,readonly" --workdir /rules --entrypoint /bin/promtool $prometheusImage check rules alerts.json
+docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$rules,target=/rules,readonly" --workdir /rules --entrypoint /bin/promtool $prometheusImage test rules alerts.test.yaml
 ```
 
 The six offline scenarios cover healthy, down, absent, disappeared/recovered
@@ -32,3 +32,9 @@ detected by `absent`; expected replica inventory needs separate owner review.
 Scope is Learning only. These tests do not verify live scraping, provider
 readiness, alert delivery, peer-service metrics or production SLOs. Existing
 deployment/activation approvals remain required. No runtime gate is enabled.
+
+## Separate platform candidate
+
+Peer/ML/broker inventory, proposed metrics, alert delivery and backup operational
+checks live in the optional platform candidate; the current Learning-only config
+is unchanged. See [platform readiness runbook](../../../docs/deployment/member4-platform-observability-backup-readiness-v1.md).

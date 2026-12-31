@@ -1,0 +1,694 @@
+{
+  "rule_files": [
+    "platform-alerts.json"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "missing inventory, then recovery",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"platform-inventory\"}",
+          "values": "_ _ _ 1+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "PlatformInventoryUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "PlatformInventoryUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Independent monitoring inventory unavailable"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "PlatformInventoryUnavailable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "expected replica down",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_expected_replica_info{service=\"ml\",replica=\"a\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "up{job=\"ml-worker\",service=\"ml\",replica=\"a\"}",
+          "values": "0 0 0 1+0x7"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "replica": "a",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Expected private service replica unavailable"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "expected replica missing",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_expected_replica_info{service=\"ml\",replica=\"a\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "up{job=\"ml-worker\",service=\"ml\",replica=\"a\"}",
+          "values": "_ _ _ 1+0x7"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "replica": "a",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Expected private service replica unavailable"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "expected replica partial",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_expected_replica_info{service=\"ml\",replica=\"a\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "up{job=\"ml-worker\",service=\"ml\",replica=\"a\"}",
+          "values": "_ _ _ 1+0x7"
+        },
+        {
+          "series": "up{job=\"ml-worker\",service=\"ml\",replica=\"b\"}",
+          "values": "1+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "replica": "a",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Expected private service replica unavailable"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "MLBacklogAgeHigh",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_backlog_oldest_seconds{service=\"ml\"}",
+          "values": "20 20 20 0+0x8"
+        },
+        {
+          "series": "gigzlk_ml_backlog_age_limit_seconds{service=\"ml\"}",
+          "values": "10+0x11"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLBacklogAgeHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "MLBacklogAgeHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML backlog exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLBacklogAgeHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "BrokerBacklogHigh",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_broker_backlog_oldest_seconds{service=\"ml\"}",
+          "values": "20 20 20 0+0x8"
+        },
+        {
+          "series": "gigzlk_broker_backlog_age_limit_seconds{service=\"ml\"}",
+          "values": "10+0x11"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "BrokerBacklogHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "BrokerBacklogHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Broker backlog exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "BrokerBacklogHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "MLRetriesHigh",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_retries_total{service=\"ml\"}",
+          "values": "0+60x4 240+0x8"
+        },
+        {
+          "series": "gigzlk_ml_retry_rate_limit{service=\"ml\"}",
+          "values": "0.1+0x13"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLRetriesHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLRetriesHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML retry rate exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLRetriesHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "MLAuthorityDenialsHigh",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_authority_denied_total{service=\"ml\"}",
+          "values": "0+60x4 240+0x8"
+        },
+        {
+          "series": "gigzlk_ml_authority_denial_rate_limit{service=\"ml\"}",
+          "values": "0.1+0x13"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLAuthorityDenialsHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLAuthorityDenialsHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML authority denial rate exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLAuthorityDenialsHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "PeerErrorsHigh",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_peer_errors_total{service=\"ml\"}",
+          "values": "0+60x4 240+0x8"
+        },
+        {
+          "series": "gigzlk_peer_error_rate_limit{service=\"ml\"}",
+          "values": "0.1+0x13"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "PeerErrorsHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "PeerErrorsHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Peer errors exceed reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "PeerErrorsHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "purge failure window drains",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_purge_failures_total{service=\"ml\"}",
+          "values": "0+1x4 4+0x8"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLPurgeFailures",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLPurgeFailures",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML purge failure requires recovery review"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLPurgeFailures",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "saturation recovery",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_inflight{service=\"ml\"}",
+          "values": "10 10 10 0+0x8"
+        },
+        {
+          "series": "gigzlk_ml_capacity{service=\"ml\"}",
+          "values": "10+0x11"
+        },
+        {
+          "series": "gigzlk_ml_saturation_ratio_limit{service=\"ml\"}",
+          "values": "0.8+0x11"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLCapacitySaturated",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "MLCapacitySaturated",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML capacity exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLCapacitySaturated",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "histogram latency recovery",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_ml_inference_seconds_bucket{service=\"ml\",le=\"1\"}",
+          "values": "0+0x13"
+        },
+        {
+          "series": "gigzlk_ml_inference_seconds_bucket{service=\"ml\",le=\"10\"}",
+          "values": "0+60x4 240+0x8"
+        },
+        {
+          "series": "gigzlk_ml_inference_seconds_bucket{service=\"ml\",le=\"+Inf\"}",
+          "values": "0+60x4 240+0x8"
+        },
+        {
+          "series": "gigzlk_ml_inference_p95_limit_seconds{service=\"ml\"}",
+          "values": "2+0x13"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "MLInferenceLatencyHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "MLInferenceLatencyHigh",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "ML inference latency exceeds reviewed operating limit"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLInferenceLatencyHigh",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "policy absent then verified",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "gigzlk_expected_service_info{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_monitoring_policy_complete{service=\"ml\"}",
+          "values": "0 0 0 1+0x7"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "PlatformPolicyMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "2m",
+          "alertname": "PlatformPolicyMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "service": "ml",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "Required service telemetry or operating policy is unverified"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "PlatformPolicyMissing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "healthy expected replicas and quiet metrics",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"platform-inventory\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_expected_replica_info{service=\"ml\",replica=\"a\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "up{job=\"ml-worker\",service=\"ml\",replica=\"a\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_expected_service_info{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_monitoring_policy_complete{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_ml_backlog_oldest_seconds{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_ml_backlog_age_limit_seconds{service=\"ml\"}",
+          "values": "10+0x10"
+        },
+        {
+          "series": "gigzlk_broker_backlog_oldest_seconds{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_broker_backlog_age_limit_seconds{service=\"ml\"}",
+          "values": "10+0x10"
+        },
+        {
+          "series": "gigzlk_ml_retries_total{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_ml_authority_denied_total{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_ml_purge_failures_total{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_peer_errors_total{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_ml_inflight{service=\"ml\"}",
+          "values": "0+0x10"
+        },
+        {
+          "series": "gigzlk_ml_retry_rate_limit{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_ml_authority_denial_rate_limit{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_peer_error_rate_limit{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_ml_capacity{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_ml_saturation_ratio_limit{service=\"ml\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "gigzlk_ml_inference_p95_limit_seconds{service=\"ml\"}",
+          "values": "1+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "PlatformInventoryUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "ExpectedReplicaUnavailable",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLBacklogAgeHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLRetriesHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLAuthorityDenialsHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLInferenceLatencyHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLCapacitySaturated",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "MLPurgeFailures",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "BrokerBacklogHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "PeerErrorsHigh",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "PlatformPolicyMissing",
+          "exp_alerts": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+﻿{
+  "schemaVersion": 1,
+  "status": "PROPOSED",
+  "retentionDays": null,
+  "rpoSeconds": null,
+  "rtoSeconds": null,
+  "offHostEncryption": {"enabled": false, "keyRotationReviewed": false, "restoreKeyAccessTested": false},
+  "schedule": {"enabled": false, "failureAlertTested": false},
+  "restoreDrill": {"lastSuccessAt": null, "evidenceSha256": null, "maxAgeDays": null, "measuredRpoSeconds": null, "measuredRtoSeconds": null, "integrityVerified": false},
+  "independentAuthorityRecovery": {"reviewed": false, "missingStaleRevokedDenied": false, "reconciliationEvidenceSha256": null},
+  "approvals": {"backupOwner": false, "security": false, "dataOwner": false}
+}
