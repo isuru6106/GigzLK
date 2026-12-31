@@ -1,0 +1,135 @@
+﻿# Representative ML evaluation protocol and failure matrix v1
+
+Status: PROPOSED evaluation procedure, not live attachment approval. Baseline:
+43b0436. No representative dataset, accepted score, production SLO, retention policy
+or consumer registration is supplied. DOMAIN_ATTACHMENT_READY remains False.
+
+## Dataset, languages and comparisons
+
+Obtain source-owner/Member 2/3/4 approval for purpose, provenance, redacted fields,
+consent, authorized readers, withdrawal mapping and retention before importing data.
+Keep private data and identifying/free-text reports outside Git. Retain approved
+hashes, policy/source revisions and label-review evidence under access control.
+
+Freeze development/calibration and held-out sets before threshold selection. Split
+by owner/entity and near-duplicate group; apply chronological cutoffs for historical
+predictions. Prevent record/rephrasing leakage. Independent reviewers label without
+seeing model rankings, adjudicate disagreements and record agreement/exclusions.
+Do not relabel to improve a score. Synthetic-relevance-v1/v2 remain DRAFT_UNREVIEWED
+development fixtures, not held-out representative acceptance sets.
+
+Proposed required coverage: English, Sinhala, Tamil, code-switching, transliteration,
+spelling variations and short/long inputs. Source owners must ratify required
+languages and per-slice sample sizes. Unsupported slices remain abstaining: E5's
+multilingual capability does not make the English sentiment lexicon multilingual.
+
+For approved retrieval directions use identical pools with hard related alternatives,
+unrelated distractors, multi-match and true no-match queries. Require complete
+candidate judgments and deterministic ID tie-breaking. Visibility/eligibility are
+separate authority checks. Compare pinned E5 against existing Jaccard AND reproducible
+BM25 with frozen tokenizer/parameters; include character n-gram TF-IDF for spelling/
+transliteration. Stronger baselines are future evaluation work, not implemented here.
+Report Precision/Recall/NDCG@K, coverage, no-match false positives, missed-match
+abstention, slice sample counts and uncertainty intervals. Select score floors on
+calibration data only. Infrastructure failures must not become empty/no-match results.
+
+## Purpose-specific acceptance and abstention
+
+Before a held-out run owners must approve numeric limits/minimum slice sizes in a
+versioned plan. UNSET limits block acceptance. This protocol invents no thresholds.
+Report abstention/failure denominators alongside answered-case metrics.
+
+| Purpose | Required quality evidence | Mandatory safety/abstention |
+| --- | --- | --- |
+| Sentiment | Independent positive/negative/mixed labels; macro-F1/confusion matrix by language; negation, sarcasm, ambiguous/no-text/no-term cases | Current PRIVATE_ML_APPROVED and exact source/revision/purpose approval. Missing/unsupported language stays unknown. review-lexicon-v1 is not E5 and has no calibrated probability. No eligibility/enforcement use |
+| Activity risk / review_risk | Approved target labels and authoritative completed observation windows; precision/recall and false-positive burden by slice; evaluate review_risk signals separately | Missing counts remain unknown, never zero. Explainable advisory output only, no fraud verdict/sanction. No fairness or accuracy claim without representative evidence |
+| Fair pay | Approved received LKR per ACTUAL_HOUR, chronological cutoff and source/normalization/approval hashes; eligible coverage, MAE/median absolute error and signed error by category/time | ABSTAIN without current source-bound approval/adequate evidence. No advertised salary/budget/collection-receipt substitution or invented estimate. Previous exploratory work established no accuracy metric |
+
+Privacy, Auth receiving/action review and model-purpose acceptance are separate.
+Hidden/deleted evidence permits purge/discovery only, not analysis. Track source,
+policy/model provenance; purge all dependent purposes and prevent stale replay or
+restored backups from resurrecting them. Require joint source-to-consumer recovery
+checks; component fixtures cannot establish cross-service acceptance.
+
+## Cache-only integrity and representative performance
+
+- Check vector-model.json hash and pinned E5 revision
+  614241f622f53c4eeff9890bdc4f31cfecc418b3, normalized 384 dimensions,
+  query:/passage: prefixes, max length 512 and preprocessing version.
+- Validate cached config/tokenizer/pooling/safetensors against independently approved
+  hashes, not nonempty filenames. Verify dependency/ABI compatibility offline.
+- Load with local_files_only=True, trust_remote_code=False, token=False and
+  safetensors only. Missing/corrupt assets block readiness: no downloads, alternate
+  models, random vectors or permissive fallback. Actually encode cache-only and
+  validate finite, normalized, correctly sized vectors before claiming work.
+- Separate cold load/first encode from warmed query/passage batches. Record
+  p50/p95/p99/min/max, failure counts, throughput and RSS peak/delta. Use representative
+  lengths/batches, sustained concurrency and saturation on target hardware. Ratify
+  queue/pool headroom and limits from measurements; record CPU/Python/package/thread
+  settings and model/data hashes. No hardware benchmark establishes a production SLO.
+- Bound queue/model/DB/retry/shutdown budgets end-to-end. Timeout/lease expiry does
+  not prove rollback. Current Worker.once is synchronous and cannot interrupt a
+  blocked encoder. Provider TimeoutError propagates with retry; gate/authority are
+  checked after inference. Reviewed process isolation/deadlines and bounded capacity
+  remain activation prerequisites, not guarantees from the fixture timeout tests.
+
+Existing offline benchmark (no weights needed):
+
+    python ml-service/scripts/benchmark-vector-latency.py --dry-run --iterations 20 --batch-size 8 --score-sizes 100,1000,5000
+
+Actual cached-model benchmarking is separate. Do not use an uncached benchmark as a
+download workaround. Preflight inventory PASS proves neither hashes/load nor quality.
+
+## Packaging gaps (Dockerfile unchanged)
+
+ml-service/Dockerfile installs requirements-lock.txt and copies app/ only. It omits
+vector-model.json and scripts/ (including vector_publication and private pay-evidence
+validation helpers). The runtime lock lacks the optional sentence-transformers/Torch/
+NumPy, psycopg and Kafka stack supplied separately by requirements-vector-dev.txt,
+requirements-vector-ci-lock.txt and requirements-consumers.txt. The normal FastAPI
+image is not an accepting worker package.
+
+A separate reviewed worker packaging change must pin compatible dependencies,
+include required non-secret manifests/helpers, mount verified assets read-only,
+exclude private data/credentials from build context, and verify offline startup,
+vulnerability policy, readiness and failures. No Dockerfile/runtime changes here.
+
+## Operational requirements and activation
+
+Provide low-cardinality aggregate metrics for oldest backlog age, pending/claimed
+counts, retries/retention exhaustion, denied authority/source, inference latency/
+timeouts, active/queued saturation, SQL/pool waits, stale settlement, uncertain ACK/
+commit recovery, withdrawal lag and purge failures. Never label/log payload text,
+account/source IDs, tokens, cookies or private paths.
+
+Alerts must distinguish broker/DB/model failure, stalled backlog, repeated authority
+denial, saturation and purge/withdrawal failure. Agree thresholds/holds, dashboards,
+on-call delivery and runbooks from representative load. Existing Learning monitoring
+does not cover ML. Require broker TLS/ACL/topic approval, durable replay/retention,
+independent restore controls, native joint drills and explicit gate/environment
+activation authorization. Phase 4 E2E alone cannot unlock any gate.
+
+## Automated synthetic matrix and evidence limits
+
+From ml-service with the existing approved Python environment:
+
+    python -B -m pytest tests/test_ml_failure_matrix.py tests/test_event_consumers.py tests/test_consumer_composition.py tests/test_retrieval_evaluation.py tests/test_benchmark_vector_latency.py tests/test_live_attachment_readiness.py -q -p no:cacheprovider
+
+Set PYTHONDONTWRITEBYTECODE=1, HF_HUB_OFFLINE=1 and TRANSFORMERS_OFFLINE=1. The new
+matrix forbids socket connections, uses temporary synthetic files, and launches
+no service, model download, database or broker.
+
+| Failure | Executed assertion | Limit |
+| --- | --- | --- |
+| Missing/corrupt weights | Real E5Encoder/Processor/Worker with injected loader errors; cache-only flags pinned, no settlement/fallback | Not native safetensors corruption validation |
+| Unsupported language | Real Processor returns unknown; risk score unknown and fair-pay ABSTAIN without evidence | Not representative quality evidence |
+| Source unavailable | Worker performs no processing/settlement and requests retry | Observation-only store fixture |
+| Timeout/stall | Provider timeout produces no result; withheld encoder cannot settle; late result after gate/grant revocation denied | No automatic encoder interruption claimed |
+| Capacity exhausted | Real PostgresStore.accept branch denies before inserts | SQL-spy responses, not native capacity/load proof |
+| Lost ACK | Real KafkaReceiver rewinds/replays; duplicate detection creates no work; actual retry SQL retains original claim predicate | Fixture broker/SQL, not COMMIT durability proof |
+| Stale resurrection | Real PostgresStore.finish on newer/deleted source never upserts old result; deleted source purges | SQL-spy branches, not transaction/restore proof |
+
+Native guarantees remain in consumer_checks/test_postgres.py, run separately using
+CONSUMER-VERIFICATION.md's owned disposable fixture. This network-free matrix neither
+replaces nor silently reruns PostgreSQL/Kafka tests. The synthetic six-stage Reviews
+drill is complementary evidence, not live acceptance. All protected gates stay locked.
