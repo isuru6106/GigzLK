@@ -32,7 +32,17 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current isolated Reviews sentiment/Inbox authority foundation:
+Current synthetic Notification joint-recovery harness:
+`test/member3-notification-joint-recovery`, baseline `f559d6a` after #414.
+[Broker/provider fault-injection evidence](../api/member3-notification-boundary-v1.md#synthetic-joint-brokerprovider-recovery-harness)
+uses real PostgreSQL and abrupt process exits with synthetic broker/provider and
+recipient authority. No live SMTP/Kafka, producer schema, Inbox grant or provider
+acceptance is installed. Missing/denied recovery never implies a replacement
+request; uncertainty remains bound to the original identity. Actual verification
+is recorded in the PR. All 46 IDs and 33/13 completion counts stay unchanged;
+P3-NOT-01/02/03 require the existing cross-service and operational approvals.
+
+Previous isolated Reviews sentiment/Inbox authority foundation:
 `feat/member3-reviews-and-inbox-phase2`, baseline `cb18649` after #406.
 [Candidate source/approval and durable withdrawal mechanics](../api/member3-review-sentiment-disclosure-v1.md#gated-foundation-implementation-not-ratification)
 are implemented behind default-denying authority and unchanged HTTP security.

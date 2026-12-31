@@ -114,6 +114,65 @@ provider. No live Kafka offset/ACL/retention interoperability was exercised.
   [intake regressions](../../services/notification/test/notification-inbox.integration-spec.ts)
   verify replay/conflict quarantine, durable-before-ack and failure rollback.
 
+## Synthetic joint broker/provider recovery harness
+
+Candidate on baseline `f559d6a`, branch
+`test/member3-notification-joint-recovery`. All producer/recipient/provider
+permissions are **synthetic fixture evidence**, not live acceptance. No SMTP or
+Kafka endpoint is contacted and no runtime authority/provider is installed.
+
+After building Notification and migrating an **empty disposable loopback** test
+database named `gigzlk_notification_test`, run:
+
+`node --test --test-concurrency=1 --test-timeout=30000 test/notification-joint-recovery.cjs`
+
+[The CI integration wrapper](../../services/notification/test/verification-joint-recovery.repository.integration-spec.ts)
+uses the existing verification-repository test selection, so no workflow or
+package-script change is needed. [The harness](../../services/notification/test/notification-joint-recovery.cjs)
+and [child fixture](../../services/notification/test/fixtures/notification-joint-recovery-child.cjs)
+exercise actual repositories/services/workers with real PostgreSQL state:
+
+- A fictional broker loses its ACK after durable intake, then logically restarts
+  with the same event. Authenticated producer identity is supplied independently
+  of the body. A separate process exits immediately after commit/before ACK;
+  restart deduplicates the original event into one HELD work item.
+- Real advisory/row-lock waits allow recipient grants to be revoked or identity
+  substituted before execution resumes. Denial prevents acceptance/mutation and
+  the fixture downstream effect; final disclosure denial preserves the committed
+  original mark-read operation for later authorized recovery.
+- A child records a synthetic provider receipt and exits before result persistence.
+  The fixture shortens only that known test claim's lease to exercise recovery:
+  the original becomes DELIVERY_UNKNOWN, never an automatic resend. In the other
+  commit outcome, result persistence succeeds before process exit/lost caller ACK;
+  authoritative lookup recovers SENT without overwriting it as unknown or resending.
+- Missing, foreign and denied original-request recovery lookups create no new
+  Notification record. No token issuer or Auth/BFF fallback is installed or tested;
+  joint caller/token recovery acceptance remains separate.
+- A never-settling provider reaches the existing ten-second boundary. Concurrent
+  calls to that same worker leave the next job QUEUED with zero attempts. After
+  abrupt process termination, fresh concurrent workers exclude the original
+  uncertain job and claim the next eligible job once. This proves **per-instance**
+  capacity and durable claim recovery, not provider-wide capacity or cancellation.
+
+Executed local verification: **163 unit**, **27 HTTP**, and **59 existing
+PostgreSQL cases** passed, plus **10 new harness drills**, its CI integration
+wrapper and both existing worker/inbox process smokes. The exact combined CI
+verification-repository selection passed all **43 Jest cases** (42 existing plus
+one wrapper running the ten drills); it is not an additional ten completed
+milestones. Build, source/test typecheck, non-mutating lint, CJS syntax and
+whitespace checks passed. Runtime dependency audit found zero vulnerabilities;
+no dependency or lockfile changes were needed. The deliberate result-ACK-loss
+checkpoint uses one worker; concurrency is exercised after restart so a healthy
+competitor cannot bypass the injected crash point.
+
+The broker fixture is not a Kafka daemon, topic/ACL, offset/partition or broker
+storage-restart test. Provider receipts are local synthetic IDs, not SMTP delivery
+or duplicate-suppression evidence. Recipient intake has no approved email bridge;
+its fixture effect does not grant business-event delivery permission. Independent
+producer/recipient/template/revocation contracts and Member 4 broker/provider
+acceptance remain required. `RecipientInboxAuthority` and
+`NotificationInboxProfile` are unchanged and still default-denying.
+
 ## Remaining acceptance
 
 P3-NOT-01/02/03 remain unchecked in the
