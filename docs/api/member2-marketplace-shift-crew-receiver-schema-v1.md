@@ -1,7 +1,8 @@
 # Marketplace shift and Contract Crew receiver: schema/design candidate v1
 
-Baseline: `origin/main 031b701` (merged #400). **DRAFT_FOR_JOINT_REVIEW**, not a
-mounted API, deployed migration, caller registration or activation approval.
+Baseline: `origin/main 56a3e7a` (through #416/#417).
+**MEMBER_2_DESIGN_DECISIONS; MEMBER_1_MEMBER_4_JOINT_RATIFICATION_PENDING**.
+Not a mounted API, deployed migration, caller registration or activation approval.
 This increment follows the scoped design agreement for Marketplace shift ownership
 and `gzs1`/`gza1`/`gzc1` token domains. Exact schema/receiver/writer/provisioning
 details below remain proposals for review; the earlier [decision ledger](member2-member4-crew-job-contract-mapping-v1.md)
@@ -146,9 +147,9 @@ current authorized owner/token evidence validates the whole original association
 
 This is not emitted by `CrewOwnerSource` today, which returns native integers only.
 Association presence alone cannot emit CONFIRMED without the separately approved
-eligibility/disclosure checks. `PENDING`/`UNKNOWN`/`REJECTED` negative-result and
-historical-recovery translations remain OPEN; no unverified terminal result is
-selected. Response cap is the existing Crew 8192-byte exact JSON/work-echo boundary;
+eligibility/disclosure checks. The decision tables below specify Member 2's
+candidate negative-result/historical rules, pending Member 1/4 co-sign; they do
+not implement those outcomes. Response cap is the existing Crew 8192-byte exact JSON/work-echo boundary;
 no raw parties, terms, snapshots or credentials beyond the existing work are added.
 Proposed receiver codes are fixed 400 INVALID_REQUEST, verified user 401
 SESSION_INVALID, resource 403 FORBIDDEN, concealed 404 NOT_FOUND, stale/changed
@@ -157,15 +158,116 @@ SESSION_INVALID, resource 403 FORBIDDEN, concealed 404 NOT_FOUND, stale/changed
 user invalidity claim. Contract/user authorities must remain independently checked.
 All proposed responses are no-store; no raw DB/provider details are forwarded.
 
+## Ratification tables: Member 2 decision, pending Member 1/4 co-sign
+
+Every row in this section is **[PENDING JOINT RATIFICATION M1/M4]**. This closes
+Member 2's proposed choices for review, not the implementation or team approval.
+The [provisioning tables](../deployment/member4-crew-receiver-provisioning-fencing-v1.md#member-2-provisioning-decisions-pending-member-14-co-sign)
+are the paired operational requirements. No row authorizes active SQL promotion.
+
+### Owner mapping and consent
+
+| Link / decision | Authoritative source and verifier | Sole writer / immutable evidence |
+| --- | --- | --- |
+| Shift -> Job/version | Marketplace verifies `marketplace_shift.job_id` against the actual Job FK, Publisher and exact captured Job/native-shift revision/current pointer. Operations schedule IDs never stand in for shifts. | Member 2's Marketplace owner-authorized writer creates shift identity and immutable versions plus current pointer in one owner transaction. Neither Crew nor BFF writes them. |
+| Minimum shift snapshot | Proposed exact owner-private allowlist: `{schemaVersion:"GIGZLK_CREW_SHIFT_OWNER_V1",shiftId,jobId,jobRevision,publisherAccountId,nativeRevision,ownerEpoch}`. UUIDs canonical; positive native revisions; owner rows, not supplied JSON, determine every value. Token is stored alongside the snapshot, not recursively inside it. | Marketplace issues only this reviewed identity/version snapshot initially. No independent attendance, schedule, shift-time or capacity model is invented. Any extra business fields require separately reviewed schema-version evolution. This allowlist is proposed, not currently enforced by the SQL JSON-object check. |
+| Job -> Application -> accepted Offer | Marketplace verifies the persisted Application belongs to that Job, accepted Offer binds that Application/Job/Publisher/Worker, and its retained `marketplace_contract_handoff.payload` is the accepted owner snapshot. Contract validates that source with `acceptedOfferSnapshot`. | Existing native worker-authorized acceptance remains the only acceptance flow. Crew invitation acceptance, BFF selectors or an operator-written association never manufacture Offer consent or call `RECORD_ACCEPTANCE`. |
+| Accepted Offer -> actual Contract/assignment | Contract resolves local `accepted_contract.source_offer_id`, actual IDs/parties and retained accepted payload; the proposal composite FK/trigger binds the exact tuple. Compare historical captured revisions to the accepted payload, not a later live Application revision. | Existing native Contract creation owns Contract/assignment IDs. A separate Member 2 owner-authorized association writer reads those records and writes revision binding plus original-operation association atomically in Contract DB; it creates no Offer or Contract. No cross-DB FK or distributed atomic commit is claimed. |
+| Original operation | Verify full `(issuer,subject,receiver audience,callerScope,operationId)` plus all nine original work fields, shift/Job/Application/Offer snapshots, actual parties, native versions, tokens/epochs and source/delegation-policy evidence. | Owner writer retains exact immutable association. Identical duplicate returns the original only under current disclosure authority; any changed field conflicts 409, never upsert/rebind. Cross-owner verification occurs before SQL locks; independent local current/fence checks repeat after waits and before COMMIT. |
+| Requester/delegation/role | Requester must be the actual Publisher or an independently registered exact Publisher delegate for this operation/shift/Job/worker/role. Crew owns staffing-request/invitation/role facts; the owner policy validates those facts and exact participant/scope, not role UUID equality alone. | Marketplace/Contract owner-policy authority (Member 2) authorizes writer scope; Member 1 retains original authenticated actor/delegation; Member 4 attests Crew-owned facts. Missing/unreviewed delegation or role policy denies; no browser role/profile fact or service proof alone suffices. |
+| Fresh eligibility vs history | New association eligibility requires current owner authorization, exact current shift/Job version, Job OPEN and independently verified accepted Worker consent/parties. Any canceled/replaced source or stale binding denies new work. | Historical lookup may disclose the original accepted facts under a separate current recovery/disclosure grant even if the Job later closes or the original session expires. It never creates new eligibility, transfers consent or treats CONTRACT_ACCEPTED as funding/readiness. |
+
+Network preflight plus a local recheck does not make remote owner revocation
+atomic with Contract COMMIT. Member 2 selects an owner-supported version/authority
+fence effective through settlement for new owner writes, pending M1/M4 co-sign
+and a reviewed concrete protocol; a preflight snapshot alone is insufficient.
+Read disclosure uses its final point-in-time check, not a lease after response.
+Neither a copied owner epoch nor this document provides a fence; missing or
+unreviewed coordination keeps writes denied.
+
+### Revision issuance and replay identity
+
+| Reference | Member 2 decision for the future owner implementation |
+| --- | --- |
+| `gzs1.<43>` | Marketplace generates 32 random bytes and atomically retains canonical token + exact shift/Job/native-version/snapshot/owner-epoch binding. |
+| `gza1.<43>` / `gzc1.<43>` | Contract independently generates and atomically retains each 32-byte token against actual assignment/Contract/Offer/parties, accepted snapshot, native versions and owner epoch. Current native versions are separately represented as integer 1; they are never token encodings. |
+| Duplicate / collision | Exact owner-version retry reuses retained tokens. Enforce unique domains/bindings; a collision rolls back or regenerates before commit. Never rotate on missing lookup, timeout, restart or lost acknowledgement. The writer must serialize concurrent issuance and recover by original identity. |
+| Current vs historical | Exact equality only, no ordering or numeric conversion. New work verifies current owner pointers/epochs; history verifies original retained references plus separately current disclosure/restore authority. A later revision cannot silently repair the original operation. |
+
+### Authoritative outcomes and historical disclosure
+
+Successful outcome JSON remains exactly the existing `AssignmentOutcome` union
+with exact original work echo; evidence below is server-private, not extra wire
+fields. **The existing association proposal can represent a completed mapping,
+not pending/rejection decisions.** The future writer needs separately reviewed
+owner operation/decision evidence: original namespace/work, monotonic decision
+version, verified policy/source references, terminal/nonterminal state and a
+durable no-late-completion fence for rejection. No such journal exists today;
+its additive DDL, owner-only writes and recovery queries require a follow-up PR.
+The read-only receiver must never fabricate or write that evidence.
+
+| Outcome | Required authoritative evidence | Recovery / terminal meaning |
+| --- | --- | --- |
+| `CONFIRMED` | Committed exact owner association, actual Contract/assignment, retained token/snapshot/epoch binding, completed owner decision and current disclosure grant. | Terminal historical confirmation only; later eligibility withdrawal cannot rewrite history. No funding or permission to act is inferred. |
+| `PENDING` | Exact owner-written operation receipt with a committed nonterminal processing decision, no terminal decision, and currently authorized original-scope disclosure. A local Crew lease/row is insufficient. | Owner has positively acknowledged unresolved processing. Preserve identity; lookup/reconcile only, never dispatch/replace again. |
+| `UNKNOWN` | Current authorized historical lookup of the exact retained original owner operation succeeds but cannot establish its final outcome (including owner-recorded commit uncertainty). | Nonterminal uncertainty. A timeout, missing row or denied/unavailable lookup does not itself justify a successful UNKNOWN wire response; the coordinator retains UNKNOWN locally on transport failure. |
+| `REJECTED` | Owner-written, committed terminal rejection bound to exact original work/policy, with a durable fence proving no late association/confirmation can occur. Independently resolve any potentially committed competing writer first. | Terminal for this operation only. Not inferred from cancellation, stale eligibility, missing rows, 403/404/503 or an expired lease. It is not an automatic authorization for replacement work. |
+| Historical disclosure denied/unavailable | No currently valid historical grant, expired/revoked disclosure authority, unresolved independent fence or unavailable owner evidence. | Return concealed/sanitized HTTP failure below; preserve original identity and uncertainty. Historical permission is not dispatch permission and may be independently revoked. |
+
+Terminal decisions cannot flip between CONFIRMED and REJECTED. Later cancellation
+or eligibility changes are separate facts, not history replacement. Recovery
+grants must capture independently revocable worker/grant ID/version, original
+namespace/resource/operation, exact disclosure purpose and deadline; they cannot
+depend on deleted user credentials or possession of an operation ID alone.
+
+### Exact error / concealment matrix
+
+Evaluate coarse service/action admission before resource resolution; test resource
+existence and resource disclosure together so a guessed foreign ID is concealed.
+The receiver's native service-proof boundary and Crew adapter mapping are separate.
+
+| Condition | Native receiver status/code | Crew adapter / recovery |
+| --- | --- | --- |
+| Invalid schema, unknown/duplicate keys, malformed UTF-8, invalid path/body/key agreement | `400 INVALID_REQUEST` | Local Crew input validation remains 400; an unexpected receiving rejection of server-constructed work is sanitized `503 ASSIGNMENT_UNAVAILABLE`. No provider details or replacement permission. |
+| Invalid inbound service proof / no service action permission | `401 SERVICE_AUTH_INVALID` / `403 SERVICE_ACCESS_DENIED` | Sanitized `503 ASSIGNMENT_UNAVAILABLE`; never user SESSION_INVALID. |
+| Authoritatively invalid delegated native user session | `401 SESSION_INVALID` | Only this proof may become user 401. An independently authorized historical worker need not present deleted/expired user credentials. |
+| Verified caller lacks coarse action/account/delegation permission, independent of whether the resource exists | `403 FORBIDDEN` | Fixed denial; no outcome or existence disclosure. |
+| Missing original operation/shift, foreign namespace/participant/resource, or undisclosable existing resource | `404 NOT_FOUND` | Same body for missing and foreign; no terminal rejection or inferred absence. |
+| Changed original binding or stale expected version, AFTER independently authorizing disclosure of that original scope | `409 CONFLICT` | Preserve original binding; never reveal a conflict to an otherwise concealed caller. |
+| Unverified owner/control state, source failure, timeout, exhausted capacity or uncertain settlement | `503 DOMAIN_UNAVAILABLE` | Sanitized `503 ASSIGNMENT_UNAVAILABLE`; retain original identity/recovery state, no empty success. |
+
+All failure bodies contain fixed codes only; no raw ownership, snapshots, keys,
+tokens, SQL or upstream diagnostics. Historic outcomes cannot bypass current
+disclosure. A new grant/version never substitutes for the originally captured
+grant while work is in flight; retries need fresh, independently approved authority.
+
+### Registration and public-key custody
+
+| Boundary | Member 2 candidate registration / exact permissions | Ownership and co-sign |
+| --- | --- | --- |
+| Crew identity | Issuer = subject `urn:gigzlk:local:service:crew-dispatch`; local review scope only. | Member 4 owns Crew signing/private-key custody. Members 2/4 approve actual public PEM fingerprints and `kid` inventory privately; no material is provisioned by this doc. |
+| Auth receiver | Audience `urn:gigzlk:local:auth`; exact POST `/internal/v1/auth/session/check` only, delegated token audience `marketplace`. | Member 2 owns Auth registration. Existing Operations/Learning/Marketplace grants are not reusable. Crew Auth registration remains unimplemented/unprovisioned until separately reviewed. |
+| Contract resolve | Audience `urn:gigzlk:local:contract`; only `RESOLVE_CREW_OWNER_ASSOCIATION`, POST `/internal/v1/contracts/crew/operations/:operationId/resolve`, exact nine-field body and matching path/body/Idempotency-Key. | Member 2 owns Contract receiver/action/resource registration; Member 1 co-signs original delegation/work, Member 4 the exact calling transport. Resolve reads only an already owner-written association. |
+| Contract lookup | Same Contract audience; only `LOOKUP_CREW_OWNER_ASSOCIATION`, GET `/internal/v1/contracts/crew/operations/:operationId`, no query/body. | Exact verified namespace/operation/retained-resource grant; historical disclosure requires its own current grant purpose/version. No enumeration, writer permission or inheritance from Crew-local actions. |
+| Rotation / revocation | Pin issuer/subject/receiving audience, registered `kid`, current registration/grant version, RSA >=2048 and existing 30-second RS256 service-proof type/fresh 32-hex jti with durable replay. Auth/Contract inventories are approved independently; reuse of a public key never shares permission. | Member 4 provisions candidate public keys before switching signers; Member 2 verifies every receiving replica/current registration, then Member 4 retires old signing use and Member 2 removes/revokes old receiving entries. Emergency revocation denies immediately when observed; no promise of file hot-reload or atomic cluster-wide revocation. Quiesce/replace snapshot-configured replicas and verify retirement before claiming completion. Actual `kid`s, fingerprints, overlap and provisioning records remain M1/M4 joint review inputs, not invented defaults. |
+
+Proposed normal rotation ordering: publish the candidate public key and record
+all receiver-replica acknowledgements before first signing with it; stop signing
+with the old key, retain verification until its last issued assertion's registered
+timing window expires and admitted in-flight work settles, then remove and verify
+denial on every receiver. Missing last-signature/quiescence evidence blocks
+retirement. Emergency revocation stops admission/dispatch first and reconciles
+original uncertain operations; it does not wait out normal overlap or clear replay.
+
 ## Remaining work and verification boundary
 
 ### Member 1 receiving-contract review / original-operation ownership
 
 Member 1 records **design-level non-objection** to the proposed exact POST/GET
 receiver shapes and receiver-specific action separation above. This is not joint
-ratification: Members 2 and 4 must explicitly approve the exact receiving schema,
+ratification: Member 2's candidate decisions above still require Members 1 and 4 to co-sign the exact receiving schema,
 durable writer/operation association, resource/delegation and historical-result
-semantics. In particular, negative-result translations remain OPEN. No receiving
+semantics. Negative-result rules above are candidate decisions, not installed owner evidence. No receiving
 grant, caller registration or accepting transport is approved by this review.
 
 BFF accepts only the existing browser request/invitation selectors and retains
@@ -201,7 +303,7 @@ production User binding, Auth grants, `DOMAIN_ATTACHMENT_READY=False`,
 `CHAT_REDACTION_RELAY_ENABLED=false`, migration loaders and Learning
 `005_read_locks.sql` stay untouched. No transport attachment, deployment or activation.
 
-Verification: 40 Contract tests (including canonical token validation and five
+Historical #403 evidence (not rerun for this docs-only update): 40 Contract tests (including canonical token validation and five
 real PostgreSQL proposal-constraint groups) and nine runtime/default-deny tests
 passed. Marketplace and Contract build/typecheck/lint, changed CJS syntax,
 documentation targets and whitespace passed. SQL was applied only to unique
