@@ -28,6 +28,11 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(socket, "create_connection", forbidden)
+    # SQL-spy tests need only the driver's IDLE sentinel, not an installed driver.
+    # This test-local SDK shell is undone after each test; native PG checks use
+    # the real psycopg package in the separate vector/consumer environment.
+    monkeypatch.setitem(sys.modules, "psycopg.pq", SimpleNamespace(
+        TransactionStatus=SimpleNamespace(IDLE=0)))
 
 
 class WorkerStoreFixture:
