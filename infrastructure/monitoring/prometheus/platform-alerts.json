@@ -1,0 +1,130 @@
+{
+  "groups": [
+    {
+      "name": "platform-readiness-candidate",
+      "rules": [
+        {
+          "alert": "PlatformInventoryUnavailable",
+          "expr": "absent(up{job=\"platform-inventory\"} == 1)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Independent monitoring inventory unavailable"
+          }
+        },
+        {
+          "alert": "ExpectedReplicaUnavailable",
+          "expr": "(gigzlk_expected_replica_info == 1) unless on(service,replica) (up{job=~\"peer-services|ml-worker|broker\"} == 1)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Expected private service replica unavailable"
+          }
+        },
+        {
+          "alert": "MLBacklogAgeHigh",
+          "expr": "max by(service) (gigzlk_ml_backlog_oldest_seconds) > on(service) max by(service) (gigzlk_ml_backlog_age_limit_seconds)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML backlog exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "MLRetriesHigh",
+          "expr": "sum by(service) (rate(gigzlk_ml_retries_total[5m])) > on(service) max by(service) (gigzlk_ml_retry_rate_limit)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML retry rate exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "MLAuthorityDenialsHigh",
+          "expr": "sum by(service) (rate(gigzlk_ml_authority_denied_total[5m])) > on(service) max by(service) (gigzlk_ml_authority_denial_rate_limit)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML authority denial rate exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "MLInferenceLatencyHigh",
+          "expr": "histogram_quantile(0.95,sum by(service,le) (rate(gigzlk_ml_inference_seconds_bucket[5m]))) > on(service) max by(service) (gigzlk_ml_inference_p95_limit_seconds)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML inference latency exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "MLCapacitySaturated",
+          "expr": "(sum by(service) (gigzlk_ml_inflight) / sum by(service) (gigzlk_ml_capacity)) > on(service) max by(service) (gigzlk_ml_saturation_ratio_limit)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML capacity exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "MLPurgeFailures",
+          "expr": "sum by(service) (increase(gigzlk_ml_purge_failures_total[5m])) > 0",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "ML purge failure requires recovery review"
+          }
+        },
+        {
+          "alert": "BrokerBacklogHigh",
+          "expr": "max by(service) (gigzlk_broker_backlog_oldest_seconds) > on(service) max by(service) (gigzlk_broker_backlog_age_limit_seconds)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Broker backlog exceeds reviewed operating limit"
+          }
+        },
+        {
+          "alert": "PeerErrorsHigh",
+          "expr": "sum by(service) (rate(gigzlk_peer_errors_total[5m])) > on(service) max by(service) (gigzlk_peer_error_rate_limit)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Peer errors exceed reviewed operating limit"
+          }
+        },
+        {
+          "alert": "PlatformPolicyMissing",
+          "expr": "(gigzlk_expected_service_info == 1) unless on(service) (gigzlk_monitoring_policy_complete == 1)",
+          "for": "2m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "Required service telemetry or operating policy is unverified"
+          }
+        }
+      ]
+    }
+  ]
+}

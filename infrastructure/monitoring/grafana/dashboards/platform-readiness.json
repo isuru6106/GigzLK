@@ -1,0 +1,202 @@
+{
+  "uid": "gigzlk-platform-candidate",
+  "title": "GigZLK platform candidate - no live telemetry acceptance",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Backlog age (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(service) (gigzlk_ml_backlog_oldest_seconds)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Retries per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (rate(gigzlk_ml_retries_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Authority denials per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (rate(gigzlk_ml_authority_denied_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Inference p95 (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(service,le) (rate(gigzlk_ml_inference_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Capacity ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (gigzlk_ml_inflight) / sum by(service) (gigzlk_ml_capacity)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Purge failures (5m)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (increase(gigzlk_ml_purge_failures_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Expected replicas absent or down",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gigzlk_expected_replica_info == 1) unless on(service,replica) (up{job=~\"peer-services|ml-worker|broker\"} == 1)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Broker backlog age",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(service) (gigzlk_broker_backlog_oldest_seconds)"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Peer errors per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gigzlk-readiness"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(service) (rate(gigzlk_peer_errors_total[5m]))"
+        }
+      ]
+    }
+  ]
+}
