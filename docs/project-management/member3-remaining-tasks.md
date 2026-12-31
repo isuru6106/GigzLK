@@ -1,6 +1,6 @@
 # Member 3 milestone checklist
 
-Updated December 28, 2026. Exact backend ownership:
+Updated December 31, 2026. Exact backend ownership:
 **Payment/PayHere/Ledger, Notification, Chat, Operations and Reviews.** This is the single Member 3 work queue;
 [progress](member3-progress.md) records evidence without a second task count.
 
@@ -32,14 +32,33 @@ completed live gates. New code is not counted again in Phase 3.
 
 ## Current milestone and evidence boundary
 
-Current synthetic Notification joint-recovery harness:
-`test/member3-notification-joint-recovery`, baseline `f559d6a` after #414.
+Current documentation milestone: Chat relay recovery policy and activation
+[joint sign-off pack](../deployment/member3-chat-relay-recovery-signoff-v1.md),
+baseline `874c08f` after #420. Merged [#414](https://github.com/isuru6106/GigzLK/pull/414)
+(`f559d6a`) supplies ten synthetic node-recovery/capacity drills, not live
+multi-node staging/production acceptance. All Member 1/2/4 co-signs remain pending.
+Poison containment is fail-closed; durable quarantine/retry policy, live authority,
+pool sizing, topology inventory, monitoring and rollback drills remain open.
+`CHAT_REDACTION_RELAY_ENABLED=false` remains unchanged; P3-CHT-01/02 stay unchecked.
+
+Merged PayHere sandbox readiness [#420](https://github.com/isuru6106/GigzLK/pull/420)
+(`874c08f`, feature `75c4253`):
+[readiness checklist and callback drill plan](../deployment/member3-payhere-sandbox-readiness-v1.md)
+records offline host binding/signature checks and original-callback recovery after
+lost database acknowledgement. No real merchant interoperability or public tunnel
+was tested. Private sandbox credentials, independent host bindings, external
+Host/SNI enforcement and separately authorized real callback/tunnel verification
+remain pending; P3-PAY-01 remains unchecked. No live funding authority is granted.
+
+Merged synthetic Notification joint-recovery harness
+[#418](https://github.com/isuru6106/GigzLK/pull/418) (`296c565`, feature `cab0783`),
+baseline `f559d6a` after #414:
 [Broker/provider fault-injection evidence](../api/member3-notification-boundary-v1.md#synthetic-joint-brokerprovider-recovery-harness)
 uses real PostgreSQL and abrupt process exits with synthetic broker/provider and
 recipient authority. No live SMTP/Kafka, producer schema, Inbox grant or provider
 acceptance is installed. Missing/denied recovery never implies a replacement
 request; uncertainty remains bound to the original identity. Actual verification
-is recorded in the PR. All 46 IDs and 33/13 completion counts stay unchanged;
+is recorded in the merged evidence document. All 46 IDs and 33/13 completion counts stay unchanged;
 P3-NOT-01/02/03 require the existing cross-service and operational approvals.
 
 Previous isolated Reviews sentiment/Inbox authority foundation:
@@ -269,10 +288,10 @@ not counted again as separate build, migration or testing milestones.
 
 ## Ordered next priorities
 
-1. Select an unblocked Phase 3 contract/acceptance item after the merged #332 foundations. Keep deployment, credentials, policy and gate-opening criteria unchecked until their own evidence is complete.
-2. P3-PAY-01: establish provider sandbox evidence before requesting Live activation; never treat sandbox receipts as live funding.
+1. P3-CHT-01/02: review the Chat recovery sign-off pack with Members 1/2/4, resolve poison/retry policy and live authority requirements, then obtain separate authorization for multi-node staging/rollback checks. Keep the relay flag false; fixture drills and merged docs do not authorize activation.
+2. P3-PAY-01: finish private sandbox provisioning, reviewed host bindings and notify-only HTTPS ingress preflight before requesting a separately authorized tunnel drill; never treat #420 synthetic checks or sandbox receipts as live funding.
 3. P3-OPS-02 and P3-PAY-03: ratify exact authority/completion/replacement boundaries with Member 2. Independent documentation and adapter tests may proceed without enabling dispatch.
-4. P3-NOT-01/P3-NOT-02: finish event, recipient and provider recovery contracts.
+4. P3-NOT-01/P3-NOT-02: finish producer/recipient policy and broker/provider operational acceptance; #418 synthetic joint recovery does not install RecipientInboxAuthority or approve live delivery.
 5. Complete the five services' target-environment isolation checks with Member 4, Chat proxy verification and Reviews policy sign-off before activation.
 
 ## Delivery and maintenance rule
