@@ -33,6 +33,8 @@ export function UserDashboard({
         <Link prefetch={false} href="/jobs">
           Find work
         </Link>
+        {" · "}<Link prefetch={false} href="/profile">Own profile</Link>
+        {" · "}<Link prefetch={false} href="/contracts">Contracts view</Link>
         {" · "}
         <Link prefetch={false} href={worker ? "/publisher" : "/worker"}>
           {worker ? "Employer workspace" : "Worker workspace"}

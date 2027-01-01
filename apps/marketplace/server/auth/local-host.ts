@@ -25,6 +25,8 @@ import type {
 import { sameBinding } from "./orchestrator.ts";
 import {createDashboardRecords} from '../upstreams/dashboard-records.ts';
 import {DashboardError} from '../../lib/dashboard-records.ts';
+import {createAccountViews} from '../upstreams/account-views.ts';
+import {AccountViewError} from '../../lib/account-views.ts';
 import { coordinateLearningInvocations, learningTicketSnapshot } from "./learning-invocation.ts";
 import {
   bindLearningReadBusiness,
@@ -222,6 +224,12 @@ export async function createLocalAcceptingBffHost(options: LocalHostOptions) {
     ? createLearningReadBinding({...o.learning,authority:coordinateLearningInvocations(custody,o.learning.authority)}, o.callerIssuer, o.serviceAudience)
     : undefined;
   const bindings: Phase3BffBindings = {
+    accountViewsRead: o.accountViews?createAccountViews(o.accountViews,async(request,budget)=>{
+      budget.assertCurrent();if(!readLocalCookie(request,localCookieNames.session))throw new AccountViewError(401);
+      let value:Awaited<ReturnType<typeof current>>;
+      try{value=await current(request,true,true);}catch(error){if(error instanceof DashboardError&&error.status===401)throw new AccountViewError(401);throw error;}
+      budget.assertCurrent();return {accountId:value.native.accountId,selected:value.selected,sessionExpiresAt:Math.min(value.selected.sessionExpiresAt,value.native.sessionExpiresAt.getTime())};
+    },phase3Origin):undefined,
     dashboardRead: o.dashboardRecords?createDashboardRecords(o.dashboardRecords,async(request,budget)=>{
       budget.assertCurrent();if(!readLocalCookie(request,localCookieNames.session))throw new DashboardError(401);
       const value=await current(request,true,true);budget.assertCurrent();return {accountId:value.native.accountId,selected:value.selected,sessionExpiresAt:Math.min(value.selected.sessionExpiresAt,value.native.sessionExpiresAt.getTime())};
