@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "base_commit": "a0ceefe1b7f4033ffc42ed0ce92553ab1c0f3933",
+  "inference_commit": "30f90a33b5374c98dceff725090348779b2593b0",
+  "environment": "isolated-linux-amd64-vm-build-and-smoke-only",
+  "image": {
+    "id": "sha256:3c309c49716ced820dcbcfeb4b63d5b80b1534d293cf2c8b5b9a4b7a01fdde20",
+    "bytes": 2000548991,
+    "user": "10001:10001",
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "artifact_verification": {
+    "activation_approved": false,
+    "lock_sha256": "82084a465098d40c473a1eee1182177db2435820544626473894cded4d862f0b",
+    "model_bytes": 492795290,
+    "model_files": 9,
+    "model_load_proven": false,
+    "model_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "status": "PASS",
+    "wheel_bytes": 302862807,
+    "wheel_count": 56
+  },
+  "packaging_smoke": {
+    "status": "PASS",
+    "evidence": "SYNTHETIC_PACKAGING_ONLY",
+    "uid": 10001,
+    "python": "3.13.18",
+    "model_config_sha256": "01ddaa7e05a17dc30c59965cca71f8b618f8dd290a7df6616caf71d36d65d7d1",
+    "domain_attachment_ready": false,
+    "representative_quality_accepted": false,
+    "image_bytes": 2000548991,
+    "model_cpu_checked": true,
+    "no_network": true,
+    "read_only": true,
+    "ports_published": false
+  },
+  "model_proof": {
+    "activation_approved": false,
+    "cases": {
+      "bounded_query_passage_and_abi": {
+        "cuda": null,
+        "dimensions": 384,
+        "elapsed_ms": 10782.65,
+        "norms": [
+          1.0000000727778786,
+          1.0000000824474125
+        ],
+        "numpy": "2.5.5",
+        "prefixes": [
+          "query: ",
+          "passage: "
+        ],
+        "psycopg": "3.3.9",
+        "status": "PASS",
+        "torch": "2.13.0+cpu",
+        "torch_threads": 1
+      },
+      "isolated_pinned_cache": {
+        "dimensions": 384,
+        "elapsed_ms": 10943.348,
+        "norm": 1.0000000802141846,
+        "prefix": "passage: ",
+        "status": "PASS"
+      },
+      "mismatched_revision_only": {
+        "denied_code": "ML_INFERENCE_UNAVAILABLE",
+        "elapsed_ms": 5947.826,
+        "status": "PASS"
+      },
+      "missing_cache": {
+        "denied_code": "ML_INFERENCE_UNAVAILABLE",
+        "elapsed_ms": 7424.186,
+        "status": "PASS"
+      }
+    },
+    "child_peak_rss_bytes": 947888128,
+    "domain_attachment_ready": false,
+    "machine": "x86_64",
+    "python": "3.13.18",
+    "schema_version": 1,
+    "uid": 10001
+  },
+  "build_limits": {
+    "cpu": 0.75,
+    "memory_bytes": 3221225472,
+    "max_parallelism": 1
+  },
+  "model_smoke_limits": {
+    "cpu": 1.25,
+    "memory_bytes": 3221225472,
+    "pids": 128,
+    "per_inference_deadline_ms": 30000
+  },
+  "live_baseline_note": "17 original container IDs present; 13 initially running, 4 exited. Independent state changes observed; task issued no live-stack start/restart/compose, env or database operations.",
+  "activation_approved": false,
+  "representative_quality_accepted": false,
+  "cleanup": {
+    "additional_new_task_images_removed": [
+      "moby/buildkit:buildx-stable-1"
+    ],
+    "all_original_ids_present": true,
+    "completed_utc": "2027-01-01T11:05:45.295933+00:00",
+    "free_bytes_after_cleanup": 32957206528,
+    "free_bytes_before_cleanup": 25973321728,
+    "health_none_after_cleanup": 5,
+    "healthy_after_cleanup": 12,
+    "preexisting_container_count": 17,
+    "running_after_cleanup": 17,
+    "schema_version": 1,
+    "status": "PASS",
+    "task_builder_and_cache_removed": true,
+    "task_containers_remaining": 0,
+    "task_context_removed": true,
+    "task_model_image_removed": true,
+    "unhealthy_after_cleanup": 0
+  }
+}
