@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test --test-concurrency=1 test/assignment-http.cjs test/domain-outbox.cjs test/acceptance-boundary.cjs test/crew-owner-source.cjs test/crew-association-unit.cjs test/crew-schema-proposal.cjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/assignment-http.cjs test/domain-outbox.cjs test/acceptance-boundary.cjs test/crew-owner-source.cjs test/crew-association-unit.cjs test/crew-schema-proposal.cjs test/crew-receiver.cjs test/crew-receiver-pg.cjs",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
     "test:crew-native": "npm run build && node --test test/crew-associations.cjs",
