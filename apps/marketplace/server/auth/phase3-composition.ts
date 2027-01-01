@@ -35,6 +35,7 @@ export interface Phase3BffBindings {
   accounts?(request:Request,proofs:Phase3ProofIssuer):Promise<BrowserAccountPorts>;
   business?():Promise<BffDependencies>;
   dashboardRead?(request:Request,deadline?:number):Promise<Response>;
+  accountViewsRead?(request:Request,deadline?:number):Promise<Response>;
   requireReceiver?(action:string):Promise<void>; // Missing reset/mail binding denies.
 }
 function local(run:()=>void){const value:unknown=run();if(value!==undefined){if(typeof(value as {then?:unknown})?.then==='function')void Promise.resolve(value).catch(()=>{});throw Error('Current authority required');}}
@@ -47,14 +48,14 @@ export function createPhase3Bff(config:BffPhase3Config,bindings?:Phase3BffBindin
   const gate=async()=>{if(!config.enabled||!bindings||!store||bindings.preauthOptions.origin!==config.origin)throw Error('Unavailable');local(bindings.assertCurrent.bind(bindings));await bindings.requireRoles();local(bindings.assertCurrent.bind(bindings));store.assertReady();return bindings;};
   return Object.freeze({
     enabled:config.enabled,
-    async dashboard(request:Request){
+    async dashboard(request:Request,view:'dashboard'|'accountViews'='dashboard'){
       const controller=new AbortController(),deadline=performance.now()+5000;
       const unavailable=()=>Response.json({code:'AUTH_UNAVAILABLE',recovery:'PENDING'},{status:503,headers:{'Cache-Control':'no-store'}});
       let timer:ReturnType<typeof setTimeout>|undefined;
       try{return await Promise.race([(async()=>{try{
         if(!originAllowed(request))return json(403,'FORBIDDEN');
-        const b=await gate();if(controller.signal.aborted||!b.dashboardRead)return unavailable();
-        const result=await b.dashboardRead(new Request(request,{signal:AbortSignal.any([request.signal,controller.signal])}),deadline);
+        const b=await gate();const read=view==='accountViews'?b.accountViewsRead:b.dashboardRead;if(controller.signal.aborted||!read)return unavailable();
+        const result=await read.call(b,new Request(request,{signal:AbortSignal.any([request.signal,controller.signal])}),deadline);
         local(b.assertCurrent.bind(b));return controller.signal.aborted||performance.now()>=deadline?unavailable():result;
       }catch{return unavailable();}})(),new Promise<Response>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(unavailable());},5000);})]);}
       finally{clearTimeout(timer);controller.abort();}
