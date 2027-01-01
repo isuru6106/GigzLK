@@ -10,6 +10,7 @@ import ssl
 from dataclasses import dataclass
 
 from .contracts import DeniedGate, Snapshot, Unavailable, local_result
+from .inference import IsolatedProcessor
 from .runtime import Ingress, KafkaReceiver, TopicBinding, Worker
 
 
@@ -129,9 +130,15 @@ class ConsumerAttachment:
             self.close()
 
     def close(self):
-        if not self.closed:
+        if self.closed:
+            # Retry only owned inference cleanup; never reconnect or resume intake.
+            self.worker.close()
+        else:
             self.closed = True
-            self.receiver.client.close(autocommit=False, timeout_ms=3000)
+            try:
+                self.worker.close()
+            finally:
+                self.receiver.client.close(autocommit=False, timeout_ms=3000)
 
 
 def attach_consumer(
@@ -154,8 +161,8 @@ def attach_consumer(
         or not callable(getattr(authority, "admit", None))
         or sources is None
         or not callable(getattr(sources, "resolve", None))
-        or processor is None
-        or not callable(getattr(processor, "process", None))
+        or type(processor) is not IsolatedProcessor
+        or processor.timeout_ms >= configuration.lease_ms
         or ssl_context is None
         or not ssl_context.check_hostname
         or ssl_context.verify_mode != ssl.CERT_REQUIRED
