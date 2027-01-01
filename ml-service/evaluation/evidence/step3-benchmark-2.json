@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "mode": "cached_e5_cpu",
+  "model": {
+    "model_name": "intfloat/multilingual-e5-small",
+    "dimensions": 384,
+    "preprocessing_version": "e5-prefix-normalized-v1",
+    "max_sequence_length": 512,
+    "normalize_embeddings": true,
+    "model_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+  },
+  "model_config_sha256": "01ddaa7e05a17dc30c59965cca71f8b618f8dd290a7df6616caf71d36d65d7d1",
+  "fixture_sha256": "991010d3966a34dd4e35794b3dc9324b42ed06f84bf1d03b0bfec2606349862b",
+  "settings": {
+    "iterations": 100,
+    "warmup": 5,
+    "batch_size": 4,
+    "score_sizes": [
+      100,
+      1000,
+      5000
+    ],
+    "seed": 0,
+    "threads": 1
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "linux",
+    "machine": "x86_64",
+    "cpu_count": 2,
+    "thread_env": {
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1"
+    },
+    "torch_num_threads": 1,
+    "packages": {
+      "numpy": "2.5.5",
+      "torch": "2.13.0+cpu",
+      "sentence-transformers": "6.3.0",
+      "transformers": "5.27.1",
+      "psutil": null
+    }
+  },
+  "cold_initialization_ms": 8148.987078,
+  "warm": {
+    "query_encode": {
+      "samples": 100,
+      "min_ms": 22.905084,
+      "max_ms": 114.248398,
+      "p50_ms": 23.810856,
+      "p95_ms": 80.39792355,
+      "p99_ms": 101.80211305000007
+    },
+    "passage_batch_encode": {
+      "samples": 100,
+      "min_ms": 47.538875,
+      "max_ms": 140.491777,
+      "p50_ms": 49.610718500000004,
+      "p95_ms": 115.406704,
+      "p99_ms": 136.97668003
+    }
+  },
+  "scoring": [
+    {
+      "rows": 100,
+      "implementation": "numpy_float32",
+      "samples": 100,
+      "min_ms": 0.004969,
+      "max_ms": 0.006342,
+      "p50_ms": 0.005551,
+      "p95_ms": 0.006183,
+      "p99_ms": 0.0062826
+    },
+    {
+      "rows": 1000,
+      "implementation": "numpy_float32",
+      "samples": 100,
+      "min_ms": 0.032481,
+      "max_ms": 3.08134,
+      "p50_ms": 0.039159,
+      "p95_ms": 0.06810399999999991,
+      "p99_ms": 2.0859613300000053
+    },
+    {
+      "rows": 5000,
+      "implementation": "numpy_float32",
+      "samples": 100,
+      "min_ms": 0.142178,
+      "max_ms": 0.494641,
+      "p50_ms": 0.167871,
+      "p95_ms": 0.21650165,
+      "p99_ms": 0.25396408000000126
+    }
+  ],
+  "memory": {
+    "before": {
+      "source": "resource_peak_rss",
+      "bytes": 26447872
+    },
+    "after_initialization": {
+      "source": "resource_peak_rss",
+      "bytes": 937553920
+    },
+    "after": {
+      "source": "resource_peak_rss",
+      "bytes": 937553920
+    },
+    "delta_bytes": 911106048
+  },
+  "limitations": [
+    "Hardware-specific offline baseline, not production SLO or quality acceptance.",
+    "Initialization is cold only within this process; OS/filesystem cache may be warm.",
+    "Synthetic encoder timings are not model inference timings.",
+    "Scoring excludes matrix setup, pgvector, network, database and serving costs.",
+    "resource reports peak RSS; psutil reports current RSS. Delta is not model-only allocation.",
+    "No representative data or ranking quality was evaluated; runtime gates unchanged."
+  ]
+}

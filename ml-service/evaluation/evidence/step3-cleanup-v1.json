@@ -1,0 +1,21 @@
+{
+  "completed_utc": "2027-01-01T16:18:55.636287+00:00",
+  "free_bytes_after_cleanup": 32926539776,
+  "free_bytes_before_cleanup": 25978707968,
+  "healthy_after": 11,
+  "live_env_or_database_access": false,
+  "live_stack_mutation_commands": false,
+  "no_healthcheck_after": 5,
+  "observed_independent_state_changes": [],
+  "original_container_count": 17,
+  "original_container_ids_present": true,
+  "running_after": 16,
+  "running_before": 16,
+  "schema_version": 1,
+  "status": "PASS",
+  "task_builder_and_cache_removed": true,
+  "task_containers_remaining": 0,
+  "task_context_removed": true,
+  "task_image_removed": true,
+  "unhealthy_after": 1
+}

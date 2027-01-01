@@ -1,8 +1,12 @@
 ﻿# Representative ML evaluation protocol and failure matrix v1
 
-Status: PROPOSED evaluation procedure, not live attachment approval. Baseline:
-43b0436. No representative dataset, accepted score, production SLO, retention policy
-or consumer registration is supplied. DOMAIN_ATTACHMENT_READY remains False.
+Status: PROPOSED evaluation procedure, not live attachment approval. Updated from
+main `8e613f5` after #435. No approved representative dataset, accepted quality
+threshold or production SLO is supplied. DOMAIN_ATTACHMENT_READY remains False.
+See [Step 3 synthetic evaluation and latency evidence](step3-eval-latency-v1.md).
+#431 is general Docker setup and #433 is deployment automation, not ML acceptance;
+#434 (`30f90a3`) added inference isolation and #435 (`cdf6397`) supplied positive
+hashed CPU packaging/cache-only model-load evidence. None authorizes live consumers.
 
 ## Dataset, languages and comparisons
 
@@ -28,7 +32,9 @@ unrelated distractors, multi-match and true no-match queries. Require complete
 candidate judgments and deterministic ID tie-breaking. Visibility/eligibility are
 separate authority checks. Compare pinned E5 against existing Jaccard AND reproducible
 BM25 with frozen tokenizer/parameters; include character n-gram TF-IDF for spelling/
-transliteration. Stronger baselines are future evaluation work, not implemented here.
+transliteration. The Step 3 synthetic runner now includes fixed-parameter BM25 alongside Jaccard;
+representative baseline review, language-aware segmentation and character n-gram
+TF-IDF remain future work. Synthetic baseline scores establish no acceptance.
 Report Precision/Recall/NDCG@K, coverage, no-match false positives, missed-match
 abstention, slice sample counts and uncertainty intervals. Select score floors on
 calibration data only. Infrastructure failures must not become empty/no-match results.
@@ -90,9 +96,11 @@ scripts, non-root CPU API runtime and an optional offline model-cpu target. See
 [specific packaging requirements](../scripts/README-container.md): the default API
 lock still excludes optional model/consumer dependencies. A reviewed fully hashed
 Linux CPU wheelhouse and read-only independently verified model cache must be
-supplied separately. Full positive model-cpu build, ABI compatibility and actual
-cache-only model-load/resource evidence remain prerequisites; no weights or
-representative acceptance are supplied by the packaging or isolation fixtures.
+supplied separately. Positive model-cpu build, native CPU ABI and actual pinned cache-only model-load
+evidence are recorded in [Step 2 proof](offline-cpu-proof-v1.md) at `cdf6397` (#435).
+No weights or representative acceptance were committed. Step 3 adds synthetic
+multilingual ranking and serial cold/warm benchmark evidence, not sustained-load
+or live operational acceptance.
 
 ## Operational requirements and activation
 
@@ -124,7 +132,7 @@ no service, model download, database or broker.
 | Missing/corrupt weights | Real E5Encoder/Processor/Worker with injected loader errors; cache-only flags pinned, no settlement/fallback | Not native safetensors corruption validation |
 | Unsupported language | Real Processor returns unknown; risk score unknown and fair-pay ABSTAIN without evidence | Not representative quality evidence |
 | Source unavailable | Worker performs no processing/settlement and requests retry | Observation-only store fixture |
-| Timeout/stall | Provider timeout produces no result; withheld encoder cannot settle; late result after gate/grant revocation denied | No automatic encoder interruption claimed |
+| Timeout/stall | Provider timeout produces no result; withheld encoder cannot settle; late result after gate/grant revocation denied | Original provider fixture only; #434 separately tests process kill/reap deadlines |
 | Capacity exhausted | Real PostgresStore.accept branch denies before inserts | SQL-spy responses, not native capacity/load proof |
 | Lost ACK | Real KafkaReceiver rewinds/replays; duplicate detection creates no work; actual retry SQL retains original claim predicate | Fixture broker/SQL, not COMMIT durability proof |
 | Stale resurrection | Real PostgresStore.finish on newer/deleted source never upserts old result; deleted source purges | SQL-spy branches, not transaction/restore proof |
@@ -133,3 +141,19 @@ Native guarantees remain in consumer_checks/test_postgres.py, run separately usi
 CONSUMER-VERIFICATION.md's owned disposable fixture. This network-free matrix neither
 replaces nor silently reruns PostgreSQL/Kafka tests. The synthetic six-stage Reviews
 drill is complementary evidence, not live acceptance. All protected gates stay locked.
+
+## Step 3 evidence interpretation
+
+The SYNTHETIC-EXTENDED fixture has 12 draft queries (en, si, si-Latn), 9 English
+candidates, hard alternatives, multi-match and no-match examples. Labels were
+frozen before model scoring; there is no independent review or representative
+sampling. Tamil and wider language/length/task slices remain unverified.
+The metric CLI requires explicit `--allow-synthetic` plus an exact synthetic
+split/label/status; its existing reviewed-heldout default remains strict. Both
+paths always report representative_quality_accepted=False and gate=False.
+No score floor is calibrated on these examples: top-K retrieval must report its
+no-match false results honestly. Quality acceptance remains BLOCKED until approved
+real held-out data, leakage-safe splits, language review, purpose-specific numeric
+criteria and responsible owners are provided. Retrieval cannot establish sentiment,
+risk, review-risk or fair-pay quality. See the Step 3 evidence for benchmark limits,
+pre-warm proposals and the current cold-per-request isolation architecture.

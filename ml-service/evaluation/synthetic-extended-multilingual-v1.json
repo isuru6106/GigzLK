@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "dataset_id": "synthetic-extended-multilingual-v1",
+  "dataset_label": "SYNTHETIC-EXTENDED",
+  "judgment_status": "DRAFT_UNREVIEWED",
+  "provenance": "Hand-authored public synthetic development examples and draft grades frozen before this run's model scores. No real users, representative sampling, independent language review or acceptance approval. English candidate passages intentionally test cross-language retrieval from English, Sinhala and romanized Sinhala-English queries.",
+  "languages": ["en", "si", "si-Latn"],
+  "candidates": [
+    {"id": "synthetic-barista", "text": "Cafe barista preparing coffee and tea, taking drink orders and serving beverages to customers."},
+    {"id": "synthetic-cashier", "text": "Cafe cashier taking customer orders, handling bills and helping serve drinks at the counter."},
+    {"id": "synthetic-cook", "text": "Restaurant cook preparing hot meals, following recipes and keeping the kitchen clean."},
+    {"id": "synthetic-photographer", "text": "Event photographer taking portraits and candid photographs, selecting photos and editing image colour."},
+    {"id": "synthetic-video-editor", "text": "Video editor assembling recorded event footage, adding subtitles and adjusting sound."},
+    {"id": "synthetic-python", "text": "Python programmer writing scripts to remove duplicate CSV rows and automate data validation."},
+    {"id": "synthetic-spreadsheet", "text": "Spreadsheet assistant checking data rows, removing duplicates and organizing records without programming."},
+    {"id": "synthetic-tutor", "text": "Mathematics tutor explaining school algebra and preparing practice questions."},
+    {"id": "synthetic-picker", "text": "Warehouse picker counting stock, labelling parcels and packing customer orders."}
+  ],
+  "queries": [
+    {"id": "synthetic-en-cafe", "language": "en", "text": "Prepare coffee and tea and serve cafe customers while taking their orders.", "relevance": {"synthetic-barista": 3, "synthetic-cashier": 2, "synthetic-cook": 1, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-en-csv", "language": "en", "text": "Use a Python script to remove duplicate CSV rows and validate data records.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 3, "synthetic-spreadsheet": 1, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-en-photo", "language": "en", "text": "Take still photographs at a small event and edit the selected portraits, not video footage.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 3, "synthetic-video-editor": 1, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-en-no-match", "language": "en", "text": "A licensed dentist is needed to perform a dental operation.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-si-cafe", "language": "si", "text": "කැෆේ එකක කෝපි සහ තේ සාදා ඇණවුම් ගෙන පාරිභෝගිකයින්ට පිළිගන්වන්න.", "relevance": {"synthetic-barista": 3, "synthetic-cashier": 2, "synthetic-cook": 1, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-si-csv", "language": "si", "text": "Python වැඩසටහනකින් CSV දත්තවල නැවත ඇති පේළි ඉවත් කර වාර්තා නිවැරදිද බලන්න.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 3, "synthetic-spreadsheet": 1, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-si-photo", "language": "si", "text": "කුඩා උත්සවයක නිශ්චල ඡායාරූප ගෙන තෝරාගත් පින්තූර සංස්කරණය කරන්න. වීඩියෝ අවශ්‍ය නැත.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 3, "synthetic-video-editor": 1, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-si-no-match", "language": "si", "text": "දත් සැත්කමක් කිරීමට බලපත්‍ර ලත් දන්ත වෛද්‍යවරයෙකු අවශ්‍යයි.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-singlish-cafe", "language": "si-Latn", "text": "Cafe eke coffee saha tea hadala orders aran customers lata serve karanna.", "relevance": {"synthetic-barista": 3, "synthetic-cashier": 2, "synthetic-cook": 1, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-singlish-csv", "language": "si-Latn", "text": "Python script ekakin CSV duplicate rows ain karala data records validate karanna.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 3, "synthetic-spreadsheet": 1, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-singlish-photo", "language": "si-Latn", "text": "Podima event ekaka still photos aran thoragath portraits edit karanna, video one nehe.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 3, "synthetic-video-editor": 1, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}},
+    {"id": "synthetic-singlish-no-match", "language": "si-Latn", "text": "Dath operation ekak karanna licensed dentist kenek one.", "relevance": {"synthetic-barista": 0, "synthetic-cashier": 0, "synthetic-cook": 0, "synthetic-photographer": 0, "synthetic-video-editor": 0, "synthetic-python": 0, "synthetic-spreadsheet": 0, "synthetic-tutor": 0, "synthetic-picker": 0}}
+  ]
+}

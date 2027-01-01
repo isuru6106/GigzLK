@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "evidence": "SYNTHETIC-EXTENDED_NOT_REPRESENTATIVE_ACCEPTANCE",
+  "image": {
+    "id": "sha256:1b2afe5d4f939275404014a65ec3666508d01ac873cc65fc5c2126bec4061e79",
+    "bytes": 2000552516,
+    "user": "10001:10001"
+  },
+  "runtime": {
+    "uid": 10001,
+    "python": "3.13.18",
+    "machine": "x86_64",
+    "domain_attachment_ready": false
+  },
+  "limits": {
+    "platform": "linux/amd64",
+    "host_vcpus": 2,
+    "container_cpus": 1,
+    "container_memory_bytes": 3221225472,
+    "pids": 128,
+    "threads": 1,
+    "network": "none",
+    "read_only_root": true,
+    "per_job_timeout_seconds": 300,
+    "build_cpus": 0.75,
+    "build_max_parallelism": 1
+  },
+  "fixture_sha256": "36f85fdae07143aca8fd8f35e2989e2994043a982cddda845a5e108bdd7a0fbd",
+  "source_sha256": {
+    "scripts/evaluate-step3-synthetic.py": "4d63bbf0752619b30a4961eced209abd835347ce544f18175b4faa86bf1e6045",
+    "scripts/evaluate-heldout-rankings.py": "210370251d958653856851afa64d702409fad056b61bed9809959bbdc699a1b8",
+    "scripts/benchmark-vector-latency.py": "db511ce4308563173e14101f95d286b1005944dc3e443d3578d9a3bf92945888",
+    "app/retrieval_evaluation.py": "30a3dc7525b271183d5ebbfedc9df45180b534b157e10755f6043c1ab2faf109",
+    "vector-model.json": "01ddaa7e05a17dc30c59965cca71f8b618f8dd290a7df6616caf71d36d65d7d1",
+    "evaluation/synthetic-extended-multilingual-v1.json": "36f85fdae07143aca8fd8f35e2989e2994043a982cddda845a5e108bdd7a0fbd"
+  },
+  "representative_quality_accepted": false,
+  "domain_attachment_ready": false,
+  "cold_trial_count": 3,
+  "warm_samples_per_trial": 100,
+  "benchmark_lengths": "fixed existing benchmark text, not representative multilingual length distribution",
+  "completed_utc": "2027-01-01T16:17:44.034893+00:00",
+  "base_commit": "8e613f5a31766ad47a6c85ec33b3c0a9c2de890a"
+}
