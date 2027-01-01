@@ -15,7 +15,7 @@ from .contracts import (
     local_result,
     stored_event,
 )
-from .processing import Processor
+from .inference import IsolatedProcessor
 
 
 @dataclass(frozen=True)
@@ -132,7 +132,7 @@ class Worker:
         self.gate = gate or DeniedGate()
         self.authority = authority or DeniedAuthority()
         self.sources = sources or DeniedSources()
-        self.processor = processor or Processor()
+        self.processor = processor or IsolatedProcessor()
 
     def once(self, *, lease_ms, retry_ms):
         local_result(self.gate.assert_current())
@@ -168,11 +168,19 @@ class Worker:
     def run(self, stop, *, lease_ms, retry_ms, idle_ms):
         if type(idle_ms) is not int or not 1 <= idle_ms <= 60000:
             raise ValueError("Explicit bounded idle delay required")
-        while not stop():
-            started = monotonic()
-            worked = self.once(lease_ms=lease_ms, retry_ms=retry_ms)
-            if not worked:
-                sleep(max(0, idle_ms / 1000 - (monotonic() - started)))
+        try:
+            while not stop():
+                started = monotonic()
+                worked = self.once(lease_ms=lease_ms, retry_ms=retry_ms)
+                if not worked:
+                    sleep(max(0, idle_ms / 1000 - (monotonic() - started)))
+        finally:
+            self.close()
+
+    def close(self):
+        close = getattr(self.processor, "close", None)
+        if callable(close):
+            close()
 
 
 DOMAIN_ATTACHMENT_READY = False

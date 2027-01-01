@@ -14,6 +14,7 @@ from app.event_consumers.composition import (
     attach_consumer,
 )
 from app.event_consumers.contracts import Unavailable
+from app.event_consumers.inference import IsolatedProcessor
 from app.event_consumers.runtime import TopicBinding
 from consumer_checks.support import Authority, Gate, Sources, event
 
@@ -47,18 +48,18 @@ def ports():
         kwargs["ingress"].gate.assert_current()
         return SimpleNamespace(client=client, once=lambda **_: False)
 
-    return calls, dict(
-        store_factory=lambda gate: store,
-        binding=TopicBinding(
+    return calls, {
+        "store_factory": lambda gate: store,
+        "binding": TopicBinding(
             "synthetic.ml.v1", "ml-service", ("ml.processing.requested",)
         ),
-        readiness=Gate(),
-        authority=Authority(),
-        sources=Sources(),
-        processor=SimpleNamespace(process=lambda *_: None),
-        ssl_context=ssl.create_default_context(),
-        connect=connect,
-    )
+        "readiness": Gate(),
+        "authority": Authority(),
+        "sources": Sources(),
+        "processor": IsolatedProcessor(),
+        "ssl_context": ssl.create_default_context(),
+        "connect": connect,
+    }
 
 
 @pytest.mark.parametrize(

@@ -68,10 +68,13 @@ checks; component fixtures cannot establish cross-service acceptance.
   queue/pool headroom and limits from measurements; record CPU/Python/package/thread
   settings and model/data hashes. No hardware benchmark establishes a production SLO.
 - Bound queue/model/DB/retry/shutdown budgets end-to-end. Timeout/lease expiry does
-  not prove rollback. Current Worker.once is synchronous and cannot interrupt a
-  blocked encoder. Provider TimeoutError propagates with retry; gate/authority are
-  checked after inference. Reviewed process isolation/deadlines and bounded capacity
-  remain activation prerequisites, not guarantees from the fixture timeout tests.
+  not prove rollback. The [inference isolation adapter](inference-isolation-v1.md)
+  runs existing processing in bounded disposable CPU children with hard inference
+  deadlines, cancellation and retained capacity until reap. Explicit consumer
+  attachment requires it; normal startup remains denied. Parent gate/authority and
+  settlement checks remain after inference. Representative cold-load/concurrency,
+  OS/container resource limits and operational shutdown/cleanup acceptance are
+  still required; synthetic execution tests establish no production SLO.
 
 Existing offline benchmark (no weights needed):
 
@@ -80,19 +83,16 @@ Existing offline benchmark (no weights needed):
 Actual cached-model benchmarking is separate. Do not use an uncached benchmark as a
 download workaround. Preflight inventory PASS proves neither hashes/load nor quality.
 
-## Packaging gaps (Dockerfile unchanged)
+## Packaging readiness (separate from execution isolation)
 
-ml-service/Dockerfile installs requirements-lock.txt and copies app/ only. It omits
-vector-model.json and scripts/ (including vector_publication and private pay-evidence
-validation helpers). The runtime lock lacks the optional sentence-transformers/Torch/
-NumPy, psycopg and Kafka stack supplied separately by requirements-vector-dev.txt,
-requirements-vector-ci-lock.txt and requirements-consumers.txt. The normal FastAPI
-image is not an accepting worker package.
-
-A separate reviewed worker packaging change must pin compatible dependencies,
-include required non-secret manifests/helpers, mount verified assets read-only,
-exclude private data/credentials from build context, and verify offline startup,
-vulnerability policy, readiness and failures. No Dockerfile/runtime changes here.
+The hardened ml-service/Dockerfile now includes vector-model.json and packaged
+scripts, non-root CPU API runtime and an optional offline model-cpu target. See
+[specific packaging requirements](../scripts/README-container.md): the default API
+lock still excludes optional model/consumer dependencies. A reviewed fully hashed
+Linux CPU wheelhouse and read-only independently verified model cache must be
+supplied separately. Full positive model-cpu build, ABI compatibility and actual
+cache-only model-load/resource evidence remain prerequisites; no weights or
+representative acceptance are supplied by the packaging or isolation fixtures.
 
 ## Operational requirements and activation
 
