@@ -202,3 +202,35 @@ Next work:
 
 No production threshold, suitability-ranking policy or live integration
 is approved by these draft results.
+## SYNTHETIC-EXTENDED multilingual execution (Step 3)
+
+`synthetic-extended-multilingual-v1.json` adds 12 hand-authored draft English,
+Sinhala and Singlish (`si-Latn`) queries against nine English candidate passages.
+It includes complete grades, hard related alternatives, multi-match and no-match
+cases. The cross-language setup is intentional; it is not a balanced language
+sample or independently reviewed held-out dataset. No real/private user data is used.
+
+`../scripts/evaluate-step3-synthetic.py` loads the exact pinned E5 cache only, reuses
+the benchmark encoder/preprocessing, and compares exact cosine with Jaccard and
+fixed BM25 (`k1=1.2`, `b=0.75`, Unicode word tokens, no stemming/stopword removal).
+All methods use identical candidate pools and ID tie-breaking; there is no tuned
+score floor. No-match queries may therefore return results, which are reported
+rather than hidden. Sinhala token segmentation and romanized variants require
+independent language review before any real-world baseline claim.
+
+The runner executes `evaluate-heldout-rankings.py` using explicit
+`--allow-synthetic`, `split=synthetic-development`, `judgment_status=DRAFT_UNREVIEWED`
+and `dataset_label=SYNTHETIC-EXTENDED`. The default held-out path still rejects
+draft data. No synthetic examples are relabelled INDEPENDENTLY_REVIEWED. Reports
+always keep representative quality and domain attachment false.
+
+From repository root with an existing verified model cache/dependencies:
+
+    python -B ml-service/scripts/evaluate-step3-synthetic.py --output-dir <NEW_EXTERNAL_OUTPUT_DIR>
+
+Use a unique output directory; existing results are never overwritten. On shared
+hosts, run this inside a bounded, network-none/read-only CPU container with the
+verified model-only cache mounted read-only. See
+[Step 3 evidence and exact commands](step3-eval-latency-v1.md) for observed metrics,
+latency, fixture hash, cleanup and real-data acceptance gaps. Retrieval metrics do
+not establish sentiment/risk/fair-pay quality or authorize live attachment.

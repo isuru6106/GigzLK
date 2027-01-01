@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.retrieval_evaluation import evaluate_ranking  # noqa: E402 - standalone script root
 
 
 def exact(value, fields):
@@ -30,7 +29,9 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def evaluate(dataset_bytes, rankings_bytes, k=3):
+def evaluate(dataset_bytes, rankings_bytes, k=3, *, allow_synthetic=False):
+    from app.retrieval_evaluation import evaluate_ranking
+
     if (
         type(k) is not int
         or not 1 <= k <= 100
@@ -39,12 +40,26 @@ def evaluate(dataset_bytes, rankings_bytes, k=3):
         raise ValueError()
     data = json.loads(dataset_bytes.decode("utf-8-sig"), object_pairs_hook=unique)
     rankings = json.loads(rankings_bytes.decode("utf-8-sig"), object_pairs_hook=unique)
-    exact(data, ["schema_version", "split", "judgment_status", "languages", "queries"])
+    if type(allow_synthetic) is not bool or not isinstance(data, dict):
+        raise ValueError()
+    synthetic = (
+        allow_synthetic is True
+        and data.get("split") == "synthetic-development"
+        and data.get("judgment_status") == "DRAFT_UNREVIEWED"
+        and data.get("dataset_label") == "SYNTHETIC-EXTENDED"
+    )
+    fields = ["schema_version", "split", "judgment_status", "languages", "queries"]
+    exact(data, fields + (["dataset_label"] if synthetic else []))
     if (
         type(data["schema_version"]) is not int
         or data["schema_version"] != 1
-        or data["split"] != "heldout"
-        or data["judgment_status"] != "INDEPENDENTLY_REVIEWED"
+        or (
+            not synthetic
+            and (
+                data["split"] != "heldout"
+                or data["judgment_status"] != "INDEPENDENTLY_REVIEWED"
+            )
+        )
     ):
         raise ValueError()
     languages, queries = data["languages"], data["queries"]
@@ -125,7 +140,11 @@ def evaluate(dataset_bytes, rankings_bytes, k=3):
             }
     return {
         "schema_version": 1,
-        "evidence": "DECLARED_HELDOUT_RANKINGS_NOT_ACCEPTANCE",
+        "evidence": (
+            "SYNTHETIC_EXTENDED_RANKINGS_NOT_ACCEPTANCE"
+            if synthetic
+            else "DECLARED_HELDOUT_RANKINGS_NOT_ACCEPTANCE"
+        ),
         "dataset_sha256": digest(dataset_bytes),
         "rankings_sha256": digest(rankings_bytes),
         "model_config_sha256": model_hash,
@@ -156,14 +175,28 @@ def main(argv=None):
     parser.add_argument("--rankings", type=Path, required=True)
     parser.add_argument("--k", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--allow-synthetic",
+        action="store_true",
+        help="Explicit draft synthetic-development metrics; never acceptance.",
+    )
     args = parser.parse_args(argv)
     try:
-        report = evaluate(read(args.dataset), read(args.rankings), args.k)
+        report = evaluate(
+            read(args.dataset),
+            read(args.rankings),
+            args.k,
+            allow_synthetic=args.allow_synthetic,
+        )
         with args.output.open("x", encoding="utf-8") as output:
             output.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
-        print("HELDOUT_METRICS_WRITTEN_NOT_ACCEPTANCE")
+        print(
+            "SYNTHETIC_EXTENDED_METRICS_WRITTEN_NOT_ACCEPTANCE"
+            if report["evidence"] == "SYNTHETIC_EXTENDED_RANKINGS_NOT_ACCEPTANCE"
+            else "HELDOUT_METRICS_WRITTEN_NOT_ACCEPTANCE"
+        )
         return 0
-    except Exception:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
         print("HELDOUT_INPUT_OR_OUTPUT_INVALID", file=sys.stderr)
         return 2
 
