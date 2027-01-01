@@ -59,3 +59,5 @@ jobs:
           npm run build
       - name: Verify real Auth registration, delegation and restricted Learning reads
         run: node --test services/learning/test/integration/auth-native.cjs
+      - name: Verify default-closed registered bridge composition with isolated providers
+        run: node --test services/learning/test/integration/registered-bridge.cjs

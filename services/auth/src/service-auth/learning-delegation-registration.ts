@@ -282,6 +282,7 @@ export class LearningDelegationRegistry {
     LearningOwnerEvidence
   >();
   private readonly attempted = new WeakSet<object>();
+  private readonly settlements = new WeakMap<object, Promise<void>>();
   private inFlight = 0;
   constructor(
     issuers: readonly LearningIssuerRecord[] = [],
@@ -413,6 +414,41 @@ export class LearningDelegationRegistry {
       return this.deny(error, 'VERIFY');
     }
   }
+  // Server-only nonsecret projection from an existing opaque verified handle.
+  // No key inventory, grant, session, credential or replay acknowledgement.
+  describeInvocation(proof: Readonly<object>) {
+    try {
+      const e = this.invocations.get(proof);
+      if (!e) throw unavailable();
+      this.current(e);
+      return Object.freeze({
+        invocation: Object.freeze({
+          issuer: e.issuer.issuer,
+          jti: e.assertionId,
+          issuedAt: e.issuedAt,
+          expiresAt: e.expiresAt,
+        }),
+        registration: Object.freeze({
+          id: e.receiver.id,
+          version: e.receiver.version,
+          issuer: e.issuer.issuer,
+          subject: e.issuer.subject,
+          audience: e.receiver.audience,
+          authAudience: e.receiver.authAudience,
+          callerScope: e.receiver.callerScope,
+          restoreEpoch: e.receiver.restoreEpoch,
+        }),
+      });
+    } catch (error) {
+      return this.deny(error, 'VERIFY');
+    }
+  }
+  // Internal settlement observation only: no grant, replay, credential, outcome
+  // or recovery disclosure. Expiry cannot prove underlying work has settled.
+  async awaitAuthorizationSettlement(proof: Readonly<object>): Promise<void> {
+    if (!this.invocations.has(proof)) throw unavailable();
+    await this.settlements.get(proof);
+  }
   async authorize(
     proof: Readonly<object>,
     input: LearningOwnerTarget,
@@ -510,6 +546,13 @@ export class LearningDelegationRegistry {
       this.authorizations.set(result, evidence);
       return result;
     })();
+    this.settlements.set(
+      proof,
+      work.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
     void work.then(
       () => this.inFlight--,
       () => this.inFlight--,

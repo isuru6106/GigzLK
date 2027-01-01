@@ -208,6 +208,53 @@ describe('Learning owner delegation registration (unmounted)', () => {
       ),
     ).toThrow();
   });
+  it('describes only an existing verified proof with nonsecret registration metadata and current key checks', () => {
+    const f = fixture(),
+      registry = f.make(),
+      proof = registry.verifyInvocation(f.token(), f.receiver.id);
+    const d = registry.describeInvocation(proof);
+    expect(Object.keys(d).sort()).toEqual(['invocation', 'registration']);
+    expect(d.registration).toEqual({
+      id: f.receiver.id,
+      version: f.receiver.version,
+      issuer: f.issuer.issuer,
+      subject: f.issuer.subject,
+      audience: f.receiver.audience,
+      authAudience: f.receiver.authAudience,
+      callerScope: f.receiver.callerScope,
+      restoreEpoch: f.receiver.restoreEpoch,
+    });
+    expect(Object.isFrozen(d.registration)).toBe(true);
+    expect(() => registry.describeInvocation({ ...proof })).toThrow();
+    expect(() => f.make().describeInvocation(proof)).toThrow();
+    f.retired.add('old');
+    expect(() => registry.describeInvocation(proof)).toThrow();
+  });
+  it('observes actual owner settlement after caller timeout without granting new authority', async () => {
+    const f = fixture(),
+      r = f.make(f.issuer, f.receiver, 20);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.hold = () => gate;
+    const proof = r.verifyInvocation(f.token(), f.receiver.id);
+    await expect(r.authorize(proof, f.target)).rejects.toMatchObject({
+      status: 503,
+    });
+    let settled = false;
+    const observed = r.awaitAuthorizationSettlement(proof).then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+    release();
+    await observed;
+    expect(settled).toBe(true);
+    await expect(
+      r.awaitAuthorizationSettlement({ ...proof }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
   it.each(['PENDING', 'REVOKED'] as const)(
     'denies unapproved issuer and receiver state %s',
     (state) => {
