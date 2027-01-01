@@ -15,6 +15,10 @@
 !scripts/vector_publication.py
 !scripts/check-container-runtime.py
 !scripts/validate-cpu-wheelhouse.py
+!scripts/verify-offline-artifacts.py
+!evaluation/
+!evaluation/evidence/
+!evaluation/evidence/e5-cache-assets-v1.json
 # Defense in depth: never permit nested credential/data/cache files via app/**.
 **/.git
 **/.git/**

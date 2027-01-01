@@ -15,7 +15,7 @@ from .contracts import (
     local_result,
     stored_event,
 )
-from .inference import IsolatedProcessor
+from .prewarmed import PersistentProcessor
 
 
 @dataclass(frozen=True)
@@ -132,10 +132,12 @@ class Worker:
         self.gate = gate or DeniedGate()
         self.authority = authority or DeniedAuthority()
         self.sources = sources or DeniedSources()
-        self.processor = processor or IsolatedProcessor()
+        self.processor = processor or PersistentProcessor()
 
     def once(self, *, lease_ms, retry_ms):
         local_result(self.gate.assert_current())
+        if type(self.processor) is PersistentProcessor:
+            self.processor.assert_ready(require_capacity=True)
         ticket = self.store.claim(lease_ms)
         if ticket is None:
             return False

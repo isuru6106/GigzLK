@@ -10,7 +10,7 @@ import ssl
 from dataclasses import dataclass
 
 from .contracts import DeniedGate, Snapshot, Unavailable, local_result
-from .inference import IsolatedProcessor
+from .prewarmed import PersistentProcessor
 from .runtime import Ingress, KafkaReceiver, TopicBinding, Worker
 
 
@@ -161,13 +161,16 @@ def attach_consumer(
         or not callable(getattr(authority, "admit", None))
         or sources is None
         or not callable(getattr(sources, "resolve", None))
-        or type(processor) is not IsolatedProcessor
+        or type(processor) is not PersistentProcessor
         or processor.timeout_ms >= configuration.lease_ms
         or ssl_context is None
         or not ssl_context.check_hostname
         or ssl_context.verify_mode != ssl.CERT_REQUIRED
     ):
         raise Unavailable("Complete reviewed attachment and verified TLS required")
+    # Model readiness is separate from registration, session and resource authority.
+    # Profile selection never loads a model or supplies a ready worker implicitly.
+    processor.assert_ready()
     # Check the SAME independently gated store used for intake/work. This does not
     # enable controls. accept/claim/finish recheck under their existing SQL locks.
     # Construct a new owned store with THIS invocation's gate. Reusing/rebinding a

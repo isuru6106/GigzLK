@@ -14,9 +14,18 @@ from app.event_consumers.composition import (
     attach_consumer,
 )
 from app.event_consumers.contracts import Unavailable
-from app.event_consumers.inference import IsolatedProcessor
+from app.event_consumers.prewarmed import PersistentProcessor
 from app.event_consumers.runtime import TopicBinding
 from consumer_checks.support import Authority, Gate, Sources, event
+
+_owned_processors = []
+
+
+@pytest.fixture(autouse=True)
+def close_owned_fixture_processors():
+    yield
+    while _owned_processors:
+        _owned_processors.pop().close()
 
 
 def configuration(**changes):
@@ -32,6 +41,9 @@ def configuration(**changes):
 
 def ports():
     calls = []
+    processor = PersistentProcessor()
+    _owned_processors.append(processor)
+    processor.warm()  # Default-mode synthetic fixture: no E5/model assets.
     store = SimpleNamespace(
         assert_registration=lambda: calls.append("registration"),
         claim=lambda _: None,
@@ -56,7 +68,7 @@ def ports():
         "readiness": Gate(),
         "authority": Authority(),
         "sources": Sources(),
-        "processor": IsolatedProcessor(),
+        "processor": processor,
         "ssl_context": ssl.create_default_context(),
         "connect": connect,
     }

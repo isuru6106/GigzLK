@@ -1,4 +1,4 @@
-﻿# Representative ML evaluation protocol and failure matrix v1
+# Representative ML evaluation protocol and failure matrix v1
 
 Status: PROPOSED evaluation procedure, not live attachment approval. Updated from
 main `8e613f5` after #435. No approved representative dataset, accepted quality
@@ -75,9 +75,9 @@ checks; component fixtures cannot establish cross-service acceptance.
   settings and model/data hashes. No hardware benchmark establishes a production SLO.
 - Bound queue/model/DB/retry/shutdown budgets end-to-end. Timeout/lease expiry does
   not prove rollback. The [inference isolation adapter](inference-isolation-v1.md)
-  runs existing processing in bounded disposable CPU children with hard inference
-  deadlines, cancellation and retained capacity until reap. Explicit consumer
-  attachment requires it; normal startup remains denied. Parent gate/authority and
+  now runs existing processing in explicitly pre-warmed persistent CPU children with hard inference
+  deadlines, cancellation, bounded recycling and retained capacity until reap. Explicit consumer
+  attachment requires an explicitly ready worker; normal startup remains denied. Parent gate/authority and
   settlement checks remain after inference. Representative cold-load/concurrency,
   OS/container resource limits and operational shutdown/cleanup acceptance are
   still required; synthetic execution tests establish no production SLO.
@@ -156,4 +156,4 @@ no-match false results honestly. Quality acceptance remains BLOCKED until approv
 real held-out data, leakage-safe splits, language review, purpose-specific numeric
 criteria and responsible owners are provided. Retrieval cannot establish sentiment,
 risk, review-risk or fair-pay quality. See the Step 3 evidence for benchmark limits,
-pre-warm proposals and the current cold-per-request isolation architecture.
+the historical cold-per-request baseline. [Step 3b](step3b-prewarm-abstention-v1.md) adds persistent pre-warming and draft synthetic-only abstention calibration; independent held-out acceptance and operational budgets remain pending.
