@@ -39,7 +39,8 @@ RUN --network=none --mount=from=cpu_wheels,target=/wheelhouse,ro \
     && /opt/venv/bin/python -m pip install --no-cache-dir --no-index --no-deps --require-hashes --only-binary=:all: --find-links=/wheelhouse -r /wheelhouse/requirements-cpu.lock \
     && /opt/venv/bin/python -m pip check \
     && /opt/venv/bin/python scripts/validate-cpu-wheelhouse.py --installed \
-    && /opt/venv/bin/python -m pip uninstall --yes pip
+    && /opt/venv/bin/python -m pip uninstall --yes pip \
+    && chmod -R a-w /opt/venv
 
 FROM base AS runtime-common
 WORKDIR /app
@@ -68,8 +69,9 @@ USER 10001:10001
 
 FROM runtime-common AS model-cpu
 USER root
+# COPY preserves the CPU stage's already non-writable modes, avoiding a full
+# overlay copy-up of the installed venv just to change permission metadata.
 COPY --from=cpu-dependencies /opt/venv /opt/venv
-RUN chmod -R a-w /opt/venv
 USER 10001:10001
 RUN python scripts/validate-cpu-wheelhouse.py --installed
 

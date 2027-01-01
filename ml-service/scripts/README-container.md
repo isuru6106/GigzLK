@@ -41,13 +41,15 @@ Core API packages cannot silently drift. No package/weight download fallback exi
 in this optional stage; absent context has an empty scratch fallback and fails closed.
 A declared lock is not approval: operator artifact/hash/provenance review is required.
 
-The full optional target has NOT been built against a supplied reviewed wheelhouse
-in this increment. Its parser/CPU policy and negative offline build are tested;
-real Linux ABI/model-load/resource verification remains blocked until that artifact
-exists. The default API image contains no Torch and cannot claim E5 inference support.
-Private fair-pay source/provider helper packaging is not authorized by this change.
-The existing live-attachment preflight still conservatively reports BLOCKED; this
-PR does not weaken its core-lock inventory test or install authority providers.
+The optional target now has positive isolated Linux/amd64 evidence: 56 exact
+registry-hash-verified wheels, offline hashed installation, UID 10001/read-only
+runtime, native CPU ABI checks and actual pinned cache-only E5 inference. See the
+[dated proof and limits](../evaluation/offline-cpu-proof-v1.md), including exact
+lock/manifests, image size and cold-load timings. No wheels/weights are committed.
+This is not representative quality, vulnerability/release or activation acceptance.
+The default API image still contains no Torch; private fair-pay source/provider
+packaging and live authority are not authorized by this change. Preflight remains
+conservatively BLOCKED until its separately reviewed acceptance requirements hold.
 
 ## Exact build and isolated smoke commands (repository root, PowerShell)
 
@@ -118,7 +120,9 @@ Use [evaluation protocol](../evaluation/representative-evaluation-protocol-v1.md
 
 ## Verification / cleanup / release boundary
 
-    python -B -m pytest ml-service/tests -q -p no:cacheprovider
+    cd ml-service
+    python -B -m pytest tests -q -p no:cacheprovider
+    cd ..
     python -m ruff check --no-cache ml-service/scripts/check-container-runtime.py ml-service/scripts/validate-cpu-wheelhouse.py ml-service/scripts/smoke-container.py ml-service/scripts/evaluate-heldout-rankings.py ml-service/tests/test_container_packaging.py
     git diff --check
 
@@ -129,7 +133,7 @@ No owner service, migration, API/scoring logic, DOMAIN_ATTACHMENT_READY=False,
 CHAT_REDACTION_RELAY_ENABLED=false, default-closed Crew transport or unmounted
 receiver changes. No Supabase, real secrets, live calls, deployment or activation.
 
-Observed local evidence: 780/780 ML tests pass, including 35 new packaging/evaluation
+Historical API-only evidence (prior packaging increment): 780/780 ML tests pass, including 35 new packaging/evaluation
 checks; Ruff, syntax, workflow YAML and Docker build --check pass. The default API
 image builds and passes actual read-only/network-none health/non-root/offline/gate/
 synthetic-evaluation smoke: Python 3.13.18, UID 10001, 58,364,906 image bytes. The optional
@@ -137,3 +141,11 @@ offline stage validates a synthetic complete lock and rejects absent wheel artif
 without downloading. No full positive CPU-model image or representative model-load
 acceptance is claimed. Test containers are ownership-verified/removed; test image
 tags and temporary fixture/verification directories are removed after verification.
+
+## Hashed wheelhouse and pinned cache evidence
+
+See [CPU artifact and actual model proof](../evaluation/offline-cpu-proof-v1.md)
+for the 56-wheel registry-verified lock, nine-file pinned cache manifest, positive
+2,000,548,991-byte model-cpu build, network-none/read-only smoke, isolated E5
+inference, missing/wrong-revision denial and remaining representative-evaluation
+requirements. All protected gates remain closed; binary artifacts are external.
