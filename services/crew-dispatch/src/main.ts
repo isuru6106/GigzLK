@@ -1,3 +1,4 @@
+import { createCrewAssignmentTransport, type CrewAssignmentTransportBinding } from './assignment-transport';
 import { verifyAssignmentBody } from './assignment-contract';
 import { runtimeBoundary } from "./runtime-boundary";
 import "reflect-metadata";
@@ -6,8 +7,9 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Pool } from "pg";
 import { CrewModule } from "./crew.module";
 import { DomainErrors } from "./http-boundary";
-export async function bootstrap() {
+export async function bootstrap(transportBinding?: CrewAssignmentTransportBinding) {
   runtimeBoundary();
+  const transport = createCrewAssignmentTransport(process.env, transportBinding?.settings, transportBinding?.ports);
   const url = new URL(process.env.DATABASE_URL ?? "");
   if (
     !["postgres:", "postgresql:"].includes(url.protocol) ||
@@ -23,7 +25,7 @@ export async function bootstrap() {
     connectionTimeoutMillis: 3000,
     statement_timeout: 5000,
   });
-  const module = CrewModule.withPool(pool);
+  const module = CrewModule.withPool(pool, undefined, transport);
   module.providers!.push({
     provide: "DOMAIN_RUNTIME_POOL",
     useValue: { onApplicationShutdown: () => pool.end() },
