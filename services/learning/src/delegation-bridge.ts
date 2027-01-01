@@ -17,6 +17,7 @@ export type LearningRetainedAssociation=z.infer<typeof learningAssociationSchema
 export const learningCustodySchema=z.object({binding,authenticatedContextId:ref,authenticatedEpoch:ref,learnerId:id,sessionId:id,
   state:z.literal('ENABLED'),accessToken:z.string().regex(/^[\x21-\x7e]{1,16384}$/),accessExpiresAt:positive,sessionExpiresAt:positive}).strict();
 const controlSchema=z.object({authorityId:ref,restoreEpoch:id,revision:positive,issuedAt:integer,expiresAt:positive,state:z.literal('CURRENT')}).strict();
+export const learningLocalControlSchema=controlSchema;
 export type LearningLocalControl=z.infer<typeof controlSchema>;
 export type LearningVerifiedInvocation=Readonly<{issuer:string;jti:string;issuedAt:number;expiresAt:number}>;
 export interface LearningBridgePorts {
@@ -35,6 +36,13 @@ export interface LearningBridgePorts {
 export type LearningBridgeSettings=Readonly<{authorityId:string;maxControlAgeMs:number;maxInFlight:number;maxRetained:number}>;
 const unavailable=()=>new ServiceUnavailableException({code:'AUTH_UNAVAILABLE'});
 const invalid=()=>new HttpException({code:'SERVICE_AUTH_INVALID'},401);
+// Only fixed, trusted local authority outcomes survive projection. Provider
+// messages and unclassified/service-auth errors never become user invalidity.
+function authorityError(error:unknown):HttpException {
+  if(error instanceof HttpException){const body=error.getResponse(),code=body&&typeof body==='object'&&'code'in body?body.code:undefined;
+    if((error.getStatus()===403&&code==='FORBIDDEN')||(error.getStatus()===404&&code==='NOT_FOUND')||(error.getStatus()===401&&code==='SESSION_INVALID'))return new HttpException({code},error.getStatus());}
+  return unavailable();
+}
 function synchronous<T>(value:T):T { if(value&&typeof (value as {then?:unknown}).then==='function'){void Promise.resolve(value).catch(()=>{});throw unavailable();}return value; }
 function freeze<T>(value:T):Readonly<T>{if(value&&typeof value==='object'){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;}
 export function createLearningDelegationBridge(env:NodeJS.ProcessEnv,input:LearningCallerRegistration,config:LearningBridgeSettings,ports:LearningBridgePorts):LearningReadAdmission {
@@ -55,7 +63,7 @@ export function createLearningDelegationBridge(env:NodeJS.ProcessEnv,input:Learn
   const gate=reviewedGate(env,()=>{current();});gate();
   const check=(a:Readonly<LearningRetainedAssociation>,action:LearningReadAction)=>{
     gate();const c=current(),now=Date.now();if(a.ticket.expiresAt<=now||a.ticket.accessExpiresAt<=now||a.ticket.sessionExpiresAt<=now||!a.ticket.actions.includes(action))throw unavailable();
-    try{localCheck(()=>p.require(a,action,c));}catch{throw unavailable();}current();if(a.ticket.expiresAt<=Date.now())throw unavailable();
+    try{localCheck(()=>p.require(a,action,c));}catch(error){throw authorityError(error);}current();if(a.ticket.expiresAt<=Date.now())throw unavailable();
   };
   return Object.freeze({assertCurrent:gate,
     async admit(request:unknown,target:LearningReadTarget,outer:AbortSignal){
@@ -69,7 +77,10 @@ export function createLearningDelegationBridge(env:NodeJS.ProcessEnv,input:Learn
       if(!req||req.method!==target.method||req.url!==target.path||!Array.isArray(req.rawHeaders)||req.rawHeaders.length>128||req.rawHeaders.length%2)throw invalid();
       const headers:string[]=[];for(let i=0;i<req.rawHeaders.length;i+=2){if(typeof req.rawHeaders[i]!=='string'||typeof req.rawHeaders[i+1]!=='string')throw invalid();if(req.rawHeaders[i].toLowerCase()==='authorization')headers.push(req.rawHeaders[i+1]);}
       if(headers.length!==1||headers[0].length>8192||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(headers[0]))throw invalid();
-      let v:LearningVerifiedInvocation;try{v=Object.freeze({...synchronous(p.verify(headers[0].slice(7),Object.freeze({issuer:r.issuer,subject:r.subject,audience:r.audience})))});}catch{throw invalid();}
+      let verified:LearningVerifiedInvocation;
+      try{verified=p.verify(headers[0].slice(7),Object.freeze({issuer:r.issuer,subject:r.subject,audience:r.audience}));}
+      catch(error){if(error instanceof HttpException&&error.getStatus()===503)throw unavailable();throw invalid();}
+      let v:LearningVerifiedInvocation;try{v=Object.freeze({...synchronous(verified)});}catch{throw invalid();}
       const now=Date.now();if(v.issuer!==r.issuer||!/^[0-9a-f]{32}$/.test(v.jti)||!Number.isSafeInteger(v.issuedAt)||!Number.isSafeInteger(v.expiresAt)||v.issuedAt*1000>now||v.expiresAt*1000<=now||v.expiresAt<=v.issuedAt||v.expiresAt-v.issuedAt>30)throw invalid();
       if(retained.has(v.jti))throw invalid();
       const controller=new AbortController(),signal=AbortSignal.any([outer,controller.signal]);const timer=setTimeout(()=>controller.abort(),preflightMs);inFlight++;
@@ -85,7 +96,7 @@ export function createLearningDelegationBridge(env:NodeJS.ProcessEnv,input:Learn
         return Object.freeze({invocationId:v.jti,registrationId:r.id,registrationVersion:r.version,callerIssuer:r.issuer,callerSubject:r.subject,serviceAudience:r.audience,callerScope:r.callerScope,delegationId:a.delegationId,delegationVersion:a.delegationVersion,restoreEpoch:r.restoreEpoch,method:t.method,path:t.path,courseId:t.courseId,learnerId:t.learnerId,sessionId:t.sessionId,actions:freeze([...t.actions]),issuedAt:t.issuedAt,expiresAt:t.expiresAt,accessExpiresAt:t.accessExpiresAt,accessToken:custody.accessToken});
       };
       const work=run();void work.then(()=>{inFlight--;},()=>{inFlight--;});
-      try{return await new Promise<Awaited<ReturnType<typeof run>>>((resolve,reject)=>{const stop=()=>reject(unavailable());work.then(v=>{signal.removeEventListener('abort',stop);resolve(v);},()=>{signal.removeEventListener('abort',stop);reject(unavailable());});if(signal.aborted)stop();else signal.addEventListener('abort',stop,{once:true});});}finally{clearTimeout(timer);controller.abort();}
+      try{return await new Promise<Awaited<ReturnType<typeof run>>>((resolve,reject)=>{const stop=()=>reject(unavailable());work.then(v=>{signal.removeEventListener('abort',stop);resolve(v);},error=>{signal.removeEventListener('abort',stop);reject(authorityError(error));});if(signal.aborted)stop();else signal.addEventListener('abort',stop,{once:true});});}finally{clearTimeout(timer);controller.abort();}
     },
     requireCurrent(e:LearningReadEvidence,action:LearningReadAction){
       gate();const a=retained.get(e.invocationId);if(!a)throw unavailable();const t=a.ticket;
