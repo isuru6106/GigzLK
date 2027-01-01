@@ -4,7 +4,56 @@ This closes the synchronous-inference execution blocker in code, not representat
 performance, live authority, packaging, provider interoperability or activation.
 `DOMAIN_ATTACHMENT_READY = False` and normal startup are unchanged.
 
-## Execution and integration
+## Current Step 3b lifecycle (supersedes cold-per-request attachment below)
+
+`PersistentProcessor(mode="default"|"e5", startup_timeout_ms=30000,
+timeout_ms=1000, max_workers=1, max_restarts=3)` is constructed without spawning.
+An approved host must explicitly call `warm()` (async: `await awarm()`) before
+`attach_consumer`. Normal startup still installs no accepting consumer/provider.
+The legacy `IsolatedProcessor` remains for historical comparisons and tests only.
+
+- Each E5 child verifies the nine fixed asset hashes, revision, cache location and
+  normalized first embedding before readiness. Dependencies/cache errors deny
+  startup; there is no network/model fallback. The model loads once per child.
+- Startup is separately bounded to 1..60000 ms (default 30000) before claiming work.
+  Requests are 1..30000 ms (default 1000), strictly shorter than the claim lease.
+  Settings are immutable; these limits are not production SLOs.
+- There are 1..4 CPU children per instance, one request per child, **zero queue**.
+  Atomic reservation precedes dispatch. Capacity failure is immediate. Use one
+  reviewed instance per host capacity budget, not one instance per request.
+- `process/encode/warm` reject event-loop invocation. Async hosts await
+  `aprocess/aencode/awarm`; bounded actor/IPC threads supervise separate processes.
+- `readiness()` returns only state/ready/mode/capacity/available/restarts/queued.
+  States distinguish unconfigured, warming, ready, degraded, failed and closed.
+  Cancellation/deadline immediately degrades the slot; it cannot become available
+  until cleanup and replacement pre-warm finish. Model status does not grant
+  authority. Existing API health routes are unchanged; future approved hosts must
+  explicitly bind model readiness separately from API liveness.
+- Crash, deadline or invalid IPC kills/reaps the exact child before replacement.
+  No failed request is replayed. Recovery has its own startup deadline and finite
+  lifetime restart budget per slot (default 3, configurable 0..16). Admission fails
+  closed while any slot is degraded/failed. There is no unlimited crash loop.
+- Kill/reap and pending IPC cleanup each allow 250 ms outside caller deadlines;
+  close waits one second for supervisors. Uncertain cleanup retains exact handles
+  and quarantines the instance without creating replacement capacity. Retry close
+  or operator recovery on `ML_INFERENCE_CLEANUP`. OS syscalls cannot be universally
+  bounded by userspace; reviewed container memory/CPU/PID limits and process-tree
+  teardown remain mandatory. `close()` / async `aclose()` are required in finally.
+- Only bounded length-framed JSON (no pickle), snapshots/purposes or explicitly
+  prefixed offline query/passage text enter the child. No authority/DB/broker/token
+  is transferred. Native/library output is discarded. Per-request references are
+  released; model state remains. This is not a secure-memory-erasure guarantee.
+- Parent post-inference and store pre-commit authority checks remain unchanged.
+  Failure retries the original ticket conditionally, never fabricates scores,
+  discloses late results, automatically resubmits or returns an empty success.
+
+Additional fixed codes: `ML_INFERENCE_STARTUP`, `ML_INFERENCE_NOT_READY`. Existing
+fixed error categories and public API/scoring contracts remain unchanged. Real
+owned-process tests are in `tests/test_prewarmed.py`; historical isolation tests
+remain intact. See [Step 3b evidence](step3b-prewarm-abstention-v1.md) for the
+cache-only CPU benchmark and remaining acceptance gaps.
+
+## Historical #434 execution and integration (cold baseline, not current attachment)
 
 The existing call path is `Worker.once -> Processor.process -> E5Encoder.encode`
 (or a purpose-specific heuristic). `Worker.once` remains a synchronous background

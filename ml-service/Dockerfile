@@ -48,7 +48,8 @@ ENV PATH=/opt/venv/bin:$PATH
 COPY requirements-lock.txt ./
 COPY app/ ./app/
 COPY vector-model.json ./
-COPY scripts/benchmark-vector-latency.py scripts/evaluate-vector-retrieval.py scripts/evaluate-heldout-rankings.py scripts/vector_publication.py scripts/check-container-runtime.py scripts/validate-cpu-wheelhouse.py ./scripts/
+COPY scripts/benchmark-vector-latency.py scripts/evaluate-vector-retrieval.py scripts/evaluate-heldout-rankings.py scripts/vector_publication.py scripts/check-container-runtime.py scripts/validate-cpu-wheelhouse.py scripts/verify-offline-artifacts.py ./scripts/
+COPY evaluation/evidence/e5-cache-assets-v1.json ./evaluation/evidence/e5-cache-assets-v1.json
 RUN /usr/local/bin/python -m pip uninstall --yes pip \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home app \
