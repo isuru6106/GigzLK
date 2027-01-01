@@ -1,0 +1,160 @@
+services:
+  user:
+    build:
+      context: ../../services/user
+    environment:
+      PORT: "3002"
+      HOST: "0.0.0.0"
+      USER_DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_user"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  marketplace-service:
+    build:
+      context: ../../services/marketplace
+    environment:
+      PORT: "3005"
+      HOST: "0.0.0.0"
+      MARKETPLACE_DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_marketplace"
+      CORE_SPINE_RUNTIME_PROFILE: "DISABLED"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  crew-dispatch:
+    build:
+      context: ../../services/crew-dispatch
+    environment:
+      PORT: "3007"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_crew"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  contract:
+    build:
+      context: ../../services/contract
+    environment:
+      PORT: "3010"
+      HOST: "0.0.0.0"
+      CONTRACT_DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_contract"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: ../../services/notification
+    environment:
+      PORT: "3011"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_notification"
+      NOTIFICATION_RUNTIME_PROFILE: "DISABLED"
+      NOTIFICATION_INTERNAL_API_ENABLED: "false"
+      NOTIFICATION_WORKER_ENABLED: "false"
+      EMAIL_DELIVERY_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  chat:
+    build:
+      context: ../../services/chat
+    environment:
+      PORT: "3012"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_chat"
+      CHAT_RUNTIME_PROFILE: "DISABLED"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  learning:
+    build:
+      context: ../../services/learning
+    environment:
+      PORT: "3013"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_learning"
+      LEARNING_RUNTIME_PROFILE: "DISABLED"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  payment:
+    build:
+      context: ../../services/payment
+    environment:
+      PORT: "3014"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://gigzlk_admin:${POSTGRES_PASSWORD}@postgres:5432/gigzlk_payment?schema=public"
+      CORE_SPINE_RUNTIME_PROFILE: "DISABLED"
+      PAYMENT_RUNTIME_PROFILE: "DISABLED"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  operations:
+    build:
+      context: ../../services/operations
+    environment:
+      OPERATIONS_PORT: "3020"
+      OPERATIONS_BIND_ADDRESS: "0.0.0.0"
+      OPERATIONS_DB_URL: "jdbc:postgresql://postgres:5432/gigzlk_operations"
+      OPERATIONS_DB_USERNAME: "gigzlk_admin"
+      OPERATIONS_DB_PASSWORD: "${POSTGRES_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dispute:
+    build:
+      context: ../../services/dispute
+    environment:
+      DISPUTE_PORT: "8080"
+      DISPUTE_BIND_ADDRESS: "0.0.0.0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  reviews:
+    build:
+      context: ../../services/reviews
+    environment:
+      REVIEWS_PORT: "3021"
+      REVIEWS_BIND_ADDRESS: "0.0.0.0"
+      REVIEWS_DB_URL: "jdbc:postgresql://postgres:5432/gigzlk_reviews"
+      REVIEWS_DB_USERNAME: "gigzlk_admin"
+      REVIEWS_DB_PASSWORD: "${POSTGRES_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  marketplace-web:
+    build:
+      context: ../..
+      dockerfile: apps/marketplace/Dockerfile
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  admin-web:
+    build:
+      context: ../..
+      dockerfile: apps/admin/Dockerfile
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
