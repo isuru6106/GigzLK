@@ -1,0 +1,25 @@
+-- REVIEW DRAFT ONLY. Deliberately aborts: not a provisioning packet.
+-- Replace placeholders only in a separately reviewed, host-local packet.
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$ BEGIN RAISE EXCEPTION 'OPS6_UNAPPROVED_PROVISIONING'; END $$;
+-- Repeat per isolated database. Never use a shared owner across services.
+CREATE ROLE "<service_owner>" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE "<service_migration>" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE "<service_runtime>" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+CREATE ROLE "<service_backup>" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+CREATE ROLE "<service_exporter>" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+-- Operator-only migration principal may SET ROLE owner; runtime never may.
+GRANT "<service_owner>" TO "<service_migration>";
+-- Credentials are injected out-of-band via the approved secret manager;
+-- no password literals or shell command-line passwords in this template.
+-- Ownership transfer / PUBLIC CONNECT,TEMP,CREATE revocation require a reviewed
+-- per-database impact plan. Do not run blanket REASSIGN OWNED or GRANT ALL.
+GRANT CONNECT ON DATABASE "<service_database>" TO "<service_runtime>";
+GRANT USAGE ON SCHEMA "<service_schema>" TO "<service_runtime>";
+-- NO runtime DML grants until exact table/column/sequence plan is approved.
+-- Backup: explicit SELECT per approved table, never role membership in runtime.
+-- Exporter: approved statistics views only; no pg_read_all_data/application data.
+-- Default privileges must be scoped to the actual migration object owner and
+-- revoke PUBLIC function EXECUTE; audit named default grants as well.
+COMMIT;
