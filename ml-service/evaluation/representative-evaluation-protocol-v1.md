@@ -4,6 +4,12 @@ Status: PROPOSED evaluation procedure, not live attachment approval. Updated fro
 main `8e613f5` after #435. No approved representative dataset, accepted quality
 threshold or production SLO is supplied. DOMAIN_ATTACHMENT_READY remains False.
 See [Step 3 synthetic evaluation and latency evidence](step3-eval-latency-v1.md).
+See also [human-labeled draft results v1](representative-eval-results-v1.md):
+50 fictional draft queries were reviewed and adjudicated, then split by task family
+before calibration. The higher E5 investigation floor removes observed test
+no-match false positives but loses four Sinhala positives. This is not sampled
+representative-data acceptance; neither threshold is approved for live promotion.
+The report keeps calibration, untouched test and pooled descriptive results separate.
 #431 is general Docker setup and #433 is deployment automation, not ML acceptance;
 #434 (`30f90a3`) added inference isolation and #435 (`cdf6397`) supplied positive
 hashed CPU packaging/cache-only model-load evidence. None authorizes live consumers.
