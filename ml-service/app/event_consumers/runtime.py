@@ -185,9 +185,22 @@ class Worker:
             close()
 
 
-DOMAIN_ATTACHMENT_READY = False
+# Code capability only. Normal startup still has no bindings or approval.
+# Rollback False is checked afresh by the explicit activation composition.
+DOMAIN_ATTACHMENT_READY = True
 
 
-def start():
-    # Deliberately no environment-variable escape hatch or accepting authority.
-    DeniedGate().assert_current()
+def start(
+    configuration=None, *, language_thresholds=None, policy_approval=None, **bindings
+):
+    # No environment-variable escape hatch, implicit profile or accepting default.
+    if DOMAIN_ATTACHMENT_READY is not True or configuration is None:
+        DeniedGate().assert_current()
+    from .activation import activate
+
+    return activate(
+        configuration,
+        language_thresholds=language_thresholds,
+        policy_approval=policy_approval,
+        **bindings,
+    )

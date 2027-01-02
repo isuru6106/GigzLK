@@ -2,7 +2,9 @@
 
 Status: PROPOSED evaluation procedure, not live attachment approval. Updated from
 main `8e613f5` after #435. No approved representative dataset, accepted quality
-threshold or production SLO is supplied. DOMAIN_ATTACHMENT_READY remains False.
+threshold or production SLO is supplied. The later [Step 4 candidate](../../docs/deployment/member4-ml-step4-activation-v1.md)
+arms only the code capability; normal startup, production composition and live
+acceptance remain denied/pending. This protocol grants no activation approval.
 See [Step 3 synthetic evaluation and latency evidence](step3-eval-latency-v1.md).
 See also [human-labeled draft results v1](representative-eval-results-v1.md):
 50 fictional draft queries were reviewed and adjudicated, then split by task family

@@ -30,11 +30,30 @@ def fixture_root(tmp_path):
         "app/event_consumers/contracts.py",
     ):
         (root / name).write_bytes((checker.ROOT / name).read_bytes())
+    # This fixture exercises the historical closed-gate preflight contract.
+    # The real armed source must still be BLOCKED by that unchanged checker.
+    runtime = root / "app/event_consumers/runtime.py"
+    runtime.write_text(
+        runtime.read_text().replace(
+            "DOMAIN_ATTACHMENT_READY = True", "DOMAIN_ATTACHMENT_READY = False"
+        )
+    )
     return root
 
 
 def by_name(report, name):
     return next(row for row in report["checks"] if row["check"] == name)
+
+
+def test_actual_armed_source_is_not_approved_by_closed_gate_preflight(
+    fixture_root, tmp_path
+):
+    (fixture_root / "app/event_consumers/runtime.py").write_bytes(
+        (checker.ROOT / "app/event_consumers/runtime.py").read_bytes()
+    )
+    report = checker.inspect(fixture_root, tmp_path, available=lambda _: None)
+    assert report["status"] == "BLOCKED"
+    assert by_name(report, "protected_gate")["code"] == "GATE_INVARIANT_FAILED"
 
 
 def test_missing_assets_dependencies_bindings_and_packaging(fixture_root, tmp_path):
@@ -180,7 +199,9 @@ def test_timeout_is_forwarded_and_sanitized(tmp_path):
 def test_real_worker_timeout_is_killed_and_waited(tmp_path):
     def withheld(_command, **kwargs):
         return subprocess.run(
-            [sys.executable, "-c", "import time; time.sleep(30)"], **kwargs
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            check=kwargs.pop("check", False),
+            **kwargs,
         )
 
     report = checker.execute(checker.arguments(["--timeout", "0.1"]), runner=withheld)

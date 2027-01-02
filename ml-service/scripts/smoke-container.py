@@ -78,7 +78,10 @@ def smoke(image, timeout=90, model_cpu=False, command=docker, pause=time.sleep):
         if (
             report.get("status") != "PASS"
             or report.get("uid") != 10001
-            or report.get("domain_attachment_ready") is not False
+            or type(report.get("domain_attachment_ready")) is not bool
+            or report.get("normal_start_denied") is not True
+            or report.get("rollback_start_denied") is not True
+            or report.get("activation_approved") is not False
         ):
             raise RuntimeError()
         if model_cpu:
@@ -124,7 +127,7 @@ def main(argv=None):
     try:
         print(json.dumps(smoke(args.image, args.timeout, args.model_cpu)))
         return 0
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI boundary emits only a fixed sanitized code
         print("CONTAINER_SMOKE_FAILED_OR_CLEANUP_UNVERIFIED", file=sys.stderr)
         return 1
 
