@@ -94,7 +94,9 @@ Phase 2 remains blocked on reviewed authenticated source/consent/visibility and
 producer contracts (especially Worker updates and private Reviews), approved pay
 data, topic/ACL/retention/schema decisions, current permission/restore authority,
 measured capacity/deadlines and joint activation sign-off. `runtime.start()` and
-normal application wiring still deny; `DOMAIN_ATTACHMENT_READY=False`. No live
+normal application wiring still deny. This historical evidence used
+`DOMAIN_ATTACHMENT_READY=False`; the later [Step 4 candidate](../docs/deployment/member4-ml-step4-activation-v1.md)
+arms only the code capability without satisfying those approvals or normal startup. No live
 consumer, topic, financial dispatch or new HTTP route is enabled.
 
 ## PR #311 P2 withdrawal-precedence correction

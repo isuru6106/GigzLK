@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from app.event_consumers.contracts import (
     BoundAuthority,
     Snapshot,
@@ -35,11 +36,11 @@ from consumer_checks.support import (
 def test_exact_job_contract_matches_core_reference():
     v = envelope(kind="job")
     v.update(eventType="job.published", producer="marketplace")
-    v["data"] = dict(
-        jobId=v["aggregateId"],
-        publisherAccountId=v["data"]["ownerAccountId"],
-        revision=1,
-    )
+    v["data"] = {
+        "jobId": v["aggregateId"],
+        "publisherAccountId": v["data"]["ownerAccountId"],
+        "revision": 1,
+    }
     e = decode(canonical(v).encode())
     assert e.purposes == ("embedding", "job_quality")
     assert e.source.kind == "job"
@@ -98,7 +99,8 @@ def test_local_checks_reject_truthy_policy():
 
 
 def test_no_runtime_activation():
-    assert DOMAIN_ATTACHMENT_READY is False
+    # Armed code capability alone still cannot supply a composition or authority.
+    assert DOMAIN_ATTACHMENT_READY is True
     with pytest.raises(Unavailable):
         start()
     with pytest.raises(Unavailable):

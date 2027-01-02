@@ -2,9 +2,9 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -31,7 +31,10 @@ def lock():
 
 def test_offline_lock_is_fully_pinned_hashed_and_cpu_only():
     assert cpu.validate_lock(lock()) == cpu.required_versions()
-    assert cpu.validate_lock(lock().replace(" --hash", " \\\n --hash")) == cpu.required_versions()
+    assert (
+        cpu.validate_lock(lock().replace(" --hash", " \\\n --hash"))
+        == cpu.required_versions()
+    )
 
 
 @pytest.mark.parametrize(
@@ -128,13 +131,26 @@ def test_predetermined_owned_cleanup_even_when_run_fails(failure):
         assert args == ("rm", "-f", "-v", "b" * 64)
         return ""
 
-    with pytest.raises(Exception):
+    with pytest.raises((RuntimeError, subprocess.TimeoutExpired)):
         container.smoke("fixture:local", command=command)
     removed = [c for c in calls if c[0] == "rm"]
     assert len(removed) == (0 if failure in {"mismatch", "inspect"} else 1)
 
 
-def test_successful_smoke_has_no_public_ports_or_network_and_removes_exact_id():
+@pytest.mark.parametrize("source_gate", [True, False])
+@pytest.mark.parametrize(
+    "bad_field",
+    [
+        None,
+        "normal_start_denied",
+        "rollback_start_denied",
+        "activation_approved",
+        "domain_attachment_ready",
+    ],
+)
+def test_smoke_requires_denial_evidence_and_removes_exact_owned_id(
+    source_gate, bad_field
+):
     state, calls = {}, []
 
     def command(*args):
@@ -161,13 +177,34 @@ def test_successful_smoke_has_no_public_ports_or_network_and_removes_exact_id():
         elif args[:2] == ("image", "inspect"):
             return json.dumps([{"Size": 123}])
         elif args[0] == "exec" and args[-1].endswith("check-container-runtime.py"):
-            return json.dumps(
-                {"status": "PASS", "uid": 10001, "domain_attachment_ready": False}
-            )
+            probe = {
+                "status": "PASS",
+                "uid": 10001,
+                "domain_attachment_ready": source_gate,
+                "normal_start_denied": True,
+                "rollback_start_denied": True,
+                "activation_approved": False,
+            }
+            if bad_field:
+                probe[bad_field] = (
+                    True
+                    if bad_field == "activation_approved"
+                    else 1
+                    if bad_field == "domain_attachment_ready"
+                    else False
+                )
+            return json.dumps(probe)
         return ""
 
-    report = container.smoke("fixture:local", command=command)
-    assert report["image_bytes"] == 123 and report["domain_attachment_ready"] is False
+    if bad_field:
+        with pytest.raises(RuntimeError):
+            container.smoke("fixture:local", command=command)
+    else:
+        report = container.smoke("fixture:local", command=command)
+        assert (
+            report["image_bytes"] == 123
+            and report["domain_attachment_ready"] is source_gate
+        )
     assert calls[-1] == ("rm", "-f", "-v", "b" * 64)
 
 
@@ -177,6 +214,7 @@ def test_successful_smoke_has_no_public_ports_or_network_and_removes_exact_id():
 def test_cpu_check_cli_errors_are_sanitized(argv):
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/validate-cpu-wheelhouse.py"), *argv],
+        check=False,
         text=True,
         capture_output=True,
     )
@@ -280,12 +318,12 @@ def test_heldout_cli_is_sanitized_and_cannot_overwrite_existing_report(tmp_path)
         "--output",
         str(report),
     ]
-    assert subprocess.run(command, capture_output=True).returncode == 0
+    assert subprocess.run(command, check=False, capture_output=True).returncode == 0
     before = report.read_bytes()
-    assert subprocess.run(command, capture_output=True).returncode == 2
+    assert subprocess.run(command, check=False, capture_output=True).returncode == 2
     assert report.read_bytes() == before
     failure = subprocess.run(
-        command[:2] + ["--k", "AUDIT_SENTINEL_ONLY"], capture_output=True
+        command[:2] + ["--k", "AUDIT_SENTINEL_ONLY"], check=False, capture_output=True
     )
     assert (
         failure.returncode == 2

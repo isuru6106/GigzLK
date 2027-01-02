@@ -2,7 +2,8 @@
 
 Status: **opt-in policy utility only; no production activation or quality approval**.
 No host, endpoint, consumer or startup reads the new profile automatically.
-`DOMAIN_ATTACHMENT_READY = False` and all protected defaults remain unchanged.
+The later [Step 4 candidate](../../docs/deployment/member4-ml-step4-activation-v1.md)
+arms the code capability, but normal startup and live approval still deny.
 This policy does not supply session, resource, disclosure, replay or restore authority.
 
 ## Compatibility and explicit configuration

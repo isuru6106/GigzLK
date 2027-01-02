@@ -5,6 +5,14 @@ production deployment or representative quality acceptance. Service is ml-servic
 entrypoint remains app.main:create_app (FastAPI factory, port 8000). Existing API,
 health semantics and scoring modules are unchanged.
 
+The later [Step 4 candidate](../../docs/deployment/member4-ml-step4-activation-v1.md)
+arms `DOMAIN_ATTACHMENT_READY=True` as a code capability only. The container probes
+report that actual source flag and require `normal_start_denied=true`,
+`rollback_start_denied=true`, `activation_approved=false`; no-argument startup must
+still deny in both flag states. Production/staging restrictions, cache/revision
+checks and normal API startup remain unchanged. Earlier verification records below
+are historical, not current activation approval. No live model/consumer is installed.
+
 ## Image targets and pinned inputs
 
 Default target api is a multi-stage Python 3.13.18 slim/Trixie image, pinned by

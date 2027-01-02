@@ -13,6 +13,31 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+def check_default_attachment_denial():
+    from app.event_consumers import runtime
+    from app.event_consumers.contracts import Unavailable
+
+    original = runtime.DOMAIN_ATTACHMENT_READY
+    assert type(original) is bool
+    try:
+        for value in (original, False):
+            runtime.DOMAIN_ATTACHMENT_READY = value
+            try:
+                runtime.start()
+            except Unavailable:
+                pass
+            else:
+                raise AssertionError("UNCONFIGURED_START_ACCEPTED")
+    finally:
+        runtime.DOMAIN_ATTACHMENT_READY = original
+    return {
+        "domain_attachment_ready": original,
+        "normal_start_denied": True,
+        "rollback_start_denied": True,
+        "activation_approved": False,
+    }
+
+
 def check():
     assert os.getuid() == 10001 and os.getgid() == 10001
     assert importlib.util.find_spec("pip") is None
@@ -32,16 +57,7 @@ def check():
         os.environ["HF_HUB_OFFLINE"] == "1"
         and os.environ["TRANSFORMERS_OFFLINE"] == "1"
     )
-    from app.event_consumers.runtime import DOMAIN_ATTACHMENT_READY, start
-    from app.event_consumers.contracts import Unavailable
-
-    assert DOMAIN_ATTACHMENT_READY is False
-    try:
-        start()
-    except Unavailable:
-        pass
-    else:
-        raise AssertionError()
+    attachment_state = check_default_attachment_denial()
     # Actual metric helper, with isolated synthetic judgments only. No dataset/
     # weights/DB/broker loaded and no held-out quality score is claimed.
     from app.retrieval_evaluation import evaluate_ranking
@@ -103,7 +119,7 @@ def check():
                 "model_config_sha256": hashlib.sha256(
                     (ROOT / "vector-model.json").read_bytes()
                 ).hexdigest(),
-                "domain_attachment_ready": False,
+                **attachment_state,
                 "representative_quality_accepted": False,
             }
         )
@@ -113,6 +129,6 @@ def check():
 if __name__ == "__main__":
     try:
         check()
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI boundary emits only a fixed sanitized code
         print("CONTAINER_CHECK_FAILED", file=sys.stderr)
         raise SystemExit(1) from None

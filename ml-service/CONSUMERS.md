@@ -96,11 +96,15 @@ invented. Source/purpose compatibility and bindings are additionally enforced by
 
 ## Composition and gates
 
-Normal FastAPI startup is unchanged. `runtime.start()` unconditionally denies;
-`DOMAIN_ATTACHMENT_READY=False`. Ingress/worker defaults are `DeniedGate`,
+Normal FastAPI startup is unchanged. The Step 4 candidate intentionally arms
+`DOMAIN_ATTACHMENT_READY=True`, but unconfigured `runtime.start()` still denies.
+The explicit entry point requires reviewed non-production config, language overrides,
+current fingerprint approval, warmed E5 and all original source/store/TLS bindings.
+Production/staging remain denied. See the [Step 4 checklist](../docs/deployment/member4-ml-step4-activation-v1.md).
+Ingress/worker defaults remain `DeniedGate`,
 `DeniedAuthority`, `DeniedSources`, absent encoder and abstaining pay evidence.
 There is no environment boolean that installs accepting implementations.
-Allowing authorities exist **only in `consumer_checks/`**, not runtime providers.
+Allowing authorities exist **only in test fixtures**, not runtime providers.
 The database control row alone cannot activate anything. JNP-CANCEL-01 and all
 other normal/production gates remain unchanged.
 
@@ -139,6 +143,6 @@ and reproducible owned-fixture commands. No shared-stack/live acceptance claimed
 
 `app/event_consumers/composition.py` adds reviewed non-production host ports,
 validated Snapshot/purpose boundaries and bounded sequential lifecycle. It does not
-install accepting source/service policy, launch on FastAPI startup, enable database
-controls or change `DOMAIN_ATTACHMENT_READY=False`. See
+install accepting source/service policy, launch on FastAPI startup or enable database
+controls. The later Step 4 code gate is separate from these approvals. See
 [exact prerequisites and observed checks](../docs/deployment/member4-phase2-runtime-wiring-v1.md).

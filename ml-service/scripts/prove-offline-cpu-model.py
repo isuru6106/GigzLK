@@ -15,6 +15,7 @@ def main():
         import os
         import platform
         import resource
+        import runpy
         import time
         from pathlib import Path
 
@@ -24,9 +25,11 @@ def main():
             InferenceUnavailable,
             IsolatedProcessor,
         )
-        from app.event_consumers.runtime import DOMAIN_ATTACHMENT_READY
 
-        assert os.getuid() == 10001 and DOMAIN_ATTACHMENT_READY is False
+        assert os.getuid() == 10001
+        attachment_state = runpy.run_path("/app/scripts/check-container-runtime.py")[
+            "check_default_attachment_denial"
+        ]()
         assert (
             os.environ["HF_HUB_OFFLINE"] == "1"
             and os.environ["TRANSFORMERS_OFFLINE"] == "1"
@@ -58,8 +61,7 @@ def main():
             "uid": os.getuid(),
             "python": platform.python_version(),
             "machine": platform.machine(),
-            "domain_attachment_ready": False,
-            "activation_approved": False,
+            **attachment_state,
             "cases": {},
         }
 
