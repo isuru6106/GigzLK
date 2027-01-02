@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "status": "EXPLORATORY_FICTIONAL_DRAFT_CALIBRATED_NOT_ACCEPTANCE",
+  "domain_attachment_ready": false,
+  "language_thresholds": {
+    "en": {"e5": 0.8575847862597541},
+    "si": {"e5": 0.8414226699898305},
+    "si-Latn": {"e5": 0.8449337381978552}
+  },
+  "bm25_rescue_enabled": false,
+  "bm25_rescue": {
+    "low_similarity_threshold": 0.8184211367,
+    "high_similarity_threshold": 0.8575847862597541,
+    "languages": {
+      "en": null,
+      "si": {"mode": "POSITIVE_OVERLAP"},
+      "si-Latn": {"mode": "MIN_SCORE", "min_score": 8.107067276270271}
+    }
+  }
+}
