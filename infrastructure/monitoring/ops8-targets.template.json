@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "targets": [
+    {"job": "learning", "service": "learning", "replica": "primary", "targetEnv": "OPS8_LEARNING_TARGET", "reviewEnv": "OPS8_LEARNING_METRICS_REVIEWED"},
+    {"job": "peer-services", "service": "auth", "replica": "primary", "targetEnv": "OPS8_AUTH_TARGET", "reviewEnv": "OPS8_AUTH_METRICS_REVIEWED"},
+    {"job": "peer-services", "service": "marketplace", "replica": "primary", "targetEnv": "OPS8_MARKETPLACE_TARGET", "reviewEnv": "OPS8_MARKETPLACE_METRICS_REVIEWED"},
+    {"job": "peer-services", "service": "nginx", "replica": "primary", "targetEnv": "OPS8_NGINX_EXPORTER_TARGET", "reviewEnv": "OPS8_NGINX_METRICS_REVIEWED"},
+    {"job": "peer-services", "service": "postgres", "replica": "primary", "targetEnv": "OPS8_POSTGRES_EXPORTER_TARGET", "reviewEnv": "OPS8_POSTGRES_METRICS_REVIEWED"},
+    {"job": "peer-services", "service": "redis", "replica": "primary", "targetEnv": "OPS8_REDIS_EXPORTER_TARGET", "reviewEnv": "OPS8_REDIS_METRICS_REVIEWED"},
+    {"job": "broker", "service": "kafka", "replica": "primary", "targetEnv": "OPS8_KAFKA_EXPORTER_TARGET", "reviewEnv": "OPS8_KAFKA_METRICS_REVIEWED"},
+    {"job": "ml-worker", "service": "ml-service", "replica": "primary", "targetEnv": "OPS8_ML_TARGET", "reviewEnv": "OPS8_ML_METRICS_REVIEWED"},
+    {"job": "platform-inventory", "service": "inventory", "replica": "primary", "targetEnv": "OPS8_INVENTORY_TARGET", "reviewEnv": "OPS8_INVENTORY_METRICS_REVIEWED"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "service-signing",
+  "reviewed": false,
+  "cadenceDays": 90,
+  "overlapSeconds": 3600,
+  "maxCredentialLifetimeSeconds": 1800,
+  "clockSkewSeconds": 30,
+  "issuerReloadTested": false,
+  "verifierOverlapTested": false,
+  "rollbackRetained": false
+}
