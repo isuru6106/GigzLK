@@ -1,28 +1,50 @@
-name: Deploy GigzLK Stack
+name: Deploy ops-7 readiness candidate
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: gigzlk-production-ops-7
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  validate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Deploy to server via SSH
-        uses: appleboy/ssh-action@v1.0.3
+      - uses: actions/checkout@v7
         with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            set -e
-            cd ~/GigzLK
-            git pull origin main
-            docker compose --env-file infrastructure/docker/.env \
-              -f infrastructure/docker/compose.yaml \
-              -f infrastructure/docker/compose.auth.yaml \
-              -f infrastructure/docker/compose.services.yaml \
-              up -d --build
-            docker image prune -f
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Readiness policy and deployment regressions
+        run: |
+          node --test infrastructure/docker/production-readiness.test.cjs
+          python -B -m unittest discover -s infrastructure/docker -p 'test_deploy_ops7.py'
+          python -B infrastructure/docker/check-ops7-compose.py
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    environment: production-ops-7
+    runs-on: [self-hosted, linux, x64, gigzlk-ops-7]
+    timeout-minutes: 30
+    steps:
+      # Dedicated runner uses pre-staged, independently reviewed immutable release
+      # directories; no checkout/pull/build, secret output, migrations or pruning.
+      - name: Preflight, deploy pinned release, rollback on failed health
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          case "$RELEASE_SHA" in *[!0-9a-f]*|'') exit 2 ;; esac
+          test "${#RELEASE_SHA}" = 40
+          python3 -B "/srv/gigzlk/ops-7/releases/$RELEASE_SHA/infrastructure/docker/deploy-ops7.py" "$RELEASE_SHA"
