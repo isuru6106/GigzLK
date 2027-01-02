@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSED",
+  "dataset": "learning",
+  "retentionDays": 30,
+  "minimumCopies": 2,
+  "timeoutSeconds": 600,
+  "maxArchiveBytes": 1073741824,
+  "maxRemoteObjects": 1000,
+  "postgresImage": "postgres:17-bookworm@sha256:REPLACE_WITH_REVIEWED_DIGEST",
+  "sanity": [{"schema": "public", "table": "REPLACE_WITH_REVIEWED_TABLE", "minimumRows": 1}],
+  "approvals": {"backupOwner": false, "security": false, "dataOwner": false}
+}
