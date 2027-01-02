@@ -1,0 +1,584 @@
+{
+  "version": 1,
+  "base": "7dfc3f31720cd0563793ef7bbf8b1f1d6c179e6a",
+  "tracks": [
+    {
+      "service": "auth",
+      "directory": "services/auth/prisma/migrations",
+      "engine": "prisma",
+      "steps": [
+        {
+          "path": "services/auth/prisma/migrations/20261019105617_init_auth/migration.sql",
+          "sha256_lf": "8221a6e62dba750b25f0e15eae80b2a952518d505db7fc5a2692537e5ab17c50",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261019154948_email_verification/migration.sql",
+          "sha256_lf": "45dbd5796e0a84764c1f07b3dfd1c5f99aa24ace8a5e88efeb06d3773e552910",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261021_service_assertion_replay/migration.sql",
+          "sha256_lf": "ef479254037ce4bea9ff375e646a66863ea6906394beac5452d8c0050ec408f2",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261119_auth_session_storage/migration.sql",
+          "sha256_lf": "e21e5f8327de397e9e0137404aa9dab4d80c57e83c0d0ecf08826d76c54656ea",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261121_session_authentication_time/migration.sql",
+          "sha256_lf": "72535d18da47e29656e17c31423a51a2fa8735a2cd85faeeb600c687a28f60a4",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261122_account_credential_version/migration.sql",
+          "sha256_lf": "cb2346d026f0cc38db294079d1f0d92f9c25d10ebabd0ff18b46ef6ff3fe3ff6",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261122_auth_login_attempt/migration.sql",
+          "sha256_lf": "2ecdfee0b429e7eb46a165ef362f5be7c27a919511e994afc4b558b6b6724d5f",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261122_login_admission/migration.sql",
+          "sha256_lf": "6c8531e55b8605b306347b78e9365126bccb0c16ceaf5cc56fee5b57a7ef99d2",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261122_reservation_activation_acknowledgement/migration.sql",
+          "sha256_lf": "9a0166a6c239749c68d408c7e0838fce918f63589bb7fa2a643469beab03a0d8",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261203_activation_retention/migration.sql",
+          "sha256_lf": "02c8fdfffc3b5ef6ad678951b9a57031d0bcbd055d494154f5278262dc881c3e",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261203_pause_new_auth_reservations/migration.sql",
+          "sha256_lf": "1a0a681ea8ee3acb95a726e86ae23ae8e30dc03d3964f47cb15a1d91dd49fece",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261206_marketplace_auth_generation/migration.sql",
+          "sha256_lf": "c83c5d0488c3baa32d41afe240cf19e235357cc750aa630dfdda09b69b13d165",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261206_password_reset_proof/migration.sql",
+          "sha256_lf": "e9552109e11a551ded8bb6bb2d344948b7eb3d6d3ca38bb78a803a682bb28659",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261207_admission_cancellation_fence/migration.sql",
+          "sha256_lf": "da5ca91f220f0cf09957fdd94f5486f4527f3a15d0ff9a2c55edaefcf8f37be8",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261207_recovery_worker_grant/migration.sql",
+          "sha256_lf": "02462e9f37206d3245c44161a9528e02af37070cf2c5d227a45a3f5a32dfa366",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261218_password_reset_supersession/migration.sql",
+          "sha256_lf": "8602719733be4299a653843aa67ea5283a9cf1bf2767f1671b527bdd080de850",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261219_reset_rate_admission/migration.sql",
+          "sha256_lf": "c42b689ef9a9429acfd9649c4ad3d537623d0a89ceedb072bba66c2a035cff1f",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261219_reset_request_queue/migration.sql",
+          "sha256_lf": "e154577d94304953027f463c8ddff4daa33d9dfedc436407d5472bde0127f165",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261220_phase3_payload_authority/migration.sql",
+          "sha256_lf": "df367310f8c708f6ebf2d27840ae3ce224f06b37bf0a01aa76c980d201fc2106",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/auth/prisma/migrations/20261221_phase3_local_reset_issue/migration.sql",
+          "sha256_lf": "4393e92c4034cec317d9669648ae23a19720b871b2a3bbc4c52b186cdfaea447",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "user",
+      "directory": "services/user/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/user/migrations/001_profiles.sql",
+          "sha256_lf": "88516860a5076ecf1d03afa0400c2033b000d21cc1ff9617054de71aa55a336a",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/user/migrations/002_service_assertion_replay.sql",
+          "sha256_lf": "14e3f4c9ee4f47ca723d1b99a843514e57fe0a9fa8fc29eb5e5004b64aa2f1f8",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "marketplace",
+      "directory": "services/marketplace/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/marketplace/migrations/001_job_publication_application_submission.sql",
+          "sha256_lf": "51ed505dfb7eb271298b35e04f3f2a78c981f703d59a8fdd0b8315e7226b7605",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/002_job_lifecycle.sql",
+          "sha256_lf": "6a53ef1661a551a315717bcd002a75d0f12cf9da339df395723802cfba240f8c",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/003_application_management.sql",
+          "sha256_lf": "59fc2a3922efc1219beeee468677c014a8cc5898c04a6cfa8b5ebb525976ff36",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/004_offers.sql",
+          "sha256_lf": "fbb256797043f4a73615a1087d7985020ee9f71d2cb044a37985f11e26b2a604",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/005_job_drafts.sql",
+          "sha256_lf": "3410c5725adf5da2281bd4cddb4cde36fb0409566995d02a19e2fb37d54cc776",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/006_domain_outbox.sql",
+          "sha256_lf": "ee2978969faa0eb63e8c34c594011fd5db74197de9c6bdb9d8b0a059b6baee3a",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/marketplace/migrations/007_job_metadata.sql",
+          "sha256_lf": "7736ae9167b0e083a260d9b8faa33010557843475d8403b28e5dab46842ef1af",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "marketplace",
+      "directory": "services/marketplace/shift-migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/marketplace/shift-migrations/001_shift_source.sql",
+          "sha256_lf": "e1ccfaa2896111f35434c4f7a1cfd817c5a50cee5fac69a8891405b87eb4cc5c",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "contract",
+      "directory": "services/contract/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/contract/migrations/001_accepted_contract.sql",
+          "sha256_lf": "885dabb265c56d24d78aad7f8c2ea9dfc4c8335a7e29501e9d5ba59e7fe25822",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/contract/migrations/002_service_assertion_replay.sql",
+          "sha256_lf": "f3d315172eee558fe8cd0b048f068e36f88651cb26d634c9ba2d1f8c8f797b82",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/contract/migrations/003_domain_outbox.sql",
+          "sha256_lf": "51a15d9a36a8e134b45ad9136df3798a0b7ffb3645ddc1c0bbeb8bec4580b245",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/contract/migrations/004_http_handoff.sql",
+          "sha256_lf": "8e3bba849beffa144ac4b69ed7322fd0d22f46e755a694816662d9398c678c85",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "contract",
+      "directory": "services/contract/crew-migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/contract/crew-migrations/001_owner_associations.sql",
+          "sha256_lf": "f4a540662e0e79bbc1ddc4abcfa09b80b9ed4f8df99f597a959d009084d3335a",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "notification",
+      "directory": "services/notification/prisma/migrations",
+      "engine": "prisma",
+      "steps": [
+        {
+          "path": "services/notification/prisma/migrations/20261123165544_init_verification_notifications/migration.sql",
+          "sha256_lf": "da80e02081d331f5b303ea997e6b555b62a3f4d3290b93f7f47eb1c809477f38",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/notification/prisma/migrations/20261206110000_add_notification_inbox/migration.sql",
+          "sha256_lf": "03ffca7aa17e2fed4da8f1e8842b1f68ce99da641efb678b8c0c5add64cd0a02",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/notification/prisma/migrations/20261212090000_recipient_inbox/migration.sql",
+          "sha256_lf": "fc70b179e3ab3fd09a14e49470d3fd9782487dbef10d56871009ef75b60ab4ad",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/notification/prisma/migrations/20261218220000_password_reset_delivery/migration.sql",
+          "sha256_lf": "2854145e719120094465f51d35faac75134debd7d6660750987757b127345b9a",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "payment",
+      "directory": "services/payment/prisma/migrations",
+      "engine": "prisma",
+      "steps": [
+        {
+          "path": "services/payment/prisma/migrations/20261019094253_init_payment/migration.sql",
+          "sha256_lf": "127c51805740591f860ecc440b90261d801f5bdeca85410d729af12ee8d7fc70",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261121163417_add_release_ledger/migration.sql",
+          "sha256_lf": "d6cc938c957bb63ea6f8b3477df42c437f65cd828df0c13a3b321538a0fc304a",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261122062952_add_payment_outbox/migration.sql",
+          "sha256_lf": "accc5ff283a094bf8371cb810f68e6759a07462787c21fba5bdfd6ec949fae25",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261122144515_add_outbox_worker_claims/migration.sql",
+          "sha256_lf": "bd7f00634e8955ced8e5d01c29c31389fc8aae50dbb2298a8b191f0a63983c64",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261123080000_protect_release_ledger/migration.sql",
+          "sha256_lf": "f29e5bddebeb45f926aafae9b804261d2c2a62ed204b753efe494cd74a0a8c26",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261123090000_validate_release_journal/migration.sql",
+          "sha256_lf": "7d5099e9ad9cfba77290af150973061dfaa5d156a84b5829f081897f0bfee5ab",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261123111520_add_payment_approval_requests/migration.sql",
+          "sha256_lf": "c5e1bfb4f6bc2ed607677537ebaecb3270bcb2f2bda8f836e1d4650ef7610fdf",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261123124133_add_payout_simulator/migration.sql",
+          "sha256_lf": "7c3fe797ba5aacf8e39bcd696233a86ae0e5b2b3ed01a2917917e88cb11b3777",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261206090000_add_owned_payment_holds/migration.sql",
+          "sha256_lf": "1571f5a8f357cd096ff0e66307a0af90b0dc3f6cb5e8ef86362e24d310c15ed9",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261211090000_onepay_sandbox_collection/migration.sql",
+          "sha256_lf": "c9a9d306291f2a812583ccefb371d1c677746931f5a7da71bd252da1dd0d45f5",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261212090000_onepay_sandbox_journal/migration.sql",
+          "sha256_lf": "31eea65f5db3ba039e9f7e1de52c1beed7523e8703c5d58130ade237acf53adf",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261212140000_completion_and_money_movements/migration.sql",
+          "sha256_lf": "e39c1c3e25e7ba8a7300e7f3c73b5f6e3456ba3ea09ef0488e22c0d44fbd4a6c",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/payment/prisma/migrations/20261214090000_payhere_collection/migration.sql",
+          "sha256_lf": "de7c0ac4d46fc3d48e63a788afdab8e3e80ed9f56566e7bed1e5e902328345b3",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "operations",
+      "directory": "services/operations/src/main/resources/db/migration",
+      "engine": "flyway",
+      "steps": [
+        {
+          "path": "services/operations/src/main/resources/db/migration/V1__create_work_schedule.sql",
+          "sha256_lf": "3567af270248d15cae71ff5a74ddda8082ba878943649f276ea2729dd74460bf",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V2__create_schedule_creation_request.sql",
+          "sha256_lf": "3ac79e5aba5379ce367d2698cb0da96af5679c51aa6d68e5ebe2ed6194d842e5",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V3__create_schedule_cancellation_request.sql",
+          "sha256_lf": "16bc9afb94374e1b66e2475b5ca36ed1b7abad6cb99e8b40edcd912158cf79aa",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V4__create_schedule_rescheduling_request.sql",
+          "sha256_lf": "5bddc711aad28a93df79901bac6e67aec6e8f9ed29ee80e2aac886255a3932ae",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V5__create_schedule_reminder_candidate.sql",
+          "sha256_lf": "03a40457f12ddf6c26dbec04eaff55b91142d849a3729abd7c9db4648d63c7a7",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V6__index_upcoming_work_schedule.sql",
+          "sha256_lf": "bb801a701c045114905c4e26c0fe41fec0bb6798f09c25db7c01ddabe64b1f00",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V7__add_schedule_reminder_claims.sql",
+          "sha256_lf": "059f559fb810268cbff988a575e97ca1791da087e8484008e36a3cebef7d884c",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V8__create_schedule_attendance.sql",
+          "sha256_lf": "57989b030970b09cdc13b9cf47e3f5cb6cb1a35ae3c63548fecbb6c23c56c279",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V9__create_attendance_evidence_consumption.sql",
+          "sha256_lf": "534038bb03d190a1cb617f615b6b1983c2e7209f39e1d791e4968eae81c0064d",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V10__create_attendance_outbox.sql",
+          "sha256_lf": "e3a49d84ad1e04b0e44451a1d581b943db0dc74ac547acd260dc0af03ab026ee",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V11__track_attendance_outbox_publication.sql",
+          "sha256_lf": "0c3a3f8c09e7a846a7ace6bbd134ce770d3eb37ca131b90b1ef7e4464e6aa00d",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V12__create_work_submission.sql",
+          "sha256_lf": "e075500964e57d70cd7f7601080398c03226bcd59a8fc9fd13309d320b195019",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V13__emergency_incident_reports.sql",
+          "sha256_lf": "2a9e5399277905af7bc7cc87b973806247c49c899c8466b3c8ff5065b2064f8a",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V14__worker_interval_coordination.sql",
+          "sha256_lf": "dedda2339b7f9eee10409a2090b953c9140d5bfbc8ca9be4ebec64da90433653",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V15__emergency_replacement_coordination.sql",
+          "sha256_lf": "fc1ad501b8be370863a2e6c411e41c09b192413fe0a7cf61d3a13b03e2bf50d6",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V16__immutable_assignment_worker_bindings.sql",
+          "sha256_lf": "86d39a9882788795a36f3adc5540287e5727d65304203be52e7be3be21a0f889",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/operations/src/main/resources/db/migration/V17__reminder_handoff_identity.sql",
+          "sha256_lf": "74134dea1ff27c091267ea406ec67b0c3ccff17be23912581d6424320ac3e771",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "reviews",
+      "directory": "services/reviews/src/main/resources/db/migration",
+      "engine": "flyway",
+      "steps": [
+        {
+          "path": "services/reviews/src/main/resources/db/migration/V1__reviews_foundation_metadata.sql",
+          "sha256_lf": "496a8e3fd6c0bb82bf4b11935cf4c42e3c6d2d6bee3a583967dbc86e21ca7cf4",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/reviews/src/main/resources/db/migration/V2__private_review_submission.sql",
+          "sha256_lf": "597bb52845f6f2e0972158444855e186c869d336575c674b731f5b338284c5d9",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/reviews/src/main/resources/db/migration/V3__private_review_moderation.sql",
+          "sha256_lf": "a7e9ee4f9840f5f381c7d70561be129d3dff63250d6506cb5bfae66297797802",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/reviews/src/main/resources/db/migration/V4__sentiment_source_foundation.sql",
+          "sha256_lf": "c2c7997a058d71fdc5b1d576a891e734f04206978d410c74d45ce63c266045b1",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "dispute",
+      "directory": "services/dispute/src/main/resources/db/migration",
+      "engine": "flyway",
+      "steps": [
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V1__initialize_dispute_schema.sql",
+          "sha256_lf": "021ad9cf6f9435aa3aeece7929c293708f1e3326410f02004eeb8bcb08de1bbf",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V2__create_case_history_and_outbox.sql",
+          "sha256_lf": "6564f4428d8d9c91e010b386c4a80647456f28ad2ad347fcb33c9b9cd4eab379",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V3__create_mutation_idempotency.sql",
+          "sha256_lf": "411303eea0df6cd739074232a88c2621a8a83f575fae1e3bf8750956d54d16d0",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V4__create_outbox_publication.sql",
+          "sha256_lf": "a8669521b1b0bece8d43e424550357c65d4d3ec09058a95d5c1bfd87135aa373",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V5__create_private_response_storage.sql",
+          "sha256_lf": "6ed050ebad611c145363cd24b89ced212bf5daaf654131ae29c654fbc7d5bba8",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V6__enable_internal_response_requests.sql",
+          "sha256_lf": "b8e3631e1b62fc0e9d7f728ef5d846bec591cc4baebf10b6746f7d9345a3d377",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/dispute/src/main/resources/db/migration/V7__complete_internal_case_lifecycle.sql",
+          "sha256_lf": "16163bae66f66c96c453ace878275a5d0fcf9fabae4443a0a5eac790dded26c6",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "chat",
+      "directory": "services/chat/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/chat/migrations/001_chat.sql",
+          "sha256_lf": "27c9de03e4ee7987059ef755510e45e95d0eeef6c37ad4551bdeba6c1ab645d8",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/chat/migrations/002_read_and_moderation.sql",
+          "sha256_lf": "5e595df9b6dc9b0edfd30f32a20d5d07a62d538eb3a60fe2496cf3b0f49c1791",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/chat/migrations/003_redaction_handoff.sql",
+          "sha256_lf": "cfd285a67327a46d1214bb12d54ec4dac46072063c70bde4aaa717d10b677c6a",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "chat",
+      "directory": "services/chat/migrations/optional",
+      "engine": "optional-disabled",
+      "steps": [
+        {
+          "path": "services/chat/migrations/optional/004_redaction_retry.sql",
+          "sha256_lf": "a4673df4244b92965d454b5e5125a1c6f6f61e95e78d58b83ad6472e3303631e",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "learning",
+      "directory": "services/learning/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/learning/migrations/001_catalog.sql",
+          "sha256_lf": "2d54bd892b00e7567bb6ed21fdeb92063e47217446521586a199176303bb2b4d",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/learning/migrations/002_progress.sql",
+          "sha256_lf": "da5eafd67bf2e7e78ce765e3d89422a064c0b8b960b40a3708709274e317e08e",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/learning/migrations/003_assessments.sql",
+          "sha256_lf": "ab8d355dc2fefb189620c015c577d2aa4c31dd0cd1fa8da9ec64d6c5a56ea816",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/learning/migrations/004_badges_media.sql",
+          "sha256_lf": "268c214c2285449bf1e7c816f03f3691d99dede7ed796321abb5c71c4e759a60",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/learning/migrations/005_read_locks.sql",
+          "sha256_lf": "9ad62a29f51cecf003dddae59bc40d465ae899076b0c35ce4cd92f9b26ad5473",
+          "authority": "administrative-separate"
+        }
+      ]
+    },
+    {
+      "service": "crew-dispatch",
+      "directory": "services/crew-dispatch/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "services/crew-dispatch/migrations/001_staffing.sql",
+          "sha256_lf": "5194d25ebf79e8f793100c8f90e299a4b8b48f391a2777d103740697bf9ceba8",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/crew-dispatch/migrations/002_crews.sql",
+          "sha256_lf": "a4e5b2edc337712eb94cbbdb048687c5fd6f47d76349a112152572f4866e6c6c",
+          "authority": "migration-only"
+        },
+        {
+          "path": "services/crew-dispatch/migrations/003_assignment_coordination.sql",
+          "sha256_lf": "2d43ff5272e0b16c63af1fcccd5278db33df00940d6dcc77e17f2a052636b74b",
+          "authority": "migration-only"
+        }
+      ]
+    },
+    {
+      "service": "ml-service",
+      "directory": "ml-service/migrations",
+      "engine": "reviewed-service-runner",
+      "steps": [
+        {
+          "path": "ml-service/migrations/001_event_consumers.sql",
+          "sha256_lf": "de1ffe64cf621c8ab7f2417b85a5230d22dcab03fe1dfc84fd6292f330864e92",
+          "authority": "migration-only"
+        }
+      ]
+    }
+  ],
+  "excluded": "schema-proposals, test fixtures, local-e2e, vector synthetic SQL; BFF custody requires separately reviewed ledger"
+}

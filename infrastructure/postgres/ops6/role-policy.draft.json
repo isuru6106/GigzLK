@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "approvals": {
+    "member2": false,
+    "member3": false,
+    "member4": false
+  },
+  "services": {
+    "auth": {
+      "database": "gigzlk_auth",
+      "schema": "public",
+      "runtime_role": "ops6_auth_runtime",
+      "tables_observed": [
+        "\"Account\"",
+        "\"AuthAdmissionCallerQuota\"",
+        "\"AuthAdmissionCancellationFence\"",
+        "\"AuthAdmissionControl\"",
+        "\"AuthAdmissionNamespace\"",
+        "\"AuthAdmissionReservation\"",
+        "\"AuthLoginAttempt\"",
+        "\"AuthPhase3Control\"",
+        "\"AuthPhase3PayloadGrant\"",
+        "\"AuthPhase3ProofReplay\"",
+        "\"AuthPhase3ResetIssue\"",
+        "\"AuthRecoveryWorkerGrant\"",
+        "\"AuthSession\"",
+        "\"EmailVerificationToken\"",
+        "\"PasswordResetProof\"",
+        "\"PasswordResetRateAttempt\"",
+        "\"PasswordResetRateControl\"",
+        "\"PasswordResetRequest\"",
+        "\"PasswordResetRequestControl\"",
+        "\"ServiceAssertionReplay\""
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "user": {
+      "database": "gigzlk_user",
+      "schema": "public",
+      "runtime_role": "ops6_user_runtime",
+      "tables_observed": [
+        "user_profile",
+        "user_service_assertion_replay"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "marketplace": {
+      "database": "gigzlk_marketplace",
+      "schema": "public",
+      "runtime_role": "ops6_marketplace_runtime",
+      "tables_observed": [
+        "marketplace_application",
+        "marketplace_contract_handoff",
+        "marketplace_event_control",
+        "marketplace_event_outbox",
+        "marketplace_job",
+        "marketplace_job_draft",
+        "marketplace_job_metadata_control",
+        "marketplace_offer",
+        "marketplace_shift",
+        "marketplace_shift_control",
+        "marketplace_shift_current",
+        "marketplace_shift_operation",
+        "marketplace_shift_version"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "contract": {
+      "database": "gigzlk_contract",
+      "schema": "public",
+      "runtime_role": "ops6_contract_runtime",
+      "tables_observed": [
+        "accepted_contract",
+        "contract_crew_control",
+        "contract_crew_decision",
+        "contract_crew_operation",
+        "contract_crew_owner_association",
+        "contract_crew_revision_binding",
+        "contract_event_control",
+        "contract_event_outbox",
+        "contract_handoff_request",
+        "contract_http_control",
+        "contract_service_assertion_replay"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "notification": {
+      "database": "gigzlk_notification",
+      "schema": "public",
+      "runtime_role": "ops6_notification_runtime",
+      "tables_observed": [
+        "\"NotificationInbox\"",
+        "\"NotificationInboxConflict\"",
+        "\"NotificationInboxWork\"",
+        "\"RecipientInboxItem\"",
+        "\"RecipientInboxOperation\"",
+        "\"VerificationNotification\"",
+        "\"VerificationPayload\""
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "payment": {
+      "database": "gigzlk_payment",
+      "schema": "public",
+      "runtime_role": "ops6_payment_runtime",
+      "tables_observed": [
+        "\"LedgerEntry\"",
+        "\"MoneyMovement\"",
+        "\"MovementJournal\"",
+        "\"OnePaySandboxAttempt\"",
+        "\"OnePaySandboxEvent\"",
+        "\"OnePaySandboxJournal\"",
+        "\"OnePaySandboxReceipt\"",
+        "\"OutboxEvent\"",
+        "\"PayHereAttempt\"",
+        "\"PayHereCollectionEvent\"",
+        "\"PayHereCollectionJournal\"",
+        "\"PayHereNotifyReceipt\"",
+        "\"Payment\"",
+        "\"PaymentApprovalRequest\"",
+        "\"PaymentCompletionBinding\"",
+        "\"PaymentHold\"",
+        "\"PaymentHoldOperation\"",
+        "\"ReleaseJournal\"",
+        "\"SimulatedPayout\"",
+        "\"SimulatedPayoutRequest\""
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "operations": {
+      "database": "gigzlk_operations",
+      "schema": "public",
+      "runtime_role": "ops6_operations_runtime",
+      "tables_observed": [
+        "attendance_evidence_consumption",
+        "attendance_outbox",
+        "emergency_incident_report",
+        "emergency_report_outbox",
+        "replacement_offer",
+        "replacement_operation",
+        "replacement_outbox",
+        "replacement_workflow",
+        "schedule_assignment_worker_binding",
+        "schedule_attendance",
+        "schedule_cancellation_request",
+        "schedule_creation_request",
+        "schedule_reminder_candidate",
+        "schedule_reminder_handoff",
+        "schedule_rescheduling_request",
+        "work_schedule",
+        "work_submission",
+        "worker_interval_claim"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "reviews": {
+      "database": "gigzlk_reviews",
+      "schema": "public",
+      "runtime_role": "ops6_reviews_runtime",
+      "tables_observed": [
+        "private_review_moderation",
+        "private_review_outbox",
+        "private_review_submission",
+        "review_foundation_record",
+        "review_sentiment_ack",
+        "review_sentiment_approval",
+        "review_sentiment_change",
+        "review_sentiment_source"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "dispute": {
+      "database": "gigzlk_dispute",
+      "schema": "dispute",
+      "runtime_role": "ops6_dispute_runtime",
+      "tables_observed": [
+        "dispute.dispute_case",
+        "dispute.dispute_decision",
+        "dispute.dispute_history",
+        "dispute.dispute_idempotency",
+        "dispute.dispute_outbox",
+        "dispute.dispute_outbox_publication",
+        "dispute.dispute_response",
+        "dispute.dispute_response_request"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "chat": {
+      "database": "gigzlk_chat",
+      "schema": "public",
+      "runtime_role": "ops6_chat_runtime",
+      "tables_observed": [
+        "chat_conversation",
+        "chat_message",
+        "chat_message_deletion",
+        "chat_read_receipt",
+        "chat_redaction_handoff",
+        "chat_redaction_retry"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "learning": {
+      "database": "gigzlk_learning",
+      "schema": "public",
+      "runtime_role": "gigzlk_learning_read_runtime",
+      "tables_observed": [
+        "learning_assessment_attempt",
+        "learning_assessment_audit",
+        "learning_assessment_operation",
+        "learning_assessment_version",
+        "learning_badge",
+        "learning_badge_audit",
+        "learning_badge_operation",
+        "learning_catalog_audit",
+        "learning_catalog_operation",
+        "learning_course",
+        "learning_course_version",
+        "learning_enrolment",
+        "learning_progress_audit",
+        "learning_progress_operation",
+        "learning_thumbnail_operation"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "crew-dispatch": {
+      "database": "gigzlk_crew_dispatch",
+      "schema": "public",
+      "runtime_role": "ops6_crew_dispatch_runtime",
+      "tables_observed": [
+        "crew_assignment_history",
+        "crew_assignment_operation",
+        "crew_audit",
+        "crew_group",
+        "crew_group_audit",
+        "crew_invitation",
+        "crew_member",
+        "crew_operation",
+        "crew_staffing_request"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    },
+    "ml-service": {
+      "database": "OPEN_ML_DATABASE",
+      "schema": "public",
+      "runtime_role": "ops6_ml_service_runtime",
+      "tables_observed": [
+        "ml_consumer.control",
+        "ml_consumer.inbox",
+        "ml_consumer.results",
+        "ml_consumer.sources",
+        "ml_consumer.work"
+      ],
+      "approved": false,
+      "privileges": [],
+      "memberships": [],
+      "attributes": {
+        "superuser": false,
+        "createdb": false,
+        "createrole": false,
+        "replication": false,
+        "bypassrls": false
+      },
+      "review": "OPEN: approve database/schema and exact column/action/sequence/function grants against queries; observed tables are NOT permissions."
+    }
+  }
+}
